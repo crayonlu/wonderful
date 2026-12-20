@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-20",
+  "git_sha": "253d4e3",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "mem_gb": 16,
+    "num_cpu": 10,
+    "go_version": "go1.27.5"
+  },
+  "targets": {
+    "claude": {
+      "skipped": "reference binary not built in this workspace"
+    },
+    "codex": {
+      "skipped": "reference binary not built in this workspace"
+    },
+    "grok": {
+      "cold_start_ms": 7.228
+    },
+    "pi": {
+      "skipped": "reference binary not built in this workspace"
+    },
+    "wf": {
+      "cold_start_ms": 4.183,
+      "ttft_overhead_ms": 0.1
+    }
+  },
+  "scenarios": [
+    "qa",
+    "tools10",
+    "long50",
+    "concurrent8"
+  ]
+}
