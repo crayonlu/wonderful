@@ -6,7 +6,7 @@ Milestones are gates, not dates. A milestone closes when every issue in it is `d
 `docs/004-spec-driven-development.md`. Issue ids map to files in `issues/`.
 
 ## M0 — Bootstrap (this round)
-Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is the first code issue.
+Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is the first code issue: the only kernel root (depends-on: —) and it blocks 0002, 0003, 0101, 0102, 0104.
 
 ## M1 — Minimal headless agent (the spine)
 Goal: `wf run --prompt` works end-to-end against a fake and a real provider, with a deterministic,

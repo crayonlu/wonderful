@@ -5,7 +5,7 @@ resumed from any machine or directory: a fresh agent reads the top entries and k
 already done, where, and what is next. Rules: `docs/004-spec-driven-development.md` § Worklog
 protocol. Release notes (if ever needed) live separately in `RELEASE_NOTES.md`.
 
-Format per entry (newest first, never rewrite old entries):
+Format per entry (newest first; entries are append-only):
 
 ```
 ## YYYY-MM-DDTHH:MMZ — <agent/model> — <one-line summary>
@@ -17,13 +17,19 @@ Format per entry (newest first, never rewrite old entries):
 
 ---
 
+## 2026-12-20 — Grok — Clarify first development issue: 0001 core.registry
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: answer the ordering question; fixed the M1 Next pointer in WORKLOG (0001 is the zero-dep root; 0004 depends on 0102+0105 and is not first).
+- Verified: check-issues / check-docs / check-file-size OK.
+- Next: implement issue 0001 when approved.
+
 ## 2026-12-20 — Grok — Worklog stands in for changelog; release notes split out
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: renamed `CHANGELOG.md` → `WORKLOG.md`; rewrote docs/004/009, CONTRIBUTING, AGENTS.md, PR
   template for the worklog protocol; added `RELEASE_NOTES.md`; updated issue 1001 to say
   RELEASE_NOTES (release-only), not CHANGELOG.
 - Verified: check-issues / check-docs / check-file-size OK; go vet + go test -race OK.
-- Next: resume M1 (0004 → 0001 → 0901 → 0101–0105).
+- Next: resume M1 — start with 0001 core.registry (zero-dep root; blocks 0002/0003/0101/0102/0104), then 0101; 0901 testkit in parallel.
 
 ## 2026-12-20 — Grok — switch Rust → Go; translate all docs to English
 - Where: /Users/crayonlu/Code/wdf · main · 30c4624
