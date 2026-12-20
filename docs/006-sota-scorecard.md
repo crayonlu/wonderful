@@ -2,7 +2,7 @@
 
 Status: binding · 2026-12-20
 
-Current evidence/blockers: [`docs/scorecard-status.md`](scorecard-status.md) — 44 criteria, 11 green / 2 partial / 31 red, 1/9 dimensions green (D2).
+Current evidence/blockers: [`docs/scorecard-status.md`](scorecard-status.md) — 44 criteria, 12 green / 2 partial / 30 red, 1/9 dimensions green (D2).
 
 "wonderful is SOTA" means: **all nine dimensions are green**, where each green is a specific,
 measurable claim backed by a test or a checked-in benchmark against a pinned reference. A dimension

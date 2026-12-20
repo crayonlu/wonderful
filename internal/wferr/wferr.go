@@ -61,6 +61,13 @@ const (
 	WF3205 WFCode = "WF3205" // fs: not found in file
 	WF3206 WFCode = "WF3206" // fs: overlapping edits
 	WF3207 WFCode = "WF3207" // fs: file not found
+
+	WF3301 WFCode = "WF3301" // shell: command failed
+	WF3302 WFCode = "WF3302" // shell: timed out
+	WF3303 WFCode = "WF3303" // shell: job not found
+	WF3304 WFCode = "WF3304" // shell: background disabled
+	WF3305 WFCode = "WF3305" // shell: cwd outside workspace
+	WF3306 WFCode = "WF3306" // shell: output spill failed
 )
 
 // WFError is a typed, actionable error with a stable code.
