@@ -1,0 +1,1 @@
+# One repo-relative path per line for @generated files exempt from docs/009 §3.

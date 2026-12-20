@@ -28,7 +28,7 @@ JSON schema. Any UI (TUI, web) is a *consumer* of that stream, never a peer of t
 
 Headless has no user interaction, so it has no slash commands. Its command surface is a typed
 operation interface (`core.control`, issue 0004): `op id + structured args → structured result`.
-The TUI's `/name` is an interaction-layer alias (`ui.commands`, 0802) bound to those ops.
+A future external UI plugin may map a `/name` alias to those ops; UI is out of this repo's scope (docs/011).
 
 ## What we are building
 
@@ -42,9 +42,15 @@ The TUI's `/name` is an interaction-layer alias (`ui.commands`, 0802) bound to t
 - **Interoperability** that is a feature, not a checkbox: MCP, ACP, and a stable SDK, plus the
   ability to *host* the other harnesses as subagents.
 
+**Scope boundary**: this repo is core + extensions only and contains no UI design. TUI/GUI are
+future external plugins (they consume `wf.event.v1` + `wf.control.v1`) — see
+`docs/011-scope-and-boundaries.md`.
+
 ## Non-goals (v1)
 
-- Not a GUI-first product; a TUI exists but is a milestone *after* the engine and headless contract.
+- No UI in this repo: no TUI, GUI, themes, keybindings, or slash-command syntax. A future external
+  plugin may add a UI on top of the event stream and control interface.
+- Not a GUI-first product.
 - Not a plugin marketplace for untrusted third-party code. That is the DeepSeek Harness trap.
 - Not multi-provider maximalism; we target a small set of wire protocols (OpenAI-compatible chat
   completions + Responses, Anthropic Messages) behind one adapter seam.

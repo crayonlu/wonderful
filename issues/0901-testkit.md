@@ -12,6 +12,8 @@
 | blocks | #1002 |
 | labels | `area:quality`, `type:meta`, `d9` |
 
+> **Reuse-first (2026-12-20)**: 用 `wiremock`、`assert_cmd`、`insta`、`proptest`、`criterion`，不造测试框架。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 wonderful 宣称的每一项"SOTA"都由测试背书（`docs/005-testing-and-verification.md`）。若测试基座不先落地，后面所有 AC 都无从机械核对。测试基座要解决的核心问题是：**在没有真实模型的前提下，能否确定性地复现一次 agent run，并对"引擎实际发出的请求"做断言**——这是上下文正确性（compaction/replay/prefix 稳定）的唯一可靠判据。

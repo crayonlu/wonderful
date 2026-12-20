@@ -33,10 +33,10 @@ replayable session and a stable stream-json contract.
 - `0501` approvals · `0502` sandbox · `0503` rewind/checkpoint · `0504` secret redaction · `0505` credentials
 - `0601` hooks · `0602` config layering/managed policy · `0603` MCP client · `0702` ACP + JSON-RPC SDK
 
-## M6 — Quality, UX, and the SOTA proof
+## M6 — Quality and the SOTA proof
 - `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint
 - `1001` release engineering (pinned, static, signed) · `1002` benchmark & comparison harness
-- `0801` TUI (secondary; headless is primary) · `0802` TUI slash commands & palette (binds to 0004 ops)
+- UI (原 `0801`/`0802`) 已移出本仓库范围 → 未来外部 plugin（`docs/011-scope-and-boundaries.md`）
 - `0003` telemetry/observability
 
 ## Sequencing rule

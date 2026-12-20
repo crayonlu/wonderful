@@ -17,6 +17,7 @@ refs/<repo>/<path>:<line>（对 LOCK.json 的 SHA 有效）或 URL；核实不�
 | depends-on | #… / — |
 | blocks | #… / — |
 | labels | `area:…`, `type:plugin`, … |
+| 复用 (reuse) | 候选库：…；需自写：…（无则写 —） |
 
 ## 1. 背景与目标 (Problem)
 

@@ -1,5 +1,7 @@
 # Contributing to wonderful
 
+> Coding agents: read `AGENTS.md` first (hard constraints). Humans: also `docs/009` (reuse-first, file size, specs).
+
 `wonderful` is developed **spec-driven and issue-first**. No behavior lands without an issue, a
 spec, tests, and a changelog entry. The rules below are enforced by CI and review.
 

@@ -8,8 +8,8 @@ issues build toward.
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Frontends (consumers of the event stream, never peers of the engine)  │
-│   wf-cli (headless: plain/json/stream-json)   wf-tui (later)          │
-│   wf-sdk (JSON-RPC)   wf-acp (Agent Client Protocol)                  │
+│   wf-cli (headless: plain/json/stream-json)   wf-sdk (JSON-RPC)       │
+│   wf-acp (Agent Client Protocol)                                      │
 ├──────────────────────────────────────────────────────────────────────┤
 │ Orchestration                                                        │
 │   wf-engine      turn engine (step/steer/follow-up/interrupt)         │
@@ -33,6 +33,10 @@ The "kernel" is deliberately small: it defines *contracts and guarantees*, not c
 capability, including all of the orchestration layer, is a plugin implementing a kernel trait. This
 is the "everything is a plugin" half; the "everything is built-in" half is that all of these live in
 this workspace and register through one link-time inventory.
+
+**Scope**: this repo is core + extensions only; there is no UI layer here. A future external UI
+plugin can consume `wf.event.v1` / `wf.control.v1` (see `docs/011-scope-and-boundaries.md`; the old
+`ui.*` specs were moved to `issues/deferred/`).
 
 ## Plugin kinds (capability traits)
 
@@ -66,14 +70,14 @@ headless has no user interaction, so it has no slash commands. The engine's prog
 surface is `wf.control.v1`: a discoverable, schema-checked, snapshot-verified typed operation
 catalog (`op id + structured args → structured result / structured error`, issue 0004).
 CLI verbs, the JSON-RPC SDK and ACP all call the same `dispatch`.
-The TUI's `/name` (issue 0802) is an interaction-layer sugar: a static `SlashCommand → op id`
-binding; it defines no semantics and never enters the headless input path
+A UI (out of scope here, future external plugin) would render a menu and map a `/name` alias to an
+op; that binding defines no semantics and never enters the headless input path
 (`wf run --prompt "/compact"` treats `/compact` as plain text).
 
-| | Interaction layer (`ui.commands`, 0802) | Non-interactive layer (`core.control`, 0004) |
+| | UI (future external plugin; out of scope) | Non-interactive layer (`core.control`, 0004) |
 |---|---|---|
 | Form | text `/name args` + menu | `OpSpec` + JSON Schema + `dispatch` |
-| Source | builtin / skill / plugin / prompt / extension | built-in `ControlOp` plugins |
+| Source | plugin | built-in `ControlOp` plugins |
 | Role | input parsing & display only | the single source of semantics; CLI/SDK/ACP share it |
 
 ## Message & session model (invariants are types)
@@ -142,7 +146,7 @@ crates/
   wf-telemetry    # TelemetrySink
   wf-interop      # headless stream-json, sdk-jsonrpc, acp
   wf-cli          # `wf` binary (thin)
-  wf-tui          # optional TUI (later milestone)
+  # no wf-tui: UI is out of this repo's scope (docs/011); a future external plugin
 ```
 
 ## Dependency rule

@@ -23,5 +23,6 @@ a peer of the engine.
 
 ## Consequences
 
-- TUI is a later milestone (M6, `0801`) and must not own engine logic.
+- UI (TUI/GUI) is out of this repo's scope (`docs/011`): a future external plugin may consume the
+  event stream and control interface; core must not contain UI logic.
 - The event schema becomes a compatibility surface requiring versioning discipline.

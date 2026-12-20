@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 45 open issues (2026-12-20).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 43 active issues + 2 deferred (2026-12-20).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
@@ -84,12 +84,16 @@ keys (`kind.name`).
 | 0701 | `interop.headless` | Headless contract: plain/json/stream-json, exit codes, RunResult | M1 | 0104 | grok `-p`; pi rpc |
 | 0702 | `interop.acp-sdk` | ACP server + JSON-RPC SDK | M5 | 0102,0701 | dsh `acp`, `sdk`; grok `xai-acp-lib` |
 
-## UX (08xx)
+## Deferred — out-of-core (not in gate)
+
+> Scope decision 2026-12-20 (`docs/011-scope-and-boundaries.md`): this repo is core + extensions only,
+> no UI. These two specs are kept as reference for a future **external UI plugin** and do NOT count
+> toward the SOTA gate.
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
 |---|---|---|---|---|---|
-| 0801 | `ui.tui` | TUI (secondary; consumes the event stream) | M6 | 0701 | grok TUI crates; pi `packages/tui` |
-| 0802 | `ui.commands` | TUI slash commands & palette (interaction layer) | M6 | 0801, 0004 | grok slash; pi |
+| 0801 | `ui.tui` | TUI (deferred, out-of-core) | — | 0701 | grok TUI crates; pi `packages/tui` |
+| 0802 | `ui.commands` | TUI slash commands & palette (deferred, out-of-core) | — | 0801, 0004 | grok slash; pi |
 
 ## Quality & process (09xx/10xx)
 

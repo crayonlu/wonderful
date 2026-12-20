@@ -12,6 +12,8 @@
 | blocks | 0202 |
 | labels | `area:context`, `type:plugin`, `type:token-meter`, `sota:D1.4`, `sota:D5.3` |
 
+> **Reuse-first (2026-12-20)**: token 估算用 `tiktoken-rs` / `tokenizers`，不手写。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 上下文窗口占用必须有一个**单一、可校准**的读数，否则 0202 的触发点、prune 起点、状态栏百分比、`/cost` 会各算各的。参考实现普遍用 `bytes/4` 粗估（grok `estimate_tokens` 明写 bytes/4，`refs/grok-build/crates/codegen/xai-token-estimation/src/lib.rs:3-21`；pi `estimateTokens` 用 `chars/4`，`refs/pi/packages/coding-agent/src/core/compaction/compaction.ts:298-349`）。对中英混合文本（UTF-8 每汉字 3 字节）固定 `chars/4` 会系统性低估，所以目标：

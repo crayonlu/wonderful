@@ -18,6 +18,13 @@ wonderful is built spec-first. The **issue is the spec**. Code is an implementat
 Precedence when documents conflict: **ADR > docs/00x > issue > code comment**. An issue may tighten
 a doc but may not contradict a doc without a new ADR.
 
+**Pre-development gates** (2026-12-20, see `docs/009`):
+- Every implementation proposal must answer the **reuse question** (library candidates, or why
+  nothing fits) before code; no hand-written protocol/search/parser code.
+- Every file obeys the **file-size budget** (`docs/009` §3).
+- UI is out of scope: only core + extensions (`docs/011`); UI is a future external plugin.
+- External protocol behavior must cite the current official spec (`docs/010`).
+
 ## The issue is a spec — required sections
 
 Every `issues/NNNN-*.md` has these sections, in this order (CI validates presence, see

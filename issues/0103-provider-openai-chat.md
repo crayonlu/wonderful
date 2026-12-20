@@ -12,6 +12,8 @@
 | blocks | #0102 |
 | labels | `area:provider`, `type:plugin`, `D4.1` |
 
+> **Reuse-first (2026-12-20)**: 不重写 wire 协议 / SSE / 重试 / usage 解析。`Provider` 只对现成 SDK（候选 `async-openai` / `anthropic` / `genai`）做 <300 行薄适配；§2–§7 的细节是对该库行为的验收标准。见 `docs/009-engineering-standards.md`、`docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 Provider 是唯一的网络出口，也是故障最集中的地方。可观察故障：SSE 半包或坏 UTF-8 导致整条流被丢弃；429 配额耗尽仍指数退避重试，用户等待数分钟；工具参数含裸控制字符或截断 JSON，模型反复收到同一错误；不同 wire 协议（chat-completions / responses / anthropic messages）各写一套适配，usage 字段口径不一致；模型目录随上游变化，已退役模型仍被选中。

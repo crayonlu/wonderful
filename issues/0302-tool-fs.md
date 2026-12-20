@@ -12,6 +12,8 @@
 | blocks | #0503 |
 | labels | `area:tools`, `type:plugin`, `D3.1` |
 
+> **Reuse-first (2026-12-20)**: diff 用 `similar`/`diffy`，不手写 diff。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 模型改文件的失败模式是可观测的：`old_string` 因 CRLF/LF 差异或尾随空格不匹配而“找不到”；文件里有两处 `foo` 而模型只想改一处却被无提示地全改；多编辑块互相重叠导致半写；两个并行工具调用（或 edit+write）对同一文件的竞争让后写覆盖先写；模型照抄 `read` 输出的行号前缀导致 `edit` 永远匹配失败；路径经 `..`、symlink 或 `/tmp` 与 `/private/tmp` 两种拼写逃出工作区或绕过串行化。本 issue 定义 `tool.fs` 插件：`read`（1 基行号、`offset/limit`、图片、PDF 页）、`write`、`edit`（exact → CRLF → Unicode → 空白 → 缩进 → 行号六层匹配、`edits[]` 原子应用、`replace_all`），以及按等价路径收敛的路径锁与越界/不存在的明确错误（`WF3xxx`）。目标维度：D3.1。

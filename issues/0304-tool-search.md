@@ -12,6 +12,8 @@
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D3` |
 
+> **Reuse-first (2026-12-20)**: 直接用 `ignore` + `globset` + `grep-searcher` + `grep-regex`（ripgrep 生态），不手写 grep/遍历。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 模型探索仓库的三种基本检索——文件模式匹配（glob）、内容检索（grep + 上下文行）、目录列举（list_dir）——在多数 harness 里分别是 `find`/`fd`、`rg` 子进程和 `list_dir` 树遍历的薄包装，共同的问题是可观测的：输出不尊重 `.gitignore` 把 `node_modules`/`target` 扫进上下文；grep 没有 `-A/-B/-C` 上下文、无 `output_mode`（content vs files_with_matches vs count），结果条数被硬截断却不告诉模型；结果排序随文件系统遍历顺序抖动导致 replay 不确定；大仓库一次 list_dir 直接吐几十万行；glob 返回顺序不稳定让模型依赖“第一个匹配”。本 issue 定义 `tool.search` 插件：全部检索尊重 `.gitignore`（含嵌套 repo 边界与可配置的 `respect_gitignore` 开关）；grep 支持 `-A/-B/-C`、`-i`、`multiline`、`output_mode` 三态、`head_limit` 与每行长度上限；结果按 `(path, line)` 稳定排序；glob 路径匹配稳定；大输出走 #0308 的 shaping 与 spill。目标维度：D3。

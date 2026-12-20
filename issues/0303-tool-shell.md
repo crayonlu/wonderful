@@ -12,6 +12,8 @@
 | blocks | #0401 |
 | labels | `area:tools`, `type:plugin`, `D3.2` |
 
+> **Reuse-first (2026-12-20)**: 用 `tokio::process` + `nix`（进程组/信号），不手写进程管理。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 shell 是 harness 里最危险、也最容易挂死的工具：前台命令跑 5 分钟把 turn 卡住；`kill` 只杀 shell 自己的 pid，子进程成为孤儿继续占端口；`subprocess` 的 pipe 被后台子进程继承导致 `wait` 永不返回；输出 100MB 把上下文冲爆；命令以 `&` 结尾和内置后台机制并存产生两套任务模型；重定向/管道下的进程组边界不清。本 issue 定义 `tool.shell` 插件：前台 60s 自动转后台并返回 job id；强制进程组 kill（先 SIGTERM，宽限后 SIGKILL，配合 `WaitDelay` 防 pipe 挂死）；显式硬超时；24KB 头尾截断+落盘；有界 job 表（满时只淘汰已完成 job，绝不丢运行中 job）；`wait_job`/`stop_job` 控制工具；`cwd`/`env` 契约。目标维度：D3.2。

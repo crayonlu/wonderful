@@ -12,6 +12,8 @@
 | blocks | 0003, 0102, 0103, 0301, 0401, 0501, 0502, 0505, 0602 |
 | labels | `area:kernel`, `type:plugin`, `priority:P0`, `status:proposed` |
 
+> **Reuse-first (2026-12-20)**: 用 `serde` + `toml` + `schemars`，不手写解析/schema。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标 (Problem)
 
 插件注册表（0001）解决"哪些插件存在、如何被启用"，但**启用的输入**是一份配置。

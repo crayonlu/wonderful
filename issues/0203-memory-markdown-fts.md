@@ -12,6 +12,8 @@
 | blocks | 0204 |
 | labels | `area:memory`, `type:plugin`, `type:memory-store`, `sota:D1.4` |
 
+> **Reuse-first (2026-12-20)**: SQLite FTS5 用 `rusqlite`（bundled），不手写索引。见 `docs/012-library-decisions.md`。
+
 ## 1. 背景与目标
 
 模型自发写“记忆”是长期会话里最容易产生隐性错误的路径：写进去的是错的、用户看不见、下个会话被悄悄注入 prompt。参考里要么模型直接写文件（Claude Code，无审核），要么由后台“dream”自动归纳（grok，用户最终看到的是空模板，本地先验 `~/Code/pi-go/docs/04-context-and-lifecycle-design.md` §1.1）。目标：

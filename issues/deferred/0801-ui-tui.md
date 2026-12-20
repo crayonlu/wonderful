@@ -1,5 +1,7 @@
 # 0801 — ui.tui: TUI（消费事件流，不拥有引擎逻辑）
 
+> **deferred — out-of-core（2026-12-20）**：本仓库范围是 core + extensions，不做 UI（`docs/011-scope-and-boundaries.md`）。本 issue 保留作未来 **外部 UI 插件** 的参考设计，不计入 `docs/006` SOTA 门禁。
+
 | 字段 | 值 |
 |---|---|
 | ID | 0801 |
@@ -7,7 +9,7 @@
 | 插件类型 (PluginKind) | Frontend (TUI event-stream consumer) |
 | 里程碑 | M6 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | deferred (out-of-core) |
 | depends-on | #0701 |
 | blocks | #0802 |
 | labels | `area:ux`, `type:plugin`, `d9` |

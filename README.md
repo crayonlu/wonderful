@@ -45,6 +45,11 @@ must match or beat.
 - Verification & test strategy: [`docs/005-testing-and-verification.md`](docs/005-testing-and-verification.md)
 - The full backlog, one plugin per issue: [`issues/index.md`](issues/index.md)
 
+## Read this first
+
+- Coding agents: [`AGENTS.md`](AGENTS.md) — the hard constraints (reuse-first, file-size budget, no UI, spec-first).
+- Humans: `docs/000` → `001` → `002` → `003` → `004` → `009` → `010` → `011` → `006` → `issues/index.md`.
+
 ## Status
 
 This repository is at **day 0**: architecture, plugin taxonomy, and a research-grounded issue
@@ -57,10 +62,12 @@ reference-analysis, a Rust design, a verification plan, test plan, acceptance cr
 wonderful/
 ├── Cargo.toml              # Rust workspace (single crate during bootstrap)
 ├── crates/wonderful/       # `wf` binary + lib (stub until issues land)
-├── docs/                   # vision, philosophy, architecture, plugin ABI, SOTA scorecard, ADRs
-├── issues/                 # one plugin = one issue (the backlog)
+├── docs/                   # 000–012: vision, philosophy, architecture, plugin ABI, standards, ADRs
+├── issues/                 # one plugin = one issue (the backlog, 43 active)
+│   └── deferred/           # 0801/0802 UI specs (out-of-core, future external plugin)
+├── specs/                  # external spec lock (SPEC_LOCK.json)
 ├── refs/                   # pinned reference sources (gitignored; see refs/README.md)
-├── scripts/                # repo automation (issue filing, label bootstrap)
+├── scripts/                # repo automation (issue filing, lint, file-size gate)
 └── .github/                # CI, PR/issue templates
 ```
 
