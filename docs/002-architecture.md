@@ -136,6 +136,7 @@ internal/
   wftool        # 0301: ToolRegistry pipeline + tool.registry plugin
   wfshell       # 0303: shell/jobs plugin
   wfsearch      # 0304: grep/glob/list_dir/fuzzy plugin
+  wfplan        # 0305: todo state + plan Gate/Guard
   wfprovider    # universal Provider over goai (13 wire families)
   wfengine      # default TurnEngine
   wfsession     # SessionStore (jsonl + replay + migrations)

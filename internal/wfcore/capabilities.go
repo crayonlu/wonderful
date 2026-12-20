@@ -158,6 +158,11 @@ type ToolRegistrar interface {
 	Register(name string, tool Tool) error
 }
 
+// ToolGuardSetter lets a plan/todo plugin install a pre-execution write guard.
+type ToolGuardSetter interface {
+	SetWriteGuard(func(context.Context, ToolCall, Tool) error)
+}
+
 // ContextEngine combines the context-window services: compaction, token metering
 // and prompt assembly.
 type ContextEngine interface {

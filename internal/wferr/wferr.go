@@ -73,6 +73,13 @@ const (
 	WF3402 WFCode = "WF3402" // search: path outside workspace
 	WF3403 WFCode = "WF3403" // search: backend unavailable
 	WF3404 WFCode = "WF3404" // search: output spill failed
+
+	WF3501 WFCode = "WF3501" // todo: duplicate id
+	WF3502 WFCode = "WF3502" // todo: empty content
+	WF3601 WFCode = "WF3601" // plan: illegal transition
+	WF3602 WFCode = "WF3602" // plan: write blocked
+	WF3603 WFCode = "WF3603" // plan: invalid plan.md
+	WF3604 WFCode = "WF3604" // plan: approval required
 )
 
 // WFError is a typed, actionable error with a stable code.

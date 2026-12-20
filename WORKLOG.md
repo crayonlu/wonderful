@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement 0304 tool.search
+## 2026-12-20 — Grok — Implement 0305 tool.todo (Gate/Guard/todo)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: internal/wfplan explicit PlanGate Off→Planning→Awaiting→Approved/Rejected, tool-layer Guard WF3602, todo merge/replace + duplicate WF3501 + in_progress warning, plan.md validation, enter/exit/status tools; guard installed via ToolGuardSetter into tool.registry; tests/wfplan (state machine, guard, todo, plan file, registry integration).
+- Verified: go test ./tests/wfplan green; AC-01/02/04/05 ✅; AC-03/06 backfilled (0701/0105).
+- Next: 0306 ask.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: internal/wfsearch grep (output modes/context/multiline/head limit), glob doublestar, list_dir budget BFS, fuzzy filename search with degraded fallback, gitignore/.ignore walk, stable sorting; tool.search plugin registers grep/glob/list_dir/filename_search; tests/wfsearch.
 - Verified: go test ./tests/wfsearch green; check lints.

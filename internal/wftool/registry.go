@@ -22,6 +22,7 @@ type Options struct {
 	Shape       func(*wfcore.ToolResult) *wfcore.ToolResult
 	Redact      func(string) string
 	PreExecute  func(context.Context, wfcore.ToolCall) error
+	Guard       func(context.Context, wfcore.ToolCall, wfcore.Tool) error
 	Telemetry   func(name string, d time.Duration, isError bool)
 }
 
@@ -80,6 +81,13 @@ func (r *Registry) KnownNames() []string {
 	return out
 }
 
+// SetWriteGuard installs the plan/write guard (called during plugin Init).
+func (r *Registry) SetWriteGuard(fn func(context.Context, wfcore.ToolCall, wfcore.Tool) error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.opts.Guard = fn
+}
+
 // ExecuteBatch runs calls and returns results in call-index order.
 func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([]wfcore.ToolResult, error) {
 	results := make([]wfcore.ToolResult, len(calls))
@@ -99,6 +107,12 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 		if !ok {
 			results[i] = r.errResult(call, wfcore.WF3002, unknownMessage(call.Name, r.KnownNames()))
 			continue
+		}
+		if r.opts.Guard != nil {
+			if err := r.opts.Guard(ctx, call, tool); err != nil {
+				results[i] = r.errResult(call, wfcore.CodeOf(err), err.Error())
+				continue
+			}
 		}
 		if r.opts.PreExecute != nil {
 			if err := r.opts.PreExecute(ctx, call); err != nil {
