@@ -30,14 +30,26 @@ const (
 	StopAborted StopReason = "aborted"
 )
 
-// Content is one text content block.
+// Content is one canonical content block. It is a superset of what every wire
+// family can produce: text, image/file/audio media, refusal, and an opaque
+// provider-options bag for family-specific fields we only pass through.
 type Content struct {
-	Text string `json:"text"`
+	Type            string         `json:"type,omitempty"` // text | image | file | audio | refusal | reasoning | unknown
+	Text            string         `json:"text,omitempty"`
+	MediaType       string         `json:"media_type,omitempty"`
+	Data            []byte         `json:"data,omitempty"`
+	URL             string         `json:"url,omitempty"`
+	Filename        string         `json:"filename,omitempty"`
+	ProviderOptions map[string]any `json:"provider_options,omitempty"`
 }
 
-// AssistantBlock is one block of assistant content.
+// AssistantBlock is one block of assistant content (text, reasoning/thinking,
+// refusal, ...). Signature carries Anthropic/Bedrock thinking signatures.
 type AssistantBlock struct {
-	Text string `json:"text,omitempty"`
+	Type            string         `json:"type,omitempty"`
+	Text            string         `json:"text,omitempty"`
+	Signature       string         `json:"signature,omitempty"`
+	ProviderOptions map[string]any `json:"provider_options,omitempty"`
 }
 
 // JsonValue is a raw JSON value (tool arguments).
@@ -85,11 +97,21 @@ type ItemSummary struct {
 	Text      string `json:"text"`
 }
 
+// ItemUnknown is the forward-compatible escape hatch: an unknown provider block is
+// carried verbatim (provider + kind + raw JSON), never dropped.
+type ItemUnknown struct {
+	Provider string          `json:"provider"`
+	Kind     string          `json:"kind"`
+	Raw      json.RawMessage `json:"raw"`
+	Gen      Generation      `json:"gen"`
+}
+
 func (ItemUser) item()       {}
 func (ItemAssistant) item()  {}
 func (ItemToolCall) item()   {}
 func (ItemToolResult) item() {}
 func (ItemSummary) item()    {}
+func (ItemUnknown) item()    {}
 
 // Message is the canonical message type used everywhere downstream.
 type Message = Item

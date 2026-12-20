@@ -21,6 +21,9 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 |---|---|---|
 | Platform | stdlib `net/http`, `context`, `log/slog` | no runtime dependency |
 | OpenAI API | `github.com/openai/openai-go` | **official SDK** |
+| Message/wire multi-provider adapter | `github.com/zendev-sh/goai` (chosen, ADR 0004) | 25+ providers, `provider.Message/Part`, MIT |
+| Google Gemini API | `google.golang.org/genai` | official SDK |
+| Amazon Bedrock | `github.com/aws/aws-sdk-go-v2/service/bedrockruntime` | official SDK |
 | Anthropic API | `github.com/anthropics/anthropic-sdk-go` | **official SDK** |
 | SSE framing | SDK's own stream; else `github.com/r3labs/sse/v2` | never hand-write |
 | JSON | stdlib `encoding/json` | |
@@ -44,8 +47,9 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 
 ## Modules explicitly "do not write yourself"
 
-- **Model adapter** (0103): official Go SDKs + `encoding/json`; Provider is type normalisation and a
-  thin adapter.
+- **Model adapter** (0103): use `github.com/zendev-sh/goai` (ADR 0004) for multi-provider
+  message/wire normalisation; official vendor SDKs are the fallback. `internal/wfcore/message` is
+  the canonical model only; wire shapes stay inside the Codec adapter.
 - **Tool search** (0304): stdlib `WalkDir` + `doublestar` + `go-gitignore`.
 - **Tool edit diff** (0302): `go-diff` / `go-difflib`.
 - **memory/session FTS** (0203/0204): `modernc.org/sqlite` FTS5 (no hand-rolled index).

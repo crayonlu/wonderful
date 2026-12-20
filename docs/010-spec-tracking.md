@@ -11,12 +11,25 @@ official documentation** and record the retrieval date.
 |---|---|---|
 | OpenAI API | <https://platform.openai.com/docs/api-reference> | Responses API (the recommended new-project entry) and Chat Completions wire, SSE, usage, reasoning |
 | Anthropic API | <https://docs.anthropic.com/en/api/messages> | Messages API, streaming events, cache usage |
+| Google Gemini API | <https://ai.google.dev/gemini-api/docs> | generateContent contents/parts, systemInstruction, function calls |
+| Google Vertex AI | <https://cloud.google.com/vertex-ai/generative-ai/docs> | same Gemini shape on Vertex |
+| Amazon Bedrock Converse | <https://docs.aws.amazon.com/bedrock/latest/userguide/converse-chat.html> | Converse Stream message blocks, toolUse/toolResult |
+| Mistral API | <https://docs.mistral.ai/> | Mistral Conversations message shape |
+| Cohere API | <https://docs.cohere.com/> | Chat v2 message/tool_calls |
+| Ollama API | <https://github.com/ollama/ollama/blob/main/docs/api.md> | /api/chat message shape |
 | MCP | <https://modelcontextprotocol.io/specification> | JSON-RPC methods, tools, initialise handshake |
 | ACP | <https://agentclientprotocol.com/> | session/*, session/update, permission requests |
 | JSON-RPC 2.0 | <https://www.jsonrpc.org/specification> | request/response/notification error codes |
 | JSON Schema | <https://json-schema.org/draft/2020-12> | tool args schema / OpSpec |
 | Server-Sent Events | WHATWG HTML §9.2.6 `text/event-stream` | SSE framing, reconnect |
 | AGENTS.md | <https://agents.md/> | this repo's AGENTS.md convention |
+
+**Wire-format family list**: the complete fixed list is `message.AllWireFormats()` (13 families at 2026-12-20):
+`openai-completions`, `openai-responses`, `azure-openai-responses`, `openai-codex-responses`,
+`anthropic-messages`, `bedrock-converse-stream`, `google-generative-ai`, `google-vertex`,
+`google-interactions`, `mistral-conversations`, `pi-messages`, `ollama-chat`, `cohere-v2`.
+Source of the first 11: `refs/pi/packages/ai/src/types.ts:68`–`:78` (`KnownApi`). Wire adapters
+come from an existing SDK (`docs/adr/0004-message-normalization-library.md`, `zendev-sh/goai`).
 
 ## Rules
 

@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement issue 0101 core.message (canonical message model)
+## 2026-12-20 — Grok — 0101 wire-format matrix complete + use goai adapter (no wheel)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: expanded message.WireFormat to all 13 current families (openai-completions/responses/azure/codex, anthropic, bedrock-converse, google-generative-ai/vertex/interactions, mistral, pi-messages, ollama, cohere-v2) + AllWireFormats(); enriched canonical Content/AssistantBlock/ItemUnknown for all shapes; added goai bridge internal/wfcore/message/goai_bridge.go; ADR 0004 picks github.com/zendev-sh/goai v0.11.0 (MIT, 25+ providers) as wire adapter substrate; docs 010/012 updated; 2 new tests.
+- Verified: go test -race ./... 52 passed 11 packages; go vet/gofmt/check-issues/check-docs(737)/check-file-size OK.
+- Next: same.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: new internal/wfcore/message package: canonical Message/Item sum type, SystemPrompt frozen bytes, TurnBuilder (pairing; WF4001), ValidateTurn/IsPaired, Project (pure; never drops), Generation validation (WF4004), Codec interface + registry (canonical wire boundary), ErrorToolResult; WF4001-4004 new codes; updated 0101 for no-drop + unified Codec + code-range fix; tests/wfmessage (10 tests).
 - Verified: go test -race ./... 50 passed in 11 packages; go vet/gofmt/check-issues/check-docs/check-file-size OK.

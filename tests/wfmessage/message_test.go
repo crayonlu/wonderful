@@ -8,6 +8,7 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
+	goaiprovider "github.com/zendev-sh/goai/provider"
 )
 
 func toolCall(id string, gen message.Generation) message.ItemToolCall {
@@ -205,3 +206,47 @@ func (c stubCodec) Decode([]byte) ([]message.Message, error) {
 	return append([]message.Message{}, c.out...), nil
 }
 func (c stubCodec) Encode(msgs []message.Message) ([]byte, error) { return json.Marshal(msgs) }
+
+func TestAllWireFormatsCoverMajorFamilies(t *testing.T) {
+	all := message.AllWireFormats()
+	if len(all) < 13 {
+		t.Fatalf("only %d wire formats: %v", len(all), all)
+	}
+	want := []message.WireFormat{
+		message.WireOpenAIChatCompletions, message.WireOpenAIResponses, message.WireAnthropicMessages,
+		message.WireBedrockConverse, message.WireGoogleGenerativeAI, message.WireGoogleVertex,
+		message.WireGoogleInteractions, message.WireMistralConversations, message.WireOllamaChat,
+		message.WireCohereV2, message.WireOpenAICodexResponses, message.WireAzureOpenAIResponses,
+	}
+	have := map[message.WireFormat]bool{}
+	for _, f := range all {
+		have[f] = true
+	}
+	for _, f := range want {
+		if !have[f] {
+			t.Fatalf("missing wire format %q", f)
+		}
+	}
+}
+
+func TestGoAIBridgeIsThinCanonicalMapping(t *testing.T) {
+	// goai's provider.Message is the external multi-provider contract (ADR 0004).
+	// The bridge only maps fields; the canonical result is our Message sum type.
+	m := goaiprovider.Message{
+		Role: goaiprovider.RoleAssistant,
+		Content: []goaiprovider.Part{
+			{Type: goaiprovider.PartText, Text: "hello"},
+			{Type: goaiprovider.PartToolCall, ToolCallID: "call_1", ToolName: "read_file", ToolInput: json.RawMessage(`{}`)},
+		},
+	}
+	msgs, err := message.FromGoAIMessage(m, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msgs) != 2 {
+		t.Fatalf("got %d msgs, want 2", len(msgs))
+	}
+	if _, ok := msgs[1].(message.ItemToolCall); !ok {
+		t.Fatalf("second msg is %T, want ItemToolCall", msgs[1])
+	}
+}

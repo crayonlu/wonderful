@@ -21,6 +21,27 @@
 **统一消息接口（2026-12-20 用户澄清）**：本包是所有下游唯一认识的 **canonical 消息格式**——`Message` / `Conversation`。上游无论来自 OpenAI-compatible 还是 Anthropic Messages 等 wire 格式，都只在 `Codec` 适配器里 decode 成 canonical；任何下游模块（0102 引擎、0103 Provider、0104 事件、0105 会话、0202 压缩）只读写 canonical 类型，不得泄漏 provider-native 结构。
 **只做解析与传递**：本 issue 不实现丢弃、过滤、改序、压缩或总结；这些属于 0202 及以后的事。`Project` 对给定 log 逐项照传，绝不 drop；遇到不合法输入返回错误。
 
+**当前 wire 格式矩阵（全量，2026-12-20，`message.AllWireFormats()`）**：`openai-completions`、`openai-responses`、`azure-openai-responses`、`openai-codex-responses`、`anthropic-messages`、`bedrock-converse-stream`、`google-generative-ai`、`google-vertex`、`google-interactions`、`mistral-conversations`、`pi-messages`、`ollama-chat`、`cohere-v2`（前 11 项来自 `refs/pi/packages/ai/src/types.ts:68`–`:78` 的 `KnownApi`；Ollama/Cohere 是 pi 之外的既有 wire）。**一个不能少**；`AllWireFormats()` 返回此清单，每个 family 必须有 Codec 承载。
+
+| wire family | 代表提供方 | canonical 必须承载的差异 |
+|---|---|---|
+| `openai-completions` | OpenAI Chat Completions + OpenAI-compatible（DeepSeek、Groq、Together、Fireworks、xAI、OpenRouter、vLLM…） | role=system/developer/user/assistant/tool；`assistant.tool_calls[].function.arguments` 是 JSON **字符串**；`tool_call_id` |
+| `openai-responses` | OpenAI Responses | input items: message / function_call(`call_id`) / function_call_output / reasoning(`encrypted_content`)；content: input_text/input_image/output_text/refusal |
+| `azure-openai-responses` | Azure OpenAI Responses | 同 responses 形状的 Azure 变体 |
+| `openai-codex-responses` | OpenAI Codex Responses | 同 responses 的 Codex 变体 |
+| `anthropic-messages` | Anthropic Messages | 顶层 `system`；blocks: text/image/tool_use(id,name,input 对象)/tool_result(tool_use_id,content,is_error)/thinking(signature)/redacted_thinking |
+| `bedrock-converse-stream` | Amazon Bedrock Converse | blocks: text/image/document/toolUse(toolUseId)/toolResult/reasoningContent；system 列表 |
+| `google-generative-ai` | Google Gemini | `contents` role=user/model；parts text/inlineData/fileData/functionCall（**无 id→必须合成 id**）/functionResponse/thought；`systemInstruction` |
+| `google-vertex` | Google Vertex AI | 同 Gemini 形状 |
+| `google-interactions` | Google Interactions API | stateful steps/part 形状（新） |
+| `mistral-conversations` | Mistral Conversations | 自有 conversations 形状 |
+| `pi-messages` | pi 内部 transcript | 非 provider wire（对照用） |
+| `ollama-chat` | Ollama `/api/chat` | role/content/tool_calls 形状 |
+| `cohere-v2` | Cohere Chat v2 | role/content/tool_calls/tool_call_id |
+
+统一模型必须无损承载：text/image/file/audio/refusal/reasoning，任何 family 特有字段进 `ProviderOptions`，未知块走 **`ItemUnknown{Provider,Kind,Raw}` 原样透传（不丢）**。
+**实现不造轮子**：wire 适配见 `docs/adr/0004-message-normalization-library.md` — 用 `github.com/zendev-sh/goai` v0.11.0（MIT，25+ providers，`provider.Message/Part`）做 substrate；`message/goai_bridge.go` 只做字段级映射，per-vendor SDK 为 fallback；禁止手写 wire。
+
 ## 2. 参考实现剖析
 
 - **pi**：`refs/pi/packages/ai/src/types.ts:470` 定义 `ToolCall`，其 `id: string` 在 `:472`，参数非法时设置 `argumentsError`（`:482`）并把 `arguments` 置为 `{}`。消息联合 `Message = SystemMessage | UserMessage | AssistantMessage | ToolResultMessage` 在 `:691`；`ToolResultMessage` 用 `toolCallId` 关联（`:675`）并带 `isError: boolean`（`:683`）。`SystemMessage` 在 `:593`，其注记说明 system 消息可分批出现、重放所有 system 消息得到当前 prompt 与工具集（`:585`–`:592`）。`AssistantMessage.stopReason` 在 `:631`，取值集合含 `length`/`toolUse`/`error`/`aborted`（`:521`）。关键的容错实践：输出被 token 上限截断时，`failToolCallsFromTruncatedMessage()` 对每个调用都生成错误结果（`refs/pi/packages/agent/src/agent-loop.ts:480`–`:513`），`createToolResultMessage()` 把 `content` 为 null 的第三方工具结果归一化为 `[]`，避免脏值进入会话与 Provider 载荷（`:933`–`:945`）。并行执行时结果按 assistant 源序发出而非完成序（`refs/pi/packages/agent/src/types.ts:43`–`:46`）。
@@ -138,7 +159,7 @@ type Codec interface {
 | AC-0101-03 | `SystemPrompt` 构造后 `System.Bytes()` 逐字节稳定（外部改原 slice 不影响） | `message::tests::system_prefix_bytes_stable_across_summary` | ✅ |
 | AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id | `proptest::no_orphan_tool_calls_over_random_histories` | ✅ |
 | AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息 | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls` | ✅ |
-| AC-0101-06 | 下游只接受 canonical `message.Message`；OpenAI-compatible / Anthropic `Codec` decode 成同一 canonical，无 provider-native 类型泄漏；`Project` 不丢项（输入项数 == 输出项数） | `message::tests::codec_canonical_roundtrip`、`message::tests::project_never_drops_items` | ✅ |
+| AC-0101-06 | 下游只接受 canonical `message.Message`；`AllWireFormats()` 全部 13 个 family 都有 Codec 承载、decode 成同一 canonical，无 provider-native 类型泄漏；`Project` 不丢项（输入项数 == 输出项数） | `message::tests::codec_canonical_roundtrip`、`message::tests::all_wire_formats_cover_major_families`、`message::tests::project_never_drops_items` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

@@ -64,6 +64,8 @@ func generationOf(it Item) (Generation, bool) {
 		return v.Gen, true
 	case ItemToolResult:
 		return v.Gen, true
+	case ItemUnknown:
+		return v.Gen, true
 	default:
 		return 0, false
 	}
