@@ -76,7 +76,7 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `bench::test_runs_targets_same_scenario` | ⬜ |
+| AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `bench::test_runs_targets_same_scenario` | ✅ |
 | AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/go_version）与各指标数值/单位 | `bench::test_result_schema_has_machine_info` | ✅ |
 | AC-1002-3 | `wf` 冷启动 < 100 ms、TTFT overhead < 30 ms（宽松上限，记录趋势） | `bench::test_cold_start_and_ttft_bounds` | ✅ |
 | AC-1002-4 | 采集 50 回合峰值 RSS 与并发退化点（1→N 子代理 p95 倍率） | `bench::test_peak_rss_and_concurrency` | ⬜ |
@@ -103,5 +103,5 @@
 
 - 风险：跨机绝对毫秒不可比，导致"beats"结论被质疑。缓解：结果文件带完整机器信息，scorecard 引用同机对比或明确标注跨机；绝对指标仅用宽松上限，趋势与相对倍率为准（对齐本地先验的 CI 经验）。
 - 风险：参考目标（claude/codex）不可脚本化或被限流。缓解：`skipped` + 原因，不阻塞；能跑的目标即可构成对比矩阵。
-- 进度（2026-12-20）：`scripts/bench.sh` + `cmd/wfbench` 已落地；结果 `benchmarks/results/2026-12-20-*.json`；wf 冷启动/TTFT overhead 已测，grok 参考冷启动可测；50 回合 RSS/并发要等 0102/0401，D5 beats 引用待补。
+- 进度（2026-12-20）：`scripts/bench.sh` + `cmd/wfbench` 已落地；结果 `benchmarks/results/2026-12-20-253d4e3.json`；wf cold_start=4.18ms / TTFT overhead=0.10ms，grok=7.23ms（同机同 `--version` 场景）。AC-01/02/03/06 ✅；AC-04（50 回合 RSS/并发）等 0102/0401，AC-05（D5 beats 引用）待补。
 - 回滚：`bench` 是 CI/发布工具，不影响运行时；某指标若长期不稳定，降级为"记录不门禁"并开 issue 修场景。后续项：把压缩 retained-fact recall 的脚本化打分（`docs/005:80`）接入，覆盖 D1.4/D3.4 的量化对比。
