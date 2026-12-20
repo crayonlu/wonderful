@@ -59,3 +59,62 @@ func contentFromGoAIPart(p provider.Part) Content {
 		ProviderOptions: p.ProviderOptions,
 	}
 }
+
+// ToGoAIMessages converts canonical messages to goai's unified wire input.
+// It is the outbound half of the same thin field mapping; no provider-specific
+// JSON is built here.
+func ToGoAIMessages(msgs []Message) ([]provider.Message, error) {
+	out := make([]provider.Message, 0, len(msgs))
+	for _, it := range msgs {
+		pm, err := ToGoAIMessage(it)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, pm)
+	}
+	return out, nil
+}
+
+// ToGoAIMessage maps one canonical item to one goai provider.Message.
+func ToGoAIMessage(it Message) (provider.Message, error) {
+	switch v := it.(type) {
+	case ItemUser:
+		return provider.Message{Role: provider.RoleUser, Content: contentToGoAIParts(v.Content)}, nil
+	case ItemAssistant:
+		parts := make([]provider.Part, 0, len(v.Content))
+		for _, b := range v.Content {
+			pt := provider.PartText
+			if b.Type == "reasoning" {
+				pt = provider.PartReasoning
+			}
+			parts = append(parts, provider.Part{Type: pt, Text: b.Text})
+		}
+		return provider.Message{Role: provider.RoleAssistant, Content: parts}, nil
+	case ItemToolCall:
+		return provider.Message{Role: provider.RoleAssistant, Content: []provider.Part{{
+			Type: provider.PartToolCall, ToolCallID: string(v.ID), ToolName: v.Name, ToolInput: v.Arguments,
+		}}}, nil
+	case ItemToolResult:
+		textParts := make([]provider.Part, 0, len(v.Content))
+		for _, c := range v.Content {
+			textParts = append(textParts, provider.Part{Type: provider.PartToolResult, ToolCallID: string(v.ID), ToolOutput: c.Text})
+		}
+		return provider.Message{Role: provider.RoleTool, Content: textParts}, nil
+	case ItemUnknown:
+		return provider.Message{}, fmt.Errorf("message: ItemUnknown(%s/%s) has no goai mapping", v.Provider, v.Kind)
+	default:
+		return provider.Message{}, fmt.Errorf("message: item %T is not wire-mappable", it)
+	}
+}
+
+func contentToGoAIParts(cs []Content) []provider.Part {
+	out := make([]provider.Part, 0, len(cs))
+	for _, c := range cs {
+		pt := provider.PartType(c.Type)
+		if pt == "" {
+			pt = provider.PartText
+		}
+		out = append(out, provider.Part{Type: pt, Text: c.Text, URL: c.URL, MediaType: c.MediaType, Filename: c.Filename, ProviderOptions: c.ProviderOptions})
+	}
+	return out
+}

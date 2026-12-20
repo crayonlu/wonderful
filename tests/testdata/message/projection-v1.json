@@ -1,0 +1,42 @@
+[
+  {
+    "id": "u1",
+    "content": [
+      {
+        "type": "text",
+        "text": "hello"
+      }
+    ],
+    "gen": 1
+  },
+  {
+    "id": "a1",
+    "content": [
+      {
+        "type": "text",
+        "text": "hi"
+      }
+    ],
+    "stop": "end_turn",
+    "gen": 1
+  },
+  {
+    "id": "call_1",
+    "name": "read_file",
+    "arguments": {
+      "path": "README.md"
+    },
+    "gen": 2
+  },
+  {
+    "id": "call_1",
+    "content": [
+      {
+        "type": "text",
+        "text": "ok"
+      }
+    ],
+    "is_error": false,
+    "gen": 2
+  }
+]

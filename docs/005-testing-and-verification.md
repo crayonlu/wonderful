@@ -19,6 +19,11 @@ Verification is how we earn the word "SOTA". Every AC row maps to one of the lay
 
 CI runs L1–L5 on every PR, L6–L7 on PRs touching runtime/context/tools, L8 nightly + on release.
 
+Live smoke (opt-in): `tests/wfmessage/live_test.go` is env-gated by `WF_LIVE_BASE_URL`,
+`WF_LIVE_API_KEY`, `WF_LIVE_MODEL` and runs against **only `qiniu/conatus-free`**. It proves the
+Provider's `OnRequest` message list equals `message.Project()` output. It is skipped in CI.
+
+
 ## The fake provider (foundation of headless tests)
 
 A local SSE server implementing OpenAI chat-completions and Anthropic Messages wire formats, driven

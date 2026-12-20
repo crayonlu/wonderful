@@ -138,16 +138,17 @@ type Codec interface {
 
 ## 5. 验证方法
 
-用 L1 单测覆盖 builder 状态机与 `Project()` 的四个不变量；用 L7 fuzz 随机生成工具调用/结果序列（含乱序、重复、错误、缺失），断言投影中无 orphan、无重复；用 L5 golden 固定一组历史字节。核心断言："对任意生成的调用序列，`IsPaired(Project(log))` 为真或返回 `WF4001`"。另测 `Codec` 的 canonical 出入口（OpenAI-compatible 与 Anthropic 两种 wire 都只能 decode 成同一 canonical），以及 **Project 不丢项**：输入多少项输出多少项。
+用 L1 单测覆盖 builder 状态机与 `Project()` 的四个不变量；用 L7 fuzz 随机生成工具调用/结果序列（含乱序、重复、错误、缺失），断言投影中无 orphan、无重复；用 L5 golden 固定一组历史字节。核心断言："对任意生成的调用序列，`IsPaired(Project(log))` 为真或返回 `WF4001`"。另测 `Codec` 的 canonical 出入口（`AllWireFormats()` 全部 family 只 decode 成同一 canonical），以及 **Project 不丢项**：输入多少项输出多少项。**L4 live**：用真实 `qiniu/conatus-free`（env-gated，仅此模型）跑一次 `GenerateText` 与一次 `StreamText`，用 goai `OnRequest` 捕获 Provider 实际收到的消息，断言其非 system 部分与 `Project()` 逐字段一致。
 
 ## 6. 测试方案
 
 - **L1** `message::tests::tool_call_without_result_is_rejected`、`message::tests::errored_tool_still_produces_result`、`message::tests::duplicate_result_id_is_wf4002`、`message::tests::system_prefix_bytes_stable_across_summary`。
 - **L2** `message::conformance::project_is_pure`（同日志两次投影字节相等）。
 - **L3** `integration::provider_sees_only_paired_calls`（fake provider 记录请求，断言无孤立 tool_call）。
+- **L4 live** `live::provider_sees_only_paired_calls`（真实 `qiniu/conatus-free`，env-gated；OnRequest 捕获 == Project；只使用该模型）。
 - **L5** `golden::message_projection_v1`（`testdata/message/projection-v1.json`）。
 - **L6** `fault::truncated_arguments_yield_error_result`（截断时仍产出 `ToolResult`）。
-- **L7** `proptest::no_orphan_tool_calls_over_random_histories`、`proptest::parallel_results_reordered_to_call_order`。
+- **L7** `proptest::no_orphan_tool_calls_over_random_histories`、`fuzz::validate_turn_no_orphan`、`proptest::parallel_results_reordered_to_call_order`。
 - **L8** 不单独跑；由 `wf-core` 基准覆盖投影开销。
 
 ## 7. 验收标准
@@ -157,8 +158,8 @@ type Codec interface {
 | AC-0101-01 | 任意缺失 `ToolResult` 的 turn 在 `Finish()` 返回 `WF4001`，不能构造 | `message::tests::tool_call_without_result_is_rejected` | ✅ |
 | AC-0101-02 | 错误/截断/hook 拦截的工具均产出 `IsError=true` 的 `ToolResult`，零 orphan | `fault::truncated_arguments_yield_error_result` | ✅ |
 | AC-0101-03 | `SystemPrompt` 构造后 `System.Bytes()` 逐字节稳定（外部改原 slice 不影响） | `message::tests::system_prefix_bytes_stable_across_summary` | ✅ |
-| AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id | `proptest::no_orphan_tool_calls_over_random_histories` | ✅ |
-| AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息 | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls` | ✅ |
+| AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id；fuzz 输入不产生非法 paired turn | `proptest::no_orphan_tool_calls_over_random_histories`、`fuzz::validate_turn_no_orphan` | ✅ |
+| AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息（fake + live qiniu/conatus-free） | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls`、`live::provider_sees_only_paired_calls` | ✅ |
 | AC-0101-06 | 下游只接受 canonical `message.Message`；`AllWireFormats()` 全部 13 个 family 都有 Codec 承载、decode 成同一 canonical，无 provider-native 类型泄漏；`Project` 不丢项（输入项数 == 输出项数） | `message::tests::codec_canonical_roundtrip`、`message::tests::all_wire_formats_cover_major_families`、`message::tests::project_never_drops_items` | ✅ |
 
 ## 8. 为什么这是 SOTA

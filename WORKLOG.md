@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Align 0001 to 0101 canonical message types (post-0101 follow-up)
+## 2026-12-20 — Grok — Live-validate 0101 against qiniu/conatus-free; add golden/fuzz
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: added tests/wfmessage/live_test.go (env-gated, only qiniu/conatus-free; non-stream + stream; asserts goai OnRequest == Project); generated tests/testdata/message/projection-v1.json golden; added FuzzValidateTurnNoOrphan; added canonical→goai mapping (ToGoAIMessages); documented live gate.
+- Verified: live non-stream passed (finish=stop, tokens=65, text="pong"), live stream passed; all non-live tests 56 passed/12 packages; go vet/gofmt/check-issues/check-docs/check-file-size OK. Key kept only in /tmp (not in repo).
+- Next: still SOTA gate 0/9 (2/43 active issues done); live evidence closes D1.1/D1.2 part for 0101.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: moved WF error types to shared internal/wferr (breaks wfcore<->message import cycle); wfcore.SessionStore now uses message.SessionEvent/message.Projection, removed duplicate placeholder SessionEvent/Projection; conformance mocks updated; 0001 text notes the canonical types; docs/002 map adds wfcore/message.
 - Verified: go test -race ./... green; go vet/gofmt/check-issues(43)/check-docs(737)/check-file-size OK.
