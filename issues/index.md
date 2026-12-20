@@ -1,7 +1,7 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 44 open issues (created 2026-12-20).
-> Issue numbers on GitHub correspond 1:1 to the file ids here (issue #1 = `0001`, … #44 = `1002`).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 45 open issues (2026-12-20).
+> GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
 per issue; milestone gates are in `docs/008-roadmap.md`; the "done" bar is `docs/006-sota-scorecard.md`.
@@ -17,6 +17,7 @@ keys (`kind.name`).
 | 0001 | `core.registry` | Plugin registry & link-time lifecycle | M1 | — | dsh `docs/architecture.md`, `docs/capability-seams.md` |
 | 0002 | `core.config` | Config system: schema, sources, presets, validation | M1 | 0001 | grok `crates/codegen/xai-grok-config*`, pi `core/config.ts` |
 | 0003 | `core.telemetry` | Telemetry & observability (local sqlite + OTel adapter) | M6 | 0001 | grok `xai-grok-otel`, pi `packages/telemetry` |
+| 0004 | `core.control` | Headless control interface: typed operations (`wf.control.v1`) | M1 | 0102, 0105 | pi RPC `RpcCommand` union, dsh SDK protocol |
 
 ## Runtime spine (01xx)
 
@@ -88,7 +89,7 @@ keys (`kind.name`).
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
 |---|---|---|---|---|---|
 | 0801 | `ui.tui` | TUI (secondary; consumes the event stream) | M6 | 0701 | grok TUI crates; pi `packages/tui` |
-| 0802 | `ui.commands` | Slash commands & command palette | M6 | 0801 | grok slash; pi |
+| 0802 | `ui.commands` | TUI slash commands & palette (interaction layer) | M6 | 0801, 0004 | grok slash; pi |
 
 ## Quality & process (09xx/10xx)
 

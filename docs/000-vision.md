@@ -26,6 +26,10 @@ determinism/replay is weak. **We make the headless contract the primary product*
 stream, deterministic replay, first-class cancellation/steering, stable exit codes, and a stable
 JSON schema. Any UI (TUI, web) is a *consumer* of that stream, never a peer of the engine.
 
+Headless has no user interaction, so it has no slash commands. Its command surface is a typed
+operation interface (`core.control`, issue 0004): `op id + structured args → structured result`.
+The TUI's `/name` is an interaction-layer alias (`ui.commands`, 0802) bound to those ops.
+
 ## What we are building
 
 - A **turn engine** with unambiguous stepping, steering, follow-up, interrupt, and loop-guard semantics.

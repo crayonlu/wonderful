@@ -58,6 +58,23 @@ A plugin kind is a fixed, versioned trait. Implementations are built-in. Users e
 | WorkflowEngine | `trait WorkflowEngine` | `workflow-dag` | Restricted AST, no eval. |
 | Scheduler | `trait Scheduler` | `schedule-cron` | |
 | Interop | `trait Interop` | `acp`, `sdk-jsonrpc` | |
+| ControlInterface | `trait ControlOp { fn spec() -> OpSpec; async fn invoke(..) }` | `core.control` | Headless typed op catalog, `wf.control.v1` (0004) |
+
+## Control interface — the only command surface of headless
+
+headless has no user interaction, so it has no slash commands. The engine's programmable control
+surface is `wf.control.v1`: a discoverable, schema-checked, snapshot-verified typed operation
+catalog (`op id + structured args → structured result / structured error`, issue 0004).
+CLI verbs, the JSON-RPC SDK and ACP all call the same `dispatch`.
+The TUI's `/name` (issue 0802) is an interaction-layer sugar: a static `SlashCommand → op id`
+binding; it defines no semantics and never enters the headless input path
+(`wf run --prompt "/compact"` treats `/compact` as plain text).
+
+| | Interaction layer (`ui.commands`, 0802) | Non-interactive layer (`core.control`, 0004) |
+|---|---|---|
+| Form | text `/name args` + menu | `OpSpec` + JSON Schema + `dispatch` |
+| Source | builtin / skill / plugin / prompt / extension | built-in `ControlOp` plugins |
+| Role | input parsing & display only | the single source of semantics; CLI/SDK/ACP share it |
 
 ## Message & session model (invariants are types)
 

@@ -107,6 +107,7 @@ Build/Claude Code-level hooks and enterprise config layering without a closed mo
 | D8.3 | MCP client: stdio + http, reconnect, tool injection | parity | Claude Code/dsh | 0603 |
 | D8.4 | ACP server + JSON-RPC SDK | parity | dsh/Grok Build | 0702 |
 | D8.5 | Can host Claude Code / Codex / Grok Build as heterogeneous subagents | yes | dsh does | 0401 |
+| D8.6 | Headless control is a typed operation interface (`wf.control.v1`, `wf op list --json`); slash strings never parsed | exact | pi RPC union only; no discoverable op catalog | 0004 |
 
 ## D9 — Engineering quality
 

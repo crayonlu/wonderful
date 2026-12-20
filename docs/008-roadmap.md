@@ -12,7 +12,7 @@ Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is th
 Goal: `wf run --prompt` works end-to-end against a fake and a real provider, with a deterministic,
 replayable session and a stable stream-json contract.
 
-- `0001` plugin registry & lifecycle · `0002` config system
+- `0001` plugin registry & lifecycle · `0002` config system · `0004` headless control interface
 - `0101` message model & invariants · `0102` turn engine · `0103` provider adapter · `0104` event bus & streaming · `0105` session store & replay
 - `0201` token meter · `0701` headless output formats & exit codes
 
@@ -36,7 +36,7 @@ replayable session and a stable stream-json contract.
 ## M6 — Quality, UX, and the SOTA proof
 - `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint
 - `1001` release engineering (pinned, static, signed) · `1002` benchmark & comparison harness
-- `0801` TUI (secondary; headless is primary) · `0802` slash commands & palette
+- `0801` TUI (secondary; headless is primary) · `0802` TUI slash commands & palette (binds to 0004 ops)
 - `0003` telemetry/observability
 
 ## Sequencing rule
