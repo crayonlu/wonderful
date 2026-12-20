@@ -201,7 +201,7 @@ func (g *ResolvedGraph) Instantiate() (*Running, error)   // init in order; roll
 # config schema（本 issue 只定义 [plugins] 段；其它段归 0002/0602）
 [plugins]
 preset  = "coding"            # 可选：minimal | coding | ci | sdk（0002 定义其展开）
-enable  = ["engine.default", "provider.openai-chat", "tool.shell", "tool.fs",
+enable  = ["engine.default", "provider.goai", "tool.shell", "tool.fs",
            "context.four-layer", "session.jsonl", "approval.ask", "sandbox.seatbelt"]
 disable = ["tool.web"]        # 显式 off，即使 preset 会开
 # 可选依赖：缺省必须 enabled，否则 WF1002；requires_optional 允许缺省

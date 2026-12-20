@@ -25,7 +25,7 @@ keys (`kind.name`).
 |---|---|---|---|---|---|
 | 0101 | `core.message` | Message model & invariants | M1 | 0001 | pi `packages/agent/src/types.ts`, dsh `subsystems/core.md` |
 | 0102 | `engine.default` | Turn engine: step/steer/follow-up/interrupt/guard | M1 | 0101,0103 | pi `packages/agent/src/agent-loop.ts`; grok `xai-grok-agent` |
-| 0103 | `provider.openai-chat` | Provider adapter: wire protocols, SSE, retry, repair, catalog | M1 | 0101 | pi `packages/ai`, `core/provider-composer.ts`; grok `xai-grok-models` |
+| 0103 | `provider.goai` | 统一 Provider 适配：goai 之上 13 wire family / 25+ 厂商 | M1 | 0101 | goai ADR 0004; pi `KnownApi`; grok `xai-grok-models` |
 | 0104 | `core.events` | Event bus & streaming (typed lifecycle events) | M1 | 0101 | dsh `docs/event-producer-consumer.md`; pi `core/event-bus.ts` |
 | 0105 | `session.jsonl` | Session store: append-only log, replay, migrations | M1 | 0101 | dsh `subsystems/session.md`; cca `04i-session-storage-resume.md` |
 

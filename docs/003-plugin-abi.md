@@ -20,7 +20,7 @@ type Plugin interface {
 }
 
 type PluginMeta struct {
-    ID       PluginID          // e.g. "tool.shell", "engine.default", "provider.openai-chat"
+    ID       PluginID          // e.g. "tool.shell", "engine.default", "provider.goai"
     Version  semver.Version
     Kind     PluginKind        // TurnEngine | Provider | Tool | SessionStore | ...
     Requires []PluginID        // hard deps (enabled together or error)
@@ -62,7 +62,7 @@ Config selects plugins; it never defines them.
 
 ```toml
 [plugins]
-enable = ["engine.default", "provider.openai-chat", "tool.shell", "tool.fs",
+enable = ["engine.default", "provider.goai", "tool.shell", "tool.fs",
           "context.four-layer", "session.jsonl", "memory.markdown-fts",
           "sandbox.seatbelt", "approval.ask", "hooks.claude-compat"]
 disable = ["tool.web"]            # explicitly off even if a preset would enable it

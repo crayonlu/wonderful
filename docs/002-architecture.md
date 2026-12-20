@@ -44,7 +44,7 @@ A plugin kind is a fixed, versioned Go interface. Implementations are built-in. 
 
 | Kind | Go interface (sketch) | Default impl(s) | Notes |
 |---|---|---|---|
-| Provider | `type Provider interface { Stream(ctx context.Context, req *LlmRequest) (*LlmStream, error) }` | `provider-openai`, `provider-anthropic` | One seam for all wire protocols. |
+| Provider | `type Provider interface { Stream(ctx context.Context, req *LlmRequest) (*LlmStream, error) }` | `provider.goai` | One seam; goai covers all 13 wire families. |
 | TurnEngine | `type TurnEngine interface { RunTurn(ctx context.Context, cx *TurnCtx) (*TurnOutcome, error) }` | `engine-default` | Steering/follow-up/interrupt semantics. |
 | SessionStore | `type SessionStore interface { Append(SessionEvent) error; Replay() (*Projection, error) }` | `session-jsonl` | Append-only, replayable. |
 | ContextEngine | `type Compactor interface{}; type TokenMeter interface{}; type PromptAssembler interface{}` | `context-4layer` | L0 spill/L1 prune/L2 summary/L3 handoff. |
@@ -131,7 +131,7 @@ Bootstrap ships one module (`github.com/crayonlu/wonderful`) with `cmd/wf` + `in
 internal/
   wfcore        # kernel: registry, inventory, events, message model, config, errors
   wfcore/message # 0101: canonical Message/Conversation, TurnBuilder, Project, Codec
-  wfprovider    # Provider impls (openai-chat, openai-responses, anthropic)
+  wfprovider    # universal Provider over goai (13 wire families)
   wfengine      # default TurnEngine
   wfsession     # SessionStore (jsonl + replay + migrations)
   wfcontext     # TokenMeter, Compactor (4-layer), PromptAssembler

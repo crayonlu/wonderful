@@ -127,7 +127,7 @@
 
 | preset | 插件集合（示意，随 issue 落地） |
 |---|---|
-| `minimal` | `engine.default`, `provider.openai-chat`, `session.jsonl`, `context.four-layer` |
+| `minimal` | `engine.default`, `provider.goai`, `session.jsonl`, `context.four-layer` |
 | `coding` | minimal + `tool.fs`, `tool.shell`, `tool.search`, `tool.todo`, `memory.markdown-fts`, `approval.ask`, `sandbox.seatbelt`(平台默认) |
 | `ci` | coding − `approval.ask` + `approval.yolo`, `hooks.claude-compat`, `interop.headless` 默认 `json` |
 | `sdk` | minimal + `interop.headless` 默认 `stream-json`，无交互 |
@@ -204,7 +204,7 @@ func (e ConfigError) Error() string
 [plugins]
 preset  = "coding"
 disable = ["tool.web"]
-[plugins.options.provider.openai-chat]
+[plugins.options.provider.goai]
 base_url = "https://api.example.com/v1"
 api_key  = "${OPENAI_API_KEY}"     # 仅 ${ENV} 插值；不支持 "!" 命令执行
 

@@ -82,7 +82,7 @@ type ToolRegistry interface {
 enable = true
 schema_draft = "2020-12"
 max_parallel_calls = 8
-repair_plugin = "provider.openai-chat"   # #0103
+repair_plugin = "provider.goai"   # #0103
 shape_plugin = "tool.output"             # #0308
 redact_plugin = "redact.default"         # #0504
 approval_plugin = "approval.ask"          # #0501

@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Live-validate 0101 against qiniu/conatus-free; add golden/fuzz
+## 2026-12-21 — Grok — Rescope 0103 from provider.openai-chat to provider.goai (unified)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: rewrote `issues/0103` as `provider.goai`（一个统一 Provider，底层 goai 覆盖 13 wire family / 25+ 厂商；`provider.openai-chat` 降为旧配置别名）；同步更新 `issues/index.md`、`docs/002-architecture.md`、`docs/003-plugin-abi.md`、`docs/008-roadmap.md`、`docs/012-library-decisions.md`，以及 0001/0002/0301/0505 的交叉引用；删除旧 0103 文件。
+- Verified: check-issues(43)/check-docs(725)/check-file-size OK；尚无代码实现。
+- Next: 实现 `provider.goai`（统一 Provider + canonical 映射 + live qiniu 测试）。
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: added tests/wfmessage/live_test.go (env-gated, only qiniu/conatus-free; non-stream + stream; asserts goai OnRequest == Project); generated tests/testdata/message/projection-v1.json golden; added FuzzValidateTurnNoOrphan; added canonical→goai mapping (ToGoAIMessages); documented live gate.
 - Verified: live non-stream passed (finish=stop, tokens=65, text="pong"), live stream passed; all non-live tests 56 passed/12 packages; go vet/gofmt/check-issues/check-docs/check-file-size OK. Key kept only in /tmp (not in repo).

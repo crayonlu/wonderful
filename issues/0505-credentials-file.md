@@ -75,7 +75,7 @@ mode = 0o600
 strict_mode = true            # 权限不符即 WF6301 并修复
 env_fallback = true           # 仅在 resolve 时读，不写回配置
 
-[provider.openai-chat]
+[provider.goai]
 api_key = { credential = "openai/main" }   # 只有引用名
 ```
 
