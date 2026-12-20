@@ -1,0 +1,50 @@
+# Contributing to wonderful
+
+`wonderful` is developed **spec-driven and issue-first**. No behavior lands without an issue, a
+spec, tests, and a changelog entry. The rules below are enforced by CI and review.
+
+## Ground rules
+
+1. **One plugin = one issue.** A plugin's contract, design, tests, and acceptance criteria live in
+   its issue (`issues/NNNN-*.md`). Implementation PRs reference the issue with `Closes #NNNN`.
+2. **Every plugin is first-party.** A new plugin is added to this workspace and to the link-time
+   inventory; it is never loaded from user-supplied code. Users only toggle plugins on/off.
+3. **Compiled, not interpreted.** No runtime `eval`, no embedded scripting engine on the hot path.
+   The one sanctioned scripting surface is the workflow DSL, which compiles to a restricted AST
+   (see issue for `workflow`).
+4. **Traceability.** Design claims cite `refs/<repo>/<path>:<line>` at the pinned SHA, or a URL.
+   Unverified claims are marked `[unverified]`.
+5. **Changelog on every change.** Add an `## [Unreleased]` entry per `CHANGELOG.md` rules.
+6. **Tests are part of the definition of done.** A plugin is not "done" until its acceptance
+   criteria (`AC-*`) pass in CI. "基本完成" is not a state.
+
+## Workflow
+
+```
+issue (spec) ─► branch ─► PR (impl + tests + changelog) ─► CI gates ─► review ─► merge
+```
+
+- Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`.
+- Commit messages: Conventional Commits (`feat(plugin): ...`, `fix(tool/shell): ...`).
+- PR template asks for: issue link, spec deltas, test evidence, AC status table, risk/rollback.
+- A PR that changes a plugin's public contract must update that plugin's issue file in the same PR.
+
+## Quality gates (CI)
+
+- `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --all-features`.
+- `cargo build --release` produces a single static binary (`CGO`-free equivalent: no dynamic deps).
+- Every `AC-*` in a touched issue must have a named test (or `#[ignore]` with a tracking TODO).
+- Docs link check (`scripts/check-docs.sh`).
+- Coverage ratchet on `core` crates (see `docs/005-testing-and-verification.md`).
+
+## Reference sources
+
+Do not commit `refs/`. Run `./refs/clone.sh`. When an analysis depends on a ref, cite the pinned
+SHA from `refs/LOCK.json` so reviewers can reproduce it.
+
+## Code style
+
+- English for all model-facing text, code, comments, commit messages, and identifiers.
+- Chinese is acceptable in design discussion docs, but code and prompts stay English.
+- Errors are actionable and carry a stable error code (`WFxxxx`), see `docs/002-architecture.md`.
+- No `unwrap`/`expect` in library crates except where provably unreachable, with a comment.

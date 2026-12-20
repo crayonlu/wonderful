@@ -1,0 +1,84 @@
+# wonderful
+
+> A SOTA **headless** coding-agent harness: *everything is a plugin, every plugin is built-in.*
+
+`wonderful` (`wf`) is a single static Rust binary that runs a coding agent non-interactively
+(headless / CI / SDK / ACP) and is measured against — and intends to beat — **Claude Code**,
+**pi**, **Grok Build**, and **Codex**.
+
+![status](https://img.shields.io/badge/status-pre--alpha-inactive)
+![language](https://img.shields.io/badge/rust-1.100-inactive)
+![license](https://img.shields.io/badge/license-MIT-inactive)
+
+---
+
+## The one idea
+
+Most harnesses pick one of two failure modes:
+
+- **Closed monolith** (Grok Build, Claude Code): fast and polished, but you cannot extend or replace anything without a fork.
+- **Open plugin bazaar** (DeepSeek Harness / Cordis): every seam is a plugin, but *user-authored plugins are unaccountable* — they are buggy, insecure, abandoned, and incompatible, so the platform inherits the lowest common denominator.
+
+`wonderful` takes a third position:
+
+> **Everything is a plugin, but every plugin is a first-party, statically-registered, compile-time-checked built-in.**
+> The *architecture* is fully pluggable; the *plugin set* is curated. Users compose and **enable/disable**
+> first-party plugins; they never inject arbitrary third-party code into the hot path.
+
+The plugin boundary is a Rust trait implemented inside this workspace and registered through a
+single link-time inventory. There is no dynamic loading, no runtime `eval`, no user-supplied garbage
+on the critical path. This is exactly what a compiled language buys us over the TypeScript harnesses
+(pi, DeepSeek Harness, Claude Code) and the reason we are *not* writing this in an interpreted language.
+
+Read the full rationale in [`docs/001-design-philosophy.md`](docs/001-design-philosophy.md) and the
+plugin contract in [`docs/003-plugin-abi.md`](docs/003-plugin-abi.md).
+
+## What "SOTA" means here (and how we prove it)
+
+SOTA is not a vibe. It is a **scorecard with hard gate criteria** across nine dimensions —
+context correctness, turn-engine completeness, tool/context management, reliability & recovery,
+performance, safety, extensibility, interoperability, and engineering quality. Each criterion maps
+to a runnable test or a measurable benchmark, and each is traced to the reference implementation it
+must match or beat.
+
+- Scorecard: [`docs/006-sota-scorecard.md`](docs/006-sota-scorecard.md)
+- Verification & test strategy: [`docs/005-testing-and-verification.md`](docs/005-testing-and-verification.md)
+- The full backlog, one plugin per issue: [`issues/index.md`](issues/index.md)
+
+## Status
+
+This repository is at **day 0**: architecture, plugin taxonomy, and a research-grounded issue
+backlog are complete; the binary is a stub. Every capability below is specified as an issue with
+reference-analysis, a Rust design, a verification plan, test plan, acceptance criteria, and sources.
+
+## Repository layout
+
+```
+wonderful/
+├── Cargo.toml              # Rust workspace (single crate during bootstrap)
+├── crates/wonderful/       # `wf` binary + lib (stub until issues land)
+├── docs/                   # vision, philosophy, architecture, plugin ABI, SOTA scorecard, ADRs
+├── issues/                 # one plugin = one issue (the backlog)
+├── refs/                   # pinned reference sources (gitignored; see refs/README.md)
+├── scripts/                # repo automation (issue filing, label bootstrap)
+└── .github/                # CI, PR/issue templates
+```
+
+## Building
+
+```sh
+./refs/clone.sh      # fetch pinned reference sources for analysis (optional for build)
+cargo build          # build the stub binary
+cargo test           # workspace tests
+cargo run -- --version
+```
+
+## Contributing
+
+Spec-driven, issue-first, changelog-on-every-change. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`docs/004-spec-driven-development.md`](docs/004-spec-driven-development.md).
+
+## License
+
+MIT. Reference sources under `refs/` retain their own licenses (pi, Grok Build Apache-2.0, DeepSeek
+Harness MIT, Claude Code analysis repo as noted in `refs/LOCK.json`).

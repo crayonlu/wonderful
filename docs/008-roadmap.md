@@ -1,0 +1,46 @@
+# 008 — Roadmap & milestones
+
+Status: accepted · 2026-12-20
+
+Milestones are gates, not dates. A milestone closes when every issue in it is `done` per
+`docs/004-spec-driven-development.md`. Issue ids map to files in `issues/`.
+
+## M0 — Bootstrap (this round)
+Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is the first code issue.
+
+## M1 — Minimal headless agent (the spine)
+Goal: `wf run --prompt` works end-to-end against a fake and a real provider, with a deterministic,
+replayable session and a stable stream-json contract.
+
+- `0001` plugin registry & lifecycle · `0002` config system
+- `0101` message model & invariants · `0102` turn engine · `0103` provider adapter · `0104` event bus & streaming · `0105` session store & replay
+- `0201` token meter · `0701` headless output formats & exit codes
+
+## M2 — Context & memory
+- `0202` 4-layer compaction · `0203` memory store (markdown+FTS) · `0204` session search
+- `0205` prompt assembly & prefix stability · `0206` skills · `0207` attachments/images
+
+## M3 — Tools
+- `0301` tool registry & execution pipeline · `0302` fs tools & layered edit · `0303` shell & jobs
+- `0304` search (glob/grep/list) · `0305` todo & plan · `0306` ask_user · `0307` web_fetch/web_search
+- `0308` output shaping / spill+recall
+
+## M4 — Multi-agent & orchestration
+- `0401` subagent runtime · `0402` workflow DSL (restricted AST) · `0403` scheduler/jobs/goal
+- `0404` continue (cross-session resume scoring) · `0405` team task board
+
+## M5 — Safety, recovery & interop
+- `0501` approvals · `0502` sandbox · `0503` rewind/checkpoint · `0504` secret redaction · `0505` credentials
+- `0601` hooks · `0602` config layering/managed policy · `0603` MCP client · `0702` ACP + JSON-RPC SDK
+
+## M6 — Quality, UX, and the SOTA proof
+- `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint
+- `1001` release engineering (pinned, static, signed) · `1002` benchmark & comparison harness
+- `0801` TUI (secondary; headless is primary) · `0802` slash commands & palette
+- `0003` telemetry/observability
+
+## Sequencing rule
+
+A milestone may start before the previous fully closes only for issues with no unsatisfied
+`depends-on`. The spine (M1) must be green before tool/context work merges, because every later
+issue's tests depend on the fake-provider + replay harness.

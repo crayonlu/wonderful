@@ -1,0 +1,36 @@
+{
+  "$comment": "Pinned reference sources for competitive analysis. Re-run refs/clone.sh to materialize; refs/* is gitignored and never committed. Update SHAs deliberately when re-baselining an analysis round.",
+  "locked_at": "2026-12-20",
+  "refs": {
+    "pi": {
+      "url": "https://github.com/earendil-works/pi.git",
+      "sha": "0d3807b86c1c1a1f2fd97c91e79192ce8fe3a327",
+      "version": "1.10.0",
+      "language": "TypeScript",
+      "license": "see refs/pi/LICENSE",
+      "role": "Reference: the 'pi' coding-agent toolkit (agent loop, unified LLM API, TUI)."
+    },
+    "grok-build": {
+      "url": "https://github.com/xai-org/grok-build.git",
+      "sha": "2bdd1d6a6369de0e8c68132ea4539e9abd9e14a8",
+      "source_rev": "559751fdcec02d413e4c57c8832ab275e4f44980",
+      "language": "Rust",
+      "license": "Apache-2.0",
+      "role": "Reference: SpaceXAI's Rust coding-agent harness + TUI. The performance/UX bar to beat."
+    },
+    "claude-code-analysis": {
+      "url": "https://github.com/liuup/claude-code-analysis.git",
+      "sha": "7b7b915d7da804088a8152ed24c68e3da2d1110e",
+      "language": "TypeScript",
+      "license": "see refs/claude-code-analysis/README.md",
+      "role": "Reference: source analysis of Claude Code (the real source is closed). Used for behavioral/architectural comparison only."
+    },
+    "deepseek-harness": {
+      "url": "https://github.com/deepseek-ai/deepseek-harness.git",
+      "sha": "9e7a0955611d0ce6ad198b8b750cbb90ee1d120b",
+      "language": "TypeScript",
+      "license": "MIT",
+      "role": "Reference (anti-pattern): the TS 'everything-is-a-plugin' harness. Studied for the failure modes wonderful must avoid."
+    }
+  }
+}

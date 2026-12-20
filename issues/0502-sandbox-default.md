@@ -1,0 +1,140 @@
+# 0502 — sandbox.default: 沙箱（Seatbelt / Landlock / bwrap）
+
+| 字段 | 值 |
+|---|---|
+| ID | 0502 |
+| 插件 id | `sandbox.default` |
+| 插件类型 (PluginKind) | Sandbox |
+| 里程碑 | M5 |
+| 优先级 | P0 |
+| 状态 | proposed |
+| depends-on | #0303 |
+| blocks | — |
+| labels | `area:safety`, `type:plugin`, `sota:D6.1` |
+
+## 1. 背景与目标
+
+工具注册表允许 `run_shell` 执行任意命令；没有 OS 级收窄时，一个 prompt injection 或写坏的工具参数就等于把 harness 进程的全部文件系统与网络权限交给子进程。审批（#0501）决定「人是否同意」，沙箱决定「即使同意，子进程最多能做什么」——两者必须分开，否则 headless 下要么全放行、要么全拒绝。
+
+本 issue 交付 `sandbox.default`：macOS 用 Seatbelt（`sandbox-exec` + SBPL），Linux 用 Landlock（fs）+ bwrap（mount/net/proc 视图）；fs 与 net 默认收紧；插件在 `PluginMeta.features` 声明 `fs-write` / `net-egress` / `proc-spawn`，沙箱按该声明生成策略，插件无法越权获取未声明能力（`docs/003-plugin-abi.md:74`）。我们要明确记录并纠正现实：grok 的 v1 后端只有 macOS Seatbelt、profile `off` 直接不启用、非 Linux 的 child-net 限制是 no-op；我们的默认必须更严且 fail-closed。
+
+## 2. 参考实现剖析
+
+- **grok-build**：后端 seam 的注释写得很直白——「唯一的后端是 macOS Seatbelt；其他宿主没有后端，`Enforce` 直接拒绝」（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/backend.rs:3`）；`BackendName` 只有 `Seatbelt` 一个变体（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/backend.rs:20`）；探测函数明确 `v1 has Seatbelt on macos only`（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/detect.rs:54`）。`Off` profile 直接返回 `Ok(None)`（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/backend.rs:227`），启动日志为 `Sandbox disabled (profile: off)`（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/lib.rs:194`）。Landlock 只出现在 smoke test 的内核版本提示里（kernel ≥ 5.13，`refs/grok-build/crates/codegen/xai-grok-sandbox/examples/sandbox_smoke_test.rs:40`），且明确「未应用时测试只展示将会发生什么」（`refs/grok-build/crates/codegen/xai-grok-sandbox/examples/sandbox_smoke_test.rs:41`）。子进程网络限制在非 Linux 目标是 no-op（`refs/grok-build/crates/codegen/xai-grok-sandbox/src/child_net.rs:268`）。scorecard 基线记为「Grok Build default off」（`docs/006-sota-scorecard.md:80`）。
+- **claude-code-analysis**：是否进沙箱由 `shouldUseSandbox()` 逐命令路由（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:85`）；`excludedCommands` 被源码注释明确为「便利特性，不是安全边界」（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:139`）。设置不是字段映射而是语义翻译：`convertToSandboxRuntimeConfig()` 把 permission / sandbox 规则翻成 fs / net allowlist（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:197`）；`allowManagedDomainsOnly` 把运行时临时放行也封死（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:370`）。`isSandboxingEnabled()` 还隔着平台支持、依赖检查与 enabledPlatforms（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:653`）；`failIfUnavailable` 可把沙箱从增强升级为必须（`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:683`）。
+- **deepseek-harness**：`packages/sandbox` 把 confinement 建成独立能力 seam，三种文件效果模式 `read-only` / `workspace-write` / `danger-full-access`，被拒调用可走一次性用户升级（`refs/deepseek-harness/packages/sandbox/README.md:12`）；后端包明确「Linux bwrap then Landlock, macOS Seatbelt」（`refs/deepseek-harness/packages/sandbox/README.md:30`）。可借鉴其模式词表与 seam 边界，不借鉴其 developer-preview 的可替换性。
+- **pi**：项目信任与凭据隔离说明「先建立信任面再执行项目资源」（`refs/pi/packages/coding-agent/src/core/project-trust.ts:26`），与本 issue 的「执行前先收窄」同向。
+
+小结：grok 的强项是 fail-closed 的后端 seam 与逃逸防护，弱项是单平台与 off 默认；cca 的强项是权限语义翻译与逃逸清理，弱项是兼容豁免入口；dsh 的强项是模式词表。我们取三者结构，去掉「默认不拦」。
+
+## 3. wonderful 的 SOTA 设计
+
+`Sandbox` 是内核 trait，实现内置；配置只做 enable/disable 与策略档位，不能注入任意代码。核心规则：
+
+1. **默认更严**：`profile = "workspace"`（等价于 fs 只读 + 当前工作目录/会话临时目录可写、net 默认拒绝）。`off` 只能由显式配置选择，且要求同时把 `approval.mode` 设为 `yolo` 才允许——否则启动报 `WF6101`，防止「沙箱关了但审批还以为有兜底」。
+2. **能力驱动**：策略输入来自插件声明（`docs/003-plugin-abi.md:74`）：`fs-write` 决定可写根集合，`net-egress` 决定 allowlist，`proc-spawn` 决定是否允许 fork/exec 链。插件不能在运行期扩展自己的集合。
+3. **平台后端**：macOS 通过 `/usr/bin/sandbox-exec -p <SBPL>`；Linux 先 Landlock 限制 fs，再用 bwrap 收窄 mount/net/proc。后端不可用时 `Enforce` 拒绝执行（不是退化成 shell），对应 `WF6102`。
+4. **与审批正交**：沙箱只管 OS 级边界；`ask` 仍由 #0501 决定。沙箱自动放行不覆盖显式 deny（沿用 cca 的决策顺序，`refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:560`）。
+5. **事件化**：`SandboxApplied{backend, profile, roots}` / `SandboxDenied{reason}` 作为 `CapabilityEvent`；spill 与 hook 载荷不写 secret（#0504）。
+6. **错误码**：`WF6100` 策略非法、`WF6101` off/yolo 约束、`WF6102` 后端不可用、`WF6103` 越界访问被拒。
+
+相对参考更强/更严：grok 在非 Linux 无后端且 child-net no-op（`detect.rs:54`、`child_net.rs:268`）；cca 有 `excludedCommands` 便利豁免（`04e:139`）。我们不提供免审豁免入口，缺省即 Enforce；唯一放宽途径是经审批事件记录的显式策略变更，可回放。
+
+## 4. 接口与契约
+
+```rust
+// wf-core::sandbox (sketch)
+#[derive(Clone, Copy)]
+pub enum Profile { ReadOnly, Workspace, DangerFullAccess, Off }
+
+pub struct SandboxPolicy {
+    pub writable_roots: Vec<PathBuf>,
+    pub readable_denies: Vec<PathBuf>,
+    pub net_allow: Vec<NetworkHostPattern>,
+    pub allow_proc_spawn: bool,
+}
+
+pub trait Sandbox: Plugin + Send + Sync {
+    fn backend(&self) -> BackendName;            // Seatbelt | LandlockBwrap | None
+    fn policy_for(&self, caps: CapabilityMask, action: &Action) -> Result<SandboxPolicy, WfError>;
+    fn confine(&self, cmd: &mut Command, p: &SandboxPolicy) -> Result<Confined, WfError>;
+}
+
+pub struct Confined { pub receipt: WrapReceipt }  // 记录 backend/profile/roots
+```
+
+```toml
+[plugins]
+enable = ["sandbox.default", "approval.ask"]
+
+[sandbox]
+profile = "workspace"        # read-only | workspace | danger-full-access | off
+fail_if_unavailable = true   # 默认 true；沙箱不可用即拒绝执行
+[sandbox.net]
+allow = ["api.openai.com:443"]
+deny_all_else = true
+```
+
+不变量：
+1. `confine` 永不自行 spawn；出错即 `WF6102`，调用方不得重试为 unsandboxed。
+2. `profile=off` 且 `approval.mode!=yolo` 时注册表拒绝启动（错误码 `WF6101`）。
+3. 任何 `fs-write` 未声明的插件调用写工具 → `WF6103`，事件记录被拒路径。
+4. macOS 与 Linux 的 `SandboxPolicy` 经 conformance 验证语义一致（同一 policy 在两后端拒绝同一组探针路径）。
+
+## 5. 验证方法
+
+证明：（1）同一策略在两后端对同一路径/主机探针给出一致 allow/deny；（2）沙箱内命令无法写工作区外、无法访问非 allowlist 主机；（3）后端缺失时不会 unsandboxed 执行；（4）插件声明外能力不可获得。用 L2 后端 conformance 跑探针矩阵，L4 在 macOS/Linux CI 各跑真二进制，L6 注入 `sandbox-exec` 缺失、bwrap 失败、Landlock 内核不支持，断言 `WF6102` 且子命令未启动。macOS 网络限制无法做 OS 级强制时，必须由 net allowlist 前置拒绝 + 事件披露，测试断言「没有 silent no-op」。
+
+## 6. 测试方案
+
+- **L1 单测**：`test::policy_from_capability_mask`、`test::off_requires_yolo`、`test::net_deny_all_default`。
+- **L2 一致性**（`Sandbox` conformance）：`test::conformance_backend_probe_matrix`、`test::conformance_fs_roots_match_across_backends`、`test::conformance_net_allowlist_match`。
+- **L3 假 provider 集成**：`test::scripted_shell_cannot_write_outside_workspace`、`test::scripted_tool_declares_net_but_denied`。
+- **L4 二进制 e2e**：`test::e2e_seatbelt_write_denied_macos`、`test::e2e_landlock_bwrap_write_denied_linux`、`test::e2e_sandbox_receipt_event`。
+- **L5 golden/replay**：`test::replay_sandbox_decisions_deterministic`。
+- **L6 故障注入**：`test::sandbox_exec_missing_fails_closed`、`test::bwrap_failure_never_runs_unsandboxed`、`test::mac_net_noop_is_disclosed`。
+- **L7 property**：`test::proptest_policy_is_monotone_in_caps`。
+- **L8 benchmark**：`test::bench_confine_overhead_ms`（每次 confine < 5 ms 目标，避免 shell 体验回退）。
+
+## 7. 验收标准
+
+| AC | 可测判据 | 验证 | 状态 |
+|---|---|---|---|
+| AC-01 | macOS Seatbelt 与 Linux Landlock+bwrap 对同一组探针路径/主机的 allow/deny 结果一致；工作区外写入被拒 | `test::conformance_fs_roots_match_across_backends`、`test::e2e_seatbelt_write_denied_macos`、`test::e2e_landlock_bwrap_write_denied_linux` | ⬜ |
+| AC-02 | `net.allow` 之外主机 100% 被拒；macOS 无 OS 级网络强制时由前置拒绝 + 事件披露，不存在静默 no-op | `test::conformance_net_allowlist_match`、`test::scripted_tool_declares_net_but_denied`、`test::mac_net_noop_is_disclosed` | ⬜ |
+| AC-03 | 后端不可用 / bwrap 失败 / 内核不支持时返回 `WF6102` 且目标子进程启动数为 0 | `test::sandbox_exec_missing_fails_closed`、`test::bwrap_failure_never_runs_unsandboxed` | ⬜ |
+| AC-04 | 插件未声明的 `fs-write`/`net-egress`/`proc-spawn` 无法获得；`off` 且非 yolo 时启动失败 `WF6101` | `test::policy_from_capability_mask`、`test::off_requires_yolo`、`test::proptest_policy_is_monotone_in_caps` | ⬜ |
+
+## 8. 为什么这是 SOTA
+
+| 轴 | grok-build | claude-code-analysis | deepseek-harness | wonderful（本 issue） |
+|---|---|---|---|---|
+| 默认 | off profile 不启用（`backend.rs:227`） | 需 `sandbox.enabled` + 依赖检查（`04e:653`） | 三模式，缺省未声明（`README.md:12`） | workspace 默认 Enforce，off 需 yolo |
+| 平台 | 仅 macOS Seatbelt（`detect.rs:54`）、Linux 仅内核提示（`smoke:40`） | bwrap / macOS runtime（`04e:49`） | bwrap→Landlock / Seatbelt（`README.md:30`） | macOS Seatbelt + Linux Landlock+bwrap |
+| 网络 | 非 Linux child-net no-op（`child_net.rs:268`） | managed-only 钳制（`04e:370`） | 按策略 | allowlist 默认拒，no-op 必披露 |
+
+对应 `docs/006-sota-scorecard.md:80` 的 D6.1：目标「enforced」由 AC-01/02/03 的跨后端探针与故障注入证明，不是文档承诺。与 #0501 组合后，审批与沙箱两道闸相互独立且都默认从严。
+
+## 9. 溯源
+
+- `refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/backend.rs:3` — 唯一后端 Seatbelt，其他宿主 `Enforce` 拒绝。
+- `refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/backend.rs:227` — `Off` 返回 `Ok(None)`，不启用。
+- `refs/grok-build/crates/codegen/xai-grok-sandbox/src/command/detect.rs:54` — v1 仅 macOS 有后端。
+- `refs/grok-build/crates/codegen/xai-grok-sandbox/examples/sandbox_smoke_test.rs:40` — Landlock 内核要求 ≥5.13。
+- `refs/grok-build/crates/codegen/xai-grok-sandbox/src/child_net.rs:268` — 非 Linux child network 限制为 no-op。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:85` — `shouldUseSandbox()` 逐命令路由。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:139` — `excludedCommands` 不是安全边界。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:197` — settings 翻译为 runtime fs/net 配置。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:370` — `allowManagedDomainsOnly` 钳制临时放行。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:653` — 启用前隔着平台/依赖检查。
+- `refs/claude-code-analysis/analysis/04e-sandbox-implementation.md:683` — `failIfUnavailable` 严格模式。
+- `refs/deepseek-harness/packages/sandbox/README.md:12` — 三种文件效果模式与一次性升级。
+- `refs/deepseek-harness/packages/sandbox/README.md:30` — Linux bwrap→Landlock、macOS Seatbelt 后端包。
+- `docs/006-sota-scorecard.md:80` — D6.1 基线「Grok Build default off」。
+
+## 10. 风险与回滚
+
+- **平台差异**：SBPL 与 Landlock/bwrap 语义不可能逐字节相同；用 conformance 探针矩阵而非实现细节对齐，未覆盖的能力标为 `[unverified]` 并禁用对应插件组合。
+- **开发体验回退**：默认 workspace 写限制会打断需要写 `/tmp` 之外路径的工具；缓解：`[sandbox.net]` / writable roots 显式配置并事件披露，禁止隐式放宽。
+- **macOS 网络**：若 OS 层无法强制 net deny，必须在请求发出前由前置检查拒绝并写 `SandboxDenied` 事件；否则视为 AC-02 失败。
+- **回滚**：`profile = "off"` + `approval.mode = "yolo"` 可完整关闭沙箱（CI 配置 lint 会告警）；更细粒度回滚可只关闭 `net` 限制。遗留项：Windows 后端不在本 issue 范围；容器/microVM 属于替换能力，不是本 seam（`refs/deepseek-harness/packages/sandbox/README.md:12`）。

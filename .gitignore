@@ -1,0 +1,18 @@
+# --- Rust build artifacts ---
+/target
+**/target
+*.rs.bk
+*.profraw
+
+# --- Reference source checkouts (pinned by refs/LOCK.json, fetched by refs/clone.sh) ---
+/refs/*
+!/refs/README.md
+!/refs/clone.sh
+!/refs/LOCK.json
+
+# --- Local runtime / scratch ---
+/.wf
+*.sqlite
+*.sqlite-*
+.DS_Store
+/tmp
