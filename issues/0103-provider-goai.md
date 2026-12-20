@@ -8,7 +8,7 @@
 | 里程碑 | M1 |
 | 优先级 | P0 |
 | 状态 | done |
-| SOTA level | SOTA-design (verification: BACKFILL.md BF-0103-06 / BF-0103-LIVE13) |
+| SOTA level | SOTA-design (AC-01..06 ✅; verification backfill: BF-0103-LIVE13; D5.3/5.4/5.5) |
 | depends-on | #0101 |
 | blocks | #0102 |
 | labels | `area:provider`, `type:plugin`, `d5` |
