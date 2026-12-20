@@ -121,7 +121,7 @@ The headless contract (`stream-json`) is a stable serialization of `AgentEvent` 
 
 Stable `WFxxxx` codes with an actionable message and a docs anchor. Categories: config (`WF1xxx`),
 provider (`WF2xxx`), tool (`WF3xxx`), context/compact (`WF4xxx`), subagent/workflow (`WF5xxx`),
-sandbox/approval (`WF6xxx`), session/replay (`WF7xxx`), interop (`WF8xxx`). Retry classification is
+sandbox/approval (`WF6xxx`), session/replay (`WF7xxx`), interop (`WF8xxx`), engine/turn (`WF9xxx`). Retry classification is
 a single function shared by all callers (issue 0103).
 
 ## Target package map

@@ -12,9 +12,17 @@ import (
 
 type mockTurnEngine struct{}
 
-func (mockTurnEngine) RunTurn(context.Context, *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
-	return &wfcore.TurnOutcome{StopReason: "stop"}, nil
+func (mockTurnEngine) Meta() wfcore.PluginMeta {
+	return wfcore.PluginMeta{ID: "test.turn-engine", Version: "1.0.0", Kind: wfcore.KindTurnEngine, ABI: wfcore.PluginABI}
 }
+func (mockTurnEngine) Init(*wfcore.PluginCtx) error { return nil }
+func (mockTurnEngine) Shutdown()                    {}
+func (mockTurnEngine) RunTurn(context.Context, *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
+	return &wfcore.TurnOutcome{Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}}, nil
+}
+func (mockTurnEngine) Steer(context.Context, wfcore.ChainID, []message.Message) error    { return nil }
+func (mockTurnEngine) FollowUp(context.Context, wfcore.ChainID, []message.Message) error { return nil }
+func (mockTurnEngine) Interrupt(context.Context, wfcore.ChainID, wfcore.Cause) error     { return nil }
 
 type mockStream struct{}
 

@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Audit earlier decisions: add CredentialStore kind/plugin, FileStore, DI via PluginCtx
+## 2026-12-20 — Grok — Implement 0102 engine.default (state machine)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: reshaped wfcore TurnEngine (ChainID/Steer/FollowUp/Interrupt/ExitReason); added internal/wfengine state machine with outer follow-up + inner step, unique steer injection after tool batch, interrupt cancellation + synthetic result closure, deterministic WF9001/WF9002 loop guard, parallel tools with call-order results, typed events; provider provides itself via PluginCtx; engine linked in plugins/all; tests/wfengine 5 AC.
+- Verified: go test -race ./... green (engine/provider/credentials); D2 5/5 green; check lints OK.
+- Next: 0104 events or 0301 tools; D5.4 still needs 50-turn fixture.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: found provider imported concrete wfcredentials and no CredentialStore plugin kind; added `KindCredentialStore`, `credentials.file` plugin + FileStore (0600, atomic, repair WF6301, Refresh, env fallback), provider now `wfcore.Get[CredentialStore](cx)` only; optional dep credentials.file; full-graph DI test; docs/002/map updated; BF-0505-FILE closed; 0505 AC-03/04 ✅.
 - Verified: race tests/provider+credentials OK; check-issues/docs/file-size OK.

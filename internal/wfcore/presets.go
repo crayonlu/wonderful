@@ -9,7 +9,7 @@ import "sort"
 var presetTable = map[string][]PluginID{
 	"minimal": {"core.registry"},
 	"coding": {
-		"core.registry", "engine.default", "provider.openai-chat", "tool.shell", "tool.fs",
+		"core.registry", "engine.default", "provider.goai", "tool.shell", "tool.fs",
 		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.ask",
 		"sandbox.seatbelt", "hooks.claude-compat", "credentials.file",
 	},

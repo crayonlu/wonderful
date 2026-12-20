@@ -7,7 +7,8 @@
 | 插件类型 (PluginKind) | TurnEngine |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
+| SOTA level | SOTA-verified for D2 (AC-0102-01..05 tests) |
 | depends-on | #0101, #0103 |
 | blocks | #0104, #0301 |
 | labels | `area:engine`, `type:plugin`, `D2` |
@@ -70,11 +71,11 @@ type TurnEngine interface {
 5. `TurnEnd → FollowUp`：若同 run 的 follow-up 队列非空，继续下一 turn，`chain` 不变；否则 `ExitStop`。
 6. 任意态 `Interrupt`：先取消 provider stream 与工具 goroutine，再为每个 pending `ToolCall` 合成 `ToolResult{IsError: true, Synthetic: true}`（0101 的兜底），最后 `ExitInterrupted`。
 
-Loop guard：对每个 `ToolCall` 计算稳定签名 `sha256(tool_name || canonical(arguments))`；同一签名 + 同一错误码在滑动窗口内出现 N 次（默认 3，可配置）→ 先向模型插入一条提醒 Item（`WF2001` 语义），再出现 N 次 → `ExitPausedByGuard`。计数来自 durable 投影而非内存，重放后仍一致。
+Loop guard：对每个 `ToolCall` 计算稳定签名 `sha256(tool_name || canonical(arguments))`；同一签名 + 同一错误码在滑动窗口内出现 N 次（默认 3，可配置）→ 先向模型插入一条提醒 Item（`WF9001` 语义），再出现 N 次 → `ExitPausedByGuard`。计数来自 durable 投影而非内存，重放后仍一致。
 
 相对参考更强：pi 的 follow-up 靠外层 while + 宿主回调，dsh 的 steering 走 waterfall 可改写输入；wonderful 把"不重启 turn / 同 run / 闭合 pending"写成状态转移与不变量，并由 fuzz 检查。
 
-错误码：`WF2001` guard 提醒、`WF2002` guard 暂停、`WF2003` interrupt 期间工具未闭合、`WF2004` 未知 chain。
+错误码（engine 专属 `WF9xxx`）：`WF9001` guard 提醒、`WF9002` guard 暂停、`WF9003` interrupt 期间工具未闭合、`WF9004` 未知 chain。
 
 ## 4. 接口与契约
 
@@ -122,11 +123,11 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0102-01 | steer 后请求体中用户消息位于 tool result 之后，且 `TurnStarted` 计数不增加 | `integration::steer_injected_after_tool_batch_before_next_request` | ⬜ |
-| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.StopReason` 仍为最终答复 | `integration::follow_up_after_final_answer_same_run` | ⬜ |
-| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `fault::interrupt_during_stream_and_tool` | ⬜ |
-| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ⬜ |
-| AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `integration::parallel_results_in_call_order` | ⬜ |
+| AC-0102-01 | steer 后请求体中用户消息位于 tool result 之后，且 `TurnStarted` 计数不增加 | `integration::steer_injected_after_tool_batch_before_next_request` | ✅ |
+| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.StopReason` 仍为最终答复 | `integration::follow_up_after_final_answer_same_run` | ✅ |
+| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `fault::interrupt_during_stream_and_tool` | ✅ |
+| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ✅ |
+| AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `integration::parallel_results_in_call_order` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -147,4 +148,4 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 
 ## 10. 风险与回滚
 
-风险：把 steer 固定为单一注入点可能与某些宿主期望（在 tool 执行中途插入）冲突；缓解：通过 `engine.default` 配置暴露 `steer_mode`，但注入点不开放。Interrupt 期间工具可能不可取消（外部进程）；缓解：取消信号下发后等待 `tool_timeout`，超时则以 `synthetic` 结果闭合并记 `WF2003`。Loop guard 阈值过低会误伤合法重试；默认 3 且可配置。回滚：本插件可通过 `[plugins] disable = ["engine.default"]` 关闭，回落到测试用 engine；但 0104 的事件语义需同步冻结。后续项：与 0301 的并行工具执行器对接 D2.5。
+风险：把 steer 固定为单一注入点可能与某些宿主期望（在 tool 执行中途插入）冲突；缓解：通过 `engine.default` 配置暴露 `steer_mode`，但注入点不开放。Interrupt 期间工具可能不可取消（外部进程）；缓解：取消信号下发后等待 `tool_timeout`，超时则以 `synthetic` 结果闭合并记 `WF9003`。Loop guard 阈值过低会误伤合法重试；默认 3 且可配置。回滚：本插件可通过 `[plugins] disable = ["engine.default"]` 关闭，回落到测试用 engine；但 0104 的事件语义需同步冻结。后续项：与 0301 的并行工具执行器对接 D2.5。

@@ -82,7 +82,11 @@ func (p *goaiProvider) Meta() wfcore.PluginMeta {
 
 func (p *goaiProvider) Init(cx *wfcore.PluginCtx) error {
 	store, _ := wfcore.Get[wfcore.CredentialStore](cx)
-	return InitFromEnv(context.Background(), store)
+	if err := InitFromEnv(context.Background(), store); err != nil {
+		return err
+	}
+	wfcore.Provide[wfcore.Provider](cx, p)
+	return nil
 }
 func (p *goaiProvider) Shutdown() {}
 

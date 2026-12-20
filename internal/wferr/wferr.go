@@ -37,6 +37,11 @@ const (
 	WF6301 WFCode = "WF6301" // credentials: file mode too loose
 	WF6302 WFCode = "WF6302" // credentials: atomic write failed
 	WF6303 WFCode = "WF6303" // credentials: secret would leak into config/log
+
+	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
+	WF9002 WFCode = "WF9002" // engine: loop-guard pause
+	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed
+	WF9004 WFCode = "WF9004" // engine: unknown chain
 )
 
 // WFError is a typed, actionable error with a stable code.

@@ -12,20 +12,56 @@ import (
 // behaviour is specified by the individual capability issues. Issue 0001 fixes
 // the names and the seam, not the full semantics.
 
-// TurnEngine runs one turn of the agent loop.
+// ChainID identifies one uninterrupted run (steer/follow-up keep it).
+type ChainID string
+
+// Cause is the reason passed to Interrupt.
+type Cause struct {
+	Kind string
+	Msg  string
+}
+
+// ExitKind is the typed turn outcome.
+type ExitKind string
+
+const (
+	ExitStop          ExitKind = "stop"
+	ExitInterrupted   ExitKind = "interrupted"
+	ExitPausedByGuard ExitKind = "paused_by_guard"
+	ExitError         ExitKind = "error"
+)
+
+// ExitReason is the typed reason a turn ended.
+type ExitReason struct {
+	Kind ExitKind
+	Code WFCode
+}
+
+// TurnEngine drives a conversational turn with explicit control operations.
 type TurnEngine interface {
+	Plugin
 	RunTurn(ctx context.Context, cx *TurnCtx) (*TurnOutcome, error)
+	Steer(ctx context.Context, chain ChainID, items []message.Message) error
+	FollowUp(ctx context.Context, chain ChainID, items []message.Message) error
+	Interrupt(ctx context.Context, chain ChainID, cause Cause) error
 }
 
 // TurnCtx is the per-turn context passed to a TurnEngine.
 type TurnCtx struct {
 	SessionID string
 	TurnID    string
+	Chain     ChainID
+	System    []byte
+	Messages  []message.Message
+	Model     string
+	MaxTurns  int
 }
 
 // TurnOutcome is what a TurnEngine returns when a turn ends.
 type TurnOutcome struct {
-	StopReason string
+	Chain      ChainID
+	Reason     ExitReason
+	Generation message.Generation
 }
 
 // Provider is one model wire adapter.
