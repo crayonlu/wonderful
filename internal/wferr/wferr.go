@@ -53,6 +53,14 @@ const (
 	WF3004 WFCode = "WF3004" // tool: panic/failure
 	WF3005 WFCode = "WF3005" // tool: output shaping failure
 	WF6001 WFCode = "WF6001" // approval denied
+
+	WF3201 WFCode = "WF3201" // fs: ambiguous match
+	WF3202 WFCode = "WF3202" // fs: path outside workspace
+	WF3203 WFCode = "WF3203" // fs: stale file (read-after-modified)
+	WF3204 WFCode = "WF3204" // fs: no change
+	WF3205 WFCode = "WF3205" // fs: not found in file
+	WF3206 WFCode = "WF3206" // fs: overlapping edits
+	WF3207 WFCode = "WF3207" // fs: file not found
 )
 
 // WFError is a typed, actionable error with a stable code.

@@ -7,7 +7,8 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
+| SOTA level | SOTA-verified for D3.1 (AC-302-01..08 tests) |
 | depends-on | #0301 |
 | blocks | #0503 |
 | labels | `area:tools`, `type:plugin`, `D3.1` |
@@ -100,14 +101,14 @@ L1 分层匹配逐级数据表（每层一个正例 + 一个歧义负例）；L2
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-302-01 | `read` 行号为 1 基且 `offset` 默认 1，越界返回 `WF3207` | `test_fs_read_line_numbers_one_based` | ⬜ |
-| AC-302-02 | 六层匹配按顺序尝试，非 exact 层多匹配返回 `WF3201` 不静默选一 | `test_edit_tier_crlf_preserves_untouched_eol`、`test_edit_ambiguous_returns_wf3201` | ⬜ |
-| AC-302-03 | `edit` 只写回改动区间，未触及行的 CRLF/LF 字节保持不变 | `test_fs_edits_atomic_all_or_nothing` | ⬜ |
-| AC-302-04 | `edits[]` 任一失败零写入，重叠返回 `WF3206`，全成功才落盘 | `test_fs_edits_atomic_all_or_nothing` | ⬜ |
-| AC-302-05 | 等价路径（symlink、`..`、`/private` 前缀、NFC/NFD）收敛到同一锁键 | `test_fs_path_lock_collapses_equivalent_paths` | ⬜ |
-| AC-302-06 | 工作区外路径返回 `WF3202`，不存在返回 `WF3207` 附建议 | `test_path_outside_workspace_wf3202` | ⬜ |
-| AC-302-07 | 外部修改后 `edit` 返回 `WF3203 StaleFile` | `test_fs_freshness_guard_stale_file` | ⬜ |
-| AC-302-08 | proptest 下 `edit` 未触及字节零变化 | `proptest_edit_preserves_untouched_bytes` | ⬜ |
+| AC-302-01 | `read` 行号为 1 基且 `offset` 默认 1，越界返回 `WF3207` | `test_fs_read_line_numbers_one_based` | ✅ |
+| AC-302-02 | 六层匹配按顺序尝试，非 exact 层多匹配返回 `WF3201` 不静默选一 | `test_edit_tier_crlf_preserves_untouched_eol`、`test_edit_ambiguous_returns_wf3201` | ✅ |
+| AC-302-03 | `edit` 只写回改动区间，未触及行的 CRLF/LF 字节保持不变 | `test_fs_edits_atomic_all_or_nothing` | ✅ |
+| AC-302-04 | `edits[]` 任一失败零写入，重叠返回 `WF3206`，全成功才落盘 | `test_fs_edits_atomic_all_or_nothing` | ✅ |
+| AC-302-05 | 等价路径（symlink、`..`、`/private` 前缀、NFC/NFD）收敛到同一锁键 | `test_fs_path_lock_collapses_equivalent_paths` | ✅ |
+| AC-302-06 | 工作区外路径返回 `WF3202`，不存在返回 `WF3207` 附建议 | `test_path_outside_workspace_wf3202` | ✅ |
+| AC-302-07 | 外部修改后 `edit` 返回 `WF3203 StaleFile` | `test_fs_freshness_guard_stale_file` | ✅ |
+| AC-302-08 | proptest 下 `edit` 未触及字节零变化 | `proptest_edit_preserves_untouched_bytes` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

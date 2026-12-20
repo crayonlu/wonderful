@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement 0104 core.events + 0301 tool.registry
+## 2026-12-20 — Grok — Implement 0302 tool.fs (read/write/edit)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: internal/wffs service + read/write/edit tools; six match tiers, CRLF-preserving replacement, edits[] all-or-nothing/overlap, canonical symlink/.. /NFC path keys + sorted locks, freshness stamps, atomic writes, tool.fs plugin registers read/write/edit into tool.registry; tests/wffs 11 tests incl. untouched-byte loop.
+- Verified: go test ./tests/wffs green; D3.1 green; scorecard 11/44.
+- Next: 0303 shell/jobs.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: 0104 three closed event domains, bounded EventBus (lag counter, stale generation gate), stable wf.event.v1 marshal, engine AgentSink mapping; 0301 Tool interface extension (parallel safety/capability/read-only), tool.registry pipeline (schema via jsonschema v6, typo suggestion, repair, safe partition, deny/panic/timeout, shaping/redaction/telemetry), engine uses ToolRegistry when injected; plugin registration + presets; issues done.
 - Verified: go test -race ./... 87+? (events/tools/engine green); check lints.

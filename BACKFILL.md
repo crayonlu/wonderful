@@ -27,7 +27,7 @@ Rules:
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
-| BF-D3 | tool registry + fs/shell/search/todo/ask/web/output | implementation | 0301–0308 | 0102 + 0301 done | per-tool AC tests |
+| BF-D3 | shell/search/todo/ask/web/output tools (0301/0302 done) | implementation | 0303–0308 | 0301 done | per-tool AC tests |
 | BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
 | BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 | 0105 done | kill/resume e2e |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
@@ -60,5 +60,6 @@ Rules:
 | ID | Closed | Evidence |
 |---|---|---|
 | BF-0505-FILE | 2026-12-20 | `credentials.file` FileStore: 0600, atomic temp+fsync+rename, env fallback, Refresh, WF6301 repair; tests in `tests/wfcredentials/file_test.go`. Full 0505 telemetry/spill/session no-secret matrix remains BF-D6.4. |
+| BF-D3.1 | 2026-12-20 | `tool.fs` six-tier edit + path lock + freshness closed; D3.1 green. |
 | BF-D2 | 2026-12-20 | `engine.default` implemented + 5 AC tests in `tests/wfengine`; D2 green. |
 | BF-0103-06 | 2026-12-20 | `wf config dump/validate` redaction; `CredentialStore` + `SecretHandle` (all fmt verbs redacted); literal api_key rejected WF6303; fake provider sees store key; tests in `tests/wfcredentials`, `tests/wfprovider/config_test.go`, `tests/wfcli/config_test.go`. File-store 0600/atomic remains 0505, not this BF. |

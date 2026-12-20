@@ -22,6 +22,7 @@ func (p *registryPlugin) Meta() wfcore.PluginMeta {
 
 func (p *registryPlugin) Init(cx *wfcore.PluginCtx) error {
 	wfcore.Provide[wfcore.ToolRegistry](cx, p.reg)
+	wfcore.Provide[wfcore.ToolRegistrar](cx, p.reg)
 	return nil
 }
 

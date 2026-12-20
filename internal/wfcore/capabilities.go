@@ -153,6 +153,11 @@ type ToolRegistry interface {
 	KnownNames() []string
 }
 
+// ToolRegistrar lets a built-in tool plugin publish its tools into the registry.
+type ToolRegistrar interface {
+	Register(name string, tool Tool) error
+}
+
 // ContextEngine combines the context-window services: compaction, token metering
 // and prompt assembly.
 type ContextEngine interface {
