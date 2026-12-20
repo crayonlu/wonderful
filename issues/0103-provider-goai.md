@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Provider |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
 | SOTA level | SOTA-design (verification: BACKFILL.md BF-0103-06 / BF-0103-LIVE13) |
 | depends-on | #0101 |
 | blocks | #0102 |
@@ -105,7 +105,7 @@ model = "qiniu/conatus-free"
 | AC-0103-03 | 429+quota 零重试；5xx/timeout 退避 ≤ max_retries（goai 承担，映射为 WF 码） | `integration::retry_then_success`、`fault::retry_exhaustion_yields_wf2002` | ✅ |
 | AC-0103-04 | usage 跨 13 个 family 归一为同一 `Usage`（`provider.Usage`） | `golden::usage_normalized_across_families` | ✅ |
 | AC-0103-05 | 模型目录快照含日期/退役位；退役模型 `WF2005` 给替代建议；`wf models --json` 导出 | `fault::retired_model_is_wf2005`、`cli::models_json` | ✅ |
-| AC-0103-06 | 密钥只从 env/凭据层取；`wf config dump` 脱敏；日志无 key | `provider::tests::no_secret_in_dump_or_logs` | ⬜ |
+| AC-0103-06 | 密钥只从 env/凭据层取；`wf config dump` 脱敏；日志无 key | `provider::tests::no_secret_in_dump_or_logs`、`config_cli::dump_json_redacts`、`credentials::secret_handle_redacted` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -126,4 +126,4 @@ model = "qiniu/conatus-free"
 - 风险：`qiniu/conatus-free` 是 free 模型，有全局限流（429）→ live 测试 env-gated + 重试 8 次；CI 不跑。
 - 风险：某 provider 有 goai 覆盖不了的特殊协议 → 另开 `provider.<vendor>` 插件 issue（`depends-on` 0001，`blocks` 视需要），不在本 issue 重写。
 - 回滚：`disable=["provider.goai"]` 后引擎无 provider 可跑；`wf doctor` 报缺 provider。`provider.openai-chat` 作为旧配置别名保留一个周期。
-- 进度（2026-12-20）：AC-01..05 已 ✅（fake SSE + live `qiniu/conatus-free`）；AC-06 的 `wf config dump`/凭据落盘属于 0002/0505，暂留 ⬜，因此状态 `in-progress`。
+- 进度（2026-12-20）：AC-01..06 全部 ✅。Provider config 只接受 credential ref / api_key_env，literal key 直接 WF6303；`wf config dump` 只输出 refs；SecretHandle 所有 fmt 都脱敏。完整 0600 文件凭据库（0505）是独立 backfill（BF-0505-FILE）。

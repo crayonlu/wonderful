@@ -18,7 +18,7 @@ Rules:
 
 | ID | Gap | Type | Blocked by | Callback trigger | Evidence to close |
 |---|---|---|---|---|---|
-| BF-0103-06 | provider secret/config: `wf config dump` redaction, credential refs, no key in logs | verification + config | 0002, 0505 | 0002 and 0505 done | AC-0103-06 tests; env/credential store round-trip; dump scan |
+| BF-0505-FILE | 0600 atomic file credential store (current BF uses EnvStore) | implementation | 0505 | 0505 start | AC-01 file mode/atomic rollback tests |
 | BF-0103-LIVE13 | live proof for all 13 wire families (only qiniu/conatus-free today) | external evidence | provider keys (Anthropic/Google/Bedrock/…) or per-family fake SSE fixtures | fixture work or keys available | one fake/live decode test per family; same canonical request assertion |
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
 | BF-0103-RETRY | retry jitter/latency budget assertion (goai owns retry; code path exists) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
@@ -59,4 +59,6 @@ Rules:
 
 ## Closed entries
 
-_None yet._
+| ID | Closed | Evidence |
+|---|---|---|
+| BF-0103-06 | 2026-12-20 | `wf config dump/validate` redaction; `CredentialStore` + `SecretHandle` (all fmt verbs redacted); literal api_key rejected WF6303; fake provider sees store key; tests in `tests/wfcredentials`, `tests/wfprovider/config_test.go`, `tests/wfcli/config_test.go`. File-store 0600/atomic remains 0505, not this BF. |

@@ -19,6 +19,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runPlugins(args[1:], stdout, stderr)
 	case "models":
 		return cmdModels(args[1:], stdout)
+	case "config":
+		return runConfig(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -41,6 +43,8 @@ Usage:
   wf plugins check FILE
   wf plugins diff FILE_A FILE_B
   wf models [--json]
+  wf config dump [--json] --config FILE
+  wf config validate --config FILE
   wf version
 
 `)

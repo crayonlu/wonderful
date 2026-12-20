@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — SOTA-D vs SOTA-V doctrine + BACKFILL memo
+## 2026-12-20 — Grok — Close BF-0103-06 (provider config/credentials); ADR 0005
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: ADR 0005 (pure config merge, CredentialStore Strategy, SecretHandle Value Object, provider Factory; no FSM for config); wfcore CredentialRef/CredentialStore/SecretHandle (all fmt verbs redacted); wfcredentials.EnvStore; wfprovider ProviderConfig load/dump/Configure (literal key -> WF6303, refs/env only); provider.Init loads WF_CONFIG; `wf config dump/validate`; tests for redaction, env store, config, provider Authorization.
+- Verified: BF-0103-06 closed; 0103 AC-01..06 ✅, issue done; tests green; check-issues/docs/file-size OK.
+- Next: BF-D2 (0102) or BF-D5.3 (0201); file credential store stays BF-0505-FILE.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: added `BACKFILL.md` (42 deferred entries with blocker/callback/evidence); docs/006 claim levels; docs/004/AGENTS confidence-reporting; docs/scorecard-status SOTA-D section; 0103/1002 now declare `SOTA-design` with explicit backfill IDs. No more "not SOTA because untested" for completed designs; missing evidence goes to BACKFILL.
 - Verified: check-issues/check-docs/check-file-size OK; docs only.

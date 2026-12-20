@@ -32,6 +32,11 @@ const (
 	WF2004 WFCode = "WF2004" // provider: bad SSE frame over threshold
 	WF2005 WFCode = "WF2005" // provider: retired model
 	WF2006 WFCode = "WF2006" // provider: unknown wire format / provider
+
+	WF6300 WFCode = "WF6300" // credentials: reference not found
+	WF6301 WFCode = "WF6301" // credentials: file mode too loose
+	WF6302 WFCode = "WF6302" // credentials: atomic write failed
+	WF6303 WFCode = "WF6303" // credentials: secret would leak into config/log
 )
 
 // WFError is a typed, actionable error with a stable code.

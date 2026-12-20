@@ -77,7 +77,7 @@ func (p *goaiProvider) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider, ABI: wfcore.PluginABI}
 }
 
-func (p *goaiProvider) Init(*wfcore.PluginCtx) error { return nil }
+func (p *goaiProvider) Init(*wfcore.PluginCtx) error { return InitFromEnv(context.Background()) }
 func (p *goaiProvider) Shutdown()                    {}
 
 // Stream maps canonical -> goai, streams, and maps goai chunks -> canonical.
