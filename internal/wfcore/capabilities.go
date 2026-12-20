@@ -164,6 +164,12 @@ type ToolGuardSetter interface {
 	SetWriteGuard(func(context.Context, ToolCall, Tool) error)
 }
 
+// ToolShapeSetter lets the output plugin install the post-execution shaper. It
+// runs after redaction so a spilled copy never contains a secret.
+type ToolShapeSetter interface {
+	SetShaper(func(context.Context, *ToolResult) *ToolResult)
+}
+
 // ContextEngine combines the context-window services: compaction, token metering
 // and prompt assembly.
 type ContextEngine interface {

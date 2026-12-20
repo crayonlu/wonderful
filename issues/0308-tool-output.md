@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0301 |
 | blocks | #0504 |
 | labels | `area:tools`, `type:plugin`, `D3.3` |
@@ -71,7 +71,7 @@ type RecallReq struct {
 ```
 
 ```toml
-[plugins.tool.output]
+[plugins.options.tool.output]
 max_inline_bytes = 24576
 head_bytes = 6144
 max_inline_lines = 2000
@@ -103,13 +103,13 @@ L1 去噪函数（ANSI、`\r` 进度、重复行、NUL、UTF-8 边界）；L2 co
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-308-01 | 输出 > `max_inline_bytes`/`max_inline_lines` 时模型只见头尾 + `recall` token + 绝对路径，中间省略 | `test_output_conformance_every_tool_shaped`、`test_binary_spill_path_is_absolute` | ⬜ |
-| AC-308-02 | spill 文件权限 0600、内容为脱敏后文本（与 #0504 顺序契约） | `test_binary_spill_file_mode_0600` | ⬜ |
-| AC-308-03 | 启动后台清理删除 >7 天文件并压到 ≤256MB，不阻塞首 turn，不删正在读文件 | `test_cleanup_skips_fresh_and_locked_files` | ⬜ |
-| AC-308-04 | `recall` 按 token 取回（offset/limit 或 grep），取回结果再经整形 | `test_fake_provider_spill_then_recall_roundtrip`、`test_recall_grep_filters_lines`、`test_recall_result_reshaped` | ⬜ |
-| AC-308-05 | ANSI 剥离、`\r` 进度折叠、≥3 连续重复行折叠，小输出（<512B）不误改 | `test_shape_strip_ansi_keeps_text`、`test_shape_progress_cr_collapsed`、`test_shape_consecutive_dup_collapsed` | ⬜ |
-| AC-308-06 | spill 失败降级为头尾+提示不抛错；坏 token 返回 `WF3901` | `test_spill_write_failed_degrades_wf3902`、`test_recall_unknown_token_wf3901` | ⬜ |
-| AC-308-07 | proptest 下整形文本 ≤ `max_inline_bytes` 且为合法 UTF-8 | `proptest_shaped_text_within_budget_valid_utf8` | ⬜ |
+| AC-308-01 | 输出 > `max_inline_bytes`/`max_inline_lines` 时模型只见头尾 + `recall` token + 绝对路径，中间省略 | `TestShapeSpillsAndKeepsHeadTail`、`TestShapeLineLimit`、`TestPluginRegistersRecallAndShaper` | ✅ |
+| AC-308-02 | spill 文件权限 0600、内容为脱敏后文本（与 #0504 顺序契约） | `TestShapeSpillsAndKeepsHeadTail`、`TestRegistryShapeAfterRedaction` | ✅ |
+| AC-308-03 | 启动后台清理删除 >7 天文件并压到 ≤256MB，不阻塞首 turn，不删正在读文件 | `TestCleanupExpiredFreshAndHeld`、`TestCleanupBudget`、`TestCleanupDisabled` | ✅ |
+| AC-308-04 | `recall` 按 token 取回（offset/limit 或 grep），取回结果再经整形 | `TestRecallOffsetLimitAndGrep`、`TestRecallResultReshaped` | ✅ |
+| AC-308-05 | ANSI 剥离、`\r` 进度折叠、≥3 连续重复行折叠，小输出（<512B）不误改 | `TestDenoiseANSIAndProgress`、`TestDenoiseDuplicates`、`TestDenoiseSkipsSmallOutput` | ✅ |
+| AC-308-06 | spill 失败降级为头尾+提示不抛错；坏 token 返回 `WF3901` | `TestSpillFailureDegrades`、`TestRecallErrors` | ✅ |
+| AC-308-07 | proptest 下整形文本 ≤ `max_inline_bytes` 且为合法 UTF-8 | `TestProptestShapedWithinBudgetValidUTF8` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

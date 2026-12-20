@@ -98,6 +98,11 @@ const (
 	WF3810 = wferr.WF3810
 	WF3811 = wferr.WF3811
 	WF3812 = wferr.WF3812
+
+	WF3901 = wferr.WF3901
+	WF3902 = wferr.WF3902
+	WF3903 = wferr.WF3903
+	WF3904 = wferr.WF3904
 )
 
 // CodeOf returns the WF error code of err, or "" when it carries none.

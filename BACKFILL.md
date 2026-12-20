@@ -27,8 +27,6 @@ Rules:
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
-| BF-D3 | web/output tools (0301–0306 core done; 0305/0306 replay pending; 0307/0309 done) | implementation | 0308 | 0301/0307/0309 done | per-tool AC tests |
-| BF-0307-SHAPE | web_fetch oversized markdown shaped/spilled through 0308 | implementation | 0308 | 0308 done | `test_web_truncated_markdown_shaped_and_spilled` + spill file assertion |
 | BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
 | BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 | 0105 done | kill/resume e2e |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
@@ -60,6 +58,8 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
+| BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestRegistryShapeAfterRedaction`. |
 | BF-0505-FILE | 2026-12-20 | `credentials.file` FileStore: 0600, atomic temp+fsync+rename, env fallback, Refresh, WF6301 repair; tests in `tests/wfcredentials/file_test.go`. Full 0505 telemetry/spill/session no-secret matrix remains BF-D6.4. |
 | BF-D3.4 | 2026-12-20 | `tool.search` grep/glob/list_dir/fuzzy + stable ordering + gitignore closed. |
 | BF-0306-BINARY | non-TTY binary ask event pair/no-block | implementation | 0701 | 0701 done | AC-306-01 binary test |

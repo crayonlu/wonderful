@@ -17,6 +17,14 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Implement 0308 tool.output (spill / head-tail / recall)
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: `internal/wfoutput` with denoise (ANSI/OSC, `\r` progress, ≥3 duplicate lines, control bytes, small-output bypass), head+tail shaping by bytes or lines, sha256 spill tokens with 0600 files and 0700 dir, background 7-day/256MB cleanup that skips active tokens, `recall` tool (offset/limit or RE2 grep, result re-shaped), and config `[plugins.options.tool.output]`. Registry now redacts before shaping and exposes `ToolShapeSetter`; `tool.output` installs the shaper and registers `recall`. Added WF3901–WF3904.
+- Verified: `go test ./...` 211 green, including 19 `tests/wfoutput` tests (spill content/mode, redaction-before-spill, line and byte limits, UTF-8 proptest, recall errors, cleanup age/budget/held files, plugin registration). `go vet`, docs/file-size/issue lints pass.
+- Next: 0305/0306 replay backfill, then 0105 session (D1.1/D4.2) or 0202 compaction (D3.4).
+
+
 ## 2026-12-21 — Grok — Split web into 0307 web_fetch + 0309 generic web_search
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree

@@ -1,8 +1,8 @@
-# Scorecard status — 2026-12-20
+# Scorecard status — 2026-12-21
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **12 green, 2 partial, 30 red; 1/9 dimensions green (D2).**
+blocker for each red row. Counts: **13 green, 2 partial, 29 red; 1/9 dimensions green (D2).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -23,7 +23,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 |---|---:|---:|---:|---|
 | D1 context correctness | 1 | 0 | 4 | 0105 (D1.1), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
-| D3 tools/context | 2 | 0 | 3 | 0308 (D3.1/D3.2/D3.5 done) |
+| D3 tools/context | 3 | 0 | 2 | 0202 (D3.4); D3.5 evidence pending |
 | D4 reliability | 0 | 1 | 3 | 0105 (D4.2), 0202 (D4.3), 0901 (D4.4) |
 | D5 performance | 2 | 0 | 3 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4), 0401 (D5.5) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
@@ -38,6 +38,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D2.1–D2.5 turn engine | `tests/wfengine`: steer injection, follow-up chain, interrupt closure, guard warn/pause, parallel result order |
 | D3.1 layered edit | `tests/wffs`: six tiers, CRLF preservation, atomic edits, path locks, freshness; |
 | D3.2 shell/jobs | `tests/wfshell`: auto-background, process-group kill, WaitDelay, timeout, head/tail spill, job table; |
+| D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |

@@ -97,6 +97,11 @@ const (
 	WF3810 WFCode = "WF3810" // web: request failed
 	WF3811 WFCode = "WF3811" // web: unsupported content type
 	WF3812 WFCode = "WF3812" // web: invalid request
+
+	WF3901 WFCode = "WF3901" // output: unknown spill token
+	WF3902 WFCode = "WF3902" // output: spill write failed
+	WF3903 WFCode = "WF3903" // output: recall offset out of range
+	WF3904 WFCode = "WF3904" // output: invalid grep pattern
 )
 
 // WFError is a typed, actionable error with a stable code.

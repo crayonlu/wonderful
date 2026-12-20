@@ -137,7 +137,7 @@ func TestToolPanicYieldsErrorResult(t *testing.T) {
 
 func TestShapingAndRedaction(t *testing.T) {
 	r := wftool.New(wftool.Options{
-		Shape: func(res *wfcore.ToolResult) *wfcore.ToolResult {
+		Shape: func(_ context.Context, res *wfcore.ToolResult) *wfcore.ToolResult {
 			res.Content = "shaped:" + res.Content
 			return res
 		},

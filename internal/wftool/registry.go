@@ -19,7 +19,7 @@ type Options struct {
 	MaxParallel int
 	ToolTimeout time.Duration
 	Repair      func(name string, args json.RawMessage) (json.RawMessage, error)
-	Shape       func(*wfcore.ToolResult) *wfcore.ToolResult
+	Shape       func(context.Context, *wfcore.ToolResult) *wfcore.ToolResult
 	Redact      func(string) string
 	PreExecute  func(context.Context, wfcore.ToolCall) error
 	Guard       func(context.Context, wfcore.ToolCall, wfcore.Tool) error
@@ -86,6 +86,13 @@ func (r *Registry) SetWriteGuard(fn func(context.Context, wfcore.ToolCall, wfcor
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.opts.Guard = fn
+}
+
+// SetShaper installs the post-execution output shaper (called during plugin Init).
+func (r *Registry) SetShaper(fn func(context.Context, *wfcore.ToolResult) *wfcore.ToolResult) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.opts.Shape = fn
 }
 
 // ExecuteBatch runs calls and returns results in call-index order.
@@ -213,14 +220,16 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 		return r.errResult(call, wfcore.WF3004, err.Error())
 	}
 	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError}
+	// Redaction runs first: the shaper may persist the text to disk, so a
+	// secret must never reach the spill file.
+	if r.opts.Redact != nil {
+		res.Content = r.opts.Redact(res.Content)
+	}
 	if r.opts.Shape != nil {
-		shaped := r.opts.Shape(&res)
+		shaped := r.opts.Shape(ctx, &res)
 		if shaped != nil {
 			res = *shaped
 		}
-	}
-	if r.opts.Redact != nil {
-		res.Content = r.opts.Redact(res.Content)
 	}
 	return res
 }
