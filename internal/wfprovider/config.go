@@ -12,7 +12,6 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
-	"github.com/crayonlu/wonderful/internal/wfcredentials"
 )
 
 // ProviderSpec is one configured provider/model pair. It never contains a
@@ -139,8 +138,9 @@ func (c *ProviderConfig) DumpRedacted() *ProviderConfig {
 	return out
 }
 
-// InitFromEnv loads WF_CONFIG (if set) and configures the provider plugin.
-func InitFromEnv(ctx context.Context) error {
+// InitFromEnv loads WF_CONFIG (if set) and configures the provider plugin using
+// the CredentialStore supplied by the credential plugin (never a concrete store).
+func InitFromEnv(ctx context.Context, store wfcore.CredentialStore) error {
 	path := os.Getenv("WF_CONFIG")
 	if path == "" {
 		return nil
@@ -149,7 +149,12 @@ func InitFromEnv(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return Configure(ctx, cfg, wfcredentials.NewEnvStore())
+	if store == nil {
+		return &wfcore.WFError{Code: wfcore.WF6300, Op: "credential_store_missing",
+			Msg:  "provider config needs a CredentialStore but none is enabled",
+			Hint: "enable credentials.file (and provide WF_CREDENTIALS_PATH if needed)"}
+	}
+	return Configure(ctx, cfg, store)
 }
 
 // Configure resolves credentials through the store and builds the goai model

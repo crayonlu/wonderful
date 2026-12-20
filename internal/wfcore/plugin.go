@@ -40,6 +40,7 @@ const (
 	KindScheduler        PluginKind = "scheduler"
 	KindInterop          PluginKind = "interop"
 	KindControlInterface PluginKind = "control-interface"
+	KindCredentialStore  PluginKind = "credential-store"
 	KindKernel           PluginKind = "kernel"
 )
 
@@ -50,7 +51,7 @@ func AllPluginKinds() []PluginKind {
 		KindMemoryStore, KindHook, KindSandbox, KindApprovalPolicy, KindMcpClient,
 		KindTelemetrySink, KindSecretRedactor, KindSkillSource, KindRewindStore,
 		KindSubagentRuntime, KindWorkflowEngine, KindScheduler, KindInterop,
-		KindControlInterface, KindKernel,
+		KindControlInterface, KindCredentialStore, KindKernel,
 	}
 }
 

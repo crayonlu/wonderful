@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | CredentialStore（内核 trait；配置/认证 seam） |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0002 |
 | blocks | — |
 | labels | `area:safety`, `type:plugin`, `sota:D6.4` |
@@ -106,8 +106,8 @@ api_key = { credential = "openai/main" }   # 只有引用名
 |---|---|---|---|
 | AC-01 | 凭据文件 Unix 模式恒为 `0600`；被改成 `0644` 后启动/读取时自动修复并告警；原子写失败后旧文件仍 `0600` | `test::file_mode_0600`、`test::e2e_loose_mode_repaired`、`test::atomic_write_rollback_keeps_0600`、`test::permission_loosen_WF6301` | ⬜ |
 | AC-02 | 配置、日志、遥测、spill、session 头中均无 secret 明文，只有 `CredentialRef` 与 counts | `test::config_contains_only_refs`、`test::e2e_secret_not_in_logs_or_telemetry`、`test::proptest_no_secret_in_serialized_config` | ⬜ |
-| AC-03 | provider 仅通过 `CredentialStore` interface 解析凭据；替换 store 实现无需改 provider 代码 | `test::conformance_provider_uses_trait_only`、`test::scripted_provider_uses_ref_not_literal` | ⬜ |
-| AC-04 | 兄弟进程更新凭据后 `refresh()` 可重读；env 回退值不写回配置、不进事件 | `test::scripted_sibling_process_refresh`、`test::env_fallback_never_persists`、`test::replay_uses_refs_only` | ⬜ |
+| AC-03 | provider 仅通过 `CredentialStore` interface 解析凭据；替换 store 实现无需改 provider 代码 | `test::conformance_provider_uses_trait_only`、`test::scripted_provider_uses_ref_not_literal` | ✅ |
+| AC-04 | 兄弟进程更新凭据后 `refresh()` 可重读；env 回退值不写回配置、不进事件 | `test::scripted_sibling_process_refresh`、`test::env_fallback_never_persists`、`test::replay_uses_refs_only` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

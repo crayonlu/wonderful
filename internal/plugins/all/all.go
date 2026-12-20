@@ -4,5 +4,6 @@
 package all
 
 import (
+	_ "github.com/crayonlu/wonderful/internal/wfcredentials"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
 )

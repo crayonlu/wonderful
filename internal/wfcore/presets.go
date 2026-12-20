@@ -11,15 +11,15 @@ var presetTable = map[string][]PluginID{
 	"coding": {
 		"core.registry", "engine.default", "provider.openai-chat", "tool.shell", "tool.fs",
 		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.ask",
-		"sandbox.seatbelt", "hooks.claude-compat",
+		"sandbox.seatbelt", "hooks.claude-compat", "credentials.file",
 	},
 	"ci": {
-		"core.registry", "engine.default", "provider.openai-chat", "tool.shell",
-		"session.jsonl", "approval.ask",
+		"core.registry", "engine.default", "provider.goai", "tool.shell",
+		"session.jsonl", "approval.ask", "credentials.file",
 	},
 	"sdk": {
-		"core.registry", "engine.default", "provider.openai-chat", "session.jsonl",
-		"interop.headless", "interop.acp-sdk",
+		"core.registry", "engine.default", "provider.goai", "session.jsonl",
+		"interop.headless", "interop.acp-sdk", "credentials.file",
 	},
 }
 

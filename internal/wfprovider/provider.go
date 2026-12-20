@@ -60,10 +60,9 @@ func init() {
 	wfcore.Register(wfcore.PluginRegistration{
 		Meta: func() wfcore.PluginMeta {
 			return wfcore.PluginMeta{
-				ID:      PluginID,
-				Version: "0.0.0",
-				Kind:    wfcore.KindProvider,
-				ABI:     wfcore.PluginABI,
+				ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider,
+				RequiresOptional: []wfcore.PluginID{"credentials.file"},
+				ABI:              wfcore.PluginABI,
 			}
 		},
 		New: func() wfcore.Plugin { return &goaiProvider{} },
@@ -74,11 +73,18 @@ func init() {
 func New() wfcore.Plugin { return &goaiProvider{} }
 
 func (p *goaiProvider) Meta() wfcore.PluginMeta {
-	return wfcore.PluginMeta{ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider, ABI: wfcore.PluginABI}
+	return wfcore.PluginMeta{
+		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider,
+		RequiresOptional: []wfcore.PluginID{"credentials.file"},
+		ABI:              wfcore.PluginABI,
+	}
 }
 
-func (p *goaiProvider) Init(*wfcore.PluginCtx) error { return InitFromEnv(context.Background()) }
-func (p *goaiProvider) Shutdown()                    {}
+func (p *goaiProvider) Init(cx *wfcore.PluginCtx) error {
+	store, _ := wfcore.Get[wfcore.CredentialStore](cx)
+	return InitFromEnv(context.Background(), store)
+}
+func (p *goaiProvider) Shutdown() {}
 
 // Stream maps canonical -> goai, streams, and maps goai chunks -> canonical.
 func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.Stream, error) {

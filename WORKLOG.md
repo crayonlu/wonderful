@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Close BF-0103-06 (provider config/credentials); ADR 0005
+## 2026-12-20 — Grok — Audit earlier decisions: add CredentialStore kind/plugin, FileStore, DI via PluginCtx
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: found provider imported concrete wfcredentials and no CredentialStore plugin kind; added `KindCredentialStore`, `credentials.file` plugin + FileStore (0600, atomic, repair WF6301, Refresh, env fallback), provider now `wfcore.Get[CredentialStore](cx)` only; optional dep credentials.file; full-graph DI test; docs/002/map updated; BF-0505-FILE closed; 0505 AC-03/04 ✅.
+- Verified: race tests/provider+credentials OK; check-issues/docs/file-size OK.
+- Next: BF-D2 (0102) or BF-D5.3 (0201).
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: ADR 0005 (pure config merge, CredentialStore Strategy, SecretHandle Value Object, provider Factory; no FSM for config); wfcore CredentialRef/CredentialStore/SecretHandle (all fmt verbs redacted); wfcredentials.EnvStore; wfprovider ProviderConfig load/dump/Configure (literal key -> WF6303, refs/env only); provider.Init loads WF_CONFIG; `wf config dump/validate`; tests for redaction, env store, config, provider Authorization.
 - Verified: BF-0103-06 closed; 0103 AC-01..06 ✅, issue done; tests green; check-issues/docs/file-size OK.

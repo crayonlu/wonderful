@@ -63,6 +63,7 @@ A plugin kind is a fixed, versioned Go interface. Implementations are built-in. 
 | Scheduler | `type Scheduler interface{}` | `schedule-cron` | |
 | Interop | `type Interop interface{}` | `acp`, `sdk-jsonrpc` | |
 | ControlInterface | `type ControlOp interface { Spec() OpSpec; Invoke(ctx context.Context, args json.RawMessage) (any, error) }` | `core.control` | Headless typed op catalog, `wf.control.v1` (0004) |
+| CredentialStore | `type CredentialStore interface { Resolve(ctx, ref) (*SecretHandle, error); Refresh(ctx) error }` | `credentials.file` | 0600 atomic store; provider only sees the interface (0505) |
 
 ## Control interface — the only command surface of headless
 
@@ -131,6 +132,7 @@ Bootstrap ships one module (`github.com/crayonlu/wonderful`) with `cmd/wf` + `in
 internal/
   wfcore        # kernel: registry, inventory, events, message model, config, errors
   wfcore/message # 0101: canonical Message/Conversation, TurnBuilder, Project, Codec
+  wfcredentials # 0505: CredentialStore strategies (env/file) + SecretHandle
   wfprovider    # universal Provider over goai (13 wire families)
   wfengine      # default TurnEngine
   wfsession     # SessionStore (jsonl + replay + migrations)

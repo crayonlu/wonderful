@@ -15,6 +15,7 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
+	_ "github.com/crayonlu/wonderful/internal/wfcredentials"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
 )
 
@@ -127,5 +128,69 @@ func TestConfigureResolvesCredentialAndSendsKey(t *testing.T) {
 	mu.Unlock()
 	if got != "Bearer sk-from-store" {
 		t.Fatalf("Authorization = %q, want store key", got)
+	}
+}
+
+func TestProviderInitUsesInjectedStore(t *testing.T) {
+	// full graph: credentials.file provides CredentialStore; provider.goai gets it
+	// from PluginCtx and builds its model from WF_CONFIG.
+	var mu sync.Mutex
+	var auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		auth = r.Header.Get("Authorization")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, sseChat("ok", "stop", nil))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.toml")
+	body := fmt.Sprintf(`[plugins.options.provider.goai]
+[plugins.options.provider.goai.providers.qiniu]
+kind = "openai"
+base_url = %q
+wire = "openai-completions"
+model = "qiniu/conatus-free"
+api_key = { credential = "qiniu/main" }
+`, srv.URL)
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WF_CONFIG", cfgPath)
+	t.Setenv("WF_CREDENTIALS_PATH", filepath.Join(dir, "credentials.toml"))
+	t.Setenv("WF_CREDENTIAL_QINIU_MAIN", "sk-injected")
+
+	g, err := wfcore.NewResolvedGraph(&wfcore.EnabledPlugins{Enable: []wfcore.PluginID{"provider.goai", "credentials.file"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, err := g.Instantiate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Shutdown()
+	sys, proj := messageFixture(t)
+	stream, err := providerStream().Stream(context.Background(), &wfcore.Request{
+		Model: "qiniu/conatus-free", WireFormat: message.WireOpenAIChatCompletions,
+		System: sys.Bytes(), Messages: proj.Messages(), MaxRetries: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		_, ok, err := stream.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			break
+		}
+	}
+	mu.Lock()
+	got := auth
+	mu.Unlock()
+	if got != "Bearer sk-injected" {
+		t.Fatalf("Authorization = %q", got)
 	}
 }
