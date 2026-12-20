@@ -184,6 +184,17 @@ func lookupRegistration(id PluginID) (PluginRegistration, bool) {
 	return r, ok
 }
 
+// registrySnapshot is one consistent copy of the registry for a resolve pass.
+func registrySnapshot() map[PluginID]PluginRegistration {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+	out := make(map[PluginID]PluginRegistration, len(registry))
+	for k, v := range registry {
+		out[k] = v
+	}
+	return out
+}
+
 // resetRegistryForTest clears the global registry and re-seeds the real builtins.
 // It is only for package-internal tests (same-package *_test.go files).
 func resetRegistryForTest() {

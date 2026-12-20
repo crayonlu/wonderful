@@ -2,19 +2,38 @@ package wfcore
 
 import "sync"
 
+// serviceRegistry is the per-Running shared service bag. It is written only during
+// the serial Init phase and read afterwards; the lock keeps concurrent reads safe.
+type serviceRegistry struct {
+	mu     sync.RWMutex
+	values []any
+}
+
+func newServiceRegistry() *serviceRegistry { return &serviceRegistry{} }
+
+func (s *serviceRegistry) add(v any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.values = append(s.values, v)
+}
+
+func (s *serviceRegistry) list() []any {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return append([]any(nil), s.values...)
+}
+
 // PluginCtx is the only thing a plugin receives in Init. It carries the plugin's
 // identity and declared capabilities and is where plugins publish their services
 // (explicit injection — plugins never import each other or the engine).
 type PluginCtx struct {
 	id       PluginID
 	features CapabilityMask
-
-	mu     sync.RWMutex
-	values []any
+	shared   *serviceRegistry
 }
 
-func newPluginCtx(meta PluginMeta) *PluginCtx {
-	return &PluginCtx{id: meta.ID, features: meta.Features}
+func newPluginCtx(meta PluginMeta, shared *serviceRegistry) *PluginCtx {
+	return &PluginCtx{id: meta.ID, features: meta.Features, shared: shared}
 }
 
 // ID returns the plugin's id.
@@ -23,24 +42,16 @@ func (c *PluginCtx) ID() PluginID { return c.id }
 // Features returns the capability mask the plugin declared in PluginMeta.
 func (c *PluginCtx) Features() CapabilityMask { return c.features }
 
-// Provide publishes a service value to the running context. It is called from Init.
-func (c *PluginCtx) Provide(v any) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.values = append(c.values, v)
-}
+// Provide publishes a service value into this Running's shared context.
+func (c *PluginCtx) Provide(v any) { c.shared.add(v) }
 
-// Values returns all services published so far (read-only snapshot).
-func (c *PluginCtx) Values() []any {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return append([]any(nil), c.values...)
-}
+// Values returns all services published in this Running (read-only snapshot).
+func (c *PluginCtx) Values() []any { return c.shared.list() }
 
 // Provide is the generic helper for PluginCtx.Provide: wfcore.Provide[T](cx, v).
 func Provide[T any](cx *PluginCtx, v T) { cx.Provide(v) }
 
-// Get returns the first published value of type T, if any.
+// Get returns the first published value of type T in this Running, if any.
 func Get[T any](cx *PluginCtx) (T, bool) {
 	var zero T
 	for _, v := range cx.Values() {

@@ -16,6 +16,7 @@ type Running struct {
 // returns WF1006. A panic inside Init is caught and reported as WF1006.
 func (g *ResolvedGraph) Instantiate() (*Running, error) {
 	r := &Running{graph: g, ctxs: map[PluginID]*PluginCtx{}}
+	shared := newServiceRegistry()
 	for _, id := range g.order {
 		meta := g.metas[id]
 		reg := g.regs[id]
@@ -25,7 +26,7 @@ func (g *ResolvedGraph) Instantiate() (*Running, error) {
 			r.rollback()
 			return nil, errPluginInitFailed(id, err)
 		}
-		cx := newPluginCtx(meta)
+		cx := newPluginCtx(meta, shared)
 		if err := safeInit(inst, cx); err != nil {
 			r.rollback()
 			return nil, errPluginInitFailed(id, err)

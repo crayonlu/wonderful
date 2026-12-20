@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement issue 0001 core.registry (foundation)
+## 2026-12-20 — Grok — Review & harden 0001 core.registry
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: manifest deep-copy (no shared slices), one registry snapshot per resolve, shared per-Running service registry so PluginCtx.Provide/Get cross plugin boundaries (the injection seam was broken), added 16 hardening tests (all capability gates both ways, ctx identity, shutdown order/idempotent, disable/kernel rules, preset errors, duplicate Register, manifest immutability); updated issue 0001 + docs/003 for RequiresOptional/Default.
+- Verified: go test -race ./... 39 subtests, coverage 78.6% -> 85.7%; go vet/gofmt/check-issues/check-docs/check-file-size OK.
+- Next: still 0101 core.message.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: built internal/wfcore plugin registry (Plugin/PluginMeta/PluginKind/CapabilityMask, package-init `Register`, NewResolvedGraph, GraphManifest, Instantiate rollback, capability gating WF1007), conformance suites (internal/wfcore/conformance), wfcli `wf plugins list|graph|check|diff`, wfsession graph header/replay guard WF7001; tests live in tests/{wfcore,wfcli,wfsession}; docs/009 + AGENTS: tests must be in top-level tests/ tree.
 - Verified: go test -race ./... (22+ tests), go vet, gofmt, check-issues/check-docs/check-file-size all OK.

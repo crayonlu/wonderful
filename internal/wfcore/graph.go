@@ -59,11 +59,26 @@ func (g *ResolvedGraph) NodeCount() int { return len(g.order) }
 // Order returns the topo-sorted plugin ids (layer, then id).
 func (g *ResolvedGraph) Order() []PluginID { return append([]PluginID(nil), g.order...) }
 
-// Manifest returns the frozen manifest.
-func (g *ResolvedGraph) Manifest() GraphManifest { return g.manifest }
+// Manifest returns a deep copy of the frozen manifest. Callers may not mutate
+// the graph through the returned value (slices are copied).
+func (g *ResolvedGraph) Manifest() GraphManifest { return cloneManifest(g.manifest) }
 
 // ManifestJSON is the canonical byte representation used by `wf plugins graph --json`.
 func (g *ResolvedGraph) ManifestJSON() ([]byte, error) { return json.Marshal(g.manifest) }
+
+func cloneManifest(m GraphManifest) GraphManifest {
+	out := m
+	out.Nodes = make([]GraphNode, len(m.Nodes))
+	for i, n := range m.Nodes {
+		n.Requires = append([]PluginID{}, n.Requires...)
+		n.RequiresOptional = append([]PluginID{}, n.RequiresOptional...)
+		n.Features = append([]string{}, n.Features...)
+		out.Nodes[i] = n
+	}
+	out.Edges = append([]GraphEdge{}, m.Edges...)
+	out.MissingOptional = append([]PluginID{}, m.MissingOptional...)
+	return out
+}
 
 func (g *ResolvedGraph) meta(id PluginID) (PluginMeta, bool) {
 	m, ok := g.metas[id]
@@ -106,10 +121,11 @@ func NewResolvedGraph(cfg *EnabledPlugins) (*ResolvedGraph, error) {
 	metas := map[PluginID]PluginMeta{}
 	regs := map[PluginID]PluginRegistration{}
 	ids := sortedIDs(enabled)
+	snap := registrySnapshot()
 
 	// 1) existence + ABI.
 	for _, id := range ids {
-		reg, ok := lookupRegistration(id)
+		reg, ok := snap[id]
 		if !ok {
 			if knownCatalog(id) {
 				return nil, errUnavailablePlugin(id, "not built into this binary")

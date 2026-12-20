@@ -87,7 +87,7 @@ Grok Build 证明了"闭源内部插件 + 信任清单"能治理扩展面，但�
   SubagentRuntime | WorkflowEngine | Scheduler | Interop | Kernel`。每个 kind 对应一个 Go 能力 interface
   （`TurnEngine`、`Provider`…），`Kernel` 只给 `core.*` 用。
 - `PluginMeta`：`ID PluginID`、`Version semver.Version`、`Kind PluginKind`、`Requires []PluginID`、
-  `Features CapabilityMask`、`ABI uint32`。`Features` 是位掩码：`FS_READ | FS_WRITE | NET_EGRESS | PROC_SPAWN | SECRETS | REMOTE_MODEL`；
+  `RequiresOptional []PluginID`、`Features CapabilityMask`、`ABI uint32`、`Default bool`（同 kind 多选时的默认真值）。`Features` 是位掩码：`FS_READ | FS_WRITE | NET_EGRESS | PROC_SPAWN | SECRETS | REMOTE_MODEL`；
   `ABI` 必须等于 `PLUGIN_ABI = 1`（`docs/003-plugin-abi.md`），不等即 `WF1005`。
 - `type Plugin interface { Meta() PluginMeta; Init(cx *PluginCtx) error; Shutdown() }`
   以及各能力 interface；能力插件是"一个 `Plugin` 实现 + 一个 `<Capability>` 实现"，通过
