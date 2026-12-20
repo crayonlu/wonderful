@@ -68,6 +68,11 @@ const (
 	WF3304 WFCode = "WF3304" // shell: background disabled
 	WF3305 WFCode = "WF3305" // shell: cwd outside workspace
 	WF3306 WFCode = "WF3306" // shell: output spill failed
+
+	WF3401 WFCode = "WF3401" // search: invalid pattern
+	WF3402 WFCode = "WF3402" // search: path outside workspace
+	WF3403 WFCode = "WF3403" // search: backend unavailable
+	WF3404 WFCode = "WF3404" // search: output spill failed
 )
 
 // WFError is a typed, actionable error with a stable code.

@@ -8,6 +8,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfengine"
 	_ "github.com/crayonlu/wonderful/internal/wffs"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
+	_ "github.com/crayonlu/wonderful/internal/wfsearch"
 	_ "github.com/crayonlu/wonderful/internal/wfshell"
 	_ "github.com/crayonlu/wonderful/internal/wftool"
 )

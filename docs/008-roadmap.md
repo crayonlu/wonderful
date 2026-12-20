@@ -22,7 +22,7 @@ replayable session and a stable stream-json contract.
 
 ## M3 — Tools
 - `0301` tool registry & execution pipeline **DONE 2026-12-20** · `0302` fs tools & layered edit **DONE 2026-12-20** · `0303` shell & jobs **DONE 2026-12-20**
-- `0304` search (glob/grep/list) · `0305` todo & plan · `0306` ask_user · `0307` web_fetch/web_search
+- `0304` search (glob/grep/list_dir) **DONE 2026-12-20** · `0305` todo & plan · `0306` ask_user · `0307` web_fetch/web_search
 - `0308` output shaping / spill+recall
 
 ## M4 — Multi-agent & orchestration

@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement 0303 tool.shell (jobs)
+## 2026-12-20 — Grok — Implement 0304 tool.search
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: internal/wfsearch grep (output modes/context/multiline/head limit), glob doublestar, list_dir budget BFS, fuzzy filename search with degraded fallback, gitignore/.ignore walk, stable sorting; tool.search plugin registers grep/glob/list_dir/filename_search; tests/wfsearch.
+- Verified: go test ./tests/wfsearch green; check lints.
+- Next: 0305 todo/plan.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: internal/wfshell: process-group start (Setsid/Setpgid), SIGTERM→SIGKILL, WaitDelay, foreground→background promotion, hard timeout, head/tail+spill (24KB default), job table (running never evicted), run_shell/wait_job/stop_job plugin registered in tool.registry; tests/wfshell (auto-bg, timeout, spill, cwd, jobs, WaitDelay, process-group child, plugin).
 - Verified: go test ./tests/wfshell green; D3.2 green; scorecard 12/44.
