@@ -49,6 +49,7 @@ must match or beat.
 
 - Coding agents: [`AGENTS.md`](AGENTS.md) — the hard constraints (reuse-first, file-size budget, no UI, spec-first).
 - Humans: `docs/000` → `001` → `002` → `003` → `004` → `009` → `010` → `011` → `006` → `issues/index.md`.
+- Deferred dependency evidence: [`BACKFILL.md`](BACKFILL.md) (callback triggers) and [`docs/scorecard-status.md`](docs/scorecard-status.md) (SOTA-D vs SOTA-V).
 
 ## Status
 

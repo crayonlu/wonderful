@@ -11,6 +11,13 @@ This file is the standing constraint for any coding agent entering this workspac
 - Specs are in `issues/` (45: 43 active + 2 deferred); background is in `docs/`.
 - Repo: https://github.com/crayonlu/wonderful (private, main).
 
+## Confidence reporting
+
+- Say *SOTA-design* when the design is the best known and source-backed, even if a dependent issue
+  blocks the benchmark. Say *SOTA-verified* only when the scorecard evidence is complete.
+- Dependency-blocked evidence goes in `BACKFILL.md` with a callback trigger. Do not repeatedly deny a
+  completed design because a prerequisite issue has not landed.
+
 ## Must read first (in order)
 
 `docs/000-vision.md` → `001-design-philosophy.md` → `002-architecture.md` → `003-plugin-abi.md`

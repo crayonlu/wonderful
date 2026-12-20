@@ -70,6 +70,10 @@ An issue may move to `done` only when:
 - **Commit and push without asking.** On completing a part, commit with a Conventional Commit and
   push to `origin/main` yourself. Do not leave completed work for the user to push and do not ask
   for a push prompt.
+- **Report confidence, not just tests.** Do not answer "not SOTA" only because a benchmark is
+  missing. State which level you claim: `SOTA-design` (mechanism is the best known, source-backed)
+  or `SOTA-verified` (all evidence lands). Put dependency-blocked evidence in `BACKFILL.md` with a
+  callback trigger; do not hide a completed design behind an unavailable test.
 - **Blocked work does not block everything.** If a part cannot reach the bar (missing dependency,
   external service), set its issue to `in-progress`, record the blocker in `WORKLOG.md`, and continue
   on unblocked work. Never silently drop the part.

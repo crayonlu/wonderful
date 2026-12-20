@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — 1002 benchmark harness (first slice) + push policy
+## 2026-12-20 — Grok — SOTA-D vs SOTA-V doctrine + BACKFILL memo
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: added `BACKFILL.md` (42 deferred entries with blocker/callback/evidence); docs/006 claim levels; docs/004/AGENTS confidence-reporting; docs/scorecard-status SOTA-D section; 0103/1002 now declare `SOTA-design` with explicit backfill IDs. No more "not SOTA because untested" for completed designs; missing evidence goes to BACKFILL.
+- Verified: check-issues/check-docs/check-file-size OK; docs only.
+- Next: 0002+0505 to close BF-0103-06, then 0102.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: docs/004 + AGENTS + CONTRIBUTING now require finish-to-bar and autonomous push (no user push prompts); added `internal/wfbench`, `cmd/wfbench`, `scripts/bench.sh`, result `benchmarks/results/2026-12-20-*.json`, tests in `tests/wfbench`; grok binary auto-detected for reference cold start.
 - Verified: wf cold_start 4.5ms, TTFT overhead 0.096ms, grok 7.7ms; go test ./tests/wfbench OK; 1002 AC-2/3/6 ✅, AC-1/4/5 blocked on real same-scenario/reference + engine/subagent work.

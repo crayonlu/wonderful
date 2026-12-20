@@ -4,8 +4,23 @@ The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard
 green only when every criterion in it is green. This ledger records the current evidence and the
 blocker for each red row. Counts: **5 green, 2 partial, 37 red; 0/9 dimensions green.**
 
-Legend: green = named test/benchmark evidence; partial = mechanism exists but a criterion component
-is missing; red = not implemented or not measured.
+## Design-level confidence (SOTA-D) — separate from verification
+
+These are design judgements: mechanism is at/above every reference we analysed and we know no better
+design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the design.
+
+- **0001 core.registry** — compile-time curated plugin registry, deterministic graph before first
+  token, capability masks; SOTA-D.
+- **0101 core.message** — canonical message sum type + pairing builder + `Codec` boundary; SOTA-D.
+- **0103 provider.goai** — one unified Provider plugin over goai covering all 13 wire families; no
+  per-vendor wire code; live qiniu proves the canonical request path; SOTA-D.
+- **1002 wfbench** — result files carry machine info and tie claims to artifacts; SOTA-D for the
+  benchmark contract.
+
+Verified count remains **5/44 criteria, 0/9 dimensions**; see blockers below.
+
+## Verified counts
+
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|

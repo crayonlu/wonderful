@@ -8,6 +8,7 @@
 | 里程碑 | M6 |
 | 优先级 | P0 |
 | 状态 | in-progress |
+| SOTA level | SOTA-design (verification: BACKFILL.md BF-1002-04 / BF-1002-05) |
 | depends-on | #0901 |
 | blocks | — |
 | labels | `area:quality`, `type:meta`, `d5` |
