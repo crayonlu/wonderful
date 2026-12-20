@@ -26,11 +26,11 @@
 - **deepseek-harness**：配置只保存凭据名、值留在本地存储（`refs/deepseek-harness/packages/credentials/README.md:12`），与 #0505 配合减少「值进入配置文本」的概率，但工具输出侧的脱敏不在该包内。
 - **pi**：项目资源先取信任再加载（`refs/pi/packages/coding-agent/src/core/project-trust.ts:26`），说明「进入上下文前先过闸」的模式可迁移到工具输出。
 
-小结：grok 证明正则脱敏可行但占位符不可逆；pi-go 证明稳定占位符 + 单 choke point 可测。我们采用后者的语义，用 Rust 类型把 choke point 变成不可绕过的签名。
+小结：grok 证明正则脱敏可行但占位符不可逆；pi-go 证明稳定占位符 + 单 choke point 可测。我们采用后者的语义，用 Go 类型把 choke point 变成不可绕过的签名。
 
 ## 3. wonderful 的 SOTA 设计
 
-`SecretRedactor` 是内核 trait，内置实现 `redact.default`，默认启用。核心不变量是一个类型边界：模型可见的 `ExecResult` 只能由 `RedactingExecutor::execute()` 构造，裸 `String` 无法直接转成 `ExecResult`；因此所有出口自动过闸。
+`SecretRedactor` 是内核 interface，内置实现 `redact.default`，默认启用。核心不变量是一个类型边界：模型可见的 `ExecResult` 只能由 `RedactingExecutor.Execute()` 构造，裸 `string` 无法直接转成 `ExecResult`；因此所有出口自动过闸。
 
 数据流：
 
@@ -45,26 +45,31 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::redact (sketch)
-pub struct VaultId(String);
-pub struct SecretKind(String);   // "openai_key" | "aws_ak" | "bearer" | ...
+```go
+// wf-core/redact (sketch)
+type VaultID string
+type SecretKind string // "openai_key" | "aws_ak" | "bearer" | ...
 
-#[derive(Clone)]
-pub struct Redacted { pub text: String, pub counts: BTreeMap<SecretKind, usize> }
-
-pub struct ExecResult {
-    text: Redacted,              // private: only constructor can build
-    spill: Option<PathBuf>,
+type Redacted struct {
+	Text   string
+	Counts map[SecretKind]int
 }
 
-pub trait Redactor: Plugin + Send + Sync {
-    fn redact(&self, s: &str, vault: &VaultId) -> Redacted;
-    fn restore(&self, s: &str) -> Result<String, WfError>;
+type ExecResult struct {
+	text  Redacted // unexported: only constructor can build
+	spill *string
 }
 
-impl RedactingExecutor {
-    pub fn execute(&self, raw: RawToolOutput) -> ExecResult { /* redact → truncate → spill */ }
+type Redactor interface {
+	Plugin
+	Redact(s string, vault VaultID) Redacted // pure function
+	Restore(ctx context.Context, s string) (string, error)
+}
+
+type RedactingExecutor struct{ /* ... */ }
+
+func (e *RedactingExecutor) Execute(ctx context.Context, raw RawToolOutput) ExecResult {
+	/* redact → truncate → spill */
 }
 ```
 
@@ -106,7 +111,7 @@ redaction_counts_only = true      # 禁止记录命中文本
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 模型请求体、工具错误串、`ToolStarted` 参数、`ToolFinished.Err`、hook 载荷中均无 secret 明文；唯一构造路径使裸 `String` 不可达 | `test::secret_never_reaches_model_message`、`test::tool_error_and_hook_payload_redacted`、`test::conformance_exec_result_only_via_redacting_executor` | ⬜ |
+| AC-01 | 模型请求体、工具错误串、`ToolStarted` 参数、`ToolFinished.Err`、hook 载荷中均无 secret 明文；唯一构造路径使裸 `string` 不可达 | `test::secret_never_reaches_model_message`、`test::tool_error_and_hook_payload_redacted`、`test::conformance_exec_result_only_via_redacting_executor` | ⬜ |
 | AC-02 | 同 vault 同 secret 的占位符跨 turn/spill 稳定且幂等；不同 secret 编号不同 | `test::redact_stable_placeholders`、`test::redact_idempotent`、`test::replay_redacted_events_deterministic` | ⬜ |
 | AC-03 | spill 文件字节无 secret 原文；`Restore` 写回可逐字还原，编号冲突报 `WF6202` | `test::e2e_spill_stores_redacted_text`、`test::e2e_restore_on_file_write`、`test::restore_collision_WF6202` | ⬜ |
 | AC-04 | 遥测只含 `{kind,count}`；关闭脱敏发出 `WF6201` 事件且需托管层允许 | `test::conformance_counts_never_include_text`、`test::e2e_disabled_redact_emits_warning` | ⬜ |

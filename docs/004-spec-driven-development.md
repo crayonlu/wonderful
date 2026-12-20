@@ -35,9 +35,9 @@ Every `issues/NNNN-*.md` has these sections, in this order (CI validates presenc
 3. **Reference analysis (how others do it)** — concrete, per reference (`pi`, `grok-build`,
    `claude-code-analysis`, `deepseek-harness`), with `refs/<repo>/<path>:<line>` citations. This is
    *evidence*, not summary.
-4. **wonderful design (SOTA implementation)** — the Rust design: traits, types, data flow, error
+4. **wonderful design (SOTA implementation)** — the Go design: interfaces, types, data flow, error
    codes, config, and exactly where it beats the references.
-5. **Interface & contracts** — public trait/type signatures, config schema, event schema, invariants.
+5. **Interface & contracts** — public interface/type signatures, config schema, event schema, invariants.
 6. **Verification** — how correctness is *proven*: which properties, which harness, which assertions.
 7. **Test plan** — unit / integration (fake provider) / e2e / golden / property / fault-injection /
    benchmark, named test cases.
@@ -55,7 +55,7 @@ An issue may move to `done` only when:
 
 - [ ] All `AC-*` rows are `✅` with a named passing test (or `#[ignore]` + tracking issue for a
       deferred AC, which keeps the parent issue `in-progress`).
-- [ ] The plugin passes its capability-trait conformance suite (`docs/003-plugin-abi.md`).
+- [ ] The plugin passes its capability-interface conformance suite (`docs/003-plugin-abi.md`).
 - [ ] `wf plugins graph` shows it registers cleanly and toggles on/off without affecting others.
 - [ ] Changelog `[Unreleased]` entry added.
 - [ ] The issue file itself is updated (AC status, any design deltas discovered during impl).

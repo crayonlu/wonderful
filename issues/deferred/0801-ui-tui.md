@@ -34,18 +34,39 @@ wonderful 是 headless-first：引擎与契约（#0701）先于 UI。TUI 的职�
 - 数据流单向：`wf-cli`/`wf-acp` 产出 `wf.event.v1` → `wf-tui` 订阅 → 渲染；用户输入变成 `ControlCommand`（steer/follow-up/interrupt/approval/cancel）回发，绝不直接改会话状态。
 - 渲染对标 grok：全屏（alt-screen）+ 鼠标/滚轮、主题（`Theme` 集中、无散落颜色）、inline diff（复用工具结果的 `DiffHunk`）、plan 预览（只读渲染 plan 文件）、状态栏（model/context/cost/git/worktree/queue 段）、rewind UI（列出 checkpoint、显示被回退/冲突文件）。
 - 键位对标 grok：Simple/Vim 双模式、翻页、turn 跳转、`@` 文件搜索与 slash 菜单各自占用导航键。
-- 相对参考更强：以类型保证"UI 不 import engine"——`wf-tui` 的依赖只允许 `wf-core::events` + `wf-interop`，编译期即禁止调用 `wf-engine`。错误码复用 `WF8xxx`（interop 事件解码）。
+- 相对参考更强：以类型保证"UI 不 import engine"——`wf-tui` 的依赖只允许 `wf-core/events` + `wf-interop`，编译期即禁止调用 `wf-engine`。错误码复用 `WF8xxx`（interop 事件解码）。
 
 ## 4. 接口与契约
 
-```rust
-// wf-tui
-pub trait View { fn render(&mut self, frame: &Frame, state: &UiState); }
-pub struct UiState { pub events: RingBuffer<AgentEvent>, pub status: StatusModel, pub plan: Option<PlanDoc> }
-pub enum ControlCommand { Steer(String), FollowUp(String), Interrupt, Approve(id), Cancel }
+```go
+// wf-tui — sketch
+
+type View interface {
+    Render(frame *Frame, state *UiState)
+}
+
+type UiState struct {
+    Events RingBuffer[AgentEvent]
+    Status StatusModel
+    Plan   *PlanDoc
+}
+
+type ControlCommand interface{ isControlCommand() }
+
+type ControlCommandSteer struct{ Text string }
+type ControlCommandFollowUp struct{ Text string }
+type ControlCommandInterrupt struct{}
+type ControlCommandApprove struct{ ID string }
+type ControlCommandCancel struct{}
+
+func (ControlCommandSteer) isControlCommand()     {}
+func (ControlCommandFollowUp) isControlCommand()  {}
+func (ControlCommandInterrupt) isControlCommand()  {}
+func (ControlCommandApprove) isControlCommand()   {}
+func (ControlCommandCancel) isControlCommand()    {}
 
 // 依赖约束（编译期强制）：wf-tui 不得依赖 wf-engine
-pub fn ingest(&mut self, ev: AgentEvent); // 只读投影
+func (s *UiState) Ingest(ev AgentEvent) // 只读投影
 ```
 
 ```toml
@@ -67,7 +88,7 @@ status_line = ["model", "context", "cost", "git"]
 - L1 单测：`ingest_drops_stale_delta`、`status_segments_render`、`diff_hunk_to_inline_view`、`plan_preview_readonly`。
 - L3 集成：`tui_renders_event_stream`、`tui_rewind_picker_lists_checkpoints`、`keymap_navigation_and_turn_jump`。
 - L4 PTY e2e：`pty_alt_screen_enter_exit`、`pty_resize_redraw`、`pty_no_color_keeps_bold_dim`。
-- L2 架构一致性：`tui_dep_graph_excludes_engine`（解析 `cargo tree` 断言无 `wf-engine`）。
+- L2 架构一致性：`tui_dep_graph_excludes_engine`（解析 `go list -deps ./...` 断言无 `wf-engine`）。
 
 ## 7. 验收标准
 

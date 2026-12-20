@@ -12,13 +12,13 @@
 | blocks | #1002 |
 | labels | `area:quality`, `type:meta`, `d9` |
 
-> **Reuse-first (2026-12-20)**: 用 `wiremock`、`assert_cmd`、`insta`、`proptest`、`criterion`，不造测试框架。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: 用 `httptest`、`os/exec`、`testing`、`go-cmp`、`rapid`、`go-snaps`，基准用 `testing.B`，不造测试框架。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
 wonderful 宣称的每一项"SOTA"都由测试背书（`docs/005-testing-and-verification.md`）。若测试基座不先落地，后面所有 AC 都无从机械核对。测试基座要解决的核心问题是：**在没有真实模型的前提下，能否确定性地复现一次 agent run，并对"引擎实际发出的请求"做断言**——这是上下文正确性（compaction/replay/prefix 稳定）的唯一可靠判据。
 
-目标：提供 (1) 本地假 OpenAI chat-completions 与假 Anthropic Messages 的 SSE 服务器，脚本化请求/响应（含工具调用、坏 JSON、半包、429/5xx、断流）；(2) 真实 `wf` 二进制的 e2e harness（`assert_cmd` + PTY）；(3) 故障注入矩阵；(4) 存于 `testdata/` 的 replay fixtures。
+目标：提供 (1) 本地假 OpenAI chat-completions 与假 Anthropic Messages 的 SSE 服务器，脚本化请求/响应（含工具调用、坏 JSON、半包、429/5xx、断流）；(2) 真实 `wf` 二进制的 e2e harness（`os/exec` + PTY）；(3) 故障注入矩阵；(4) 存于 `testdata/` 的 replay fixtures。
 
 ## 2. 参考实现剖析
 
@@ -28,34 +28,38 @@ wonderful 宣称的每一项"SOTA"都由测试背书（`docs/005-testing-and-ver
 - **pi**：`packages/*/test` 与 `vitest` 分层，可作为"TS 侧 fake provider 的思路"横向佐证，但其 e2e 不覆盖进程级 PTY 的字节级断言（弱于 pi-go 的 cvt/pty 方案）。
 - **deepseek-harness**：其 `benchmarks/` 目录（如 `active-stream-reconnect`）展示了"可复现的流重连基准"思路，可借鉴其场景化组织。
 
-小结/取舍：pi-go 的假 SSE + strict-gateway + 故障场景清单是经过验证的最佳蓝本（本地先验，非本仓库源码）；grok 提供 Rust 侧真实二进制/PTY harness 的工程范式。我们把两者合成 `wf-testkit`：假 provider 与故障注入用纯 Rust `axum`/`hyper` 实现（对齐 `docs/005` 的"本地 SSE 服务器"），二进制 e2e 用 `assert_cmd` + PTY。**引用纪律**：凡标"本地先验"的结论来自 `~/Code/pi-go/docs/`，落地时须逐条在 `wf-testkit` 里重新实现并测试，不作为本仓库源码证据。
+小结/取舍：pi-go 的假 SSE + strict-gateway + 故障场景清单是经过验证的最佳蓝本（本地先验，非本仓库源码）；grok 提供 Rust 侧真实二进制/PTY harness 的工程范式。我们把两者合成 `wf-testkit`：假 provider 与故障注入用纯 Go 标准库 `net/http`/`httptest` 实现（对齐 `docs/005` 的"本地 SSE 服务器"），二进制 e2e 用 `os/exec` + PTY。**引用纪律**：凡标"本地先验"的结论来自 `~/Code/pi-go/docs/`，落地时须逐条在 `wf-testkit` 里重新实现并测试，不作为本仓库源码证据。
 
 ## 3. wonderful 的 SOTA 设计
 
-- `wf-testkit` 是一个独立 crate（`type:meta`，dev-dependency），不进生产二进制。
+- `wf-testkit` 是一个独立 package（`type:meta`，仅测试依赖 dev-dependency），不进生产二进制。
 - 假 provider：单进程内起 `127.0.0.1` 随机端口，同时实现 OpenAI chat-completions 与 Anthropic Messages 两种线格式；请求按脚本队列消费，每次请求原文落盘供字段断言（不整段字节 golden）。
 - 脚本化能力：`fixture`（.sse）、`status/body/headers`、`cut_after_bytes`（半帧断流）、`repeat_last`、按 `model` 路由（并发子代理用）。
 - strict-gateway 夹具：一个会校验 token 预算、对"未裁剪历史/超窗请求"返回 400 的网关变体，用于 compaction/resume 的正确性倒逼。
-- 二进制 e2e：`assert_cmd` 起真实 `wf`，`pty` 驱动交互；统一 env 白名单（临时 `HOME`/`XDG`、`TZ=UTC`、`LANG=C.UTF-8`）、`-count=1` 禁缓存、条件轮询带 deadline（禁裸 `sleep`）。
+- 二进制 e2e：`os/exec` 起真实 `wf`，`pty` 驱动交互；统一 env 白名单（临时 `HOME`/`XDG`、`TZ=UTC`、`LANG=C.UTF-8`）、`-count=1` 禁缓存、条件轮询带 deadline（禁裸 `sleep`）。
 - 故障注入矩阵：429(rate_limit/quota)、5xx、timeout、truncated args、invalid utf8、stream death、tool panic、disk full——每格一个测试。
 - replay fixtures 存 `testdata/replays/`，`E2E_UPDATE=1` 更新 golden。
 
 ## 4. 接口与契约
 
-```rust
-// wf-testkit
-pub struct FakeProvider { /* addr, script: Vec<Step> */ }
-pub struct Step { pub fixture: Option<&'static str>, pub status: u16, pub body: Option<String>,
-                  pub cut_after_bytes: Option<usize>, pub repeat_last: bool }
-
-impl FakeProvider {
-    pub async fn start(script: Vec<Step>) -> Self;
-    pub fn base_url(&self) -> &str;
-    pub fn requests(&self) -> Vec<serde_json::Value>; // 引擎实际发出的请求原文
+```go
+// package testkit (wf-testkit)
+type FakeProvider struct { /* addr, script []Step */ }
+type Step struct {
+	Fixture       *string
+	Status        int
+	Body          *string
+	CutAfterBytes *int
+	RepeatLast    bool
 }
 
-pub struct PtyHarness { /* spawn real wf binary under a pty */ }
-pub fn run_binary(args: &[&str], env: &[(&str,&str)]) -> assert_cmd::assert::Assert;
+// StartFakeProvider 启动本地 httptest 假 provider；ctx 取消时关闭
+func StartFakeProvider(ctx context.Context, script []Step) (*FakeProvider, error)
+func (p *FakeProvider) BaseURL() string
+func (p *FakeProvider) Requests() []json.RawMessage // 引擎实际发出的请求原文
+
+type PtyHarness struct { /* spawn real wf binary under a pty */ }
+func RunBinary(ctx context.Context, args []string, env map[string]string) (*exec.Cmd, error)
 ```
 
 ```text
@@ -89,7 +93,7 @@ testdata/
 | AC-0901-2 | 脚本化覆盖工具调用/坏 JSON/半包/429/5xx/断流六类，逐条断言 | `testkit::test_scripted_matrix` | ⬜ |
 | AC-0901-3 | 429 限流重试、429 配额不重试，请求计数符合约定 | `testkit::test_429_classification` | ⬜ |
 | AC-0901-4 | `cut_after_bytes` 制造半帧断流，判定可重试且半截文本不入最终消息 | `testkit::test_partial_frame_cut` | ⬜ |
-| AC-0901-5 | 真实 `wf` 二进制 e2e 可用 `assert_cmd` + PTY 启动并断言退出码/输出 | `testkit::test_binary_e2e_stream_json` | ⬜ |
+| AC-0901-5 | 真实 `wf` 二进制 e2e 可用 `os/exec` + PTY 启动并断言退出码/输出 | `testkit::test_binary_e2e_stream_json` | ⬜ |
 | AC-0901-6 | replay fixture 归一化后逐字节一致 | `testkit::test_replay_fixture_byte_equal` | ⬜ |
 | AC-0901-7 | 故障注入矩阵全格通过，且无外网访问、无 `$HOME` 外写入 | `testkit::test_fault_matrix_and_isolation` | ⬜ |
 
@@ -116,4 +120,4 @@ testdata/
 
 - 风险：假 provider 与真实 wire 格式漂移，导致"测试通过但线上失败"。缓解：假 provider 的夹具直接取自真实 provider 抓包的脱敏样本，且 `Provider` 一致性套件（#0103）对两种实现跑同一组用例。
 - 风险：PTY e2e 在 CI 上不稳定。缓解：Unix-only 门控、带 deadline 的条件轮询、失败上传 `$WORK`/`requests/`/`events.ndjson` 证据。
-- 回滚：`testkit` 是 dev-only 依赖，移除不影响生产二进制；某格故障用例若长期 flaky，可先 `#[ignore]` 并开 issue，不阻塞主线。后续项：`live`（真实模型/toolhome）测试放显式 build tag，不进默认 CI。
+- 回滚：`testkit` 是 dev-only 依赖，移除不影响生产二进制；某格故障用例若长期 flaky，可先 `t.Skip` 并开 issue，不阻塞主线。后续项：`live`（真实模型/toolhome）测试放显式 build tag，不进默认 CI。

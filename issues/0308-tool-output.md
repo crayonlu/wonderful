@@ -29,35 +29,44 @@
 ## 3. wonderful 的 SOTA 设计
 
 - 触发：输出 UTF-8 字节 > `max_inline_bytes = 24_576`（以 pi-go 为默认，可配）或行数 > `max_inline_lines = 2000`。整形在 #0301 `post_execute` 统一出口执行，任何 `Tool` 实现都绕不过（conformance 必测）。
-- 去噪（在截断前，且只作用于模型可见视图；spill 文件保存的是“脱敏后的原文”，见 #0504）：`strip_ansi` 去 CSI/OSC/其他转义；`\r` 进度折叠为每行最后一段（`line.rsplit('\r').last()`，去尾部孤立 `\r`）；连续 ≥3 行完全相同（非空行）压为 `line ×N` 一行；`NUL`/控制字节替换。对 < 512 字节的小输出跳过去噪（对齐 pi-go `compress.go:28`），避免误改源代码内容。
-- 视图（head-tail）：保留前 `head_bytes = max_inline_bytes / 4`（6KB）与后 `tail_bytes = 余量`（18KB），按 UTF-8 字符边界截（`cut_prefix/cut_suffix` 不回退到半个 rune），中间插入一行：
+- 去噪（在截断前，且只作用于模型可见视图；spill 文件保存的是“脱敏后的原文”，见 #0504）：`stripANSI` 去 CSI/OSC/其他转义；`\r` 进度折叠为每行最后一段（`line[strings.LastIndexByte(line, '\r')+1:]`，去尾部孤立 `\r`）；连续 ≥3 行完全相同（非空行）压为 `line ×N` 一行；`NUL`/控制字节替换。对 < 512 字节的小输出跳过去噪（对齐 pi-go `compress.go:28`），避免误改源代码内容。
+- 视图（head-tail）：保留前 `head_bytes = max_inline_bytes / 4`（6KB）与后 `tail_bytes = 余量`（18KB），按 UTF-8 字符边界截（`cutPrefix`/`cutSuffix` 不回退到半个 rune），中间插入一行：
   `[+{omitted} hidden: {tool}]` 与 `[output truncated: {omitted} bytes omitted; call recall with token "{token}"; full output: {abs_path}]`。
-- spill 文件：落在 `spill_dir`（默认 `$XDG_STATE_DIR/wonderful/spill` 或 `<home>/spill`），`token = hex(sha256(redacted_content)[..8])`（16 hex 字符），文件名 `<token>.txt`，权限 `0600`，目录 `0700`；spill 内容 = **脱敏后的原文**（#0504 redactor 在 #0301 出口先跑，顺序不可换）。spill 失败的降级：仍给头尾但提示 `[spill failed: {err}]`，不抛错（模型仍可看到头尾）。
-- `recall` 工具（由本插件注册，`is_read_only = true`）：入参 `token`（必填）、`offset`（字节偏移，默认 0）、`limit`（字节，默认 8192、上限 64KB）、`grep`（可选正则）、`ignore_case`、`max_matches`（默认 200）。按 token 从 `spill_dir` 读回（先查内存索引再查文件），输出再经同一整形（`recall` 自身的结果也受 `max_inline_bytes` 约束，防止“取回一大块把上下文冲爆”的循环）。
+- spill 文件：落在 `spill_dir`（默认 `$XDG_STATE_DIR/wonderful/spill` 或 `<home>/spill`），`token = hex(sha256(redacted_content)[:8])`（16 hex 字符），文件名 `<token>.txt`，权限 `0600`，目录 `0700`；spill 内容 = **脱敏后的原文**（#0504 redactor 在 #0301 出口先跑，顺序不可换）。spill 失败的降级：仍给头尾但提示 `[spill failed: {err}]`，不抛错（模型仍可看到头尾）。
+- `recall` 工具（由本插件注册，`IsReadOnly() == true`）：入参 `token`（必填）、`offset`（字节偏移，默认 0）、`limit`（字节，默认 8192、上限 64KB）、`grep`（可选正则）、`ignore_case`、`max_matches`（默认 200）。按 token 从 `spill_dir` 读回（先查内存索引再查文件），输出再经同一整形（`recall` 自身的结果也受 `max_inline_bytes` 约束，防止“取回一大块把上下文冲爆”的循环）。
 - 清理：启动后台任务（不阻塞首个 turn），删除 `mtime` 超过 `retention_days = 7` 的 spill，随后按最旧优先删除直到目录总量 ≤ `spill_budget_bytes = 256MB`；删除失败忽略并记 telemetry（崩溃安全：幂等）。清理对正在被 `recall` 读取的文件不删（读时持共享锁/先 `stat` 确认 mtime）。
 - 错误码：`WF3901 UnknownToken`、`WF3902 SpillWriteFailed`、`WF3903 RecallOffsetOutOfRange`、`WF3904 InvalidGrepPattern`。
 - **更强点**：pi 无 `recall`、无保留期清理；dsh 无 `recall`、靠 `read`/`grep` 落盘路径；grok 有 40KB 统一上限但无 `recall`；cca 无 token 机制。wonderful 把“spill 文件已脱敏 + 7 天/256MB 清理 + `recall` 按 token 取回 + 取回自身也整形”合成一条闭环并写入 AC。
 
 ## 4. 接口与契约
 
-```rust
-pub struct SpillRef { pub token: String, pub abs_path: PathBuf, pub bytes: usize }
-
-pub trait OutputShaper {
-    /// Called once per tool result at the #0301 post_execute choke point, after redaction.
-    fn shape(&self, tool: &str, redacted_text: &str, cx: &ToolCtx) -> Shaped;
-    fn recall(&self, req: RecallReq, cx: &ToolCtx) -> Result<String>;
+```go
+// wf-core/output (sketch)
+type SpillRef struct {
+	Token   string
+	AbsPath string
+	Bytes   int
 }
 
-pub struct Shaped {
-    pub model_text: String,          // 去噪 + head-tail + recall 提示（<= max_inline_bytes）
-    pub spill: Option<SpillRef>,
-    pub notes: Vec<ShapeNote>,       // AnsiStripped, ProgressCollapsed, DupCollapsed{n}, Spilled{omitted}
+type OutputShaper interface {
+	// Shape is called once per tool result at the #0301 post_execute choke point, after redaction.
+	Shape(ctx context.Context, tool string, redactedText string, cx *ToolCtx) (Shaped, error)
+	Recall(ctx context.Context, req RecallReq, cx *ToolCtx) (string, error)
 }
 
-pub struct RecallReq {
-    pub token: String, pub offset: usize, pub limit: usize,
-    pub grep: Option<String>, pub ignore_case: bool, pub max_matches: usize,
+type Shaped struct {
+	ModelText string     // 去噪 + head-tail + recall 提示（<= max_inline_bytes）
+	Spill     *SpillRef
+	Notes     []ShapeNote // AnsiStripped, ProgressCollapsed, DupCollapsed{n}, Spilled{omitted}
+}
+
+type RecallReq struct {
+	Token      string
+	Offset     int
+	Limit      int
+	Grep       *string
+	IgnoreCase bool
+	MaxMatches int
 }
 ```
 
@@ -74,11 +83,11 @@ recall_max_limit = 65536
 denoise_min_bytes = 512
 ```
 
-不变量：spill 文件内容永远是脱敏后的文本（由 #0504 保证，`tool.output` 不在脱敏前写盘）；`model_text` 字节数 ≤ `max_inline_bytes`（除非单行本身超过头预算时的明确提示）；`recall` 返回内容再经 shaping；清理不删除未过期的正在读文件。
+不变量：spill 文件内容永远是脱敏后的文本（由 #0504 保证，`tool.output` 不在脱敏前写盘）；`Shaped.ModelText` 字节数 ≤ `max_inline_bytes`（除非单行本身超过头预算时的明确提示）；`recall` 返回内容再经 shaping；清理不删除未过期的正在读文件。
 
 ## 5. 验证方法
 
-L1 去噪函数（ANSI、`\r` 进度、重复行、NUL、UTF-8 边界）；L2 conformance 对每个 `impl Tool` 跑“超限输出被整形且 `notes` 正确”；L3 fake provider 脚本：工具输出 30KB → 断言模型消息含 `recall` token 且不含被省略段；随后调用 `recall` 断言取回完整段；L4 真实二进制落盘路径存在且权限 0600；L6 注入 spill 目录不可写（降级不崩）、磁盘满、`recall` 坏 token；L7 proptest 随机字节串 shaping 后模型文本 ≤ `max_inline_bytes` 且 UTF-8 有效；L8 吞吐/清理。
+L1 去噪函数（ANSI、`\r` 进度、重复行、NUL、UTF-8 边界）；L2 conformance 对每个 `Tool` 实现跑“超限输出被整形且 `Shaped.Notes` 正确”；L3 fake provider 脚本：工具输出 30KB → 断言模型消息含 `recall` token 且不含被省略段；随后调用 `recall` 断言取回完整段；L4 真实二进制落盘路径存在且权限 0600；L6 注入 spill 目录不可写（降级不崩）、磁盘满、`recall` 坏 token；L7 proptest 随机字节串 shaping 后模型文本 ≤ `max_inline_bytes` 且 UTF-8 有效；L8 吞吐/清理。
 
 ## 6. 测试方案
 
@@ -128,4 +137,4 @@ L1 去噪函数（ANSI、`\r` 进度、重复行、NUL、UTF-8 边界）；L2 co
 
 ## 10. 风险与回滚
 
-风险：去噪（尤其重复行折叠）可能改掉模型需要看到的“真的重复 200 行的日志”；用 `notes` 显式记录压缩并在 `denoise_min_bytes=512` 下保护小输出，spill 文件保存脱敏原文（可 `recall` 取回）。以 sha256 前 8 字节为 token 有碰撞概率（2^-64 级）但理论上存在；`spill` 写入前若 token 已存在且内容不同则追加 salt 重算，保证不覆盖。清理误删风险：清理只按 mtime 且跳过被持有锁的文件；关闭清理只需 `retention_days = 0` 禁用。回滚：禁用 `tool.output` 后 #0301 的 `shape_plugin` 缺失 ⇒ 工具输出不再整形，启动应显式报依赖缺失或退回内置最小 `truncate_head`（在 #0301 中定义），但 `recall` 工具消失；#0504 脱敏仍独立生效。后续项：`recall` 按行号区间取回、跨会话共享 spill 索引（session-reference 场景）。
+风险：去噪（尤其重复行折叠）可能改掉模型需要看到的“真的重复 200 行的日志”；用 `Shaped.Notes` 显式记录压缩并在 `denoise_min_bytes=512` 下保护小输出，spill 文件保存脱敏原文（可 `recall` 取回）。以 sha256 前 8 字节为 token 有碰撞概率（2^-64 级）但理论上存在；`spill` 写入前若 token 已存在且内容不同则追加 salt 重算，保证不覆盖。清理误删风险：清理只按 mtime 且跳过被持有锁的文件；关闭清理只需 `retention_days = 0` 禁用。回滚：禁用 `tool.output` 后 #0301 的 `shape_plugin` 缺失 ⇒ 工具输出不再整形，启动应显式报依赖缺失或退回内置最小 `TruncateHead`（在 #0301 中定义），但 `recall` 工具消失；#0504 脱敏仍独立生效。后续项：`recall` 按行号区间取回、跨会话共享 spill 索引（session-reference 场景）。

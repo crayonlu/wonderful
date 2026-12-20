@@ -29,7 +29,7 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`Sandbox` 是内核 trait，实现内置；配置只做 enable/disable 与策略档位，不能注入任意代码。核心规则：
+`Sandbox` 是内核 interface，实现内置；配置只做 enable/disable 与策略档位，不能注入任意代码。核心规则：
 
 1. **默认更严**：`profile = "workspace"`（等价于 fs 只读 + 当前工作目录/会话临时目录可写、net 默认拒绝）。`off` 只能由显式配置选择，且要求同时把 `approval.mode` 设为 `yolo` 才允许——否则启动报 `WF6101`，防止「沙箱关了但审批还以为有兜底」。
 2. **能力驱动**：策略输入来自插件声明（`docs/003-plugin-abi.md:74`）：`fs-write` 决定可写根集合，`net-egress` 决定 allowlist，`proc-spawn` 决定是否允许 fork/exec 链。插件不能在运行期扩展自己的集合。
@@ -42,25 +42,27 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::sandbox (sketch)
-#[derive(Clone, Copy)]
-pub enum Profile { ReadOnly, Workspace, DangerFullAccess, Off }
+```go
+// wf-core/sandbox (sketch)
+type Profile string // ReadOnly | Workspace | DangerFullAccess | Off
 
-pub struct SandboxPolicy {
-    pub writable_roots: Vec<PathBuf>,
-    pub readable_denies: Vec<PathBuf>,
-    pub net_allow: Vec<NetworkHostPattern>,
-    pub allow_proc_spawn: bool,
+type SandboxPolicy struct {
+	WritableRoots  []string
+	ReadableDenies []string
+	NetAllow       []NetworkHostPattern
+	AllowProcSpawn bool
 }
 
-pub trait Sandbox: Plugin + Send + Sync {
-    fn backend(&self) -> BackendName;            // Seatbelt | LandlockBwrap | None
-    fn policy_for(&self, caps: CapabilityMask, action: &Action) -> Result<SandboxPolicy, WfError>;
-    fn confine(&self, cmd: &mut Command, p: &SandboxPolicy) -> Result<Confined, WfError>;
+type Sandbox interface {
+	Plugin
+	Backend() BackendName // Seatbelt | LandlockBwrap | None
+	PolicyFor(ctx context.Context, caps CapabilityMask, action *Action) (*SandboxPolicy, error)
+	Confine(ctx context.Context, cmd *exec.Cmd, p *SandboxPolicy) (*Confined, error)
 }
 
-pub struct Confined { pub receipt: WrapReceipt }  // 记录 backend/profile/roots
+type Confined struct {
+	Receipt WrapReceipt // records backend/profile/roots
+}
 ```
 
 ```toml

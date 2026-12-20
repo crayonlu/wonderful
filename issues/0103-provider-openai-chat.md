@@ -12,7 +12,7 @@
 | blocks | #0102 |
 | labels | `area:provider`, `type:plugin`, `D4.1` |
 
-> **Reuse-first (2026-12-20)**: 不重写 wire 协议 / SSE / 重试 / usage 解析。`Provider` 只对现成 SDK（候选 `async-openai` / `anthropic` / `genai`）做 <300 行薄适配；§2–§7 的细节是对该库行为的验收标准。见 `docs/009-engineering-standards.md`、`docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: 不重写 wire 协议 / SSE / 重试 / usage 解析。`Provider` 只对现成 Go SDK（候选 `github.com/openai/openai-go` / `github.com/anthropics/anthropic-sdk-go`）做 <300 行薄适配；§2–§7 的细节是对该库行为的验收标准。见 `docs/009-engineering-standards.md`、`docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
@@ -34,27 +34,40 @@ Provider 是唯一的网络出口，也是故障最集中的地方。可观察�
 
 ## 3. wonderful 的 SOTA 设计
 
-```rust
-pub enum WireProtocol { OpenAiChat, OpenAiResponses, AnthropicMessages }
-pub trait Provider: Plugin {
-    async fn stream(&self, req: LlmRequest, cx: &ProviderCtx) -> Result<LlmStream, WFError>;
-    fn protocol(&self) -> WireProtocol;
+```go
+// sketch
+type WireProtocol int
+const (
+    OpenAiChat WireProtocol = iota
+    OpenAiResponses
+    AnthropicMessages
+)
+
+type Provider interface {
+    Plugin
+    Stream(ctx context.Context, req LlmRequest, cx *ProviderCtx) (LlmStream, error)
+    Protocol() WireProtocol
 }
 
-pub enum RetryClass { FailFast, RetryAfter(Duration), Backoff{attempt:u32}, Fatal }
-pub fn classify_retry(err: &ProviderError) -> RetryClass;   // 单一函数，全调用方共享
+type RetryClass interface{ retryClass() }
+type FailFast struct{}
+type RetryAfter struct{ Delay time.Duration }
+type Backoff struct{ Attempt uint32 }
+type Fatal struct{}
 
-pub enum ArgRepair {
-    Ok(JsonValue),
-    Repaired(JsonValue),                 // 控制字符 / 非法转义 / 截断但非长度
-    RejectedLength { schema_example: String },
-    MissingRequired { fields: Vec<String> }, // 绝不补值
-}
+// ClassifyRetry is the single classification function shared by all callers.
+func ClassifyRetry(err *ProviderError) RetryClass
+
+type ArgRepair interface{ argRepair() }
+type Ok struct{ Value JsonValue }
+type Repaired struct{ Value JsonValue }          // 控制字符 / 非法转义 / 截断但非长度
+type RejectedLength struct{ SchemaExample string }
+type MissingRequired struct{ Fields []string }   // 绝不补值
 ```
 
-数据流：字节流 → `SseDecoder`（增量 UTF-8、CR/LF/CRLF、半包、坏帧跳过并计数）→ 按 wire 协议解析为 `StreamChunk` → `usage` 汇总到统一 `Usage` → 工具参数经 `repair_arguments()` 分类 → 交付给 0101 的 `ToolCall`。失败 ladder：`classify_retry()` 对 429 + quota/billing 关键字返回 `FailFast`（对齐 pi 的不可重试名单），对 429 带 `Retry-After` 返回 `RetryAfter`，对 5xx/timeout 返回 `Backoff`（指数 + 抖动，默认上限 5 次 / 60s）。所有重试消耗同一 `Generation`，避免旧 delta 混入（0101/0104）。
+数据流：字节流 → `SseDecoder`（增量 UTF-8、CR/LF/CRLF、半包、坏帧跳过并计数）→ 按 wire 协议解析为 `StreamChunk` → `usage` 汇总到统一 `Usage` → 工具参数经 `RepairArguments()` 分类 → 交付给 0101 的 `ToolCall`。失败 ladder：`ClassifyRetry()` 对 429 + quota/billing 关键字返回 `FailFast`（对齐 pi 的不可重试名单），对 429 带 `Retry-After` 返回 `RetryAfter`，对 5xx/timeout 返回 `Backoff`（指数 + 抖动，默认上限 5 次 / 60s）。所有重试消耗同一 `Generation`，避免旧 delta 混入（0101/0104）。
 
-模型目录：`ModelCatalogSnapshot { date, models: Vec<ModelSpec> }`，`ModelSpec` 含 `retired_at: Option<date>` 与 `reasoning_efforts`。快照编入二进制并可 `wf models --json` 导出；选中已退役模型返回 `WF2xxx` 并给出替代建议。相对参考更强：pi 的目录是运行时刷新且可歧义，grok 的目录无退役位；wonderful 的目录是静态、可审计、可重放的一部分。
+模型目录：`ModelCatalogSnapshot{Date date; Models []ModelSpec}`，`ModelSpec` 含 `RetiredAt *date` 与 `ReasoningEfforts`。快照编入二进制并可 `wf models --json` 导出；选中已退役模型返回 `WF2xxx` 并给出替代建议。相对参考更强：pi 的目录是运行时刷新且可歧义，grok 的目录无退役位；wonderful 的目录是静态、可审计、可重放的一部分。
 
 错误码：`WF2001` 配额 fail-fast、`WF2002` 重试耗尽、`WF2003` 参数长度截断、`WF2004` 坏 SSE 帧超限、`WF2005` 已退役模型。
 
@@ -72,19 +85,19 @@ catalog = "builtin-2026-12-20"
 ```
 
 契约：
-1. 三种 wire 协议共享同一个 `Provider` trait 与同一套 `SseDecoder` / `classify_retry()` / `repair_arguments()`。
+1. 三种 wire 协议共享同一个 `Provider` interface 与同一套 `SseDecoder` / `ClassifyRetry()` / `RepairArguments()`。
 2. 429 + quota/billing 关键字 ⇒ 零重试；5xx/timeout ⇒ 指数+抖动，次数与上限可配置。
 3. 参数修复：长度截断 ⇒ `RejectedLength` 并附 schema 示例；控制字符/非法转义 ⇒ `Repaired`；缺失必填 ⇒ `MissingRequired`（不补值）。
 4. usage 解析对三种协议返回同一 `Usage` 结构，`cache_read` / `cache_write` / `reasoning` 口径一致。
 
 ## 5. 验证方法
 
-L3 fake provider 脚本按节注入：半包、CRLF、坏 UTF-8、429+quota、5xx、timeout、截断 JSON、非法转义、缺必填字段；断言引擎实际发出的请求次数与内容。L6 注入坏帧超限与重试耗尽。L1 单测 `SseDecoder` 与 `repair_arguments()` 的分支表。L5 golden 固定 usage 解析结果与目录快照 JSON。
+L3 fake provider 脚本按节注入：半包、CRLF、坏 UTF-8、429+quota、5xx、timeout、截断 JSON、非法转义、缺必填字段；断言引擎实际发出的请求次数与内容。L6 注入坏帧超限与重试耗尽。L1 单测 `SseDecoder` 与 `RepairArguments()` 的分支表。L5 golden 固定 usage 解析结果与目录快照 JSON。
 
 ## 6. 测试方案
 
 - **L1** `provider::tests::sse_partial_frame_and_bad_utf8`、`provider::tests::classify_retry_quota_fail_fast`、`provider::tests::repair_arguments_control_chars`、`provider::tests::repair_arguments_length_rejected_with_schema_example`、`provider::tests::usage_consistent_across_protocols`。
-- **L2** `provider::conformance::provider_contract`（generic over `impl Provider`）。
+- **L2** `provider::conformance::provider_contract`（generic over `Provider` interface）。
 - **L3** `integration::three_wire_protocols_same_request_shape`、`integration::retry_after_header_respected`、`integration::bad_frame_below_threshold_skipped`。
 - **L4** `e2e::stream_json_usage_matches_usage_event`。
 - **L6** `fault::retry_exhaustion_yields_wf2002`、`fault::retired_model_is_wf2005`。
@@ -103,7 +116,7 @@ L3 fake provider 脚本按节注入：半包、CRLF、坏 UTF-8、429+quota、5x
 
 ## 8. 为什么这是 SOTA
 
-对应 D4.1（`docs/006-sota-scorecard.md:58`）与 D5.3（`:69`）。pi 的重试/参数修复/usage 分散在多个 utils 且目录可运行时刷新；grok 的目录固定但无退役语义。wonderful 用单一 trait 与单一 `classify_retry()` 消除口径漂移，并把参数修复按"长度 vs 非长度 vs 缺失"三类给出确定行为，把目录快照变成可重放输入。SOTA 来自**一个 seam、一个分类函数、一个快照**，而不是更多 provider。
+对应 D4.1（`docs/006-sota-scorecard.md:58`）与 D5.3（`:69`）。pi 的重试/参数修复/usage 分散在多个 utils 且目录可运行时刷新；grok 的目录固定但无退役语义。wonderful 用单一 interface 与单一 `ClassifyRetry()` 消除口径漂移，并把参数修复按"长度 vs 非长度 vs 缺失"三类给出确定行为，把目录快照变成可重放输入。SOTA 来自**一个 seam、一个分类函数、一个快照**，而不是更多 provider。
 
 ## 9. 溯源
 

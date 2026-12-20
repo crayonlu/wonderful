@@ -12,7 +12,7 @@
 | blocks | 0003, 0102, 0103, 0301, 0401, 0501, 0502, 0505, 0602 |
 | labels | `area:kernel`, `type:plugin`, `priority:P0`, `status:proposed` |
 
-> **Reuse-first (2026-12-20)**: 用 `serde` + `toml` + `schemars`，不手写解析/schema。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: 用 `github.com/pelletier/go-toml/v2` + `encoding/json` + `github.com/santhosh-tekuri/jsonschema/v6`，不手写解析/schema。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标 (Problem)
 
@@ -45,7 +45,7 @@
   `wf config dump` 默认脱敏、错误消息永不回显源行。
 
 目标：`core.config` 提供 4 层 TOML（`env → user → project → managed`，后者不可覆盖）、
-`serde` + `schemars` 的 schema 校验（未知键 `WF1008`）、内置 presets（`minimal | coding | ci | sdk`）、
+`go-toml/v2` + `jsonschema/v6` 的 schema 校验（未知键 `WF1008`）、内置 presets（`minimal | coding | ci | sdk`）、
 `wf config validate`、`wf config dump`（脱敏）、生成的 config catalog、以及 `wf config get <key>`。
 
 ## 2. 参考实现剖析 (How the references do it)
@@ -103,7 +103,7 @@
 ## 3. wonderful 的 SOTA 设计 (Design)
 
 **四层（低 → 高），managed 最高且不可覆盖。** 每层是 TOML 表，来源带显式标签：
-`Layers { env: EnvLayer, user: File, project: File, managed: File | ManagedPolicy }`。
+`Layers{Env EnvLayer, User, Project File, Managed File | ManagedPolicy}`。
 1. `env`：仅白名单键（`WF_*` 里的 soft 设置，类似 Grok 的 allowlist，`config_layers.rs:25`），
    不允许通过 env 覆盖 managed。
 2. `user`：`$WF_HOME/config.toml`。
@@ -115,15 +115,15 @@
    **合并顺序保证 managed 永远赢**：先 env→user→project，最后把 managed 逐键覆盖；被 managed 覆盖的
    用户值在 `wf config dump` 里以 `overridden_by = "managed"` 显示，不静默消失。
 
-**Schema。** 每个插件通过 `PluginMeta` 的 `config: fn() -> schemars::schema_for!()` 暴露自己的配置类型
-（`#[derive(JsonSchema, Deserialize)]`，`serde(deny_unknown_fields)`）。`core.config` 把它们聚成一棵
+**Schema。** 每个插件通过 `PluginMeta` 的 `ConfigSchema func() json.RawMessage` 暴露自己的配置类型
+（Go struct + `json` tag；未知字段由 schema 的 `additionalProperties: false` 拒绝）。`core.config` 把它们聚成一棵
 `ConfigSchema` 树：`[plugins.options.<plugin-id>]` 是每插件的子 schema。校验对所有层**合并后**的表做，
 未知键是 `WF1008 unknown_config_key(path)`（附最近合法键与 `wf config catalog` 指引），类型/约束不符是
 `WF1009 invalid_config_value(path, expected, got)`，必需键缺失 `WF1010 missing_config_key(path)`。
 错误永不回显原值/源行（只给 key 路径、期望类型，和截断后的 repr，长度 ≤ 40 字符），沿用 Grok `toml_error_detail`
 的"绝不包含 offending source line"原则（`refs/grok-build/crates/codegen/xai-grok-config/src/loader.rs:42`）。
 
-**Presets。** 4 个内建、不可被用户重定义的插件集合（编译进 `wf-core::presets`）：
+**Presets。** 4 个内建、不可被用户重定义的插件集合（编译进 `wfcore/presets`）：
 
 | preset | 插件集合（示意，随 issue 落地） |
 |---|---|
@@ -136,12 +136,12 @@
 应用 `enable` → 必须先通过 0001 的依赖/能力校验（preset 展开出的集合也必须显式写明依赖闭包，
 preset 只是 `enable` 的缩写，不是特权）。
 
-**来源追踪。** `ConfigValue<T> { value: T, source: LayerId, overridden_by: Option<LayerId>, pinned: bool }`；
+**来源追踪。** `ConfigValue[T]{Value T, Source LayerID, OverriddenBy *LayerID, Pinned bool}`；
 `wf config get <dotted.key>` 输出值与来源层。这与 DSH `--dump-config` "按来源文件分组"的意图一致
 （`packages/boot/app-boot/README.md:77`），但我们不做 `!!js` 求值。
 
-**Secrets。** `Secret(String)` 是 newtype：`Debug`/`Display` 打印 `"<redacted>"`，只在
-`Secret::expose()` 时取出（供 0505 `credentials.file` 与 provider 使用）；`wf config dump` 一律脱敏，
+**Secrets。** `Secret` 是包装 `string` 的独立类型：`fmt.Stringer`/`fmt.GoStringer` 打印 `"<redacted>"`，只在
+`Secret.Expose()` 时取出（供 0505 `credentials.file` 与 provider 使用）；`wf config dump` 一律脱敏，
 `--reveal` 不提供。env overlay 的 `WF_*` 白名单之外不接受任何含 `KEY/TOKEN/SECRET/PASSWORD` 的键以免泄露面。
 
 **Config catalog。** `wf config catalog [--json]` 从 `ConfigSchema` 生成（Markdown + JSON），
@@ -149,7 +149,7 @@ preset 只是 `enable` 的缩写，不是特权）。
 CI 用 `wf config catalog --check` 与提交的 `docs/` 里的 catalog 比对（字节相等），对应 DSH 的
 `verify-config-catalog`（`refs/deepseek-harness/docs/config-catalog.md:8`）；catalog 是一份需要人工审阅的生成物（非手写）。
 与 DSH 的区别：DSH 生成时 import 模块、`--dump-config-schema` 会执行模块（`app-boot/README.md:56`），
-我们的 catalog 是纯 `schemars` 静态 derive，不执行任何用户代码。
+我们的 catalog 只从 Go struct/tag 静态生成，不执行任何用户代码。
 
 **CLI。**
 - `wf config validate [--file f.toml]`：加载→合并→校验；退出码 0/1，错误以 `WF1008..WF1010` 打印，带层与 key 路径。
@@ -159,33 +159,44 @@ CI 用 `wf config catalog --check` 与提交的 `docs/` 里的 catalog 比对（
 
 ## 4. 接口与契约 (Interface & contracts)
 
-```rust
-// wf-core::config
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
-pub enum Layer { Env, User, Project, Managed }
-pub enum LayerSource {
-    EnvVar { key: &'static str },
-    File { path: PathBuf },
-    ManagedPolicy { origin: ManagedOrigin }, // File | MacOsMdm { domain: &'static str }
+```go
+// wfcore/config
+type Layer int
+
+const (
+    LayerEnv Layer = iota
+    LayerUser
+    LayerProject
+    LayerManaged
+)
+
+type LayerSource struct {
+    Kind   string        // "env" | "file" | "managed-policy"
+    Key    string        // env var key
+    Path   string        // file path
+    Origin ManagedOrigin // File | MacOsMdm{Domain string}
 }
 
-pub struct EffectiveConfig {
-    pub table: toml::Table,                     // 合并后的有效值
-    pub provenance: BTreeMap<String, Provenance>, // 每个叶键的来源 + overridden_by
-    pub preset: Option<Preset>,                 // minimal | coding | ci | sdk
-    pub managed_pins: Vec<String>,              // 被 managed 固定的 key 路径
+type EffectiveConfig struct {
+    Table       map[string]any        // merged effective values
+    Provenance  map[string]Provenance // per-leaf source + OverriddenBy
+    Preset      *Preset               // nil if unset: minimal | coding | ci | sdk
+    ManagedPins []string              // key paths pinned by managed
 }
 
-pub fn load(opts: &ConfigLoadOpts) -> Result<EffectiveConfig, ConfigError>;
-pub fn validate(cfg: &EffectiveConfig, schema: &ConfigSchema) -> Result<(), Vec<ConfigError>>;
+func Load(opts ConfigLoadOpts) (*EffectiveConfig, error)
+func Validate(cfg *EffectiveConfig, schema *ConfigSchema) []ConfigError
 
-#[derive(Debug, thiserror::Error)]
-pub enum ConfigError {
-    #[error("WF1008 unknown config key `{path}`{hint}")] UnknownKey { path: String, hint: String },
-    #[error("WF1009 invalid value for `{path}`: expected {expected}")] InvalidValue { path: String, expected: String },
-    #[error("WF1010 missing required config key `{path}`")] MissingKey { path: String },
-    #[error("WF1011 config key `{path}` is managed and cannot be set in `{layer:?}`")] ManagedPin { path: String, layer: Layer },
+type ConfigError struct {
+    Code     string // WF1008 | WF1009 | WF1010 | WF1011
+    Path     string
+    Hint     string
+    Expected string
+    Layer    *Layer
 }
+
+// Error renders e.g. "WF1008 unknown config key `<path>`..." and never echoes source lines.
+func (e ConfigError) Error() string
 ```
 
 ```toml
@@ -205,31 +216,31 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 ```
 
 不变量：
-1. **managed 最高**：`EffectiveConfig.table` 中任一被 `managed_pins` 列出的键，其 `provenance.source == Managed`；
+1. **managed 最高**：`EffectiveConfig.Table` 中任一被 `ManagedPins` 列出的键，其 `Provenance.Source == LayerManaged`；
    用户层试图在同层设值不改变结果，只是被记为 `overridden_by`；对 `pin` 键在 user/project/env 层写非法值 → `WF1011`。
-2. **未知键必报**：`validate` 对合并后的表做 `schema.properties` + `additionalProperties = false` 检查；
+2. **未知键必报**：`Validate` 对合并后的表做 `schema.properties` + `additionalProperties = false` 检查；
    任一未知键使 `wf config validate` 退出码 1（不静默）。
 3. **确定性**：同一组层文件与同一 binary ⇒ `EffectiveConfig` 与 `wf config dump --json` 字节相等（`source` 路径规范化后）。
-4. **脱敏**：`wf config dump` 输出中不出现任何 `Secret` 明文；错误消息中不出现源行；`Debug` 输出不含 secret。
+4. **脱敏**：`wf config dump` 输出中不出现任何 `Secret` 明文；错误消息中不出现源行；`fmt`（含 `%+v`/`%#v`）输出不含 secret。
 5. **不执行**：没有任何配置值被当作命令或表达式求值（无 `!command`、无 `!!js`）。
 6. **插值限定**：仅 `${VAR}` 与 `$VAR`（`$$` 转义）；缺失 env 时为 `WF1009` 并给出变量名（照 pi `resolveConfigValueOrThrow`
    的行为，`resolve-config-value.ts:231`）；managed 层不做插值（照 Grok MDM，`macos_managed.rs:34`）。
-7. **preset 闭包**：每个内建 preset 的展开结果在 0001 的 `ResolvedGraph::from_config` 下必须解析成功
+7. **preset 闭包**：每个内建 preset 的展开结果在 0001 的 `NewResolvedGraph` 下必须解析成功
    （preset 是 `enable` 的缩写）；`preset = "x"` 未知时为 `WF1012 unknown_preset`。
 
 ## 5. 验证方法 (Verification)
 
-- **层次**：用 `tempfile` 构造四层目录，逐层加键，断言 `provenance`（source 层）与合并值；managed 写 `network=false`，
+- **层次**：用 `t.TempDir()` 构造四层目录，逐层加键，断言 `provenance`（source 层）与合并值；managed 写 `network=false`，
   user 写 `true`，断言有效值为 `false` 且 `overridden_by == "user"`。
-- **schema**：对 `ConfigSchema` 生成的 JSON Schema 用 `jsonschema` crate 或直接调用 `validate`，喂未知键/错类型/缺必需键，
-  断言错误码与 key 路径；用 proptest 生成随机 TOML 树确认"合法 iff schema 通过"。
-- **脱敏**：注入 `api_key = "sk-…"`，`dump --json` 与错误文本都做子串断言不含该值；用 `format!("{:?}")` 断言 `Secret` 显示。
+- **schema**：对 `ConfigSchema` 生成的 JSON Schema 用 `jsonschema/v6` 或直接调用 `Validate`，喂未知键/错类型/缺必需键，
+  断言错误码与 key 路径；用 `pgregory.net/rapid` 生成随机 TOML 树确认"合法 iff schema 通过"。
+- **脱敏**：注入 `api_key = "sk-…"`，`dump --json` 与错误文本都做子串断言不含该值；用 `fmt.Sprintf("%v", secret)` / `%#v` 断言 `Secret` 显示。
 - **catalog**：`wf config catalog --check` 与仓库内提交的 catalog 文件比对；CI job 运行。
-- **preset**：4 个 preset 分别过 0001 的 `ResolvedGraph::from_config`，manifest 与 golden 比对。
+- **preset**：4 个 preset 分别过 0001 的 `NewResolvedGraph`，manifest 与 golden 比对。
 
 ## 6. 测试方案 (Test plan)
 
-**L1 单元**（`crates/wf-core/src/config/tests.rs`）
+**L1 单元**（`internal/wfcore/config/*_test.go`）
 - `config::tests::four_layer_merge_orders_managed_last`
 - `config::tests::managed_pin_cannot_be_overridden_by_user`
 - `config::tests::unknown_key_is_wf1008`
@@ -241,14 +252,14 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 - `config::tests::project_layer_skipped_when_untrusted`
 
 **L2 一致性**
-- `config::conformance::every_builtin_plugin_has_config_schema`（遍历 0001 inventory 的 `config_schema()`，每个必须可生成）
+- `config::conformance::every_builtin_plugin_has_config_schema`（遍历 0001 registry 的 `ConfigSchema()`，每个必须可生成）
 - `config::tests::catalog_matches_committed_fixture`
 
 **L3 集成**
 - `config::tests::preset_coding_resolves_to_valid_graph`（联动 0001）
 - `config::tests::preset_minimal_coding_ci_sdk_are_disjoint_documented_sets`
 
-**L4 二进制 e2e**（`assert_cmd`）
+**L4 二进制 e2e**（`os/exec` / `testscript`）
 - `config_cli::tests::validate_ok_exit_0`
 - `config_cli::tests::validate_unknown_key_exit_1_stderr_wf1008`
 - `config_cli::tests::dump_json_redacts_secrets_and_shows_sources`
@@ -262,7 +273,7 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 - `config::tests::corrupt_toml_error_never_echoes_source_line`
 - `config::tests::unreadable_managed_layer_fails_closed`（managed 文件不可读 → 启动失败而非降级）
 
-**L7 属性测试**
+**L7 属性测试**（`pgregory.net/rapid`）
 - `config::prop::merge_is_idempotent`（同一层重复合并结果不变）
 - `config::prop::managed_beats_any_user_value`
 - `config::prop::validate_accepts_iff_schema_valid`
@@ -275,10 +286,10 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-1 | 四层合并顺序为 `env < user < project < managed`；任一被 managed pin 的键，最终有效值等于 managed 的值，且 provenance 的 `overridden_by` 指出被覆盖层 | `config::tests::four_layer_merge_orders_managed_last` + `config::prop::managed_beats_any_user_value` | ⬜ |
-| AC-2 | 未知键（任意层，含嵌套 `[plugins.options.<id>]` 内）使 `validate` 返回 `WF1008`，并给出 key 路径与最近的合法键；`wf config validate` 退出码 1 | `config::tests::unknown_key_is_wf1008` + `config_cli::tests::validate_unknown_key_exit_1_stderr_wf1008` | ⬜ |
-| AC-3 | 错类型/缺必需键分别为 `WF1009`/`WF1010`，消息含 key 路径与期望类型；proptest 下"通过 validate 当且仅当符合生成的 JSON Schema" | `config::tests::invalid_type_is_wf1009_with_path` + `config::prop::validate_accepts_iff_schema_valid` | ⬜ |
-| AC-4 | `wf config dump --json` 对含 secret 的配置输出中不含该 secret 明文，`Secret` 的 `Debug` 为 `"<redacted>"`，且每个叶键带 `source` 层标签 | `config_cli::tests::dump_json_redacts_secrets_and_shows_sources` + `config::tests::secret_debug_display_redacted` | ⬜ |
-| AC-5 | `minimal/coding/ci/sdk` 四个 preset 均通过 0001 的 `ResolvedGraph::from_config` 并产出 golden manifest；未知 preset 为 `WF1012` | `config::tests::preset_coding_resolves_to_valid_graph` + `config::golden::dump_coding_fixture` | ⬜ |
+| AC-2 | 未知键（任意层，含嵌套 `[plugins.options.<id>]` 内）使 `Validate` 返回 `WF1008`，并给出 key 路径与最近的合法键；`wf config validate` 退出码 1 | `config::tests::unknown_key_is_wf1008` + `config_cli::tests::validate_unknown_key_exit_1_stderr_wf1008` | ⬜ |
+| AC-3 | 错类型/缺必需键分别为 `WF1009`/`WF1010`，消息含 key 路径与期望类型；`rapid` 下"通过 `Validate` 当且仅当符合生成的 JSON Schema" | `config::tests::invalid_type_is_wf1009_with_path` + `config::prop::validate_accepts_iff_schema_valid` | ⬜ |
+| AC-4 | `wf config dump --json` 对含 secret 的配置输出中不含该 secret 明文，`Secret` 的 `String()`/`fmt` 为 `"<redacted>"`，且每个叶键带 `source` 层标签 | `config_cli::tests::dump_json_redacts_secrets_and_shows_sources` + `config::tests::secret_debug_display_redacted` | ⬜ |
+| AC-5 | `minimal/coding/ci/sdk` 四个 preset 均通过 0001 的 `NewResolvedGraph` 并产出 golden manifest；未知 preset 为 `WF1012` | `config::tests::preset_coding_resolves_to_valid_graph` + `config::golden::dump_coding_fixture` | ⬜ |
 | AC-6 | `wf config catalog --check` 在 CI 中按字节比较通过（catalog 为生成物）；每个 builtin 插件都有可生成的 config schema | `config_cli::tests::catalog_check_passes_in_ci` + `config::conformance::every_builtin_plugin_has_config_schema` | ⬜ |
 | AC-7 | 未授予项目信任时 project 层不加载（含 `preset`/`enable` 也不生效）；授予后加载 | `config::tests::project_layer_skipped_when_untrusted` | ⬜ |
 | AC-8 | 配置值从不被当作命令/表达式求值：`"!echo hi"` 被当作字面量或拒绝（`WF1009`），`!!js` 同理；仅 `${VAR}`/`$VAR` 插值，managed 层无插值 | `config::tests::env_interpolation_only_dollar_braces` + `config::tests::managed_layer_is_verbatim_no_interpolation` | ⬜ |
@@ -324,7 +335,7 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 - `refs/deepseek-harness/packages/boot/app-boot/README.md:64`、`:65`、`:77`、`:56` — `.env`/patch 层、`--dump-config`、schema dump
 - `refs/deepseek-harness/vendor/schemastery/src/index.ts:821` — 非 strict 合并额外字段
 - `refs/deepseek-harness/docs/cordis-primer.md:39` — `!!js`
-- https://crates.io/api/v1/crates/schemars — `schemars 1.2.3`
+- https://crates.io/api/v1/crates/schemars — `schemars 1.2.3`（Rust 方案；Go 版用 `jsonschema/v6`）
 - `[unverified]` — `issues/index.md` 列的 "pi `core/config.ts`"：`refs/pi/packages/coding-agent/src/core/config.ts` 不存在（`test -f` 失败）；同目录的 `config.ts` 实为 `refs/pi/packages/coding-agent/src/config.ts`，内容是安装方式/路径探测（`getAgentDir` 等），不是配置系统。本 issue 的 pi 证据改用 `settings-manager.ts`、`settings-schema.ts`、`resolve-config-value.ts` 与 `docs/configuration.md`/`docs/settings.md`。
 - `[unverified]` — `issues/index.md` 的 "dsh `docs/config-catalog.md`" 存在且已引用；`issues/index.md` 未列但 0001 摘要提到 `docs/module-graph.md`，该文件不存在（见 0001 的 `[unverified]`）。
 

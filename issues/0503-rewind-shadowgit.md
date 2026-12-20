@@ -29,12 +29,12 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`RewindStore` trait 由 #0105 的 append-only session log 驱动；shadow git 位于 harness 私有目录，形如 `<wf-home>/shadow/<sha256(canonical_workdir)>/`，以 git object 存文件快照，**不写用户仓库的 `.git`**，也不改工作树。
+`RewindStore` interface 由 #0105 的 append-only session log 驱动；shadow git 位于 harness 私有目录，形如 `<wf-home>/shadow/<sha256(canonical_workdir)>/`，以 git object 存文件快照，**不写用户仓库的 `.git`**，也不改工作树。
 
 核心状态机：
 
-1. `checkpoint(user_event_id, tree_hash)`：每个用户回合写入一条 `SessionEvent::Checkpoint`，记录当时的文件树哈希与 turn 代号。
-2. `restore(target, scope)`：`scope ∈ {ConversationOnly, FilesOnly, Both}`。`ConversationOnly` 截断 log 并建立 active branch（沿用 grok 的 prompt index 语义，`queries.rs:34`）；`FilesOnly` 从 shadow git 检出目标 tree；`Both` 同时执行并写一条 `Rewind{to}` 事件。
+1. `Checkpoint(ctx, user_event_id, tree_hash)`：每个用户回合写入一条 `Checkpoint` 类型的 `SessionEvent`，记录当时的文件树哈希与 turn 代号。
+2. `restore(target, scope)`：`scope ∈ {ConversationOnly, FilesOnly, Both}`。`ConversationOnly` 截断 log 并建立 active branch（沿用 grok 的 prompt index 语义，`queries.rs:34`）；`FilesOnly` 从 shadow git 检出目标 tree；`Both` 同时执行并写一条 `Rewind{To: to}` 事件。
 3. 副作用披露：扫描被放弃区间的 `ToolResult` + `CapabilityEvent`，按 `shell_remote` / `background_task` / `subagent` / `mcp_write` 四类计数与逐条说明；每条输出固定字符串 `side effect not reverted`。披露是 `RewindDisclosure` 事件，headless 可直接读。
 4. 可 undo：还原前先把当前 tree 写入 shadow git 作为 `restore-revert` commit；`undo_restore()` 检出它，恢复文件到还原前状态。**不可逆副作用不在 undo 范围内**，仍保留披露。
 5. 错误码：`WF7101` checkpoint 不存在、`WF7102` shadow git 损坏、`WF7103` 目标树不可检出、`WF7104` 副作用扫描不完整（拒绝声称「无副作用」）。
@@ -43,22 +43,23 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::rewind (sketch)
-pub enum RewindScope { ConversationOnly, FilesOnly, Both }
-pub enum SideEffectKind { ShellRemote, BackgroundTask, Subagent, McpWrite }
+```go
+// wf-core/rewind (sketch)
+type RewindScope string // ConversationOnly | FilesOnly | Both
+type SideEffectKind string // ShellRemote | BackgroundTask | Subagent | McpWrite
 
-pub struct Disclosure {
-    pub kind: SideEffectKind,
-    pub detail: String,        // e.g. "ssh host && git push"
-    pub line: String,          // always "side effect not reverted"
+type Disclosure struct {
+	Kind   SideEffectKind
+	Detail string // e.g. "ssh host && git push"
+	Line   string // always "side effect not reverted"
 }
 
-pub trait RewindStore: Plugin + Send + Sync {
-    fn checkpoint(&mut self, user_event_id: u64, tree: git2::Oid) -> Result<(), WfError>;
-    fn restore(&mut self, to: u64, scope: RewindScope) -> Result<Vec<Disclosure>, WfError>;
-    fn undo_restore(&mut self) -> Result<(), WfError>;
-    fn checkpoints(&self) -> Vec<Checkpoint>;
+type RewindStore interface {
+	Plugin
+	Checkpoint(ctx context.Context, userEventID uint64, tree plumbing.Hash) error // go-git hash
+	Restore(ctx context.Context, to uint64, scope RewindScope) ([]Disclosure, error)
+	UndoRestore(ctx context.Context) error
+	Checkpoints() []Checkpoint
 }
 ```
 

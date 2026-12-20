@@ -17,7 +17,7 @@ issues build toward.
 │   wf-workflow    DAG fan-out + verifier over a restricted AST         │
 │   wf-schedule    durable cron / background jobs / goal                │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Capability plugins (trait impls, link-time registered, user-toggled)  │
+│ Capability plugins (Go interfaces, package-init registered, user-toggled)  │
 │   Provider · SessionStore · ContextEngine · MemoryStore · Tool       │
 │   Hook · Sandbox · ApprovalPolicy · McpClient · TelemetrySink        │
 │   SecretRedactor · PromptAssembler · SkillSource · RewindStore       │
@@ -30,39 +30,39 @@ issues build toward.
 ```
 
 The "kernel" is deliberately small: it defines *contracts and guarantees*, not capabilities. Every
-capability, including all of the orchestration layer, is a plugin implementing a kernel trait. This
+capability, including all of the orchestration layer, is a plugin implementing a kernel interface. This
 is the "everything is a plugin" half; the "everything is built-in" half is that all of these live in
-this workspace and register through one link-time inventory.
+this workspace and register through one package-level registry (`init()`).
 
 **Scope**: this repo is core + extensions only; there is no UI layer here. A future external UI
 plugin can consume `wf.event.v1` / `wf.control.v1` (see `docs/011-scope-and-boundaries.md`; the old
 `ui.*` specs were moved to `issues/deferred/`).
 
-## Plugin kinds (capability traits)
+## Plugin kinds (capability interfaces)
 
-A plugin kind is a fixed, versioned trait. Implementations are built-in. Users enable/disable.
+A plugin kind is a fixed, versioned Go interface. Implementations are built-in. Users enable/disable.
 
-| Kind | Trait (sketch) | Default impl(s) | Notes |
+| Kind | Go interface (sketch) | Default impl(s) | Notes |
 |---|---|---|---|
-| Provider | `trait Provider { async fn stream(&self, req) -> Stream; }` | `provider-openai`, `provider-anthropic` | One seam for all wire protocols. |
-| TurnEngine | `trait TurnEngine { async fn run_turn(&self, ctx) -> Outcome; }` | `engine-default` | Steering/follow-up/interrupt semantics. |
-| SessionStore | `trait SessionStore { fn append(&mut self, ev: SessionEvent); fn replay(&self) -> Projection; }` | `session-jsonl` | Append-only, replayable. |
-| ContextEngine | `trait Compactor`, `trait TokenMeter`, `trait PromptAssembler` | `context-4layer` | L0 spill/L1 prune/L2 summary/L3 handoff. |
-| MemoryStore | `trait MemoryStore { fn search(...) ; fn propose(...); }` | `memory-markdown-fts` | File truth + FTS index. |
-| Tool | `trait Tool { fn schema(); async fn invoke(); }` | fs, shell, search, todo, web, ask | One plugin per tool family. |
-| Hook | `trait Hook { async fn on(&self, ev: HookEvent) -> HookOutcome; }` | `hooks-claude-compat` | Claude-compatible lifecycle. |
-| Sandbox | `trait Sandbox { fn confine(&self, cmd) -> Confined; }` | macOS Seatbelt, Linux Landlock/bwrap | |
-| ApprovalPolicy | `trait ApprovalPolicy { fn decide(&self, action) -> Decision; }` | yolo / ask | |
-| McpClient | `trait McpClient { fn list_tools(); fn call(); }` | `mcp-stdio`, `mcp-http` | |
-| TelemetrySink | `trait TelemetrySink { fn record(&self, e: Span); }` | `telemetry-sqlite` | Local only. |
-| SecretRedactor | `trait Redactor { fn redact(&self, s) -> String; }` | `redact-default` | Single choke point. |
-| SkillSource | `trait SkillSource { fn discover(); }` | `skills-md` | Progressive disclosure. |
-| RewindStore | `trait RewindStore { fn checkpoint(); fn restore(); }` | `rewind-shadowgit` | |
-| SubagentRuntime | `trait SubagentRuntime` | `subagent-inproc` | |
-| WorkflowEngine | `trait WorkflowEngine` | `workflow-dag` | Restricted AST, no eval. |
-| Scheduler | `trait Scheduler` | `schedule-cron` | |
-| Interop | `trait Interop` | `acp`, `sdk-jsonrpc` | |
-| ControlInterface | `trait ControlOp { fn spec() -> OpSpec; async fn invoke(..) }` | `core.control` | Headless typed op catalog, `wf.control.v1` (0004) |
+| Provider | `type Provider interface { Stream(ctx context.Context, req *LlmRequest) (*LlmStream, error) }` | `provider-openai`, `provider-anthropic` | One seam for all wire protocols. |
+| TurnEngine | `type TurnEngine interface { RunTurn(ctx context.Context, cx *TurnCtx) (*TurnOutcome, error) }` | `engine-default` | Steering/follow-up/interrupt semantics. |
+| SessionStore | `type SessionStore interface { Append(SessionEvent) error; Replay() (*Projection, error) }` | `session-jsonl` | Append-only, replayable. |
+| ContextEngine | `type Compactor interface{}; type TokenMeter interface{}; type PromptAssembler interface{}` | `context-4layer` | L0 spill/L1 prune/L2 summary/L3 handoff. |
+| MemoryStore | `type MemoryStore interface { Search(...) ([]Hit, error); Propose(...) error }` | `memory-markdown-fts` | File truth + FTS index. |
+| Tool | `type Tool interface { Schema() json.RawMessage; Invoke(ctx, args *Args) (*Result, error) }` | fs, shell, search, todo, web, ask | One plugin per tool family. |
+| Hook | `type Hook interface { On(ctx context.Context, ev HookEvent) (HookOutcome, error) }` | `hooks-claude-compat` | Claude-compatible lifecycle. |
+| Sandbox | `type Sandbox interface { Confine(cmd *exec.Cmd) error }` | macOS Seatbelt, Linux Landlock/bwrap | |
+| ApprovalPolicy | `type ApprovalPolicy interface { Decide(action Action) Decision }` | yolo / ask | |
+| McpClient | `type McpClient interface { ListTools() ([]Tool, error); Call(...) (any, error) }` | `mcp-stdio`, `mcp-http` | |
+| TelemetrySink | `type TelemetrySink interface { Record(e Span) }` | `telemetry-sqlite` | Local only. |
+| SecretRedactor | `type Redactor interface { Redact(s string) string }` | `redact-default` | Single choke point. |
+| SkillSource | `type SkillSource interface { Discover() ([]Skill, error) }` | `skills-md` | Progressive disclosure. |
+| RewindStore | `type RewindStore interface { Checkpoint() error; Restore(...) error }` | `rewind-shadowgit` | |
+| SubagentRuntime | `type SubagentRuntime interface{}` | `subagent-inproc` | |
+| WorkflowEngine | `type WorkflowEngine interface{}` | `workflow-dag` | Restricted AST, no eval. |
+| Scheduler | `type Scheduler interface{}` | `schedule-cron` | |
+| Interop | `type Interop interface{}` | `acp`, `sdk-jsonrpc` | |
+| ControlInterface | `type ControlOp interface { Spec() OpSpec; Invoke(ctx context.Context, args json.RawMessage) (any, error) }` | `core.control` | Headless typed op catalog, `wf.control.v1` (0004) |
 
 ## Control interface — the only command surface of headless
 
@@ -84,12 +84,12 @@ op; that binding defines no semantics and never enters the headless input path
 
 The validated projection the model sees is:
 
-```
-struct Conversation {
-    system: SystemPrompt,          // frozen prefix, cache-stable
-    turns: Vec<Turn>,              // validated: every ToolCall has a ToolResult
+```go
+type Conversation struct {
+    System SystemPrompt // frozen prefix, cache-stable
+    Turns  []Turn       // validated: every ToolCall has a ToolResult
 }
-enum Item { User{..}, Assistant{..}, ToolCall{..}, ToolResult{..}, Summary{..} }
+type Item interface{ isItem() } // sealed: User | Assistant | ToolCall | ToolResult | Summary
 ```
 
 Invariants enforced at construction and at replay:
@@ -104,7 +104,7 @@ Invariants enforced at construction and at replay:
 
 ## Event model
 
-Three event domains, all typed Rust enums (not strings):
+Three event domains, all typed Go sealed-interface variants (not strings):
 
 - **SessionEvent** — durable, appended to the log. Example: `UserTurnAdded`, `ToolCallRecorded`,
   `ToolResultRecorded`, `CompactionApplied{summary, first_kept}`, `Rewind{to}`, `GoalUpdated`.
@@ -123,29 +123,29 @@ provider (`WF2xxx`), tool (`WF3xxx`), context/compact (`WF4xxx`), subagent/workf
 sandbox/approval (`WF6xxx`), session/replay (`WF7xxx`), interop (`WF8xxx`). Retry classification is
 a single function shared by all callers (issue 0103).
 
-## Target crate map
+## Target package map
 
-Bootstrap ships one crate (`crates/wonderful`). The target split (created as issues land):
+Bootstrap ships one module (`github.com/crayonlu/wonderful`) with `cmd/wf` + `internal/wf`. The target split (created as issues land):
 
 ```
-crates/
-  wf-core         # kernel: registry, inventory, events, message model, config, errors
-  wf-provider     # Provider impls (openai-chat, openai-responses, anthropic)
-  wf-engine       # default TurnEngine
-  wf-session      # SessionStore (jsonl + replay + migrations)
-  wf-context      # TokenMeter, Compactor (4-layer), PromptAssembler
-  wf-memory       # MemoryStore + FTS index
-  wf-tools        # Tool impls (fs, shell, search, todo, ask, web)
-  wf-subagent     # SubagentRuntime
-  wf-workflow     # WorkflowEngine (restricted AST)
-  wf-hooks        # Hook impls
-  wf-sandbox      # Sandbox impls (seatbelt/landlock/bwrap)
-  wf-approval     # ApprovalPolicy impls
-  wf-mcp          # McpClient impls
-  wf-schedule     # Scheduler + jobs + goal
-  wf-telemetry    # TelemetrySink
-  wf-interop      # headless stream-json, sdk-jsonrpc, acp
-  wf-cli          # `wf` binary (thin)
+internal/
+  wfcore        # kernel: registry, inventory, events, message model, config, errors
+  wfprovider    # Provider impls (openai-chat, openai-responses, anthropic)
+  wfengine      # default TurnEngine
+  wfsession     # SessionStore (jsonl + replay + migrations)
+  wfcontext     # TokenMeter, Compactor (4-layer), PromptAssembler
+  wfmemory      # MemoryStore + FTS index
+  wftools       # Tool impls (fs, shell, search, todo, ask, web)
+  wfsubagent    # SubagentRuntime
+  wfworkflow    # WorkflowEngine (restricted AST)
+  wfhooks       # Hook impls
+  wfsandbox     # Sandbox impls (seatbelt/landlock/bwrap)
+  wfapproval    # ApprovalPolicy impls
+  wfmcp         # McpClient impls
+  wfschedule    # Scheduler + jobs + goal
+  wftelemetry   # TelemetrySink
+  wfinterop     # headless stream-json, sdk-jsonrpc, acp
+  cmd/wf        # `wf` binary (thin)
   # no wf-tui: UI is out of this repo's scope (docs/011); a future external plugin
 ```
 
@@ -153,5 +153,5 @@ crates/
 
 Dependencies point inward: `wf-cli`/frontends → orchestration → capability plugins → `wf-core`.
 `wf-core` depends on nothing harness-specific. Capability plugins never import the engine; they
-communicate through `wf-core` traits and events. This is what makes the plugin set swappable without
+communicate through `wf-core` interfaces and events. This is what makes the plugin set swappable without
 a privileged core.

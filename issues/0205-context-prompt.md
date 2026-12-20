@@ -27,8 +27,8 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-- `PromptAssembler` 产出 `PromptAssembly { frozen_prefix: Arc<[u8]>, dynamic_segments, digest }`。`frozen_prefix` 一旦生成就只读；压缩器只允许在首个保留 user turn 之后插入 `Summary`，resume 只重放事件，二者都不得重写 `messages[0]`。
-- 段类型固定为 `Identity`、`Policy`、`InstructionFile`、`Import`、`ToolSchema`、`Dynamic`，按 `order: u16` 升序装配；`Dynamic` 段位于 boundary 之后，可随会话变化，前缀段随二进制与配置变化。
+- `PromptAssembler` 产出 `PromptAssembly { frozen_prefix []byte, dynamic_segments, digest }`。`frozen_prefix` 一旦生成就只读；压缩器只允许在首个保留 user turn 之后插入 `Summary`，resume 只重放事件，二者都不得重写 `messages[0]`。
+- 段类型固定为 `Identity`、`Policy`、`InstructionFile`、`Import`、`ToolSchema`、`Dynamic`，按 `order uint16` 升序装配；`Dynamic` 段位于 boundary 之后，可随会话变化，前缀段随二进制与配置变化。
 - 指令文件发现：从 config root（managed → user → project）到 git root 逐层向上，遇到 git root 停止；按 canonical path 去重；注入前转义 harness 风格标签。缺文件时产出 `WF4103`，不静默跳过。
 - `@path` 导入：深度上限 4，循环检测，记录每个文件的 SHA-256；超限为 `WF4102`。覆盖模板必须保留占位符 `{{WF_SESSION_HINT}}` 与 `{{WF_TOOL_SCHEMAS}}`，否则 `WF4101`。
 - 工具 schema 由 #0301 的注册表提供，规范化为稳定 JSON；未知工具 typo 建议复用 #0301 的 `knownNames` 契约。schema 段属于冻结前缀：启用工具集变化必须生成新 prefix digest，而不是就地改动旧前缀。
@@ -37,30 +37,44 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-context::prompt
-pub enum PromptSegmentKind { Identity, Policy, InstructionFile, Import, ToolSchema, Dynamic }
+```go
+// wfcontext/prompt.go (sketch)
+type PromptSegmentKind string
 
-pub struct PromptSegment {
-    pub name: &'static str,
-    pub order: u16,
-    pub kind: PromptSegmentKind,
-    pub text: Arc<str>,
-    pub digest: [u8; 32],
+const (
+	SegmentIdentity        PromptSegmentKind = "identity"
+	SegmentPolicy          PromptSegmentKind = "policy"
+	SegmentInstructionFile PromptSegmentKind = "instruction_file"
+	SegmentImport          PromptSegmentKind = "import"
+	SegmentToolSchema      PromptSegmentKind = "tool_schema"
+	SegmentDynamic         PromptSegmentKind = "dynamic"
+)
+
+type PromptSegment struct {
+	Name   string
+	Order  uint16
+	Kind   PromptSegmentKind
+	Text   string
+	Digest [32]byte
 }
 
-pub struct PromptAssembly {
-    pub frozen_prefix: Arc<[u8]>,
-    pub dynamic_segments: Vec<PromptSegment>,
-    pub digest: [u8; 32],
+type PromptAssembly struct {
+	FrozenPrefix    []byte
+	DynamicSegments []PromptSegment
+	Digest          [32]byte
 }
 
-pub trait PromptAssembler: Send + Sync {
-    fn assemble(&self, cx: &PromptContext) -> Result<PromptAssembly>; // WF4101/WF4102/WF4103
-    fn discover_instructions(&self, from: &Path, git_root: &Path) -> Result<Vec<InstructionFile>>;
+// PromptAssembler is goroutine-safe.
+type PromptAssembler interface {
+	Assemble(ctx context.Context, cx *PromptContext) (PromptAssembly, error) // WF4101/WF4102/WF4103
+	DiscoverInstructions(ctx context.Context, from, gitRoot string) ([]InstructionFile, error)
 }
 
-pub struct ImportSpec { pub path: PathBuf, pub depth: u8, pub sha256: [u8; 32] }
+type ImportSpec struct {
+	Path   string
+	Depth  uint8
+	Sha256 [32]byte
+}
 ```
 
 ```toml
@@ -136,4 +150,4 @@ template = "{{WF_TOOL_SCHEMAS}}"
 
 ## 10. 风险与回滚
 
-冻结前缀会牺牲"每轮动态重排提示"的灵活性：动态信息必须放到 boundary 之后，否则会破坏 AC-205-01。导入文件 digest 变化会导致缓存 miss 一次，这是预期成本。回滚方式：在配置中禁用 `context.prompt` 并显式启用内置的无缓存装配实现（同一 `PromptAssembler` trait 的另一实现）；不得静默退化到"随便拼一段系统提示"。后续项：把 #0206 的技能摘要段接入 boundary 后的动态区，避免技能目录变化影响冻结前缀。
+冻结前缀会牺牲"每轮动态重排提示"的灵活性：动态信息必须放到 boundary 之后，否则会破坏 AC-205-01。导入文件 digest 变化会导致缓存 miss 一次，这是预期成本。回滚方式：在配置中禁用 `context.prompt` 并显式启用内置的无缓存装配实现（同一 `PromptAssembler` interface 的另一实现）；不得静默退化到"随便拼一段系统提示"。后续项：把 #0206 的技能摘要段接入 boundary 后的动态区，避免技能目录变化影响冻结前缀。

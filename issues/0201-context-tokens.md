@@ -12,7 +12,7 @@
 | blocks | 0202 |
 | labels | `area:context`, `type:plugin`, `type:token-meter`, `sota:D1.4`, `sota:D5.3` |
 
-> **Reuse-first (2026-12-20)**: token 估算用 `tiktoken-rs` / `tokenizers`，不手写。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: token 估算用 `github.com/tiktoken-go/tokenizer`，不手写。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
@@ -35,9 +35,9 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`crates/wf-context::tokens`，实现 `ContextEngine` 契约的 `TokenMeter`。三份数据，职责互斥：
+`internal/wfcontext/tokens`，实现 `ContextEngine` 契约的 `TokenMeter`。三份数据，职责互斥：
 
-1. **`MeterState`（内存，每会话）**：`calibrated: RatioModel`（按 `ModelKey` 维护字节比与固定 overhead 的 EMA，参考 `~/Code/pi-go/docs/04-context-and-lifecycle-design.md` §2.1.1 的本地先验：最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`last_usage: Option<UsageAnchor>` 带 `leaf_id` 与 `anchor_seq`；`projected()` = 锚点有效时为 `anchor.prompt+output + est(messages[anchor..])`，锚点在最近一次 `CompactionApplied`/`ContextEdited`/`ModelSwitched` 之前则整体重估。
+1. **`MeterState`（内存，每会话）**：`calibrated: RatioModel`（按 `ModelKey` 维护字节比与固定 overhead 的 EMA，参考 `~/Code/pi-go/docs/04-context-and-lifecycle-design.md` §2.1.1 的本地先验：最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`last_usage *UsageAnchor` 带 `leaf_id` 与 `anchor_seq`；`projected()` = 锚点有效时为 `anchor.prompt+output + est(messages[anchor:])`，锚点在最近一次 `CompactionApplied`/`ContextEdited`/`ModelSwitched` 之前则整体重估。
 2. **`UsageEvent`（落 session 日志，append-only）**：每次模型调用一条，`kind: MainLoop | Side(SideKind)`，`SideKind ∈ {Compact, BranchSummary, Title, ...}`；只有 `MainLoop` 进入 `session` 账本与 `day` 汇总的“主要用量”，`Side` 单列一桶（同 grok `usage.rs:117-130` 的分离，但显式入账）。
 3. **`UsageLedger`（落 `~/.wonderful/usage.sqlite`）**：`usage_daily(day, model, main_input, main_output, cache_read, cache_write, reasoning, side_input, side_output, calls, cost_micros, cost_missing_calls)` + `cache_daily(day, model, calls, prompt_tokens, cached_tokens)`。`day` 由 `clock` 驱动（可注入测试时钟）；跨进程只追加/upsert。
 
@@ -47,19 +47,33 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::context
-pub struct Usage { pub prompt: u64, pub completion: u64, pub cache_read: u64,
-                   pub cache_write: u64, pub reasoning: u64,
-                   pub cost_micros: Option<u64>, pub cost_source: CostSource } // Provider | Catalog | Missing
-pub enum CostSource { Provider, Catalog, Missing }
+```go
+// wfcontext/tokens.go (sketch)
+type Usage struct {
+	Prompt     uint64
+	Completion uint64
+	CacheRead  uint64
+	CacheWrite uint64
+	Reasoning  uint64
+	CostMicros *uint64    // nil = missing
+	CostSource CostSource // Provider | Catalog | Missing
+}
 
-pub trait TokenMeter: Send + Sync {
-    fn observe(&mut self, e: &UsageEvent);                 // 回填锚点 + 校准 ratio/overhead
-    fn projected(&self, conv: &Conversation, window: u64) -> Projection; // {tokens, usage_tokens, trailing_est, stale}
-    fn usage(&self, scope: Scope) -> Usage;                // Scope::Session | Scope::Day(LocalDate)
-    fn cache_stats(&self, by: CacheBy) -> CacheStats;      // by Model | Day
-    fn budget(&self, cap: &BudgetCap) -> Result<(), WfError>; // WF4101
+type CostSource string
+
+const (
+	CostSourceProvider CostSource = "provider"
+	CostSourceCatalog  CostSource = "catalog"
+	CostSourceMissing  CostSource = "missing"
+)
+
+// TokenMeter is goroutine-safe.
+type TokenMeter interface {
+	Observe(ctx context.Context, e UsageEvent) error                                    // 回填锚点 + 校准 ratio/overhead
+	Projected(ctx context.Context, conv *Conversation, window uint64) (Projection, error) // {Tokens, UsageTokens, TrailingEst, Stale}
+	Usage(ctx context.Context, scope Scope) (Usage, error)                              // ScopeSession | ScopeDay(LocalDate)
+	CacheStats(ctx context.Context, by CacheBy) (CacheStats, error)                     // by Model | Day
+	Budget(ctx context.Context, cap *BudgetCap) error                                   // WF4101
 }
 ```
 

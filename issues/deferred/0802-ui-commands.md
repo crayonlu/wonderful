@@ -16,7 +16,7 @@
 
 ## 1. 背景与目标
 
-**slash command 是交互层概念**：用户在 TUI 输入框里敲 `/` 弹出可模糊匹配的菜单、敲 `@` 弹文件选择器。wonderful 是 headless-first：headless 没有用户，也没有 slash 语法——它的命令面是 0004 的 `core.control` typed operation interface（`op id + 结构化 args → result`）。本 issue 只负责 UI 这一侧：TUI 的 `/` 菜单、命令面板、`@` 文件选择器，以及 `SlashCommand → op id` 的静态绑定。**`ui.commands` 不定义任何语义**，命中后一律走 `core.control::dispatch`。
+**slash command 是交互层概念**：用户在 TUI 输入框里敲 `/` 弹出可模糊匹配的菜单、敲 `@` 弹文件选择器。wonderful 是 headless-first：headless 没有用户，也没有 slash 语法——它的命令面是 0004 的 `core.control` typed operation interface（`op id + 结构化 args → result`）。本 issue 只负责 UI 这一侧：TUI 的 `/` 菜单、命令面板、`@` 文件选择器，以及 `SlashCommand → op id` 的静态绑定。**`ui.commands` 不定义任何语义**，命中后一律走 `core.control.dispatch`。
 
 参考的命令面规模：grok-build 11 个分类、58 个标题、61 个 `/name`（含成对命令与别名）；pi 24 个 builtin；Claude Code `src/commands/` 101 个条目。另外还有多来源（builtin / 用户 skill / 插件 skill / prompt / extension）、可见性谓词（render mode、feature flag、会话状态）、参数提示与动态补全、别名解析与冲突规则。
 
@@ -35,25 +35,33 @@
 
 ### 3.1 Slash 只是 UI 的语法糖
 
-`SlashCommand` 是 UI 注册表的条目；执行时先 resolve → 解析 args → `core.control::dispatch(*op, args)`（0004）→ 展示结果。UI-only 的命令（theme/vim-mode/multiline 等）走 `CommandAction::Ui(UiAction)`，在 `ui.commands` 内用闭集 enum 定义——**不经 0004**，也永不可从 headless 触达。两类必居其一：
+`SlashCommand` 是 UI 注册表的条目；执行时先 resolve → 解析 args → `core.control.dispatch(*op, args)`（0004）→ 展示结果。UI-only 的命令（theme/vim-mode/multiline 等）走 `CommandActionUi{Action: UiAction}`，在 `ui.commands` 内用闭集 sealed interface 定义——**不经 0004**，也永不可从 headless 触达。两类必居其一：
 
-```rust
-pub enum CommandAction { Op(&'static str), Ui(UiAction) }
-pub struct SlashCommand {
-    pub name: &'static str,
-    pub aliases: &'static [&'static str],
-    pub description: &'static str,
-    pub arg_hint: Option<&'static str>,
-    pub action: CommandAction,       // Op(id) must exist in core.control::ops(); Ui(UiAction) is UI-local
-    pub source: CommandSource,
-    pub visible_when: VisibleWhen,   // UI 显示谓词，不是 core.control 的 op availability
+```go
+type CommandAction interface{ isCommandAction() }
+
+type CommandActionOp struct{ ID string }
+type CommandActionUi struct{ Action UiAction }
+
+func (CommandActionOp) isCommandAction() {}
+func (CommandActionUi) isCommandAction() {}
+
+type SlashCommand struct {
+    Name        string
+    Aliases     []string
+    Description string
+    ArgHint     *string
+    Action      CommandAction       // CommandActionOp.ID must exist in core.control.ops(); CommandActionUi is UI-local
+    Source      CommandSource
+    VisibleWhen VisibleWhen         // UI 显示谓词，不是 core.control 的 op availability
 }
-pub fn registry() -> &'static [SlashCommand];
-pub fn visible(q: &str, cx: &UiCtx) -> Vec<Ranked>;
+
+func Registry() []SlashCommand
+func Visible(q string, cx *UiCtx) []Ranked
 ```
 
 - 没有任何引擎语义在 0802 中：dispatch 的 schema 校验、权限、replay 都在 0004。
-- 静态绑定必须完整：`CommandAction::Op(id)` 的 id 必须存在于 `ops()`；orphan → CI fail（AC-0802-2）。
+- 静态绑定必须完整：`CommandActionOp` 的 `ID` 必须存在于 `ops()`；orphan → CI fail（AC-0802-2）。
 - headless 路径完全不经过此模块：没有 `wf slash`，`wf run --prompt "/compact"` 的 `/compact` 是普通文本（0004 AC-0004-4）。
 
 ### 3.2 命令来源与命名空间（UI 菜单来源）
@@ -91,23 +99,53 @@ pub fn visible(q: &str, cx: &UiCtx) -> Vec<Ranked>;
 
 ## 4. 接口与契约
 
-```rust
-// wf-tui::commands  (UI 层；不 import wf-engine)
-pub enum CommandAction { Op(&'static str), Ui(UiAction) }
-pub enum UiAction { SetTheme(ThemeId), ToggleVim, ToggleMultiline, SetCompactMode, OpenSettings, ... }
-pub struct SlashCommand { name, aliases, description, arg_hint, action, source, visible_when }
-pub fn registry() -> &'static [SlashCommand];
-pub fn visible(q: &str, cx: &UiCtx) -> Vec<Ranked>;
-pub fn resolve(input: &str) -> Result<Invocation, CommandError>;  // 只做 UI 解析；调 0004 dispatch
+```go
+// wf-tui/commands — sketch  (UI 层；不 import wf-engine)
+type CommandAction interface{ isCommandAction() }
+
+type CommandActionOp struct{ ID string }
+type CommandActionUi struct{ Action UiAction }
+
+func (CommandActionOp) isCommandAction() {}
+func (CommandActionUi) isCommandAction() {}
+
+type UiAction interface{ isUiAction() }
+
+type UiActionSetTheme struct{ Theme ThemeID }
+type UiActionToggleVim struct{}
+type UiActionToggleMultiline struct{}
+type UiActionSetCompactMode struct{}
+type UiActionOpenSettings struct{}
+// ... 其余 UI-only 动作同模式
+
+func (UiActionSetTheme) isUiAction()       {}
+func (UiActionToggleVim) isUiAction()      {}
+func (UiActionToggleMultiline) isUiAction() {}
+func (UiActionSetCompactMode) isUiAction() {}
+func (UiActionOpenSettings) isUiAction()   {}
+
+type SlashCommand struct {
+    Name        string
+    Aliases     []string
+    Description string
+    ArgHint     *string
+    Action      CommandAction
+    Source      CommandSource
+    VisibleWhen VisibleWhen
+}
+
+func Registry() []SlashCommand
+func Visible(q string, cx *UiCtx) []Ranked
+func Resolve(input string) (Invocation, error) // 只做 UI 解析；调 0004 dispatch
 ```
 
-不变量：`CommandAction::Op(id)` 的 id 必须在 `core.control::ops()` 中存在（无 orphan）；`UiAction` 是闭集 enum（无任意字符串）；
+不变量：`CommandActionOp` 的 `ID` 必须在 `core.control.ops()` 中存在（无 orphan）；`UiAction` 是闭集 sealed interface（无任意字符串）；
 `name`/`aliases` 在全 registry 唯一（重复 → 启动 `WF8003`）；`visible` 只返回 `visible_when` 为真的项；0802 **无任何** headless 入口。
 
 ## 5. 验证方法
 
 - 快照：`registry.snapshot`（name|aliases|action|source|visible_when）与 `registry()` 逐行比对，改目录必须改快照。
-- 绑定闭环：遍历每条 `CommandAction::Op(id)`，断言在 0004 `ops()` 中存在；`UiAction` 的 variant 存在。
+- 绑定闭环：遍历每个 `CommandActionOp`，断言在 0004 `ops()` 中存在；`UiAction` 的实现类型存在。
 - 目录完整性：§3.4 的 8 个家族全部有命令（字符集合覆盖测试）。
 - 来源/命名空间：临时 skill 与内置同名 → 内置胜出、skill 可 `/local:name` 访问、菜单两项都带 source。
 - 可见性：任选 render mode/feature/When 组合 → 菜单隐藏 + 硬打给出可解释错误。
@@ -127,7 +165,7 @@ pub fn resolve(input: &str) -> Result<Invocation, CommandError>;  // 只做 UI �
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-0802-1 | `registry()` 覆盖 §3.4 的 8 个 v1 家族全部命令（≥60 name），`registry.snapshot` 与 `registry()` 逐行一致 | `ui_commands::test_registry_catalog_snapshot` | ⬜ |
-| AC-0802-2 | 每个 `CommandAction::Op(id)` 的 id 都在 0004 `ops()` 存在；`UiAction` 是闭集 enum；无 orphan/重复 | `ui_commands::test_command_action_binding_closure` | ⬜ |
+| AC-0802-2 | 每个 `CommandActionOp` 的 `ID` 都在 0004 `ops()` 存在；`UiAction` 是闭集 sealed interface；无 orphan/重复 | `ui_commands::test_command_action_binding_closure` | ⬜ |
 | AC-0802-3 | 模糊匹配对给定 query 返回稳定 top-k 顺序与高亮 | `ui_commands::test_rank_fuzzy_order` | ⬜ |
 | AC-0802-4 | `@` 选择器支持 `@path`/`@dir/`/n-total/Tab 完成，且不把 `@` 带入路径 | `ui_commands::test_at_file_picker` | ⬜ |
 | AC-0802-5 | 命令面板按来源分组显示 `n/total`，每项带 source badge | `ui_commands::test_palette_grouping` | ⬜ |
@@ -137,7 +175,7 @@ pub fn resolve(input: &str) -> Result<Invocation, CommandError>;  // 只做 UI �
 | AC-0802-9 | 别名全解析（`/clear`→`/new` … `/welcome`→`/home`）；重复 alias 启动 `WF8003` | `ui_commands::test_alias_resolution` | ⬜ |
 | AC-0802-10 | `argumentHint` + 动态补全（来自 0004 args_schema）：`/effort` 四档、`/model` 的 model→window→effort 链、`/context-window` size | `ui_commands::test_argument_completion` | ⬜ |
 | AC-0802-11 | 未知 `/xxx`：UI command-not-found + 最近 k 建议，不派发、不进入模型 | `ui_commands::test_unknown_slash_suggests` | ⬜ |
-| AC-0802-12 | 0802 无引擎语义、无 headless 入口：不 import wf-engine，唯一出口是 `core.control::dispatch` 或 `UiAction` | `ui_commands::test_slash_is_thin_binding` | ⬜ |
+| AC-0802-12 | 0802 无引擎语义、无 headless 入口：不 import wf-engine，唯一出口是 `core.control.dispatch` 或 `UiAction` | `ui_commands::test_slash_is_thin_binding` | ⬜ |
 
 ## 8. 为什么这是 SOTA
 

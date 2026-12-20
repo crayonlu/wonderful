@@ -1,54 +1,59 @@
-# 012 — Library decisions（候选与默认选型）
+# 012 — Library decisions (candidates and defaults)
 
-Status: accepted · 2026-12-20 · 规则见 `docs/009-engineering-standards.md`
+Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engineering-standards.md`
 
-> 这些是**默认候选**，不是已经 vendor 的依赖。每个模块开工前要按 docs/009 写一条 library ADR 确认
-> （版本、license、last release、RUSTSEC）；版本以 `Cargo.lock` 为准，不写死在文档里。
+> These are **default candidates**, not vendored dependencies. Before each module starts, confirm a
+> library ADR per docs/009 (version, license, last release, govulncheck); versions come from
+> `go.mod`/`go.sum`, not written here.
 
-## 原则
+## Principles
 
-- 默认用现成库；自己写 = 写 ADR 说明为什么没有可用库。
-- 模型层用现成 SDK：**Rust 没有 OpenAI/Anthropic 的官方 SDK**，候选是社区 crate：`async-openai`、
-  `anthropic`、`genai`（多 provider）。选哪一个在 0103 的实现 ADR 里定；`Provider` 只做 <300 行薄适配，
-  不手写 SSE / retry / JSON 修复 / usage 解析。
-- 不得因为「库有 bug」就 fork 或重写整个协议；先 wrap，补丁走 issue。
+- Default to an existing library; writing your own = write an ADR saying why no library exists.
+- Model layer uses existing SDKs: **Go has official OpenAI / Anthropic SDKs** —
+  `github.com/openai/openai-go` and `github.com/anthropics/anthropic-sdk-go`. Which one is decided in
+  the 0103 implementation ADR; `Provider` is a <300-line thin adapter, no hand-written SSE / retry /
+  JSON repair / usage parsing.
+- Do not fork or rewrite a whole protocol because of a library bug; wrap first, file an issue.
 
-## 选型表（领域 → 候选 befor 自己写）
+## Selection table (domain → candidate before writing your own)
 
-| 需求 | 首选候选（crate） | 备注 |
+| Need | First candidate (Go module) | Note |
 |---|---|---|
-| async runtime | `tokio` | 标配 |
-| HTTP 客户端 | `reqwest` + rustls | 关闭默认 openssl |
-| SSE 分帧 | `eventsource-stream`（或 SDK 自带） | 禁止手写 |
-| JSON / TOML | `serde` + `serde_json` / `toml` | |
-| JSON Schema | `schemars`、`jsonschema` | 生成 config/args schema |
-| CLI 参数 | `clap` | |
-| 错误 | `thiserror`（lib）、`anyhow`（bin） | WF 错误码自己加 |
-| 日志/追踪 | `tracing`、`tracing-subscriber` | |
-| 插件注册 | `inventory` | link-time inventory |
-| SQLite + FTS5 | `rusqlite`（bundled 编译 FTS5） | 记忆/会话检索 |
-| token 估计 | `tiktoken-rs` / `tokenizers` | 只用来估，不用于计费 |
-| 搜索 | `ignore`、`globset`、`grep-searcher`、`grep-regex` | 直接用 ripgrep 生态，禁止手写 grep |
-| diff | `similar`、`diffy` | |
-| git | `gix`（或 git2） | shadow-git rewind / worktree |
-| 文件监视 | `notify` | |
-| HTML→markdown | `htmd` / `html2md` | web_fetch |
-| 进程组/信号 | `tokio::process` + `nix` | |
-| 测试 | `proptest`、`insta`、`assert_cmd`、`tempfile`、`wiremock` | fake provider |
-| benchmark | `criterion` | |
-| 正则 | `regex` | |
+| Platform | stdlib `net/http`, `context`, `log/slog` | no runtime dependency |
+| OpenAI API | `github.com/openai/openai-go` | **official SDK** |
+| Anthropic API | `github.com/anthropics/anthropic-sdk-go` | **official SDK** |
+| SSE framing | SDK's own stream; else `github.com/r3labs/sse/v2` | never hand-write |
+| JSON | stdlib `encoding/json` | |
+| TOML | `github.com/pelletier/go-toml/v2` | config |
+| JSON Schema | `github.com/santhosh-tekuri/jsonschema/v6` | config/args schema |
+| CLI args | `github.com/spf13/cobra` (or stdlib `flag`) | |
+| Errors | stdlib `errors` / `fmt.Errorf("%w")` | WF codes added by us |
+| Logging/tracing | stdlib `log/slog`, `go.opentelemetry.io/otel` | |
+| Plugin registry | hand-rolled `wfcore` registry (`init()` register) | Go has no link-time inventory; explicit register |
+| SQLite + FTS5 | `modernc.org/sqlite` (pure Go, CGO-free, includes FTS5) | memory/session search |
+| token estimation | `github.com/tiktoken-go/tokenizer` | estimate only, never billing |
+| search | stdlib `path/filepath.WalkDir` + `github.com/bmatcuk/doublestar/v4` + `github.com/sabhiram/go-gitignore` | no hand-written glob |
+| diff | `github.com/sergi/go-diff` (diffmatchpatch), `github.com/pmezard/go-difflib` | |
+| git | `github.com/go-git/go-git/v5` | shadow-git rewind / worktree |
+| file watch | `github.com/fsnotify/fsnotify` | |
+| HTML→markdown | `github.com/JohannesKaufmann/html-to-markdown/v2` | web_fetch |
+| process group/signal | stdlib `os/exec` + `golang.org/x/sys/unix` | |
+| tests | stdlib `testing`, `github.com/stretchr/testify`, `github.com/google/go-cmp`, `pgregory.net/rapid`, `github.com/gkampitakis/go-snaps`, `github.com/rogpeppe/go-internal/testscript`, `net/http/httptest` | fake provider via `httptest` |
+| benchmark | stdlib `testing.B` | |
+| regex | stdlib `regexp` | |
 
-## 已明确「不自己写」的模块
+## Modules explicitly "do not write yourself"
 
-- **模型适配层**（0103）：全部走现成 SDK / `eventsource-stream` / `serde`；Provider 只做类型归一与薄适配。
-- **工具搜索**（0304）：`ignore` + `grep-searcher` + `globset`。
-- **工具编辑的 diff**（0302）：`similar`。
-- **memory/session FTS**（0203/0204）：`rusqlite` SQLite FTS5（不写索引）。
-- **测试 harness 的 HTTP/SSE 假服务器**（0901）：`wiremock` / 手写小 server 仅作粘合。
-- **benchmark**（1002）：`criterion`。
+- **Model adapter** (0103): official Go SDKs + `encoding/json`; Provider is type normalisation and a
+  thin adapter.
+- **Tool search** (0304): stdlib `WalkDir` + `doublestar` + `go-gitignore`.
+- **Tool edit diff** (0302): `go-diff` / `go-difflib`.
+- **memory/session FTS** (0203/0204): `modernc.org/sqlite` FTS5 (no hand-rolled index).
+- **Test harness fake HTTP/SSE server** (0901): mostly `net/http/httptest`.
+- **benchmark** (1002): stdlib `testing.B`.
 
-## 待定（需要 library ADR）
+## Pending (needs a library ADR)
 
-- 具体 OpenAI/Anthropic SDK：`async-openai` vs `anthropic` vs `genai`（0103 实现前）。
-- 沙箱（0502）：`landlock` crate / macOS `sandbox-exec` 调用方式。
-- 图像解码/缩放（0207）：`image` crate。
+- Exact OpenAI/Anthropic SDK versions and usage (before 0103 implementation).
+- Sandbox (0502): Linux Landlock (`golang.org/x/sys/unix`) and macOS `sandbox-exec` invocation.
+- Image decode/scale (0207): `golang.org/x/image`.

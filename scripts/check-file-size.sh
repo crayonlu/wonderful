@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforce the file-size budget in docs/009-engineering-standards.md.
-#   *.rs <= 600 lines (soft 400); lib.rs/main.rs <= 200; docs/*.md <= 300; issues/*.md <= 300.
+#   *.go <= 600 lines (soft 400); main.go/doc.go <= 200; docs/*.md <= 300; issues/*.md <= 400.
 # Generated files listed in scripts/file-size-allowlist.txt are exempt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,7 +10,7 @@ fail=0
 
 limit_for() {
   case "$1" in
-    *.rs) echo 600 ;;
+    *.go) echo 600 ;;
     docs/*.md) echo 300 ;;
     issues/*.md) echo 400 ;;
     *) echo 0 ;;
@@ -26,14 +26,14 @@ while IFS= read -r f; do
   if [ "$n" -gt "$lim" ]; then
     echo "TOO LARGE: $f ($n > $lim)"; fail=1
   fi
-done < <(find . -type f \( -name '*.rs' -o -name '*.md' \) -not -path './target/*' -not -path './refs/*' -not -path './.git/*')
+done < <(find . -type f \( -name '*.go' -o -name '*.md' \) -not -path './target/*' -not -path './refs/*' -not -path './.git/*')
 
-# lib.rs / main.rs stricter cap
+# main.go / doc.go stricter cap
 while IFS= read -r f; do
   [ -f "$f" ] || continue
   n=$(wc -l < "$f" | tr -d ' ')
   if [ "$n" -gt 200 ]; then echo "TOO LARGE: $f ($n > 200)"; fail=1; fi
-done < <(find . -type f \( -name 'lib.rs' -o -name 'main.rs' \) -not -path './target/*' -not -path './refs/*')
+done < <(find . -type f \( -name 'main.go' -o -name 'doc.go' \) -not -path './target/*' -not -path './refs/*')
 
 if [ $fail -ne 0 ]; then echo "check-file-size: FAIL"; exit 1; fi
 echo "check-file-size: OK"

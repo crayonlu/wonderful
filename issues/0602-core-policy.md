@@ -42,19 +42,29 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::policy (sketch)
-pub enum ConfigSource { Env, User, Project, Managed { label: String }, Remote { risk: Risk } }
-
-pub struct LayeredConfig {
-    pub merged: Config,
-    pub provenance: BTreeMap<ConfigKey, ConfigSource>,
+```go
+// wf-core/policy (sketch)
+type ConfigSource struct {
+	Kind  ConfigSourceKind // Env | User | Project | Managed | Remote
+	Label string           // set when Kind == Managed
+	Risk  Risk             // set when Kind == Remote
 }
 
-pub trait Policy: Plugin + Send + Sync {
-    fn merge(&self, layers: Vec<(ConfigSource, TomlValue)>) -> Result<LayeredConfig, WfError>;
-    fn assert_trusted(&self, cwd: &Path, resources: &[ProjectResource]) -> Result<(), WfError>;
-    fn is_locked(&self, key: &ConfigKey, source: &ConfigSource) -> bool;
+type ConfigLayer struct {
+	Source ConfigSource
+	Value  TomlValue
+}
+
+type LayeredConfig struct {
+	Merged     Config
+	Provenance map[ConfigKey]ConfigSource
+}
+
+type Policy interface {
+	Plugin
+	Merge(ctx context.Context, layers []ConfigLayer) (*LayeredConfig, error)
+	AssertTrusted(ctx context.Context, cwd string, resources []ProjectResource) error
+	IsLocked(key ConfigKey, source ConfigSource) bool // pure predicate
 }
 ```
 

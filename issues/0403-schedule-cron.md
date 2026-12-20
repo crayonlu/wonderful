@@ -21,11 +21,11 @@
 - **grok-build**：`/loop [interval] <prompt>` 支持 `Ns`（最小 60s）/`Nm`/`Nh`/`Nd`，留空则询问；周期任务 7 天后过期，可用 `scheduler_delete` 按创建时返回的 job ID 取消（`refs/grok-build/crates/codegen/xai-grok-pager/docs/user-guide/04-slash-commands.md:264`、`:269`、`:274`）；实现里以 `RECURRING_TASK_TTL_DAYS` 作为周期任务 TTL（`refs/grok-build/crates/codegen/xai-grok-pager/src/app/acp_handler/background.rs:435`）。`/goal <objective> [--budget <tokens>]` 或 `status|pause|resume|clear`，由独立证据审查确认完成，无法复现或无证据则保持 active 或带具体 gap 暂停（`refs/grok-build/crates/codegen/xai-grok-pager/docs/user-guide/04-slash-commands.md:279`、`:281`、`:291`）。goal 状态枚举极丰富：`Active/UserPaused/BackOffPaused/NoProgressPaused/InfraPaused/Failed/Interrupted/Blocked/BudgetLimited/Complete`（`refs/grok-build/crates/codegen/xai-grok-pager/src/app/agent.rs:349`、`:359`、`:363`、`:365`），`Blocked` 由 `pause_message` 携带原因（`:363`），wire 解析把未知状态兜底为可 resume 的 `UserPaused`（`refs/grok-build/crates/codegen/xai-grok-pager/src/app/agent.rs:371`）；phase 为 `Idle/Planning/Executing`（`refs/grok-build/crates/codegen/xai-grok-pager/src/app/agent.rs:422`）。
 - **deepseek-harness**：schedule 把任务持久化到 host、独立于会话激活，"创建 RFC 5545 周期任务、投递到已有会话或新会话、并在 host 重启后保留"（`refs/deepseek-harness/packages/schedule/README.md:10`）。时间种类权威为 `after/at/every/daily/weekly/cron/rrule`（`refs/deepseek-harness/docs/subsystems/schedule.md:5`）；投递目标 `session`（已有会话）/`new_once`（预留一个会话并复用）/`new`（每次新建）（`refs/deepseek-harness/docs/subsystems/schedule.md:89`、`:90`、`:91`），每任务最小投递间隔 60s（`refs/deepseek-harness/docs/subsystems/schedule.md:138`）。goal 用 `GoalPhase = active|paused|blocked|complete`（`refs/deepseek-harness/docs/subsystems/goal.md:25`），`blocked` 必带 `GoalBlockReason{code, message}`（`refs/deepseek-harness/docs/subsystems/goal.md:36`），`GoalSnapshot` 含 `objective/phase/blockedReason?/maxGoalRounds`（`refs/deepseek-harness/docs/subsystems/goal.md:46`、`:52`、`:54`）。round driver 每轮推进一次，耗尽轮次"记录一个 blocker"（`refs/deepseek-harness/packages/goal/goal-round-driver/README.md:12`），完成/暂停/阻塞都抑制继续，达到轮次上限写 `round-limit`（`refs/deepseek-harness/packages/goal/goal-round-driver/README.md:53`），resume/fork 后 active goal 保持 disarmed 直到人工 resume（`:57`）。tool-goal 的 `blockedAfterConsecutiveRounds` 默认 3（`refs/deepseek-harness/packages/goal/tool-goal/README.md:48`），`blocked_reason` 对 `blocked` 必填非空、稳定码 `model-reported`（`:40`），并要求"仅当同一阻塞条件持续 3 轮才可 blocked"（`:117`）。其固定脚本 ralph 的 `status: continue|complete|blocked` 语义校验（`refs/deepseek-harness/.agents/notes/archived/feature/2026-07-19-fresh-agent-ralph-workflow-tool.md:34`）正是自查循环的现成词汇。
 
-小结：grok 的 goal 状态机最细（6 种 paused 原因），dsh 的 schedule 时间种类最全、持久化与投递目标最清晰。但两者都缺一个把"cron / job / goal"收在单一 trait 下、并强制 `blocked` 必带可路由原因的实现。wonderful 取 dsh 的 schedule 语义与 grok 的状态粒度，把"blocked 必有原因"与"自查循环轮次上限"写成契约。
+小结：grok 的 goal 状态机最细（6 种 paused 原因），dsh 的 schedule 时间种类最全、持久化与投递目标最清晰。但两者都缺一个把"cron / job / goal"收在单一 interface 下、并强制 `blocked` 必带可路由原因的实现。wonderful 取 dsh 的 schedule 语义与 grok 的状态粒度，把"blocked 必有原因"与"自查循环轮次上限"写成契约。
 
 ## 3. wonderful 的 SOTA 设计
 
-- `Scheduler` trait 统一三块能力：`schedule`（cron）、`jobs`（后台作业）、`goals`（长跑目标）。
+- `Scheduler` interface 统一三块能力：`schedule`（cron）、`jobs`（后台作业）、`goals`（长跑目标）。
 - durable cron：规则类型 `At / Every{secs>=60} / Cron{5-field+tz} / Daily / Weekly`，规则**持久化到 host**（JSON/SQLite，原子写）；投递目标是 `session`（已有）或 `new`（新建并复用会话），投递以普通 follow-up 消息进入目标会话，不是推送。周期任务有 `ttl_days`（默认 7）。
 - 后台作业：长跑命令/子代理登记为 job，暴露 `status ∈ {running, idle, done, failed}`；`stop_job(id)` 走进程组 kill（复用 #0303 语义）。
 - goal 状态机：`active / user_paused / infra_paused / blocked / complete / cleared`。`user_paused`=人工暂停；`infra_paused`=基础设施失败（provider/持久化）被动暂停；`blocked`=模型/环境判定受阻，**必带 `GoalBlockReason{code, message}`**（缺失 → `WF5304`）；`cleared` 保留 tombstone 与历史。
@@ -35,27 +35,83 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-schedule
-pub enum Timing { At(Instant), Every{secs:u64}, Cron{expr:String, tz:String}, Daily{..}, Weekly{..} }
-pub enum DeliveryTarget { Session(SessionId), New { preset: Option<String> } }
+```go
+// wf-schedule — sketch
 
-pub enum GoalPhase { Active, UserPaused, InfraPaused, Blocked, Complete, Cleared }
-pub struct GoalBlockReason { pub code: String, pub message: String }
-pub struct GoalSnapshot {
-    pub objective: String,
-    pub phase: GoalPhase,
-    pub blocked_reason: Option<GoalBlockReason>, // 仅 Blocked 时 Some
-    pub max_goal_rounds: u32,
-    pub rounds_started: u32,
+type Timing interface{ isTiming() }
+
+type AtTiming struct{ At time.Time }
+
+func (AtTiming) isTiming() {}
+
+type EveryTiming struct{ Secs uint64 } // Secs >= 60
+
+func (EveryTiming) isTiming() {}
+
+type CronTiming struct{ Expr, TZ string } // 5-field + tz
+
+func (CronTiming) isTiming() {}
+
+type DailyTiming struct{ /* .. */ }
+
+func (DailyTiming) isTiming() {}
+
+type WeeklyTiming struct{ /* .. */ }
+
+func (WeeklyTiming) isTiming() {}
+
+type DeliveryTarget interface{ isDeliveryTarget() }
+
+type SessionTarget struct{ Session SessionID }
+
+func (SessionTarget) isDeliveryTarget() {}
+
+type NewSessionTarget struct{ Preset *string }
+
+func (NewSessionTarget) isDeliveryTarget() {}
+
+type GoalPhase int
+
+const (
+	GoalPhaseActive GoalPhase = iota
+	GoalPhaseUserPaused
+	GoalPhaseInfraPaused
+	GoalPhaseBlocked
+	GoalPhaseComplete
+	GoalPhaseCleared
+)
+
+type GoalBlockReason struct {
+	Code    string
+	Message string
 }
 
-pub enum GoalVerdict { Complete{evidence:Vec<String>}, Blocked{reason:GoalBlockReason}, Continue{next_steps:Vec<String>} }
+type GoalSnapshot struct {
+	Objective     string
+	Phase         GoalPhase
+	BlockedReason *GoalBlockReason // 仅 Blocked 时非 nil
+	MaxGoalRounds uint32
+	RoundsStarted uint32
+}
 
-pub trait Scheduler: Send + Sync {
-    fn schedule(&self, timing: Timing, prompt: &str, target: DeliveryTarget) -> Result<ScheduleId>; // WF5301/WF5302
-    fn run_goal_round(&self, goal: &mut GoalSnapshot, v: GoalVerdict) -> Result<()>; // WF5303/WF5304
-    fn resume_goal(&self, id: GoalId) -> Result<()>; // WF5306
+type GoalVerdict interface{ isGoalVerdict() }
+
+type GoalVerdictComplete struct{ Evidence []string }
+
+func (GoalVerdictComplete) isGoalVerdict() {}
+
+type GoalVerdictBlocked struct{ Reason GoalBlockReason }
+
+func (GoalVerdictBlocked) isGoalVerdict() {}
+
+type GoalVerdictContinue struct{ NextSteps []string }
+
+func (GoalVerdictContinue) isGoalVerdict() {}
+
+type Scheduler interface {
+	Schedule(ctx context.Context, timing Timing, prompt string, target DeliveryTarget) (ScheduleID, error) // WF5301/WF5302
+	RunGoalRound(ctx context.Context, goal *GoalSnapshot, v GoalVerdict) error                              // WF5303/WF5304
+	ResumeGoal(ctx context.Context, id GoalID) error                                                        // WF5306
 }
 ```
 

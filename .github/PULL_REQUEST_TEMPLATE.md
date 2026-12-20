@@ -19,7 +19,7 @@ Closes #NNNN
 ## Test evidence
 
 ```
-$ cargo test …   # paste the relevant lines
+$ go test ./...   # paste the relevant lines
 ```
 
 ## Risk & rollback
@@ -31,5 +31,5 @@ $ cargo test …   # paste the relevant lines
 - [ ] Changelog `[Unreleased]` entry added
 - [ ] Issue file updated (AC status / design deltas)
 - [ ] Plugin registered via inventory and toggle-gated; no privileged-core shortcut
-- [ ] `cargo fmt --check && cargo clippy -D warnings && cargo test` pass
+- [ ] `gofmt -l .` empty, `go vet ./...`, `go test -race ./...` pass
 - [ ] `scripts/check-issues.sh && scripts/check-docs.sh` pass

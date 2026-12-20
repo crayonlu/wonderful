@@ -2,12 +2,12 @@
 
 > A SOTA **headless** coding-agent harness: *everything is a plugin, every plugin is built-in.*
 
-`wonderful` (`wf`) is a single static Rust binary that runs a coding agent non-interactively
+`wonderful` (`wf`) is a single static Go binary that runs a coding agent non-interactively
 (headless / CI / SDK / ACP) and is measured against — and intends to beat — **Claude Code**,
 **pi**, **Grok Build**, and **Codex**.
 
 ![status](https://img.shields.io/badge/status-pre--alpha-inactive)
-![language](https://img.shields.io/badge/rust-1.100-inactive)
+![language](https://img.shields.io/badge/go-1.27-inactive)
 ![license](https://img.shields.io/badge/license-MIT-inactive)
 
 ---
@@ -25,8 +25,8 @@ Most harnesses pick one of two failure modes:
 > The *architecture* is fully pluggable; the *plugin set* is curated. Users compose and **enable/disable**
 > first-party plugins; they never inject arbitrary third-party code into the hot path.
 
-The plugin boundary is a Rust trait implemented inside this workspace and registered through a
-single link-time inventory. There is no dynamic loading, no runtime `eval`, no user-supplied garbage
+The plugin boundary is a Go interface implemented inside this workspace and registered through a
+single package-level registry. There is no dynamic loading, no runtime `eval`, no user-supplied garbage
 on the critical path. This is exactly what a compiled language buys us over the TypeScript harnesses
 (pi, DeepSeek Harness, Claude Code) and the reason we are *not* writing this in an interpreted language.
 
@@ -54,14 +54,15 @@ must match or beat.
 
 This repository is at **day 0**: architecture, plugin taxonomy, and a research-grounded issue
 backlog are complete; the binary is a stub. Every capability below is specified as an issue with
-reference-analysis, a Rust design, a verification plan, test plan, acceptance criteria, and sources.
+reference-analysis, a Go design, a verification plan, test plan, acceptance criteria, and sources.
 
 ## Repository layout
 
 ```
 wonderful/
-├── Cargo.toml              # Rust workspace (single crate during bootstrap)
-├── crates/wonderful/       # `wf` binary + lib (stub until issues land)
+├── go.mod                  # Go module (bootstrap)
+├── cmd/wf/                 # `wf` binary (stub until issues land)
+├── internal/wf/            # library root
 ├── docs/                   # 000–012: vision, philosophy, architecture, plugin ABI, standards, ADRs
 ├── issues/                 # one plugin = one issue (the backlog, 43 active)
 │   └── deferred/           # 0801/0802 UI specs (out-of-core, future external plugin)
@@ -75,9 +76,9 @@ wonderful/
 
 ```sh
 ./refs/clone.sh      # fetch pinned reference sources for analysis (optional for build)
-cargo build          # build the stub binary
-cargo test           # workspace tests
-cargo run -- --version
+go build ./...       # build the stub binary
+go test ./...        # module tests
+go run ./cmd/wf --version
 ```
 
 ## Contributing

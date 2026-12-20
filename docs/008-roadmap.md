@@ -36,7 +36,7 @@ replayable session and a stable stream-json contract.
 ## M6 — Quality and the SOTA proof
 - `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint
 - `1001` release engineering (pinned, static, signed) · `1002` benchmark & comparison harness
-- UI (原 `0801`/`0802`) 已移出本仓库范围 → 未来外部 plugin（`docs/011-scope-and-boundaries.md`）
+- UI (former `0801`/`0802`) is out of this repo's scope → future external plugin (`docs/011-scope-and-boundaries.md`)
 - `0003` telemetry/observability
 
 ## Sequencing rule

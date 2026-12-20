@@ -29,7 +29,7 @@ MCP 是 wonderful 唯一的「外部工具」网络 seam：第三方 server 以 
 
 ## 3. wonderful 的 SOTA 设计
 
-`McpClient` 是内核 trait；内置 `mcp-stdio` 与 `mcp-http` 两个实现，共享注入器与命名器。
+`McpClient` 是内核 interface；内置 `mcp-stdio` 与 `mcp-http` 两个实现，共享注入器与命名器。
 
 1. **传输与握手**：stdio 启动子进程并以 NDJSON 分帧（有 maxMessageBytes，超过即 `WF6603`）；http 用 Streamable HTTP。连接后发 `initialize`，协商 protocolVersion / capabilities / serverInfo；`tools/list` 前必须握手完成，否则 `WF6601`。
 2. **工具注入与命名空间**：工具名编码为 `mcp__<server>__<tool>`，只保留 `[A-Za-z0-9_]`，超 64 字符用 sha256 前 8 位后缀（照 pi `naming.ts:23`）；冲突不可解码时追加 hash 而非覆盖。server 名仅 `-`/`_` 之差时启动报错（`WF6602`），避免 pi 指出的 namespace 冲突（`naming.ts:15`）。
@@ -43,18 +43,31 @@ MCP 是 wonderful 唯一的「外部工具」网络 seam：第三方 server 以 
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::mcp (sketch)
-pub struct ServerRef { pub name: String, pub transport: TransportKind }
-pub enum TransportKind { Stdio { command: String, args: Vec<String> }, Http { url: String } }
+```go
+// wf-core/mcp (sketch)
+type ServerRef struct {
+	Name      string
+	Transport TransportKind
+}
 
-pub struct Handshake { pub protocol_version: String, pub capabilities: Capabilities }
+type TransportKind struct {
+	Kind    TransportKindName // Stdio | Http
+	Command string            // set when Kind == Stdio
+	Args    []string          // set when Kind == Stdio
+	URL     string            // set when Kind == Http
+}
 
-pub trait McpClient: Plugin + Send + Sync {
-    async fn connect(&mut self, s: &ServerRef) -> Result<Handshake, WfError>;
-    async fn list_tools(&self) -> Vec<ToolSchema>;     // namespaced + shaped
-    async fn call(&self, id: &ToolId, args: Value) -> Result<ExecResult, WfError>;
-    fn namespace(&self, server: &str) -> Result<String, WfError>;
+type Handshake struct {
+	ProtocolVersion string
+	Capabilities    Capabilities
+}
+
+type McpClient interface {
+	Plugin
+	Connect(ctx context.Context, s *ServerRef) (*Handshake, error)
+	ListTools(ctx context.Context) ([]ToolSchema, error) // namespaced + shaped
+	Call(ctx context.Context, id *ToolID, args json.RawMessage) (*ExecResult, error)
+	Namespace(server string) (string, error)
 }
 ```
 

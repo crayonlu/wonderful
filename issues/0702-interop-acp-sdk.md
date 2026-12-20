@@ -32,18 +32,19 @@
 - 单一映射层：`wf-interop` 提供 `AgentEvent -> SessionUpdate` 与 `RunResult -> PromptOutcome` 的纯函数映射，ACP 服务端与 SDK 服务端都调用它；头less `wf.event.v1`（#0701）与 `session/update` 共享同一事件源，杜绝"headless 与 ACP 看到不同真相"。
 - ACP 服务端实现标准 v1 子集：`initialize` / `session/new` / `session/prompt` / `session/cancel` / `session/close` / `session/update`（通知）/ `session/request_permission`。显式声明**不支持**的扩展（fork/plan/terminal）返回方法级错误而非静默。
 - SDK 服务端：JSON-RPC 2.0，每行一条；请求/响应/通知三态判别，未注册方法 `-32601`、内部错误 `-32603`（对齐 dsh 的错误码约定）。
-- 并发：每 session 一个串行队列（一次一个 in-flight prompt），不同 session 并行；取消通过 `CancellationToken`（#0104）级联。
+- 并发：每 session 一个串行队列（一次一个 in-flight prompt），不同 session 并行；取消通过 `context.Context`（#0104）级联。
 - 相对参考更强：dsh 的 ACP 与 SDK 是两套独立协议栈、语义靠人力对齐；wonderful 用一个映射层 + 同源事件，结构上保证一致。错误码统一 `WF8xxx`（interop）。
 
 ## 4. 接口与契约
 
-```rust
-// wf-interop::acp
-pub trait AcpServer {
-    async fn serve(&self, stdin: impl AsyncRead, stdout: impl AsyncWrite) -> Result<()>;
+```go
+// package acp (wf-interop/acp)
+type AcpServer interface {
+	Serve(ctx context.Context, stdin io.Reader, stdout io.Writer) error
 }
-pub fn map_event(ev: &AgentEvent) -> Option<SessionUpdate>;
-pub fn map_result(r: &RunResult) -> PromptOutcome; // { stop_reason, usage }
+
+func MapEvent(ev *AgentEvent) (*SessionUpdate, bool)
+func MapResult(r *RunResult) PromptOutcome // { stop_reason, usage }
 
 // ACP 方法（stdin/stdout，JSON-RPC 2.0，每行一条）
 // request:  {"jsonrpc":"2.0","id":1,"method":"session/prompt","params":{...}}

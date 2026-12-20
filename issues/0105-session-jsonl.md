@@ -16,7 +16,7 @@
 
 会话日志是"上下文正确性"的 ground truth。可观察故障：进程在任意字节处被 kill 后重开，日志尾部半行导致整场会话不可读；重放得到的 messages 与当时真正发给模型的请求不一致（压缩、工具结果乱序、fork 截断）；发布过的格式被原地改写，老会话无法重放；rewind 后副作用未披露；FTS 索引损坏后无法恢复。
 
-目标：实现 append-only JSONL 事件树 + state leaf，`replay(log) → projection` 必须等于真正发出的 messages（逐字节）；任意字节边界可恢复；迁移链 v0→vN 且已发布代不改写；会话头记录完整 plugin 图（id+version）供重放；rewind 安全；FTS 索引可重建。覆盖 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。
+目标：实现 append-only JSONL 事件树 + state leaf，`Replay(log) → Projection` 必须等于真正发出的 messages（逐字节）；任意字节边界可恢复；迁移链 v0→vN 且已发布代不改写；会话头记录完整 plugin 图（id+version）供重放；rewind 安全；FTS 索引可重建。覆盖 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。
 
 ## 2. 参考实现剖析
 
@@ -30,24 +30,33 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-```rust
-pub struct SessionHeader {
-    pub version: u32,                       // 当前 writer
-    pub plugin_graph: Vec<(PluginId, semver::Version)>,  // 完整 id+version
-    pub created_at: u64,
+```go
+// sketch
+type SessionHeader struct {
+    Version     uint32          // 当前 writer
+    PluginGraph []PluginVersion // 完整 id+version
+    CreatedAt   uint64
 }
-pub enum LogEntry {                         // 每行一个 JSON
-    Session(SessionEvent),                  // 0101/0104 的 durable 事件
-    StateLeaf { key: String, value: JsonValue },
-    Checkpoint { seq: u64 },
+type PluginVersion struct {
+    ID      PluginId
+    Version semver.Version
 }
-pub fn replay(log: &[LogEntry]) -> Result<Projection, WFError>;
-pub fn migrate(from: u32, to: u32, log: &[LogEntry]) -> Result<Vec<LogEntry>, WFError>;
+
+type LogEntry interface{ logEntry() }          // 每行一个 JSON
+type SessionEntry struct{ Event SessionEvent } // 0101/0104 的 durable 事件
+type StateLeaf struct {
+    Key   string
+    Value JsonValue
+}
+type Checkpoint struct{ Seq uint64 }
+
+func Replay(log []LogEntry) (Projection, error)
+func Migrate(from, to uint32, log []LogEntry) ([]LogEntry, error)
 ```
 
 - **追加与崩溃安全**：文件以 `O_APPEND` 打开，每行以 `\n` 结尾并跟 `fsync` 或 `flush` barrier；读取时只接受以 `\n` 结尾的完整 UTF-8 行，尾部落单字节丢弃并计 `WF7011`，不改写已提交行。写入前用 `write mutex` 保证单写者。
-- **重放等于发送**：`replay(log)` 调用 0101 的 `project()`，产出 `Vec<Message>`；L5 测试把 fake provider 实际收到的请求逐字节序列化后与之一致（D1.1）。并行工具结果按调用序写回（0102），压缩只在 `Summary` 处插入（0101）。
-- **迁移链**：`migrate(v, v+1)` 是纯函数，每次生成新版本文件（`.vN.jsonl`），旧文件永不改写；已发布代即使 writer 升级也保留。格式版本与发布状态分离，对齐 dsh 的 writer/release 双记录。
+- **重放等于发送**：`Replay(log)` 调用 0101 的 `Project()`，产出 `[]Message`；L5 测试把 fake provider 实际收到的请求逐字节序列化后与之一致（D1.1）。并行工具结果按调用序写回（0102），压缩只在 `Summary` 处插入（0101）。
+- **迁移链**：`Migrate(v, v+1)` 是纯函数，每次生成新版本文件（`.vN.jsonl`），旧文件永不改写；已发布代即使 writer 升级也保留。格式版本与发布状态分离，对齐 dsh 的 writer/release 双记录。
 - **plugin 图**：会话头记录 `(id, version)` 全量；重放时若当前二进制无法重建该图，返回 `WF7002` 而非静默降级（`docs/003-plugin-abi.md:92`–`:95`）。
 - **rewind / FTS**：rewind 以 `Generation` 为界截断投影但不删日志，并追加副作用披露事件；FTS 索引是可重建派生品，损坏时用 `rebuild-fts` 从日志重建。
 
@@ -64,15 +73,15 @@ retain_versions = "all"     # 已发布代不改写
 ```
 
 契约：
-1. `append()` 只追加；已提交行在本会话生命周期内字节不变。
-2. `replay(log).messages` 与引擎实际发出的请求逐字节相等（同一 binary + config + plugin 图）。
+1. `Append()` 只追加；已提交行在本会话生命周期内字节不变。
+2. `Replay(log).Messages()` 与引擎实际发出的请求逐字节相等（同一 binary + config + plugin 图）。
 3. 任意字节边界 kill 后重开：接受完整行前缀，丢弃尾部不完整行，不损坏之前的状态。
-4. 迁移产物写新版本文件，旧文件保留；`migrate` 链相邻且可组合。
+4. 迁移产物写新版本文件，旧文件保留；`Migrate` 链相邻且可组合。
 5. 会话头 plugin 图是重放输入的一部分；缺失或不可重建 ⇒ `WF7002`。
 
 ## 5. 验证方法
 
-L4 真实二进制对 fake provider 跑脚本场景，落盘 NDJSON；L5 把 `replay(log)` 的 messages 与 fake provider 记录的请求逐字节比对；L6 在写入任意字节处 kill 进程后重开，断言其余完整行可读、尾部可丢弃；L7 随机生成事件序列 + 随机截断位置，断言前缀安全；L2 用 SessionStore conformance 跑 append/replay/migration round-trip；L1 测迁移函数与 FTS 重建。
+L4 真实二进制对 fake provider 跑脚本场景，落盘 NDJSON；L5 把 `Replay(log)` 的 `Messages()` 与 fake provider 记录的请求逐字节比对；L6 在写入任意字节处 kill 进程后重开，断言其余完整行可读、尾部可丢弃；L7 随机生成事件序列 + 随机截断位置，断言前缀安全；L2 用 SessionStore conformance 跑 append/replay/migration round-trip；L1 测迁移函数与 FTS 重建。
 
 ## 6. 测试方案
 
@@ -89,7 +98,7 @@ L4 真实二进制对 fake provider 跑脚本场景，落盘 NDJSON；L5 把 `re
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0105-01 | `replay(log).messages` 与 fake provider 记录的请求逐字节相等（100% fixture） | `integration::replay_equals_recorded_requests`、`golden::session_replay_v1` | ⬜ |
+| AC-0105-01 | `Replay(log).Messages()` 与 fake provider 记录的请求逐字节相等（100% fixture） | `integration::replay_equals_recorded_requests`、`golden::session_replay_v1` | ⬜ |
 | AC-0105-02 | 在任意字节边界 kill 后重开，完整行全部可读、尾部不完整行被丢弃 | `proptest::any_byte_boundary_recoverable`、`e2e::kill_at_byte_boundary_then_resume` | ⬜ |
 | AC-0105-03 | 迁移链 v0→vN 可组合，旧代文件字节不变 | `session::conformance::migration_chain`、`session::tests::migrate_v0_to_v1_is_pure` | ⬜ |
 | AC-0105-04 | 会话头含完整 plugin 图；不可重建时返回 `WF7002` 而非降级 | `fault::plugin_graph_unavailable_is_wf7002`、`session::tests::header_plugin_graph_roundtrip` | ⬜ |
@@ -97,7 +106,7 @@ L4 真实二进制对 fake provider 跑脚本场景，落盘 NDJSON；L5 把 `re
 
 ## 8. 为什么这是 SOTA
 
-对应 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。参考实现中 pi/Claude Code 不发布"重放等于发送"契约，dsh 有 durability barrier 与不可变代但事件类型可声明合并扩展。wonderful 把重放等价性变成与 fake provider 请求逐字节比对的机械测试，并把崩溃安全变成随机字节边界的 proptest。SOTA 来自**公开且被测的确定性契约**，而不是"日志能恢复"。
+对应 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。参考实现中 pi/Claude Code 不发布"重放等于发送"契约，dsh 有 durability barrier 与不可变代但事件类型可声明合并扩展。wonderful 把重放等价性变成与 fake provider 请求逐字节比对的机械测试，并把崩溃安全变成随机字节边界的 fuzz 测试。SOTA 来自**公开且被测的确定性契约**，而不是"日志能恢复"。
 
 ## 9. 溯源
 

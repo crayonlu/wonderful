@@ -36,23 +36,52 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-team
-pub struct TeamTask {
-    pub id: TaskId, pub revision: u64,
-    pub subject: String, pub description: String,
-    pub status: TaskStatus,          // pending | in_progress | completed | deleted
-    pub owner: Option<SessionId>, pub owner_name: Option<String>,
-    pub blocked_by: Vec<TaskId>,
-    pub write_scopes: Vec<String>,
-}
-pub enum TaskStatus { Pending, InProgress, Completed, Deleted }
-pub enum TaskAction { Claim, Release, Complete, Reopen, Edit, SetDependencies, Reassign { to: Option<SessionId> }, Delete }
+```go
+// wf-team — sketch
 
-pub trait TeamBoard: Send + Sync {
-    fn create(&self, root: AgentId, req: CreateTask) -> Result<TeamTask>;          // WF5504/WF5506
-    fn update(&self, caller: AgentId, root: AgentId, id: TaskId, expected: u64, act: TaskAction) -> Result<TeamTask>; // WF5501/WF5502/WF5503/WF5504/WF5505
-    fn list(&self, root: AgentId) -> Vec<TeamTask>;   // 非 deleted，按创建序
+type TaskStatus int
+
+const (
+	TaskStatusPending TaskStatus = iota
+	TaskStatusInProgress
+	TaskStatusCompleted
+	TaskStatusDeleted
+)
+
+type TeamTask struct {
+	ID          TaskID
+	Revision    uint64
+	Subject     string
+	Description string
+	Status      TaskStatus // pending | in_progress | completed | deleted
+	Owner       *SessionID
+	OwnerName   *string
+	BlockedBy   []TaskID
+	WriteScopes []string
+}
+
+type TaskActionKind int
+
+const (
+	TaskActionClaim TaskActionKind = iota
+	TaskActionRelease
+	TaskActionComplete
+	TaskActionReopen
+	TaskActionEdit
+	TaskActionSetDependencies
+	TaskActionReassign
+	TaskActionDelete
+)
+
+type TaskAction struct {
+	Kind TaskActionKind
+	To   *SessionID // 仅 TaskActionReassign 时非 nil
+}
+
+type TeamBoard interface {
+	Create(ctx context.Context, root AgentID, req CreateTask) (*TeamTask, error) // WF5504/WF5506
+	Update(ctx context.Context, caller, root AgentID, id TaskID, expected uint64, act TaskAction) (*TeamTask, error) // WF5501/WF5502/WF5503/WF5504/WF5505
+	List(ctx context.Context, root AgentID) []TeamTask // 非 deleted，按创建序
 }
 ```
 

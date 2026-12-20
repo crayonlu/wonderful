@@ -37,16 +37,26 @@
 
 ## 4. 接口与契约
 
-```rust
-pub struct FetchReq { pub url: String, pub max_chars: Option<usize> }
-pub struct FetchOut {
-    pub final_url: String, pub status: u16, pub markdown: String,
-    pub truncated: bool, pub bytes: usize, pub from_cache: bool,
-    pub redirect_notice: Option<String>,
+```go
+// wf-core/web (sketch)
+type FetchReq struct {
+	URL      string
+	MaxChars *int
 }
-pub trait WebTool {
-    fn fetch(&self, req: FetchReq, cx: &ToolCtx) -> Result<FetchOut>;
-    fn search(&self, query: &str, allowed: &[String], cx: &ToolCtx) -> Result<Vec<SearchHit>>;
+
+type FetchOut struct {
+	FinalURL       string
+	Status         uint16
+	Markdown       string
+	Truncated      bool
+	Bytes          int
+	FromCache      bool
+	RedirectNotice *string
+}
+
+type WebTool interface {
+	Fetch(ctx context.Context, req FetchReq, cx *ToolCtx) (FetchOut, error)
+	Search(ctx context.Context, query string, allowed []string, cx *ToolCtx) ([]SearchHit, error)
 }
 ```
 

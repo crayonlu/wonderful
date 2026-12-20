@@ -30,27 +30,53 @@
 
 - 工具 `ask_user`：入参 `questions:[{id, question, header?, options?:[{label, description?}], multi_select?:bool, allow_custom?:bool}]`；约束 1–4 问、每题 2–16 选项、问题去重（`WF3701 DuplicateQuestionId`）。返回 `AskOutcome`：`Answered{answers, annotations?}`、`Cancelled{reason}`、`NoResponse{policy}`、`TimedOut{timeout_ms}`；答案项 `{id, selected:[labels], custom?}`，单选时 `custom` 覆盖 `selected`（对齐 dsh `refs/deepseek-harness/docs/subsystems/user-questions.md:108`）。
 - **headless 策略（确定且可配）**：`ask.headless_policy` 四选一——`no_response`（默认：无可交互通道时立即返回 `NoResponse{policy:"no_response"}`，模型得到“用户未回答，请继续并说明假设”）；`deny`（返回 `WF3702 InteractionUnavailable`，模型应换方案）；`default_answer`（对每个带 `default_label` 的选项自动选中）；`timeout`（等待 `headless_timeout_ms` 后 `TimedOut`，无人应答即回）。**非 TTY 永不无限阻塞**。配置 `ask.require_interactive_for_approval=true` 时 `default_answer` 不得用于 approval intent（防止“自动批准”）。
-- **requires_user_interaction 属性**：工具声明为 #0301 的 `RequiresUserInteraction` + `is_read_only`；#0301 调度器据此把 `ask_user` 从并行批中单独串行（避免并发多问打乱顺序），并允许 `plan` 审批通路复用同一原语（dsh 的 `intent: approval`）。
+- **requires_user_interaction 属性**：工具声明为 #0301 的 `RequiresUserInteraction` + `IsReadOnly()`；#0301 调度器据此把 `ask_user` 从并行批中单独串行（避免并发多问打乱顺序），并允许 `plan` 审批通路复用同一原语（dsh 的 `intent: approval`）。
 - **超时**：交互模式默认 `interactive_timeout_ms = 1_800_000`（30 分钟，对齐 grok `RESPONSE_TIMEOUT`，可配）；到点 `TimedOut` 且 turn 继续；取消（Ctrl-C / signal）返回 `Cancelled`。
-- **事件化**：`AgentEvent::QuestionAsked{call_id, questions}`、`AgentEvent::QuestionAnswered{call_id, outcome}`；`SessionEvent::ToolResultRecorded` 携带 `AskOutcome` 以便 replay 后再现“当时问了什么、答了没”。答案注入只经 tool_result，不额外写 user 消息（与 dsh 的“late reply 写 user/message”区分：wonderful 同步返回）。
+- **事件化**：`AgentEvent` 的 `QuestionAsked{call_id, questions}`、`QuestionAnswered{call_id, outcome}`；`SessionEvent` 的 `ToolResultRecorded` 携带 `AskOutcome` 以便 replay 后再现“当时问了什么、答了没”。答案注入只经 tool_result，不额外写 user 消息（与 dsh 的“late reply 写 user/message”区分：wonderful 同步返回）。
 - 错误码：`WF3701 DuplicateQuestionId`、`WF3702 InteractionUnavailable`、`WF3703 InvalidOptions`（<2 或 >16）。
 - **更强点**：dsh 无回答者 = 错误（需要部署方配 answerer，headless 不友好）；grok 有 `MIGRATION_FALLBACK` 退化“即发即忘”且 30 分钟阻塞；cca 未定义 headless；pi-go 有 headless `no_response` 但无 timeout/策略枚举/`requires_user_interaction` 属性。wonderful 把“headless 永不阻塞 + 确定结果枚举 + 统一超时”合为一条契约。
 
 ## 4. 接口与契约
 
-```rust
-pub enum AskOutcome {
-    Answered { answers: Vec<AnswerItem> },
-    Cancelled { reason: String },
-    NoResponse { policy: HeadlessPolicy },
-    TimedOut { timeout_ms: u64 },
-}
-pub struct AnswerItem { pub id: String, pub selected: Vec<String>, pub custom: Option<String> }
+```go
+// wf-core/ask (sketch)
+// AskOutcome is sealed: Answered | Cancelled | NoResponse | TimedOut.
+type AskOutcome interface{ isAskOutcome() }
 
-pub trait AskTool {
-    fn ask(&self, questions: Vec<Question>, cx: &ToolCtx) -> Result<AskOutcome>;
+type Answered struct {
+	Answers []AnswerItem
 }
-pub enum HeadlessPolicy { NoResponse, Deny, DefaultAnswer, Timeout }
+
+type Cancelled struct {
+	Reason string
+}
+
+type NoResponse struct {
+	Policy HeadlessPolicy
+}
+
+type TimedOut struct {
+	TimeoutMs uint64
+}
+
+type AnswerItem struct {
+	ID       string
+	Selected []string
+	Custom   *string
+}
+
+type AskTool interface {
+	Ask(ctx context.Context, questions []Question, cx *ToolCtx) (AskOutcome, error)
+}
+
+type HeadlessPolicy string
+
+const (
+	HeadlessNoResponse    HeadlessPolicy = "no_response"
+	HeadlessDeny          HeadlessPolicy = "deny"
+	HeadlessDefaultAnswer HeadlessPolicy = "default_answer"
+	HeadlessTimeout       HeadlessPolicy = "timeout"
+)
 ```
 
 ```toml
@@ -68,7 +94,7 @@ max_options = 16
 { "outcome": "no_response", "policy": "no_response" }
 ```
 
-不变量：#0301 `execute_batch` 对 `RequiresUserInteraction` 工具永不并发；无交互通道时 `ask()` 必在 `headless_timeout_ms`（或 0 ⇒ 立即）内返回，绝不挂起；返回枚举不含空字符串的“隐式同意”。
+不变量：#0301 `ExecuteBatch` 对 `RequiresUserInteraction` 工具永不并发；无交互通道时 `Ask()` 必在 `headless_timeout_ms`（或 0 ⇒ 立即）内返回，绝不挂起；返回枚举不含空字符串的“隐式同意”。
 
 ## 5. 验证方法
 

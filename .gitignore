@@ -1,8 +1,9 @@
-# --- Rust build artifacts ---
-/target
-**/target
-*.rs.bk
-*.profraw
+# --- Go build artifacts ---
+/wf
+/dist/
+*.test
+*.out
+coverage.html
 
 # --- Reference source checkouts (pinned by refs/LOCK.json, fetched by refs/clone.sh) ---
 /refs/*

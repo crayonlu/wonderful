@@ -4,7 +4,7 @@ Status: accepted · 2026-12-20
 
 ## One sentence
 
-Build the strongest **headless coding-agent harness** in existence — a single static Rust binary
+Build the strongest **headless coding-agent harness** in existence — a single static Go binary
 that a script, CI job, SDK, or another agent can drive — and prove it beats Claude Code, pi, Grok
 Build, and Codex on a public, reproducible scorecard.
 

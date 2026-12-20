@@ -29,7 +29,7 @@ Its cost, visible in its own docs and in the field:
   must guarantee determinism, replay, sandboxing, or a stable wire contract across arbitrarily
   swapped implementations — those guarantees are properties of *the whole*, and plugins can violate them.
 
-The user's own diagnosis: *"一切都是插件，但是导致了很多用户向的问题，比如用户开发的 plugin 是垃圾。"*
+The user's own diagnosis: *"Everything is a plugin, yet it caused many user-facing problems — e.g. user-developed plugins are garbage."*
 
 ## The third position
 
@@ -38,8 +38,8 @@ The user's own diagnosis: *"一切都是插件，但是导致了很多用户向�
 Concretely:
 
 1. **Everything is a plugin.** The turn engine, model adapter, tool registry, session log, context
-   compactor, memory, subagents, hooks, telemetry — each is a unit implementing a trait, registered
-   through one link-time inventory. There is no untouchable core; swapping the default turn engine
+   compactor, memory, subagents, hooks, telemetry — each is a unit implementing a Go interface, registered
+   through one package-level registry (`init()` calling `wfcore.Register`). There is no untouchable core; swapping the default turn engine
    for another implementation is possible.
 2. **Every plugin is built-in.** Plugins are written and reviewed in *this* workspace. There is no
    user-supplied dynamic code on the hot path: no `.so` loading, no runtime `eval`, no embedded
@@ -48,10 +48,10 @@ Concretely:
    them; they do not author hot-path plugins. Composition is a static, validated config (TOML) that
    is checked against the compiled plugin set at startup; enabling a plugin that does not exist is a
    hard, actionable error, never a silent fallback.
-4. **The boundary is a typed Rust trait, not a JSON ABI.** A plugin is `impl Plugin` compiled into
-   the crate graph. This gives compile-time guarantees: exhaustive capability traits, `Send + Sync`
-   enforced by the type system, no serialization tax on internal calls, dead plugins removed by the
-   linker when a feature is disabled.
+4. **The boundary is a typed Go interface, not a JSON ABI.** A plugin is a Go type implementing the
+   `Plugin` interface, compiled into the same module. This gives compile-time guarantees: one
+   capability interface per kind checked by the compiler, `go vet` and the conformance suite; no
+   serialization tax on internal calls; unused plugins can be excluded by build tags.
 
 ## Why a compiled language is required (not merely preferred)
 
@@ -64,30 +64,33 @@ The failure mode B is a *dynamic-linking / dynamic-typing* failure mode. In Type
   cancellation) are convention, not types.
 - Replay determinism is hard to guarantee when any plugin can mutate shared context.
 
-Rust gives us, at the language level, the properties we must guarantee anyway:
+Go gives us, at the language level, the properties we must guarantee anyway:
 
-- **Type-level session invariants.** The message log is a sum type; "a tool_call without a matching
-  tool_result" is unrepresentable in the validated projection.
-- **Zero-cost plugin dispatch.** A `dyn Engine`/generic `E: Engine` costs nothing at the boundary;
-  hot paths stay monomorphic where it matters.
-- **Fearless concurrency** for parallel tool calls and subagents (`Send + Sync` bounds are checked).
-- **Single static binary**, no Node runtime, fast cold start — critical for headless/CI.
+- **Typed session invariants.** The message log is a validated projection behind a sealed interface
+  (`isItem()` marker) plus a `Validate` function; "a tool_call without a matching tool_result" is a
+  rejected projection (property-tested, not merely convention).
+- **Interface-based plugin dispatch.** A `Plugin` interface call costs a few ns; hot paths use
+  concrete generic helpers where the compiler can devirtualize.
+- **Race-checkable concurrency** for parallel tool calls and subagents (`go test -race` is a CI gate;
+  `context.Context` is the cancellation API).
+- **Single static binary** (`CGO_ENABLED=0`), no Node runtime, fast cold start — critical for
+  headless/CI.
 
-See `docs/adr/0001-rust.md`.
+See `docs/adr/0001-go.md`.
 
 ## The rules this philosophy imposes
 
 | Rule | Consequence |
 |---|---|
-| No third-party hot-path plugins | No dynamic loading; plugins live in `crates/`; reviewed like core code. |
+| No third-party hot-path plugins | No dynamic loading; plugins live in `internal/`; reviewed like core code. |
 | Users enable/disable + configure only | Startup validates config against compiled inventory; unknown/disabled plugin = explicit error or skip, never silent degrade. |
 | Every capability is a plugin, even "core" | Turn engine, model adapter, session store, tool registry are all `Plugin` impls; defaults are swappable. |
-| Guarantees are whole-system properties | Plugins may not violate determinism/replay/safety; those are trait-level contracts with conformance tests. |
+| Guarantees are whole-system properties | Plugins may not violate determinism/replay/safety; those are interface-level contracts with conformance tests. |
 | One sanctioned scripting surface | The workflow DSL compiles to a restricted AST; it cannot reach outside the plugin API. No `eval`. |
 
-## What "predetermined" (既定) means operationally
+## What "predetermined" means operationally
 
-- The set of plugin *kinds* (capability traits) is fixed and versioned.
+- The set of plugin *kinds* (capability interfaces) is fixed and versioned.
 - The set of plugin *implementations* shipped is fixed per release and audited.
 - The composition is deterministic: given a config + the binary, the running plugin graph is fully
   known before the first token, and can be dumped (`wf plugins graph --json`).

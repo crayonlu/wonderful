@@ -37,22 +37,38 @@ wonderful 是 headless-first 的 harness：脚本、CI、SDK、另一个 agent �
 
 ## 4. 接口与契约
 
-```rust
-// wf-interop::headless
-pub enum OutputFormat { Plain, Json, StreamJson }
+```go
+// package headless (wf-interop/headless)
 
-pub enum StopReason { Stop, Interrupted, Error, BudgetExceeded, MaxTurns }
+type OutputFormat string
 
-pub struct RunResult {
-    pub schema: &'static str,     // "wf.event.v1"
-    pub session_id: String,
-    pub stop_reason: StopReason,
-    pub exit_code: i32,
-    pub text: String,
-    pub usage: Usage,             // input/output/cached tokens
+const (
+	OutputFormatPlain      OutputFormat = "plain"
+	OutputFormatJSON       OutputFormat = "json"
+	OutputFormatStreamJSON OutputFormat = "stream-json"
+)
+
+type StopReason string
+
+const (
+	StopReasonStop           StopReason = "stop"
+	StopReasonInterrupted    StopReason = "interrupted"
+	StopReasonError          StopReason = "error"
+	StopReasonBudgetExceeded StopReason = "budget_exceeded"
+	StopReasonMaxTurns       StopReason = "max_turns"
+)
+
+type RunResult struct {
+	Schema     string     `json:"schema"` // "wf.event.v1"
+	SessionID  string     `json:"session_id"`
+	StopReason StopReason `json:"stop_reason"`
+	ExitCode   int        `json:"exit_code"`
+	Text       string     `json:"text"`
+	Usage      Usage      `json:"usage"` // input/output/cached tokens
 }
 
-pub fn exit_code(reason: StopReason) -> i32; // 单点映射，见下表
+// ExitCode 单点映射，见下表
+func ExitCode(reason StopReason) int
 ```
 
 | `stop_reason` | `exit_code` | 含义 |
@@ -84,7 +100,7 @@ jq -e 'select(.type=="run_result") | .stop_reason=="stop" and .exit_code==0' run
 
 - L1 单测：`stop_reason_exit_code_exhaustive`（枚举全覆盖，未知不可构造）、`wf_event_v1_serde_roundtrip`、`unknown_event_type_is_ignored`。
 - L3 假 provider 集成：`stream_json_emits_run_result_last`、`plain_mode_prints_only_final_text`、`json_mode_emits_single_object`。
-- L4 二进制 e2e（`assert_cmd`）：`exit_code_maps_each_stop_reason`、`budget_exceeded_sets_exit_2`、`max_turns_sets_exit_3`、`sigint_sets_exit_130`。
+- L4 二进制 e2e（`os/exec`）：`exit_code_maps_each_stop_reason`、`budget_exceeded_sets_exit_2`、`max_turns_sets_exit_3`、`sigint_sets_exit_130`。
 - L5 golden-replay：`stream_json_fixture_byte_equal`（`testdata/interop/*.ndjson`，归一化会话 id/耗时后逐字节比对）。
 - L7 property：`stream_json_seq_is_dense_and_monotonic`。
 

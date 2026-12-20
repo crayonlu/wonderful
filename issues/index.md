@@ -14,7 +14,7 @@ keys (`kind.name`).
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
 |---|---|---|---|---|---|
-| 0001 | `core.registry` | Plugin registry & link-time lifecycle | M1 | — | dsh `docs/architecture.md`, `docs/capability-seams.md` |
+| 0001 | `core.registry` | Plugin registry & package-level registry (init()) lifecycle | M1 | — | dsh `docs/architecture.md`, `docs/capability-seams.md` |
 | 0002 | `core.config` | Config system: schema, sources, presets, validation | M1 | 0001 | grok `crates/codegen/xai-grok-config*`, pi `core/config.ts` |
 | 0003 | `core.telemetry` | Telemetry & observability (local sqlite + OTel adapter) | M6 | 0001 | grok `xai-grok-otel`, pi `packages/telemetry` |
 | 0004 | `core.control` | Headless control interface: typed operations (`wf.control.v1`) | M1 | 0102, 0105 | pi RPC `RpcCommand` union, dsh SDK protocol |

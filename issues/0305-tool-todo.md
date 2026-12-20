@@ -27,7 +27,7 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-- **todo 状态机**：`TodoStatus::{Pending, InProgress, Done}`（别名接受 `completed`）。`todo` 工具：`{todos:[{id, content, status}], merge: bool}`；`merge=false` 整表替换，`merge=true` 按 id 合并（可只给 `status` 更新已有项）；`id` 唯一性校验失败返回 `WF3501 DuplicateTodoId`。状态机约束：最多一条 `in_progress`（超出给 warning 不拒；对齐 pi-go `todo.go:91`）。每次写入 `todo/write` log-only SessionEvent（含完整替换列表），replay 投影恢复列表。
+- **todo 状态机**：`TodoStatus` 的 `TodoPending`/`TodoInProgress`/`TodoDone`（别名接受 `completed`）。`todo` 工具：`{todos:[{id, content, status}], merge: bool}`；`merge=false` 整表替换，`merge=true` 按 id 合并（可只给 `status` 更新已有项）；`id` 唯一性校验失败返回 `WF3501 DuplicateTodoId`。状态机约束：最多一条 `in_progress`（超出给 warning 不拒；对齐 pi-go `todo.go:91`）。每次写入 `todo/write` log-only SessionEvent（含完整替换列表），replay 投影恢复列表。
 - **plan 审批门禁（硬）**：`plan.Gate` 状态机 `Off → Planning → AwaitingApproval → Approved/Rejected`，`Rejected` 经 `Revise` 回到 `Planning`；非法迁移返回 `WF3601 IllegalPlanTransition`；`Approved` 后写操作放行。`Guard` 在 #0301 的 `pre_execute` 阶段检查：`Planning/AwaitingApproval/Rejected` 时任何 `is_write` 工具（`write`/`edit`/`shell` 写命令/`web_fetch` 之外有副作用工具）返回 `WF3602 PlanModeBlocksWrite`；只读工具（`read`/`grep`/`glob`/`list_dir`）放行。**门禁不依赖模型遵守 prompt**，prompt 只是提示（对齐 pi-go `plan.go:13`）。
 - **plan 文件**：`plan.md`（`# Plan` + `Status:` + `Goal:` + `Steps` + `Files to change` + `Risks` + `Open questions`）由 `tool.fs` 的 write 写入；`exit_plan_mode` 读磁盘 `plan.md` 并校验以 `#` 开头（对齐 grok `refs/grok-build/crates/codegen/xai-grok-tools/src/implementations/grok_build/exit_plan_mode/mod.rs:1`、dsh `refs/deepseek-harness/docs/subsystems/plan.md:33`）；内容无效返回 `WF3603 PlanInvalid`。
 - **审批通路**：`EnterPlanMode`/`ExitPlanMode` 两个工具把“请求审批”作为结构化事件发出；审批来源优先级 `--approve` CLI 标志 > 配置文件 `plan.approved = true` > 交互式 TTY 确认（未批准不自动批准）。**headless（非 TTY）且无 `--approve`**：停在 `AwaitingApproval`，写操作继续被 `WF3602` 拦截；`wf run --plan` 在此状态以显式 `RunResult{stop_reason:"plan_awaiting_approval"}`（仍 exit 0 但 `plan_approved=false`）结束，模型不能“假装批准”。这是对 pi-go 先验的强化：明确结构化 stop_reason。
@@ -37,20 +37,45 @@
 
 ## 4. 接口与契约
 
-```rust
-pub enum TodoStatus { Pending, InProgress, Done }
-pub struct TodoItem { pub id: String, pub content: String, pub status: TodoStatus }
+```go
+// wf-core/plan (sketch)
+type TodoStatus string
 
-pub enum PlanState { Off, Planning, AwaitingApproval, Approved, Rejected }
-impl PlanGate {
-    pub fn enter(&mut self, goal: String) -> Result<(), WfError>;      // Off -> Planning
-    pub fn submit(&mut self) -> Result<(), WfError>;                   // Planning -> AwaitingApproval
-    pub fn approve(&mut self, by: ApprovalSource) -> Result<(), WfError>; // AwaitingApproval -> Approved
-    pub fn reject(&mut self, reason: String) -> Result<(), WfError>;   // -> Rejected
-    pub fn revise(&mut self) -> Result<(), WfError>;                   // Rejected -> Planning
-    pub fn exit(&mut self) -> Result<(), WfError>;                     // any -> Off
+const (
+	TodoPending    TodoStatus = "pending"
+	TodoInProgress TodoStatus = "in_progress"
+	TodoDone       TodoStatus = "done"
+)
+
+type TodoItem struct {
+	ID      string
+	Content string
+	Status  TodoStatus
 }
-pub trait PlanGuard { fn check_write(&self, tool: &str) -> Result<(), WfError>; } // WF3602
+
+type PlanState string
+
+const (
+	PlanOff              PlanState = "off"
+	PlanPlanning         PlanState = "planning"
+	PlanAwaitingApproval PlanState = "awaiting_approval"
+	PlanApproved         PlanState = "approved"
+	PlanRejected         PlanState = "rejected"
+)
+
+// PlanGate method bodies omitted in this sketch.
+type PlanGate struct{}
+
+func (g *PlanGate) Enter(goal string) error                    // Off -> Planning
+func (g *PlanGate) Submit() error                              // Planning -> AwaitingApproval
+func (g *PlanGate) Approve(by ApprovalSource) error            // AwaitingApproval -> Approved
+func (g *PlanGate) Reject(reason string) error                 // -> Rejected
+func (g *PlanGate) Revise() error                              // Rejected -> Planning
+func (g *PlanGate) Exit() error                                // any -> Off
+
+type PlanGuard interface {
+	CheckWrite(tool string) error // WF3602
+}
 ```
 
 ```toml
@@ -62,7 +87,7 @@ require_explicit_approve = true   # headless 无 --approve 则停在 AwaitingApp
 ttl_awaiting_secs = 0             # 0 = 不自动拒绝
 ```
 
-不变量：`Planning/AwaitingApproval/Rejected` 下 `PlanGuard::check_write` 对所有写工具返回 `Err(WF3602)`；headless 无 `--approve` 的 run 结果 `plan_approved == false` 且 `stop_reason == "plan_awaiting_approval"`。
+不变量：`Planning/AwaitingApproval/Rejected` 下 `PlanGuard.CheckWrite` 对所有写工具返回 `WF3602` 错误；headless 无 `--approve` 的 run 结果 `plan_approved == false` 且 `stop_reason == "plan_awaiting_approval"`。
 
 ## 5. 验证方法
 

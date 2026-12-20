@@ -12,7 +12,7 @@
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D3` |
 
-> **Reuse-first (2026-12-20)**: 直接用 `ignore` + `globset` + `grep-searcher` + `grep-regex`（ripgrep 生态），不手写 grep/遍历。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: 直接用标准库 `path/filepath.WalkDir` + `regexp` + `github.com/bmatcuk/doublestar/v4` + `github.com/sabhiram/go-gitignore`，不手写 grep/遍历。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
@@ -31,7 +31,7 @@
 ## 3. wonderful 的 SOTA 设计
 
 - `grep`：`pattern`、`path`、`glob`（如 `*.rs` 任意深度 / `src/**/*.ts`）、`case_insensitive`（别名 `-i`）、`literal`、`multiline`、`before`/`after`/`context`（`-B/-A/-C` 及别名）、`output_mode`（`content|files_with_matches|count`，默认 `content` 的模型可见值）、`head_limit`（默认 200，上限 2000 内容行；files/count 默认 500，上限 10000）、`type`。每行输出截断到 `max_chars_per_line=1000`，总预算 `max_output_bytes=40_000`，超限走 #0308 spill。
-- `glob`：`pattern`（doublestar）、`path`、`limit`（默认 1000）。实现纯 Rust 的 ignore-aware walk（不依赖外部 `rg`/`fd` 可执行文件；bundle 与非 bundle 行为一致），命中数用 `limit+1` 判定“恰好 N/多于 N”。
+- `glob`：`pattern`（doublestar）、`path`、`limit`（默认 1000）。实现纯 Go 的 ignore-aware walk（不依赖外部 `rg`/`fd` 可执行文件；bundle 与非 bundle 行为一致），命中数用 `limit+1` 判定“恰好 N/多于 N”。
 - `filename_search`（fuzzy）：对文件名做 nucleo 风格的子序列打分，后台线程、带超时上限后返回当前 top-k；线程起不来时降级为串行 browse，不抛错（对齐 grok `FuzzyFileMatcherDaemon` 降级语义）。
 - `list_dir`：深度 1 先 seed，再在 `max_output_chars=10_000` 预算内 BFS；全局 item 上限 100_000；受 `respect_gitignore`（默认 true）控制。
 - **稳定排序**：所有检索结果先按 `(canonical_relative_path, line_or_entry_index)` 排序再截断；即同一仓库多次调用、不同文件系统遍历顺序下输出逐字节一致（replay 确定性要求，见 docs/002）。`head_limit` 在排序后应用；跨文件排序用相对路径字节序。
@@ -41,20 +41,36 @@
 
 ## 4. 接口与契约
 
-```rust
-pub struct GrepReq {
-    pub pattern: String, pub path: Option<PathBuf>, pub glob: Option<String>,
-    pub case_insensitive: bool, pub literal: bool, pub multiline: bool,
-    pub before: Option<usize>, pub after: Option<usize>, pub context: Option<usize>,
-    pub output_mode: OutputMode, pub head_limit: Option<usize>, pub type_: Option<String>,
+```go
+// wf-core/search (sketch)
+type GrepReq struct {
+	Pattern         string
+	Path            *string
+	Glob            *string
+	CaseInsensitive bool
+	Literal         bool
+	Multiline       bool
+	Before          *int
+	After           *int
+	Context         *int
+	OutputMode      OutputMode
+	HeadLimit       *int
+	Type            *string
 }
-pub enum OutputMode { Content, FilesWithMatches, Count }
 
-pub trait SearchTool {
-    fn grep(&self, req: GrepReq, cx: &ToolCtx) -> Result<GrepOut>;
-    fn glob(&self, req: GlobReq, cx: &ToolCtx) -> Result<GlobOut>;
-    fn list_dir(&self, req: ListDirReq, cx: &ToolCtx) -> Result<ListDirOut>;
-    fn filename_search(&self, query: &str, limit: usize, cx: &ToolCtx) -> Result<Vec<Hit>>;
+type OutputMode string
+
+const (
+	OutputModeContent          OutputMode = "content"
+	OutputModeFilesWithMatches OutputMode = "files_with_matches"
+	OutputModeCount            OutputMode = "count"
+)
+
+type SearchTool interface {
+	Grep(ctx context.Context, req GrepReq, cx *ToolCtx) (GrepOut, error)
+	Glob(ctx context.Context, req GlobReq, cx *ToolCtx) (GlobOut, error)
+	ListDir(ctx context.Context, req ListDirReq, cx *ToolCtx) (ListDirOut, error)
+	FilenameSearch(ctx context.Context, query string, limit int, cx *ToolCtx) ([]Hit, error)
 }
 ```
 
@@ -122,4 +138,4 @@ L1 参数解析与稳定排序；L2 conformance 断言“两次调用结果逐�
 
 ## 10. 风险与回滚
 
-风险：纯 Rust walk 在大仓库上比 `rg` 慢；以 `bench_grep_100k_files` 守门，必要时可加可选外置 `rg` 后端（默认关，行为须与内置一致）。稳定排序会改变“首命中”语义，模型 prompt 需说明“结果是排序后的”。回滚：禁用 `tool.search` 后 #0302/#0303 不受影响；模型退化为用 shell `rg`/`ls`（受 #0303 输出 shaping 约束）。后续项：fuzzy 分数权重可配、搜索结果缓存。
+风险：纯 Go walk 在大仓库上比 `rg` 慢；以 `bench_grep_100k_files` 守门，必要时可加可选外置 `rg` 后端（默认关，行为须与内置一致）。稳定排序会改变“首命中”语义，模型 prompt 需说明“结果是排序后的”。回滚：禁用 `tool.search` 后 #0302/#0303 不受影响；模型退化为用 shell `rg`/`ls`（受 #0303 输出 shaping 约束）。后续项：fuzzy 分数权重可配、搜索结果缓存。

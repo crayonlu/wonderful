@@ -26,7 +26,7 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-- `WorkflowEngine` trait，`workflow.dag` 为其唯一内置实现。workflow 定义为**声明式 AST**（`WorkflowDef`），编译期/校验期转成 `Node` 的 DAG；不存在任何 `eval`/解释器入口。
+- `WorkflowEngine` interface，`workflow.dag` 为其唯一内置实现。workflow 定义为**声明式 AST**（`WorkflowDef`），编译期/校验期转成 `Node` 的 DAG；不存在任何 `eval`/解释器入口。
 - 节点图：`NodeId → Node`，边即依赖。构造时做拓扑排序并**分层**（layer = 最长依赖链深度）；同层节点并行执行，跨层按序。
 - 节点种类：`Agent{kind, prompt: TemplateId, inputs}`、`Verifier{reads: [NodeId], schema}`、`Aggregate{reads: [NodeId]}`。`Verifier` **强制 read-only**：其子代理 kind 固定为 `explore`/只读工具集，禁止写工具，返回结构化 verdict。
 - verifier verdict：`Verdict{pass: bool, gaps: [String], evidence: [String]}`。**无 verdict（缺失/无法解析/schema 不符）→ fail-closed**，整个 workflow 判定为未通过（`WF5205`），绝不默认 pass。
@@ -36,27 +36,56 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-workflow
-pub struct WorkflowDef { pub name: String, pub nodes: Vec<Node>, pub edges: Vec<(NodeId, NodeId)> }
+```go
+// wf-workflow — sketch
 
-pub enum Node {
-    Agent { id: NodeId, kind: SubagentKind, prompt: TemplateId, inputs: Vec<NodeId> },
-    Verifier { id: NodeId, reads: Vec<NodeId>, schema: JsonSchema }, // 强制 read-only
-    Aggregate { id: NodeId, reads: Vec<NodeId> },
+type WorkflowDef struct {
+	Name  string
+	Nodes []Node
+	Edges [][2]NodeID
 }
 
-pub struct Verdict { pub pass: bool, pub gaps: Vec<String>, pub evidence: Vec<String> }
+type Node interface{ isNode() }
 
-pub struct RunState {
-    pub graph_hash: [u8; 32],
-    pub nodes: BTreeMap<NodeId, NodeState>,  // status + result digest
+type AgentNode struct {
+	ID     NodeID
+	Kind   SubagentKind
+	Prompt TemplateID
+	Inputs []NodeID
 }
 
-pub trait WorkflowEngine: Send + Sync {
-    fn validate(&self, def: &WorkflowDef) -> Result<Topology>;              // WF5201/WF5202/WF5203
-    fn run(&self, def: &WorkflowDef, rt: &SubagentRuntime) -> Result<RunOutcome>; // WF5205/WF5206
-    fn resume(&self, path: &Path, rt: &SubagentRuntime) -> Result<RunOutcome>;    // WF5204
+func (AgentNode) isNode() {}
+
+type VerifierNode struct { // 强制 read-only
+	ID     NodeID
+	Reads  []NodeID
+	Schema JSONSchema
+}
+
+func (VerifierNode) isNode() {}
+
+type AggregateNode struct {
+	ID    NodeID
+	Reads []NodeID
+}
+
+func (AggregateNode) isNode() {}
+
+type Verdict struct {
+	Pass     bool
+	Gaps     []string
+	Evidence []string
+}
+
+type RunState struct {
+	GraphHash [32]byte
+	Nodes     map[NodeID]NodeState // status + result digest；序列化时按 key 排序（BTreeMap 序）
+}
+
+type WorkflowEngine interface {
+	Validate(ctx context.Context, def WorkflowDef) (*Topology, error)                    // WF5201/WF5202/WF5203
+	Run(ctx context.Context, def WorkflowDef, rt SubagentRuntime) (*RunOutcome, error)   // WF5205/WF5206
+	Resume(ctx context.Context, path string, rt SubagentRuntime) (*RunOutcome, error)    // WF5204
 }
 ```
 

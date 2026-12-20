@@ -26,11 +26,11 @@
 - **deepseek-harness**：权限/信任先于资源加载（`refs/deepseek-harness/packages/credentials/README.md:12` 的「配置只含名字」原则同样适用于 hook 配置：只给命令引用，不内联密钥）。
 - **本机 pi-go（本地先验）**：`~/Code/pi-go/docs/16-sota-acceptance.md:56` 的 AC-B6 覆盖 `PreModelRequest` / `PostModelResponse` / `PreCompact` 拒绝不放 `PostCompact` / `Stop` 最多三次续跑；其方法复用，代码不复用。
 
-小结：Claude 给出事件全集与 exit 2 语义，grok 给出 fail-open + updatedInput + camelCase 兼容的实际实现。我们合并两者，并把「唯一可阻断」写成 trait 契约。
+小结：Claude 给出事件全集与 exit 2 语义，grok 给出 fail-open + updatedInput + camelCase 兼容的实际实现。我们合并两者，并把「唯一可阻断」写成 interface 契约。
 
 ## 3. wonderful 的 SOTA 设计
 
-`Hook` 是内核 trait；`hooks.claude-compat` 是内置实现，位于编排层与工具管线之间，只消费 `CapabilityEvent`/`AgentEvent`，不 import engine（`docs/002-architecture.md:131`）。
+`Hook` 是内核 interface；`hooks.claude-compat` 是内置实现，位于编排层与工具管线之间，只消费 `CapabilityEvent`/`AgentEvent`，不 import engine（`docs/002-architecture.md:131`）。
 
 1. **事件集**：13 个经典事件照 Claude 命名（`settings.ts:595`），另加 `PreModelRequest` / `PostModelResponse` / `Interrupt` / `SubagentStart` / `SubagentStop`。别名解析接受 PascalCase / snake_case / camelCase，与 grok 一致（`event.rs:54`）。
 2. **唯一阻断**：只有 `PreToolUse` 的 exit 2 / JSON `decision:"deny"` 能阻止工具执行；`PostToolUse` 只能改模型可见反馈，`Stop` 的 block 会让 agent 再跑一轮（上限 3，照本地先验 `~/Code/pi-go/docs/16-sota-acceptance.md:56`）。`PreCompact` 拒绝时不压缩也不发 `PostCompact`。
@@ -43,23 +43,37 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::hook (sketch)
-pub enum HookEventName {
-    PreToolUse, PostToolUse, PostToolUseFailure,
-    UserPromptSubmit, SessionStart, SessionEnd, Stop,
-    PreCompact, PostCompact, PreModelRequest, PostModelResponse,
-    SubagentStart, SubagentStop, Interrupt, /* + Claude 13 全集 */
+```go
+// wf-core/hook (sketch)
+type HookEventName string
+
+const (
+	PreToolUse         HookEventName = "PreToolUse"
+	PostToolUse        HookEventName = "PostToolUse"
+	PostToolUseFailure HookEventName = "PostToolUseFailure"
+	UserPromptSubmit   HookEventName = "UserPromptSubmit"
+	SessionStart       HookEventName = "SessionStart"
+	SessionEnd         HookEventName = "SessionEnd"
+	Stop               HookEventName = "Stop"
+	PreCompact         HookEventName = "PreCompact"
+	PostCompact        HookEventName = "PostCompact"
+	PreModelRequest    HookEventName = "PreModelRequest"
+	PostModelResponse  HookEventName = "PostModelResponse"
+	SubagentStart      HookEventName = "SubagentStart"
+	SubagentStop       HookEventName = "SubagentStop"
+	Interrupt          HookEventName = "Interrupt"
+	// + Claude 13 全集
+)
+
+type HookOutcome struct {
+	Decision          Decision        // Allow | Deny(reason) | Block(reason)
+	UpdatedInput      json.RawMessage // chained across hooks; nil when absent
+	AdditionalContext []string
 }
 
-pub struct HookOutcome {
-    pub decision: Decision,             // Allow | Deny(reason) | Block(reason)
-    pub updated_input: Option<Value>,   // chained across hooks
-    pub additional_context: Vec<String>,
-}
-
-pub trait Hook: Plugin + Send + Sync {
-    fn on(&self, ev: &HookEvent, cx: &HookCtx) -> HookOutcome; // sync gate; fail-open on Err
+type Hook interface {
+	Plugin
+	On(ctx context.Context, ev *HookEvent, cx *HookCtx) (HookOutcome, error) // sync gate; fail-open on error
 }
 ```
 

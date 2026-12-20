@@ -16,7 +16,7 @@
 
 事件是引擎对外的唯一可观察面。若事件用字符串命名并携带 `unknown` 载荷，会出现：前端把 live 事件误当 durable 事实写入日志；流式中止时残留 delta 被拼进下一回合；慢消费者拖垮引擎（无背压）；schema 漂移导致下游静默丢字段。可观察故障包括 `stream-json` 输出同一事件在不同版本字段不同、TUI 显示的文本与重放不一致。
 
-目标：在 `wf-core` 定义三域**全 Rust enum**事件——`SessionEvent`（durable）、`AgentEvent`（live）、`CapabilityEvent`（seam）——带背压、generation 归属和稳定序列化 `wf.event.v1`。frontends 只订阅，不拥有引擎逻辑。覆盖 D8.1（`docs/006-sota-scorecard.md:105`）与 D2.3 的中断语义（`:33`）。
+目标：在 `wf-core` 定义三域**全 Go 封闭 sum type**事件——`SessionEvent`（durable）、`AgentEvent`（live）、`CapabilityEvent`（seam）——带背压、generation 归属和稳定序列化 `wf.event.v1`。frontends 只订阅，不拥有引擎逻辑。覆盖 D8.1（`docs/006-sota-scorecard.md:105`）与 D2.3 的中断语义（`:33`）。
 
 ## 2. 参考实现剖析
 
@@ -28,35 +28,62 @@
 
 - **grok-build**：终止原因被枚举为 `StopCancelledReason`（`refs/grok-build/crates/codegen/xai-grok-hooks/src/event.rs:329`），序列化为 snake_case（`:327`–`:328`），给出稳定 wire 值的先例。
 
-小结：dsh 的三域划分与派发模式是最佳概念来源，但载荷是 TypeScript 声明合并、模式靠约定；pi 的总线最弱（字符串 + unknown + 吞异常）。wonderful 取 dsh 的三域，用 Rust enum 与版本化 schema 固化，并补上 pi 缺失的背压与 generation。
+小结：dsh 的三域划分与派发模式是最佳概念来源，但载荷是 TypeScript 声明合并、模式靠约定；pi 的总线最弱（字符串 + unknown + 吞异常）。wonderful 取 dsh 的三域，用 Go 封闭 sum type 与版本化 schema 固化，并补上 pi 缺失的背压与 generation。
 
 ## 3. wonderful 的 SOTA 设计
 
-```rust
-pub enum SessionEvent {          // durable, 0105 写入日志
-    UserTurnAdded { id: MessageId, gen: Generation },
-    ToolCallRecorded { id: ToolCallId, gen: Generation },
-    ToolResultRecorded { id: ToolCallId, gen: Generation, is_error: bool },
-    CompactionApplied { summary: String, first_kept: usize },
-    Rewind { to: Generation },
-    TurnFinished { gen: Generation, reason: ExitReason },
+```go
+// sketch
+type SessionEvent interface{ sessionEvent() } // durable, 0105 写入日志
+type UserTurnAdded struct {
+    ID  MessageId
+    Gen Generation
 }
-pub enum AgentEvent {            // live, 前端只订阅
-    StepStarted { gen: Generation },
-    TextDelta { gen: Generation, text: String },
-    ToolStarted { id: ToolCallId },
-    ToolFinished { id: ToolCallId, ok: bool },
-    TurnFinished { gen: Generation, reason: ExitReason },
-    Error { code: WFCode },
+type ToolCallRecorded struct {
+    ID  ToolCallId
+    Gen Generation
 }
-pub enum CapabilityEvent {       // seam, 不导入引擎
-    FsRead { path: String }, ToolsPre { name: String }, TelemetrySpan { .. },
+type ToolResultRecorded struct {
+    ID      ToolCallId
+    Gen     Generation
+    IsError bool
 }
+type CompactionApplied struct {
+    Summary   string
+    FirstKept int
+}
+type Rewind struct{ To Generation }
+type SessionTurnFinished struct {
+    Gen    Generation
+    Reason ExitReason
+}
+
+type AgentEvent interface{ agentEvent() } // live, 前端只订阅
+type StepStarted struct{ Gen Generation }
+type TextDelta struct {
+    Gen  Generation
+    Text string
+}
+type ToolStarted struct{ ID ToolCallId }
+type ToolFinished struct {
+    ID ToolCallId
+    OK bool
+}
+type AgentTurnFinished struct {
+    Gen    Generation
+    Reason ExitReason
+}
+type ErrorEvent struct{ Code WFCode }
+
+type CapabilityEvent interface{ capabilityEvent() } // seam, 不导入引擎
+type FsRead struct{ Path string }
+type ToolsPre struct{ Name string }
+type TelemetrySpan struct{}
 ```
 
-- **全 enum**：三域都是 Rust enum，`match` 穷尽；新增变体是编译期破坏性变更，必须升 `wf.event.v1` 次版本。
-- **generation 归属**：`TextDelta{gen}` 与 `TurnFinished{gen}` 共享 0101 的 `Generation`；消费者丢弃 `gen < current` 的 delta，杜绝陈旧流拼接。
-- **背压**：`EventBus` 用有界 `mpsc::channel(cap)`；慢消费者收到 `Lagged(n)` 计数而非阻塞引擎，前端可据此请求重放 SessionEvent 补齐。
+- **全 enum**：三域都是 Go 封闭 sum type（interface + 变体 struct），`switch` 必须穷尽；新增变体是破坏性变更，必须升 `wf.event.v1` 次版本。
+- **generation 归属**：`TextDelta.Gen` 与 `AgentTurnFinished.Gen` 共享 0101 的 `Generation`；消费者丢弃 `Gen < current` 的 delta，杜绝陈旧流拼接。
+- **背压**：`EventBus` 用有界带缓冲 `chan Envelope`（容量 `cap`）；慢消费者收到 `Lagged(n)` 计数而非阻塞引擎，前端可据此请求重放 SessionEvent 补齐。
 - **稳定序列化**：只序列化 `AgentEvent` + 终态 `RunResult` 到 `wf.event.v1`，字段顺序与枚举标签固定，golden 测试锁定字节。
 - **订阅者不拥有引擎**：frontends 只实现 `EventSink`；policy 通过 `CapabilityEvent` 挂到 seam，不 import `wf-engine`（依赖规则见 `docs/002-architecture.md:130`–`:132`）。
 
@@ -64,12 +91,22 @@ pub enum CapabilityEvent {       // seam, 不导入引擎
 
 ## 4. 接口与契约
 
-```rust
-pub trait EventSink: Send + Sync {
-    fn on_agent(&self, ev: AgentEvent) -> Result<(), WFError>;
+```go
+// sketch
+// EventSink implementations must be goroutine-safe.
+type EventSink interface {
+    OnAgent(ctx context.Context, ev AgentEvent) error
 }
-pub struct EventBus { tx: mpsc::Sender<Envelope>, cap: usize }
-pub enum Envelope { Session(SessionEvent), Agent(AgentEvent), Capability(CapabilityEvent) }
+
+type EventBus struct {
+    TX  chan Envelope
+    Cap int
+}
+
+type Envelope interface{ envelope() }
+type SessionEnvelope struct{ Event SessionEvent }
+type AgentEnvelope struct{ Event AgentEvent }
+type CapabilityEnvelope struct{ Event CapabilityEvent }
 ```
 
 ```toml
@@ -81,13 +118,13 @@ drop_policy = "lag-counter"     # 不阻塞引擎
 
 契约：
 1. 同一 `SessionEvent` 序列在任意订阅者处顺序一致；`AgentEvent` 不写入日志。
-2. 每个 live delta 带 generation；`TurnFinished` 的 generation 等于该 turn 所有 delta 的 generation。
+2. 每个 live delta 带 generation；`AgentTurnFinished` 的 generation 等于该 turn 所有 delta 的 generation。
 3. `wf.event.v1` 的字节输出对同一输入确定，跨版本变更需升 schema id。
-4. 订阅者返回 Err 不影响引擎推进，只记 `WF4002` 指标。
+4. 订阅者返回 error 不影响引擎推进，只记 `WF4002` 指标。
 
 ## 5. 验证方法
 
-L1 测 `match` 穷尽与序列化 golden；L3 用 fake provider 发 1000 个 delta，断言前端收到的 generation 单调且 lag 计数正确；L4 启动真实二进制输出 `stream-json`，断言 NDJSON 每行字段与 `wf.event.v1` 一致、`run_result` 唯一且终止原因正确；L6 注入慢消费者与陈旧 delta，断言引擎不被阻塞且陈旧 delta 被丢弃；L5 replay 断言 `SessionEvent` 重放产出的 messages 与引擎实际发出的一致（0105）。
+L1 测 `switch` 穷尽与序列化 golden；L3 用 fake provider 发 1000 个 delta，断言前端收到的 generation 单调且 lag 计数正确；L4 启动真实二进制输出 `stream-json`，断言 NDJSON 每行字段与 `wf.event.v1` 一致、`run_result` 唯一且终止原因正确；L6 注入慢消费者与陈旧 delta，断言引擎不被阻塞且陈旧 delta 被丢弃；L5 replay 断言 `SessionEvent` 重放产出的 messages 与引擎实际发出的一致（0105）。
 
 ## 6. 测试方案
 
@@ -103,11 +140,11 @@ L1 测 `match` 穷尽与序列化 golden；L3 用 fake provider 发 1000 个 del
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0104-01 | 三域事件均为 Rust enum，新增变体导致编译失败（穷尽 match） | `events::tests::all_three_domains_are_enums` | ⬜ |
+| AC-0104-01 | 三域事件均为 Go 封闭 sum type，新增变体导致穷尽性检查失败（`switch` 穷尽） | `events::tests::all_three_domains_are_enums` | ⬜ |
 | AC-0104-02 | 同一输入下 `wf.event.v1` 序列化字节与 golden 相等 | `events::tests::schema_v1_byte_stable`、`golden::agent_event_stream_v1` | ⬜ |
 | AC-0104-03 | 陈旧 generation delta 被丢弃，不进入新 turn | `events::tests::stale_generation_delta_dropped` | ⬜ |
 | AC-0104-04 | 慢消费者只产生 `Lagged(n)`，引擎吞吐下降 < 5% | `integration::slow_consumer_yields_lag_not_block` | ⬜ |
-| AC-0104-05 | interrupt 后发出 `TurnFinished{reason: Interrupted}` 且无 orphan | `e2e::interrupt_emits_turn_finished_interrupted` | ⬜ |
+| AC-0104-05 | interrupt 后发出 `AgentTurnFinished{Reason: ExitInterrupted}` 且无 orphan | `e2e::interrupt_emits_turn_finished_interrupted` | ⬜ |
 
 ## 8. 为什么这是 SOTA
 

@@ -16,7 +16,7 @@
 
 回合引擎是用户控制的唯一入口，但"steer / follow-up / interrupt"在参考实现里语义黏糊：steer 是否重启 turn、follow-up 是否新建 run、interrupt 时飞行中的工具结果如何闭合，都依赖模式或宿主。可观察故障包括：用户在工具执行期间输入被当成下一轮 prompt 而重启 turn；最终答复后排队的消息丢失；Ctrl+C 后会话日志留下 `ToolCall` 无 `ToolResult`；模型重复同一失败工具直到耗尽预算。
 
-目标：实现 `TurnEngine` trait 的默认插件，明确定义四件事：外层 follow-up 循环 + 内层 steering 队列；Steer 在 tool 批结束后、下一请求前 append 用户消息且**不重启 turn**；FollowUp 在最终答复后继续**同一 run**；Interrupt 取消在飞的模型与工具、闭合 pending tool_result、退出原因 `interrupted`。再加确定性 loop guard：同签名同错误 N 次先提醒后暂停。并行工具结果按调用序投影（执行仍并发）。覆盖 D2.1–D2.4（`docs/006-sota-scorecard.md:31`–`:35`）。
+目标：实现 `TurnEngine` interface 的默认插件，明确定义四件事：外层 follow-up 循环 + 内层 steering 队列；Steer 在 tool 批结束后、下一请求前 append 用户消息且**不重启 turn**；FollowUp 在最终答复后继续**同一 run**；Interrupt 取消在飞的模型与工具、闭合 pending tool_result、退出原因 `interrupted`。再加确定性 loop guard：同签名同错误 N 次先提醒后暂停。并行工具结果按调用序投影（执行仍并发）。覆盖 D2.1–D2.4（`docs/006-sota-scorecard.md:31`–`:35`）。
 
 ## 2. 参考实现剖析
 
@@ -32,43 +32,60 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-```rust
-pub enum Control { Steer(Vec<Item>), FollowUp(Vec<Item>), Interrupt(Cause) }
-pub enum ExitReason { Stop, ToolUse, Interrupted, PausedByGuard, Error(WFCode) }
-pub struct TurnOutcome { pub chain: ChainId, pub reason: ExitReason, pub generation: Generation }
+```go
+// sketch
+type Control interface{ control() }
+type ControlSteer struct{ Items []Item }
+type ControlFollowUp struct{ Items []Item }
+type ControlInterrupt struct{ Cause Cause }
 
-trait TurnEngine: Plugin {
-    async fn run_turn(&self, cx: &mut TurnCtx) -> Result<TurnOutcome, WFError>;
-    fn steer(&self, chain: ChainId, items: Vec<Item>) -> Result<(), WFError>;
-    fn follow_up(&self, chain: ChainId, items: Vec<Item>) -> Result<(), WFError>;
-    fn interrupt(&self, chain: ChainId, cause: Cause) -> Result<(), WFError>;
+type ExitReason interface{ exitReason() }
+type ExitStop struct{}
+type ExitToolUse struct{}
+type ExitInterrupted struct{}
+type ExitPausedByGuard struct{}
+type ExitError struct{ Code WFCode }
+
+type TurnOutcome struct {
+    Chain      ChainId
+    Reason     ExitReason
+    Generation Generation
+}
+
+type TurnEngine interface {
+    Plugin
+    RunTurn(ctx context.Context, cx *TurnCtx) (TurnOutcome, error)
+    Steer(ctx context.Context, chain ChainId, items []Item) error
+    FollowUp(ctx context.Context, chain ChainId, items []Item) error
+    Interrupt(ctx context.Context, chain ChainId, cause Cause) error
 }
 ```
 
 状态机（单 run 内 `chain` 不变）：
 
-1. `Idle → TurnStart`：从 durable inbox 取 next-step 输入；steering 在 tool 批结束后注入，append 到 `Conversation`，发 `StepStarted{gen}`，**不发新的 `TurnStarted`**。
+1. `Idle → TurnStart`：从 durable inbox 取 next-step 输入；steering 在 tool 批结束后注入，append 到 `Conversation`，发 `StepStarted{Gen}`，**不发新的 `TurnStarted`**。
 2. `TurnStart → Request`：唯一一次 provider 请求；流式 delta 带 generation（0101/0104）。
 3. `Request → ToolBatch`：并行执行工具，结果按 `ToolCall` 出现顺序写回投影（D2.5 的执行并发/投影保序分离）。
 4. `ToolBatch → Request` 或 `→ TurnEnd`：若 steering 队列非空先注入再请求；否则结束 turn。
-5. `TurnEnd → FollowUp`：若同 run 的 follow-up 队列非空，继续下一 turn，`chain` 不变；否则 `ExitReason::Stop`。
-6. 任意态 `Interrupt`：先取消 provider stream 与工具 JoinHandle，再为每个 pending `ToolCall` 合成 `ToolResult{is_error:true, synthetic:true}`（0101 的兜底），最后 `ExitReason::Interrupted`。
+5. `TurnEnd → FollowUp`：若同 run 的 follow-up 队列非空，继续下一 turn，`chain` 不变；否则 `ExitStop`。
+6. 任意态 `Interrupt`：先取消 provider stream 与工具 goroutine，再为每个 pending `ToolCall` 合成 `ToolResult{IsError: true, Synthetic: true}`（0101 的兜底），最后 `ExitInterrupted`。
 
-Loop guard：对每个 `ToolCall` 计算稳定签名 `sha256(tool_name || canonical(arguments))`；同一签名 + 同一错误码在滑动窗口内出现 N 次（默认 3，可配置）→ 先向模型插入一条提醒 Item（`WF2001` 语义），再出现 N 次 → `PausedByGuard`。计数来自 durable 投影而非内存，重放后仍一致。
+Loop guard：对每个 `ToolCall` 计算稳定签名 `sha256(tool_name || canonical(arguments))`；同一签名 + 同一错误码在滑动窗口内出现 N 次（默认 3，可配置）→ 先向模型插入一条提醒 Item（`WF2001` 语义），再出现 N 次 → `ExitPausedByGuard`。计数来自 durable 投影而非内存，重放后仍一致。
 
-相对参考更强：pi 的 follow-up 靠外层 while + 宿主回调，dsh 的 steering 走 waterfall 可改写输入；wonderful 把"不重启 turn / 同 run / 闭合 pending"写成状态转移与不变量，并由 proptest 检查。
+相对参考更强：pi 的 follow-up 靠外层 while + 宿主回调，dsh 的 steering 走 waterfall 可改写输入；wonderful 把"不重启 turn / 同 run / 闭合 pending"写成状态转移与不变量，并由 fuzz 检查。
 
 错误码：`WF2001` guard 提醒、`WF2002` guard 暂停、`WF2003` interrupt 期间工具未闭合、`WF2004` 未知 chain。
 
 ## 4. 接口与契约
 
-```rust
-pub struct EngineConfig {
-    pub loop_guard_window: usize,      // default 8
-    pub loop_guard_threshold: usize,   // default 3
-    pub steer_mode: QueueMode,         // All | OneAtATime
-    pub follow_up_mode: QueueMode,
-    pub tool_timeout: Duration,
+```go
+// sketch
+type EngineConfig struct {
+    LoopGuardWindow    int       // default 8
+    LoopGuardThreshold int       // default 3
+    SteerMode          QueueMode // All | OneAtATime
+    FollowUpMode       QueueMode
+    ToolTimeout        time.Duration
 }
 ```
 
@@ -82,19 +99,19 @@ tool_timeout_ms = 120000
 ```
 
 契约：
-- Steer 注入点唯一：tool 批结束之后、下一次 `Request` 之前，且必须产生 `StepStarted{gen}` 而非 `TurnStarted`。
-- FollowUp 只在前一个 turn 的 `TurnFinished` 之后消费，且 `chain` 不变。
-- Interrupt 后 `project(log)` 必须无 orphan（0101 AC-0101-02），且 `ExitReason` 只能是 `Interrupted`。
+- Steer 注入点唯一：tool 批结束之后、下一次 `Request` 之前，且必须产生 `StepStarted{Gen}` 而非 `TurnStarted`。
+- FollowUp 只在前一个 turn 的 `AgentTurnFinished` 之后消费，且 `chain` 不变。
+- Interrupt 后 `Project(log)` 必须无 orphan（0101 AC-0101-02），且 `ExitReason` 只能是 `ExitInterrupted`。
 - 并行工具结果写入投影的顺序等于 `Assistant` 消息中 `ToolCall` 的顺序。
 
 ## 5. 验证方法
 
-L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行中调用 `steer()`，断言下一个请求体里用户消息位于 tool result 之后且只有一个 `TurnStarted`；再在最终答复后调用 `follow_up()`，断言 `chain` 不变。L6 在 stream 中间注入 `interrupt()`，断言 model+tool 均被取消、pending tool result 闭合、退出码为 `interrupted`。L7 随机生成 steer/follow-up/interrupt 交错序列，断言不变量。guard 用确定性脚本：同一签名连发 N 次，断言先提醒后暂停。
+L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行中调用 `Steer()`，断言下一个请求体里用户消息位于 tool result 之后且只有一个 `TurnStarted`；再在最终答复后调用 `FollowUp()`，断言 `chain` 不变。L6 在 stream 中间注入 `Interrupt()`，断言 model+tool 均被取消、pending tool result 闭合、退出码为 `interrupted`。L7 随机生成 steer/follow-up/interrupt 交错序列，断言不变量。guard 用确定性脚本：同一签名连发 N 次，断言先提醒后暂停。
 
 ## 6. 测试方案
 
 - **L1** `engine::tests::steer_does_not_restart_turn`、`engine::tests::follow_up_keeps_chain_id`、`engine::tests::guard_signature_is_stable`。
-- **L2** `engine::conformance::turn_engine_contract`（generic over `impl TurnEngine`）。
+- **L2** `engine::conformance::turn_engine_contract`（generic over `TurnEngine` interface）。
 - **L3** `integration::steer_injected_after_tool_batch_before_next_request`、`integration::follow_up_after_final_answer_same_run`、`integration::parallel_results_in_call_order`。
 - **L4** `e2e::interrupt_via_cli_closes_pending_results`（真实二进制 + fake provider）。
 - **L6** `fault::interrupt_during_stream_and_tool`、`fault::guard_warn_then_pause_at_n`。
@@ -106,9 +123,9 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-0102-01 | steer 后请求体中用户消息位于 tool result 之后，且 `TurnStarted` 计数不增加 | `integration::steer_injected_after_tool_batch_before_next_request` | ⬜ |
-| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.stop_reason` 仍为最终答复 | `integration::follow_up_after_final_answer_same_run` | ⬜ |
-| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitReason::Interrupted` | `fault::interrupt_during_stream_and_tool` | ⬜ |
-| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `PausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ⬜ |
+| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.StopReason` 仍为最终答复 | `integration::follow_up_after_final_answer_same_run` | ⬜ |
+| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `fault::interrupt_during_stream_and_tool` | ⬜ |
+| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ⬜ |
 | AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `integration::parallel_results_in_call_order` | ⬜ |
 
 ## 8. 为什么这是 SOTA

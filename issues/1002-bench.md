@@ -33,7 +33,7 @@
 - 统一场景：一组 `benchmarks/scenarios/*.json`（单轮问答、10 工具调用、50 回合长会话、8 并发子代理），每目标用同一输入脚本。
 - 目标适配器：`wf`（release 静态二进制）、`grok-build`（源码构建或发布二进制）、`pi`、`claude`、`codex`——每个用其 headless 入口（grok `-p --output-format json`、pi `-p / rpc`、其它按可用）。缺失目标记为 `skipped` 而非失败。
 - 指标采集：进程 wall-clock 冷启动（spawn→首字节）、TTFT（请求到首 token）、token 开销（system prompt + tool schema token 数，用 provider 记账）、50 回合峰值 RSS（`getrusage`/`maxrss`）、并发退化（1→N 子代理时 p95 延迟倍率）。
-- 结果 schema：`benchmarks/results/<date>-<sha>.json` 含 `git_sha`、`host{os,cpu,mem,rustc}`、每 `target × scenario × metric` 的数值与单位、`skipped` 原因；同一 sha 可在不同机器复跑并保留多份。
+- 结果 schema：`benchmarks/results/<date>-<sha>.json` 含 `git_sha`、`host{os,cpu,mem,go_version}`、每 `target × scenario × metric` 的数值与单位、`skipped` 原因；同一 sha 可在不同机器复跑并保留多份。
 - scorecard 联动：D5 的 beats 行格式 `…（见 benchmarks/results/<file>.json）`；缺文件即 CI 失败。
 - 相对参考更强：参考均未公开发布统一对比；wonderful 要求"结论必须指向结果文件 + 机器信息"，把"更快"从营销词变成可复算数据。
 
@@ -48,7 +48,7 @@
 {
   "date": "2026-12-20",
   "git_sha": "abc1234",
-  "host": {"os": "macOS 15", "cpu": "Apple M3", "mem_gb": 24, "rustc": "1.100.0"},
+  "host": {"os": "macOS 15", "cpu": "Apple M3", "mem_gb": 24, "go_version": "go1.27"},
   "targets": {
     "wf":     {"cold_start_ms": 42, "ttft_overhead_ms": 12, "token_overhead": 1800,
                "peak_rss_50turn_mb": 88, "concurrency_deg2x_at": 9},
@@ -77,7 +77,7 @@
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `bench::test_runs_targets_same_scenario` | ⬜ |
-| AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/rustc）与各指标数值/单位 | `bench::test_result_schema_has_machine_info` | ⬜ |
+| AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/go_version）与各指标数值/单位 | `bench::test_result_schema_has_machine_info` | ⬜ |
 | AC-1002-3 | `wf` 冷启动 < 100 ms、TTFT overhead < 30 ms（宽松上限，记录趋势） | `bench::test_cold_start_and_ttft_bounds` | ⬜ |
 | AC-1002-4 | 采集 50 回合峰值 RSS 与并发退化点（1→N 子代理 p95 倍率） | `bench::test_peak_rss_and_concurrency` | ⬜ |
 | AC-1002-5 | scorecard 每条 D5 beat 都引用一个存在的 `benchmarks/results/*.json` | `bench::test_scorecard_beats_cite_results` | ⬜ |

@@ -27,16 +27,16 @@ headless harness 没有可依赖的 tty：当模型发起 `write_file` / `edit_f
 - **pi**：项目信任在加载项目资源前先询问并持久化（`refs/pi/packages/coding-agent/src/core/project-trust.ts:26`），说明「首次运行需确认」是可行的先验，但不是按 action 的审批策略。
 - **deepseek-harness**：插件可替换权限链路，但策略来源分散在 profile/bundle 中；其 churn 正是我们要用「编译期固定策略插件 + 静态配置」规避的对象（`refs/deepseek-harness/packages/credentials/README.md:12` 展示的配置只含名字、值在插件内的分工可借鉴）。
 
-小结：参考把决策建模得不错，但都假设有交互面；我们把优先级归约做成 trait 契约，并为「无交互面」规定可测试的唯一默认。
+小结：参考把决策建模得不错，但都假设有交互面；我们把优先级归约做成 interface 契约，并为「无交互面」规定可测试的唯一默认。
 
 ## 3. wonderful 的 SOTA 设计
 
-`ApprovalPolicy` 是内核 trait，实现内置（`approval.yolo`、`approval.ask`），配置选择启用哪一个；未知 id 启动即 `WF1xxx`，不静默 fallback（`docs/003-plugin-abi.md:44`）。
+`ApprovalPolicy` 是内核 interface，实现内置（`approval.yolo`、`approval.ask`），配置选择启用哪一个；未知 id 启动即 `WF1xxx`，不静默 fallback（`docs/003-plugin-abi.md:44`）。
 
 决策模型：
 
 - `Action` 携带 `kind`（`FsWrite` / `FsEdit` / `ShellRun` / `NetEgress` / `McpCall`）、规范化目标、发起 turn 与 tool_call id。
-- `Decision::{Allow, Deny(reason), Ask{ ticket, ttl }}`；`ask` 只阻塞，不排队执行，也不先写后问。
+- `Decision{Kind: Allow | Deny(reason) | Ask(ticket, ttl)}`；`ask` 只阻塞，不排队执行，也不先写后问。
 - 优先级归约单函数：`Deny > Ask > Allow`，与 grok 的 `Reject > Ask > Allow` 同构但额外固定「冲突时最严者胜」。
 - `ask` 的执行路径：工具线程持有一个 `oneshot` 等待槽；前端通过 JSON-RPC / stdin 回答 `y` / `n`；run 取消时槽关闭并产出 `ToolResult` 错误（保证不产生 orphan call，`docs/002-architecture.md:76`）。
 - 非 tty：`stdin` 不是终端、且无 `interop` 前端注册审批通道时，启用 `headless_default = deny`；只有 `[approval.allow]` 预设清单（精确 tool + 路径/命令 glob）命中才 `allow`。该判定是纯函数，可被 L1 单测穷举。
@@ -47,24 +47,31 @@ headless harness 没有可依赖的 tty：当模型发起 `write_file` / `edit_f
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::approval (sketch)
-#[derive(Clone, Debug)]
-pub struct Action {
-    pub kind: ActionKind,        // FsWrite | FsEdit | ShellRun | NetEgress | McpCall
-    pub target: String,          // normalized path / command / server::tool
-    pub turn_id: u64,
-    pub tool_call_id: String,
+```go
+// wf-core/approval (sketch)
+type Action struct {
+	Kind       ActionKind // FsWrite | FsEdit | ShellRun | NetEgress | McpCall
+	Target     string     // normalized path / command / server::tool
+	TurnID     uint64
+	ToolCallID string
 }
 
-pub enum Decision { Allow, Deny(String), Ask { ticket: u64 } }
-
-pub trait ApprovalPolicy: Plugin + Send + Sync {
-    fn decide(&self, action: &Action, cx: &ApprovalCtx) -> Decision;
-    fn on_answer(&mut self, ticket: u64, answer: Answer) -> Result<()>;
+type Decision struct {
+	Kind   DecisionKind // Allow | Deny | Ask
+	Reason string       // set when Kind == Deny
+	Ticket uint64       // set when Kind == Ask
 }
 
-pub struct ApprovalCtx { pub has_tty: bool, pub channel: Option<ApprovalChannel> }
+type ApprovalPolicy interface {
+	Plugin
+	Decide(action *Action, cx *ApprovalCtx) Decision // pure function
+	OnAnswer(ctx context.Context, ticket uint64, answer Answer) error
+}
+
+type ApprovalCtx struct {
+	HasTTY  bool
+	Channel *ApprovalChannel
+}
 ```
 
 不变量：

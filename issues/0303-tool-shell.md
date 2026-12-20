@@ -12,7 +12,7 @@
 | blocks | #0401 |
 | labels | `area:tools`, `type:plugin`, `D3.2` |
 
-> **Reuse-first (2026-12-20)**: 用 `tokio::process` + `nix`（进程组/信号），不手写进程管理。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: 用标准库 `os/exec` + `golang.org/x/sys/unix`（进程组/信号），不手写进程管理。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
@@ -30,31 +30,52 @@ shell 是 harness 里最危险、也最容易挂死的工具：前台命令跑 5
 
 ## 3. wonderful 的 SOTA 设计
 
-- 请求解析：`timeout_s`（硬超时，可选；`0` 仅允许后台）、`background: bool`、`block_until_ms: u64`（前台等待，默认 `shell.foreground_budget_ms = 60_000`，`0` 立即后台）。前台等待到期**不杀**，改为后台并返回 `job id` 与 `JobBackgrounded` 事件；硬超时到期才杀进程组。模型无需写 `&`；带 `&` 结尾的命令在 `enabled_background` 下被拒绝并提示移除（对齐 grok `background_operator_validation_message`，`refs/grok-build/crates/codegen/xai-grok-tools/src/implementations/grok_build/bash/mod.rs:1567`）。
-- 进程组：子进程 `setpgid(0,0)` 成为组长；kill 序列 = `killpg(pgid, SIGTERM)` → 宽限 `grace_ms=1000` → `killpg(pgid, SIGKILL)`；`tokio::process::Command::kill_on_drop(true)` 且等待时启用类似 Go `WaitDelay` 的 `wait_delay=2s`：主进程退出后若 pipe 仍被后台子进程持有，超时后强制关闭 pipe 并报告“子进程仍在写”。
+- 请求解析：`timeout_s`（硬超时，可选；`0` 仅允许后台）、`background bool`、`block_until_ms uint64`（前台等待，默认 `shell.foreground_budget_ms = 60_000`，`0` 立即后台）。前台等待到期**不杀**，改为后台并返回 `job id` 与 `JobBackgrounded` 事件；硬超时到期才杀进程组。模型无需写 `&`；带 `&` 结尾的命令在 `enabled_background` 下被拒绝并提示移除（对齐 grok `background_operator_validation_message`，`refs/grok-build/crates/codegen/xai-grok-tools/src/implementations/grok_build/bash/mod.rs:1567`）。
+- 进程组：子进程 `setpgid(0,0)` 成为组长；kill 序列 = `killpg(pgid, SIGTERM)` → 宽限 `grace_ms=1000` → `killpg(pgid, SIGKILL)`；使用 `exec.CommandContext` 并在 `cmd.Cancel` 中走该 kill 序列、设 `cmd.WaitDelay = 2s`（`wait_delay=2s`）：主进程退出后若 pipe 仍被后台子进程持有，超时后强制关闭 pipe 并报告“子进程仍在写”。
 - 输出整形：合并 stdout+stderr 为一条流；内存有界保留尾部（`tail_ring ≤ 2×max_output`）；超过 `max_output_bytes=24_576` 时落盘到 spill 文件（7 天 / 256MB 最旧优先清理，由 #0308 的 spill store 提供），模型看到头 `head 6_144 + 尾部 + 一行省略标记 + 绝对路径`（`head 6KB / tail 18KB`）。
-- job 表：`JobId` 单调序列；状态 `Running/Stopping/Done/Failed/Killed`；表超过 `max_jobs=64` 时只淘汰 `Done/Failed/Killed` 中最旧的，全是运行中则表可暂超 64（**运行中 job 永不淘汰**）。`wait_job(id, timeout_ms)` 阻塞等待并返回截断输出；`stop_job(id)` 走 kill 序列并回报 `Stopping→Killed`。
+- job 表：`JobID` 单调序列；状态 `Running/Stopping/Done/Failed/Killed`；表超过 `max_jobs=64` 时只淘汰 `Done/Failed/Killed` 中最旧的，全是运行中则表可暂超 64（**运行中 job 永不淘汰**）。`wait_job(id, timeout_ms)` 阻塞等待并返回截断输出；`stop_job(id)` 走 kill 序列并回报 `Stopping→Killed`。
 - cwd/env：`cwd` 必须解析为 #0502 沙箱根内的规范路径；`env` 只合并白名单增量，注入 `WF_*` 只读运行时事实（session id、job id）；子进程环境不继承 harness 的 secret 环境变量（由 #0504 控制点剥离）。
 - 错误码：`WF3301 CommandFailed{exit_code}`、`WF3302 TimedOut{timeout_s}`、`WF3303 JobNotFound`、`WF3304 BackgroundDisabled`、`WF3305 CwdOutsideWorkspace`、`WF3306 OutputSpillFailed`。
 - **更强点**：pi 无自动转后台/job 表；grok 有自动转后台与进程组但无 job 表满淘汰 AC；dsh job 状态机完整但 shell 与 job 两个 seam 分开、未见运行中不淘汰的硬约束；pi-go 有但仅自测。wonderful 把“头尾截断 + 运行中 job 不淘汰 + 进程组 kill 后不挂死”合并为同一 conformance 套件。
 
 ## 4. 接口与契约
 
-```rust
-pub struct ShellReq {
-    pub command: String,
-    pub cwd: Option<PathBuf>,
-    pub env: BTreeMap<String, String>,
-    pub timeout_s: Option<u64>,     // 硬超时 kill
-    pub block_until_ms: Option<u64>, // 前台等待，超时转后台
-    pub background: bool,
+```go
+// wf-core/shell (sketch)
+type ShellReq struct {
+	Command      string
+	Cwd          *string // nil => workspace root
+	Env          map[string]string
+	TimeoutS     *uint64 // 硬超时 kill
+	BlockUntilMs *uint64 // 前台等待，超时转后台
+	Background   bool
 }
-pub enum ShellOut {
-    Completed { exit_code: i32, output: ShapedOutput, wall_ms: u64 },
-    Backgrounded { job_id: JobId, output: ShapedOutput },
-    TimedOut { timeout_s: u64, output: ShapedOutput },
+
+// ShellOut is sealed: Completed | Backgrounded | TimedOut.
+type ShellOut interface{ isShellOut() }
+
+type Completed struct {
+	ExitCode int32
+	Output   ShapedOutput
+	WallMs   uint64
 }
-pub struct JobHandle { pub id: JobId, pub pid: i32, pub pgid: i32, pub state: JobState }
+
+type Backgrounded struct {
+	JobID  JobID
+	Output ShapedOutput
+}
+
+type TimedOut struct {
+	TimeoutS uint64
+	Output   ShapedOutput
+}
+
+type JobHandle struct {
+	ID    JobID
+	PID   int32
+	PGID  int32
+	State JobState
+}
 ```
 
 ```toml
@@ -68,7 +89,7 @@ max_jobs = 64
 background_cap_ms = 36000000
 ```
 
-不变量：运行中 job 永不因表满被淘汰；kill 先 SIGTERM 后 SIGKILL 且只作用于自己进程组；输出超限时模型文本 ≤ `max_output_bytes` 且必含完整输出绝对路径；命令失败（非零退出）仍产出 `ToolResult`（`is_error` 按 #0301 约定）。
+不变量：运行中 job 永不因表满被淘汰；kill 先 SIGTERM 后 SIGKILL 且只作用于自己进程组；输出超限时模型文本 ≤ `max_output_bytes` 且必含完整输出绝对路径；命令失败（非零退出）仍产出 `ToolResult`（`IsError` 按 #0301 约定）。
 
 ## 5. 验证方法
 

@@ -36,15 +36,15 @@ refs/<repo>/<path>:<line>（对 LOCK.json 的 SHA 有效）或 URL；核实不�
 
 ## 3. wonderful 的 SOTA 设计 (Design)
 
-Rust 设计：类型、trait、数据流、状态机、错误码（`WFxxxx`）、配置、并发模型。明确写出
+Go 设计：类型、interface、数据流、状态机、错误码（`WFxxxx`）、配置、并发模型。明确写出
 "相对参考在哪个点上更强/更严格"，以及为什么。
 
 ## 4. 接口与契约 (Interface & contracts)
 
 公开签名、config schema、event schema、不变量。示例：
 
-```rust
-// trait / type sketch
+```go
+// interface / type sketch
 ```
 
 ```toml

@@ -18,7 +18,7 @@ headless 没有用户交互：没有人在终端里敲 `/compact`。调用方是
 
 参考里也是这个分野：headless 的 RPC/SDK 是 typed 的（pi 的 `RpcCommand` 联合类型；dsh 的 JSON-RPC 方法表），而 slash command 是 UI 层的词法糖（grok 的 pager builtin 只在 pager；dsh ACP 明确把 commands 划出协议面）。本 issue 把它固化为架构：**`core.control` 是唯一的 headless 命令面；`ui.commands`（0802）的 slash 只是 TUI 的别名映射，不进入 headless 输入路径。**
 
-目标：定义 `wf.control.v1` 操作目录与 `ControlOp` trait / `dispatch` 入口；所有非交互入口（CLI 动词、JSON-RPC SDK、ACP）都经由它；不解析任何 slash 语法。
+目标：定义 `wf.control.v1` 操作目录与 `ControlOp` interface / `Dispatch` 入口；所有非交互入口（CLI 动词、JSON-RPC SDK、ACP）都经由它；不解析任何 slash 语法。
 
 ## 2. 参考实现剖析
 
@@ -31,9 +31,9 @@ headless 没有用户交互：没有人在终端里敲 `/compact`。调用方是
 
 ## 3. wonderful 的 SOTA 设计
 
-- **`wf.control.v1`**：版本化的操作目录 `OpSpec[]`。每个 `OpSpec` 带 `id`、`summary`、`args_schema`（JSON Schema）、`result_schema`、`mutates: bool`、`capability: Option<Capability>`、`owner: IssueId`、`available_in: [cli, sdk, acp]`。
-- **`ControlOp` trait**：每个 op 是一个内置插件（向 0001 的 registry 注册）。`dispatch(op, args) → Result<Value, ControlError>` 是唯一入口；strict schema 校验（未知字段拒绝、缺必填拒绝）；错误带稳定码：`WF8101` 未知 op / `WF8102` 参数非法 / `WF8103` 不可用 / `WF8104` 无权限。
-- **一处定义，多处暴露**：`wf op list --json` / `wf op describe <id>` 由同一个 `ops()` 生成；SDK 方法、ACP method、CLI `wf op call <id> --json` 全调 `dispatch`。CLI 的 convenience 子命令（如 `wf session list`）是 op 的薄糖，不另写语义。
+- **`wf.control.v1`**：版本化的操作目录 `[]OpSpec`。每个 `OpSpec` 带 `ID`、`Summary`、`ArgsSchema`（JSON Schema）、`ResultSchema`、`Mutates bool`、`Capability *Capability`（可空）、`Owner IssueID`、`AvailableIn []Surface`（`cli | sdk | acp`）。
+- **`ControlOp` interface**：每个 op 是一个内置插件（向 0001 的 registry 注册）。`Dispatch(ctx, op, args) (Value, error)` 是唯一入口；strict schema 校验（未知字段拒绝、缺必填拒绝）；错误带稳定码：`WF8101` 未知 op / `WF8102` 参数非法 / `WF8103` 不可用 / `WF8104` 无权限。
+- **一处定义，多处暴露**：`wf op list --json` / `wf op describe <id>` 由同一个 `Ops()` 生成；SDK 方法、ACP method、CLI `wf op call <id> --json` 全调 `Dispatch`。CLI 的 convenience 子命令（如 `wf session list`）是 op 的薄糖，不另写语义。
 - **headless 不解析 slash**：`wf run --prompt "/compact"` 的 `/compact` 当普通用户文本（payload）发送，绝不触发命令；不存在"headless 版 slash"。语义只在 `core.control` 定义；0802 的 TUI slash 通过静态 `SlashCommand → op` 绑定调用。
 - **只收非交互 op**：不含 `/theme` `/vim-mode` 之类纯 UI 命令；`ask_user` 这类交互原语由显式参数/策略表达（见 0306），不向"用户"弹问题。
 - 相对参考更强：pi 的 RPC union 是类型级但不可发现（无 schema 输出）；dsh SDK 方法表是线协议但覆盖面窄；grok 无机器可读 op 目录。`wf.control.v1` 是**可自描述、可快照、可 schema 校验的 op 目录**，并且是 CLI / SDK / ACP / TUI 的同一真源。
@@ -57,28 +57,28 @@ headless 没有用户交互：没有人在终端里敲 `/compact`。调用方是
 
 ## 4. 接口与契约
 
-```rust
-pub const CONTROL_SCHEMA: &str = "wf.control.v1";
+```go
+// sketch — wfcore/control
+const ControlSchema = "wf.control.v1"
 
-pub struct OpSpec {
-    pub id: &'static str,                   // "context.compact"
-    pub summary: &'static str,
-    pub args_schema: JsonSchema,
-    pub result_schema: JsonSchema,
-    pub mutates: bool,
-    pub capability: Option<Capability>,     // FsWrite | Net | ProcSpawn | Secrets
-    pub owner: &'static str,                // issue id
-    pub available_in: &'static [Surface],   // Cli | Sdk | Acp
+type OpSpec struct {
+    ID           string          // "context.compact"
+    Summary      string
+    ArgsSchema   json.RawMessage // JSON Schema
+    ResultSchema json.RawMessage
+    Mutates      bool
+    Capability   *Capability     // FsWrite | Net | ProcSpawn | Secrets
+    Owner        string          // issue id
+    AvailableIn  []Surface       // Cli | Sdk | Acp
 }
 
-pub trait ControlOp: Send + Sync {
-    fn spec(&self) -> OpSpec;
-    async fn invoke(&self, args: serde_json::Value, cx: &ControlCtx)
-        -> Result<serde_json::Value, ControlError>;
+type ControlOp interface {
+    Spec() OpSpec
+    Invoke(ctx context.Context, args json.RawMessage, cx *ControlCtx) (json.RawMessage, error)
 }
 
-pub fn ops() -> &'static [OpSpec];            // 唯一目录（快照校验）
-pub fn dispatch(op: &str, args: Value) -> Result<Value, ControlError>;
+func Ops() []OpSpec // 唯一目录（快照校验）
+func Dispatch(ctx context.Context, op string, args json.RawMessage) (json.RawMessage, error)
 ```
 
 wire（SDK / ACP 复用）：
@@ -89,14 +89,14 @@ wire（SDK / ACP 复用）：
 {"id":7,"ok":false,"error":{"code":"WF8102","message":"...","hint":"..."}}
 ```
 
-不变量：`ops()` 的 id 唯一且与快照一致；`args_schema` 校验严格（unknown field 拒）；`mutates` 的 op 必须写 `SessionEvent` 且 replay 可重建；`capability` 声明的权限由 0501/0502 强制；所有 `available_in` 的表面都调同一 `dispatch`。
+不变量：`Ops()` 的 id 唯一且与快照一致；`ArgsSchema` 校验严格（unknown field 拒）；`Mutates` 的 op 必须写 `SessionEvent` 且 replay 可重建；`Capability` 声明的权限由 0501/0502 强制；所有 `AvailableIn` 的表面都调同一 `Dispatch`。
 
 ## 5. 验证方法
 
-- 快照：`control/ops.snapshot` 与 `ops()` 逐行一致（id、schema 摘要、mutates、owner）。
+- 快照：`control/ops.snapshot` 与 `Ops()` 逐行一致（id、schema 摘要、mutates、owner）。
 - schema：对每个 op 用合法/非法样例断言接受/拒绝（`WF8102`）；unknown op → `WF8101`。
 - 反 slash：`wf run --prompt "/compact"` 断言没被当命令（无 compact 事件，文本原样）；不存在 `wf slash` 这类路径。
-- 绑定闭环：遍历 0802 的 `registry()` 每条 `op` 字段，断言在 `ops()` 中存在（无 orphan）。
+- 绑定闭环：遍历 0802 的 `registry()` 每条 `op` 字段，断言在 `Ops()` 中存在（无 orphan）。
 - 可发现性：`wf op list --json` 可解析且字段稳定；`wf op describe context.compact` 带 args_schema。
 
 ## 6. 测试方案
@@ -105,17 +105,17 @@ wire（SDK / ACP 复用）：
 - L3：`control_dispatch_roundtrip`、`control_op_list_json_stable`。
 - L4：`wf_op_cli_roundtrip`、`headless_slash_input_is_text`。
 - L6：缺 capability → `WF8104`；args 越界 → `WF8102`。
-- L7：proptest 任意 args 不 panic、必返结构化 error。
+- L7：`rapid` 任意 args 不 panic、必返结构化 error。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0004-1 | `ops()` 覆盖 §3 的 v1 op 目录（10 个 family）；`control/ops.snapshot` 与 `ops()` 一致 | `core_control::test_control_op_catalog_snapshot` | ⬜ |
+| AC-0004-1 | `Ops()` 覆盖 §3 的 v1 op 目录（10 个 family）；`control/ops.snapshot` 与 `Ops()` 一致 | `core_control::test_control_op_catalog_snapshot` | ⬜ |
 | AC-0004-2 | 每个 op 有 args/result schema、mutates、capability、owner；非法 args 返 `WF8102` 且不执行 | `core_control::test_control_args_schema_strict` | ⬜ |
 | AC-0004-3 | 未知 op 返 `WF8101`，不 fall through，不落成模型文本 | `core_control::test_control_unknown_op_error` | ⬜ |
 | AC-0004-4 | headless 不解析 slash：`wf run --prompt "/compact"` 原样进模型，不产生 context.compact 事件 | `core_control::test_control_no_slash_parse` | ⬜ |
-| AC-0004-5 | 0802 registry 的每个 `op` 都能在 `ops()` 找到；无 orphan、无重复 id | `core_control::test_control_binding_closure` | ⬜ |
+| AC-0004-5 | 0802 registry 的每个 `op` 都能在 `Ops()` 找到；无 orphan、无重复 id | `core_control::test_control_binding_closure` | ⬜ |
 | AC-0004-6 | `wf op list --json` / `wf op describe <id>` 返回稳定机器可读 schema（含 args_schema） | `core_control::test_control_op_discovery` | ⬜ |
 | AC-0004-7 | 未声明 capability 的调用被拒 `WF8104`；`mutates` op 写 SessionEvent 且 replay 重建一致 | `core_control::test_control_capability_and_replay` | ⬜ |
 
@@ -144,5 +144,5 @@ wire（SDK / ACP 复用）：
 
 - 风险：op 目录漂移。缓解：`control/ops.snapshot` + CI 快照校验；增删改必须改 issue。
 - 风险：把 slash-only 的命令误入 op 目录（如 `/theme` `/vim-mode`）。约束：只收非交互行为，UI-only 留 0802。
-- 风险：op 与 CLI 子命令双重语义。约束：CLI 子命令只是 `dispatch` 的薄糖，测试断言同源。
+- 风险：op 与 CLI 子命令双重语义。约束：CLI 子命令只是 `Dispatch` 的薄糖，测试断言同源。
 - 回滚：`core.control` 在 headless profile 是必需插件（不可 disable）；emergency 时 `wf run` 只走 prompt/turn 最小路径，`wf doctor` 报「control interface unavailable」。后续：扩展 `wf.control.v1.x`，版本号随 schema 演进。

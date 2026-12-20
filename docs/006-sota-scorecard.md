@@ -16,7 +16,7 @@ Legend: **Target** is the bar to ship v1; **Baseline** is what the best referenc
 | ID | Criterion (measurable) | Target | Baseline | Issue |
 |---|---|---|---|---|
 | D1.1 | `replay(log).messages == recorded_requests` byte-for-byte for every e2e fixture | 100% | pi/Claude Code: not a public contract | 0105 |
-| D1.2 | No orphan `ToolCall`: proptest over random histories | 0 violations | convention in refs | 0101/0301 |
+| D1.2 | No orphan `ToolCall`: property tests over random histories | 0 violations | convention in refs | 0101/0301 |
 | D1.3 | Prefix stability across compaction: `system` bytes identical before/after | exact | Grok Build & pi re-send full prompt | 0202 |
 | D1.4 | Compaction round-trip retains N scripted probe facts | ≥ reference recall, ≤ window | pi-go 4-layer proven | 0202 |
 | D1.5 | Rewind reconstructs conversation+files to a turn, with side-effect disclosure | exact | Grok Build `/rewind` | 0503 |
@@ -64,13 +64,13 @@ conformance-tested tool contract; the output-shaping/recall loop bounds context 
 
 | ID | Criterion | Target | Baseline | Issue |
 |---|---|---|---|---|
-| D5.1 | Cold start (fresh binary → ready) | < 100 ms | Rust Grok Build fast; TS slow | 1002 |
+| D5.1 | Cold start (fresh binary → ready) | < 100 ms | Grok Build (Rust) fast; TS slow | 1002 |
 | D5.2 | Time-to-first-token overhead over provider RTT | < 30 ms | measured | 1002 |
 | D5.3 | Token overhead (system prompt + tool schemas) | ≤ reference | measured | 1002 |
 | D5.4 | Peak RSS for a 50-turn session | ≤ reference | measured | 1002 |
 | D5.5 | Max concurrent in-proc subagents before p95 latency degrades 2× | ≥ 8 | pi-go 8/4 | 0401 |
 
-**Why SOTA:** single static Rust binary with zero Node runtime; the only reference with a comparable
+**Why SOTA:** single static Go binary with zero Node runtime; the only reference with a comparable
 profile is Grok Build, and we publish the head-to-head numbers.
 
 ## D6 — Safety & security

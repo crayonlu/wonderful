@@ -27,8 +27,8 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-- `Item::User` 增加 `attachments: Vec<ImageRef>`；`ImageRef { sha256, mime, bytes: Arc<[u8]>, original_path, width, height, pdf_page }`。`bytes` 是 downscaled 后的内联字节，不是对磁盘路径的引用；原始路径仅作审计信息。
-- 接收流程：读字节（原始 ≤16MB）→ 嗅探 + MIME allow-list + 全像素解码（≤64Mpx）→ 长边缩放至 2000px → 选 PNG/JPEG 中更小者 → 编码后 ≤4MB → 计算 SHA-256 → 写入 `SessionEvent::UserTurnAdded { images }`。任一步失败返回 `WF7101` 并产出可见占位文本，绝不静默吞掉附件。
+- `ItemUser` 增加 `attachments []ImageRef`；`ImageRef { sha256, mime, bytes []byte, original_path, width, height, pdf_page }`。`bytes` 是 downscaled 后的内联字节，不是对磁盘路径的引用；原始路径仅作审计信息。
+- 接收流程：读字节（原始 ≤16MB）→ 嗅探 + MIME allow-list + 全像素解码（≤64Mpx）→ 长边缩放至 2000px → 选 PNG/JPEG 中更小者 → 编码后 ≤4MB → 计算 SHA-256 → 写入 `SessionEventUserTurnAdded { Images }`。任一步失败返回 `WF7101` 并产出可见占位文本，绝不静默吞掉附件。
 - Replay：`session.jsonl` 重放时把 `ImageRef` 转为 provider 的 image content block（`ai.Message.Images` 等价物）；同一 `(binary, config, graph)` 下重建的图片字节与发送时逐字节一致。缺 `images` 字段的旧 transcript 走纯文本回放。
 - PDF：支持 `pages` 选择（1-indexed，单次 ≤20 页），每页渲染为 PNG 后走同一图片管线并记录 `pdf_page`；超范围为 `WF4107`。
 - TUI：headless 事件流发出 `AttachmentPlaceholder{sha256, mime}`；TUI 对 live 与 resumed 附件都渲染占位行，不解码大图到终端。
@@ -36,24 +36,34 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::message + wf-context::attach
-pub struct ImageRef {
-    pub sha256: [u8; 32],
-    pub mime: &'static str,
-    pub bytes: Arc<[u8]>,        // downscaled, inline
-    pub original_path: PathBuf,  // audit only
-    pub width: u32,
-    pub height: u32,
-    pub pdf_page: Option<u16>,
+```go
+// wfcore/message.go + wfcontext/attach.go (sketch)
+type ImageRef struct {
+	Sha256       [32]byte
+	Mime         string
+	Bytes        []byte  // downscaled, inline
+	OriginalPath string  // audit only
+	Width        uint32
+	Height       uint32
+	PdfPage      *uint16 // nil = not a PDF page
 }
 
-pub enum ImageAttachError { TooLarge, TooManyPixels, BadCrc, WrongFormat, Missing, PdfRange } // WF7101/WF4107
+type ImageAttachError string
 
-pub trait ImageAttachment: Send + Sync {
-    fn ingest(&self, path: &Path, pages: Option<PageRange>) -> Result<Vec<ImageRef>>;
-    fn to_provider_blocks(&self, refs: &[ImageRef]) -> Vec<ImageBlock>; // replay path
-    fn placeholder(&self, r: &ImageRef) -> String;
+const (
+	ImageAttachTooLarge      ImageAttachError = "too_large"
+	ImageAttachTooManyPixels ImageAttachError = "too_many_pixels"
+	ImageAttachBadCrc        ImageAttachError = "bad_crc"
+	ImageAttachWrongFormat   ImageAttachError = "wrong_format"
+	ImageAttachMissing       ImageAttachError = "missing"
+	ImageAttachPdfRange      ImageAttachError = "pdf_range"
+) // WF7101/WF4107
+
+// ImageAttachment is goroutine-safe.
+type ImageAttachment interface {
+	Ingest(ctx context.Context, path string, pages *PageRange) ([]ImageRef, error)
+	ToProviderBlocks(ctx context.Context, refs []ImageRef) ([]ImageBlock, error) // replay path
+	Placeholder(ctx context.Context, r ImageRef) (string, error)
 }
 ```
 
@@ -69,7 +79,7 @@ pdf_max_pages_per_read = 20
 allowed_mime = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/tiff"]
 ```
 
-不变量：`sha256 == SHA256(bytes)`；`bytes.len() <= max_encoded_bytes` 的解码等价物；replay 重建的 `to_provider_blocks()` 与首次发送时相同；无 `images` 的历史 transcript 仍可纯文本回放。
+不变量：`sha256 == SHA256(bytes)`；`len(bytes) <= max_encoded_bytes` 的解码等价物；replay 重建的 `ToProviderBlocks()` 与首次发送时相同；无 `images` 的历史 transcript 仍可纯文本回放。
 
 ## 5. 验证方法
 

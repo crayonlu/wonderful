@@ -8,14 +8,14 @@ Verification is how we earn the word "SOTA". Every AC row maps to one of the lay
 
 | Layer | What it proves | Tooling | Speed |
 |---|---|---|---|
-| L1 Unit | Pure logic: invariants, parsers, token math, redaction | `cargo test` | ms |
-| L2 Conformance | A plugin impl satisfies its capability-trait contract | generic suite per trait | ms |
+| L1 Unit | Pure logic: invariants, parsers, token math, redaction | `go test ./...` | ms |
+| L2 Conformance | A plugin impl satisfies its capability-interface contract | generic suite per interface | ms |
 | L3 Integration | Engine + fake provider + real tools over a scripted conversation | `wf-testkit` fake SSE server | 100s ms |
-| L4 E2E (binary) | Real `wf` binary, real process tree, PTY where interactive | `assert_cmd` + `pty` harness | seconds |
+| L4 E2E (binary) | Real `wf` binary, real process tree, PTY where interactive | `os/exec` + `pty` harness | seconds |
 | L5 Golden / replay | Byte-for-byte determinism of sessions & rendered events | checked-in `testdata/` fixtures | seconds |
 | L6 Fault injection | Failure ladders: 429/5xx/timeout/truncation/tool crash/OOM | injected provider + sandbox fakes | seconds |
-| L7 Property | Ordering, pairing, no-orphan, prefix stability over random histories | `proptest` | seconds |
-| L8 Benchmark | Latency, throughput, token overhead, cold start | `criterion` + scripted scenarios | minutes |
+| L7 Property | Ordering, pairing, no-orphan, prefix stability over random histories | `pgregory.net/rapid` | seconds |
+| L8 Benchmark | Latency, throughput, token overhead, cold start | `testing.B` + scripted scenarios | minutes |
 
 CI runs L1–L5 on every PR, L6–L7 on PRs touching runtime/context/tools, L8 nightly + on release.
 
@@ -53,7 +53,7 @@ A run is deterministic given: binary version, config, plugin graph, fake-provide
 The test replays the `SessionEvent` log and requires `replay(log).messages == recorded_requests`.
 Any divergence is a `WF7xxx` bug. Sessions used as evidence are committed under `testdata/replays/`.
 
-## Correctness properties (proptest)
+## Correctness properties (property tests)
 
 - No orphan tool calls: for any generated tool-using history, every `ToolCall(id)` has exactly one
   `ToolResult(id)` in the projection.
@@ -89,6 +89,6 @@ with machine description. The scorecard's "beats" rows cite these files.
 
 ## CI gates
 
-`cargo fmt --check` · `cargo clippy -D warnings` · `cargo test` (L1–L5) · `scripts/check-issues.sh`
+`gofmt -l .` · `go vet ./...` · `go test -race ./...` (L1–L5) · `scripts/check-issues.sh`
 (every issue has required sections + AC table) · `scripts/check-docs.sh` (link + citation lint:
 every `refs/...:line` path exists at the pinned SHA) · coverage ratchet on `wf-core`.

@@ -16,7 +16,7 @@
 
 消息模型是 harness 的事实标准：引擎、Provider、会话日志、压缩器、前端都读写同一批结构。若 `ToolCall` 与 `ToolResult` 的配对只靠约定，会出现三种可观察故障：(1) 模型收到孤立的 `tool_call` 而没有对应结果，下一次请求被 Provider 拒绝；(2) 工具抛错、被 hook 拦截、因输出截断而放弃时，调用方忘了产出结果，会话日志里留下永久空洞；(3) 压缩后 `system` 前缀字节变化，导致 Provider prompt cache 全量失效，成本与延迟同时上升。
 
-目标：在 `wf-core` 中定义一组 Rust 代数数据类型，使"每个 `ToolCall(id)` 恰有一个 `ToolResult(id)`"在**校验后的投影上不可违背**；错误工具也必须产生 `ToolResult`（无 orphan）；`system` 前缀字节稳定；流式 delta 携带 generation；并提供一个 `projection` 校验函数供日志重放与 Provider 请求构造共用。这是 D1.2 的落点（`docs/006-sota-scorecard.md:19`）。
+目标：在 `wf-core` 中定义一组 Go 代数数据类型，使"每个 `ToolCall(id)` 恰有一个 `ToolResult(id)`"在**校验后的投影上不可违背**；错误工具也必须产生 `ToolResult`（无 orphan）；`system` 前缀字节稳定；流式 delta 携带 generation；并提供一个 `projection` 校验函数供日志重放与 Provider 请求构造共用。这是 D1.2 的落点（`docs/006-sota-scorecard.md:19`）。
 
 ## 2. 参考实现剖析
 
@@ -28,58 +28,84 @@
 
 - **deepseek-harness**：`Session` 是 append-only 的 `SessionEvent` 日志，LLM 历史由 `deriveMessages()` 派生而非单独存储（`refs/deepseek-harness/docs/subsystems/core.md:409`–`:410`）。`ToolCallId` 是 branded ID，用于关联调用与结果（`:472`）。`tool/call` 事件明确 `callId` 与 `tool/result` 配对（`refs/deepseek-harness/docs/subsystems/session.md:104`–`:106`），`tool/result` 带 `isError` 且错误身份字段仅允许在 `isError: true` 时出现（`:120`–`:126`）。`deriveMessages()` 是缓存的纯投影：尾部增长 O(新节点)，内容替换触发重建（`:653`–`:668`）。格式版本由单一常量 `SESSION_FORMAT_VERSION` 决定（`refs/deepseek-harness/docs/session-format-status.md:20`）。
 
-小结：pi 的类型最贴近 Provider 载荷但把不变量交给约定；dsh 用日志派生投影，方向正确却允许插件声明合并扩展事件类型（`core.md:430`–`:441`），不变量无法类型化；Claude Code 的行为证明错误结果必须规范化。wonderful 采用 dsh 的"日志派生"方向，但把配对约束收进 Rust 类型与投影校验。
+小结：pi 的类型最贴近 Provider 载荷但把不变量交给约定；dsh 用日志派生投影，方向正确却允许插件声明合并扩展事件类型（`core.md:430`–`:441`），不变量无法类型化；Claude Code 的行为证明错误结果必须规范化。wonderful 采用 dsh 的"日志派生"方向，但把配对约束收进 Go 类型与投影校验。
 
 ## 3. wonderful 的 SOTA 设计
 
-在 `wf-core::message` 定义 sum type，校验后投影只暴露安全视图：
+在 `wf-core/message` package 定义 sum type，校验后投影只暴露安全视图：
 
-```rust
-pub struct Conversation {
-    pub system: SystemPrompt,        // frozen bytes, cache key 的一部分
-    pub turns: Vec<Turn>,
+```go
+// sketch: package message (wf-core)
+type Conversation struct {
+    System SystemPrompt            // frozen bytes, cache key 的一部分
+    Turns  []Turn
 }
-pub enum Item {
-    User { id: MessageId, content: Vec<Content>, gen: Generation },
-    Assistant { id: MessageId, content: Vec<AssistantBlock>, stop: StopReason, gen: Generation },
-    ToolCall { id: ToolCallId, name: String, arguments: JsonValue, gen: Generation },
-    ToolResult { id: ToolCallId, content: Vec<Content>, is_error: bool, gen: Generation },
-    Summary { first_kept: usize, text: String },
+
+// Item is a closed sum type.
+type Item interface{ item() }
+type ItemUser struct {
+    ID      MessageId
+    Content []Content
+    Gen     Generation
 }
-pub struct Generation(pub u64);       // 单调，per session
+type ItemAssistant struct {
+    ID      MessageId
+    Content []AssistantBlock
+    Stop    StopReason
+    Gen     Generation
+}
+type ItemToolCall struct {
+    ID        ToolCallId
+    Name      string
+    Arguments JsonValue
+    Gen       Generation
+}
+type ItemToolResult struct {
+    ID      ToolCallId
+    Content []Content
+    IsError bool
+    Gen     Generation
+}
+type ItemSummary struct {
+    FirstKept int
+    Text      string
+}
+
+type Generation uint64 // 单调，per session
 ```
 
-- **配对不可违背**：`Turn` 只能由 `TurnBuilder::finish()` 构造；builder 持有 `BTreeSet<ToolCallId>`，只有收到同 id 的 `ToolResult` 才从集合移除。`finish()` 在集合非空时返回 `WF1001` 而非产出 `Turn`。错误、hook 拦截、中断、参数解析失败都走同一个 `ToolResult { is_error: true }` 构造路径（对齐 pi 的 `createErrorToolResult` 与 Claude 的 `generateErrorResult`）。
-- **前缀稳定**：`SystemPrompt` 保存 `Arc<[u8]>`，一旦构造不可变；压缩只能在其后插入 `Summary`，绝不改写。比较用字节相等而非语义相等。
-- **generation 归属**：每条流式 delta 带 `Generation`；消费者丢弃 `gen < current` 的 delta，避免把上一回合的残留文本拼进新回合（呼应 `docs/002-architecture.md:83`–`:84`）。
-- **投影校验**：`project(conversation) -> Result<Projection, WF1001>` 同时被会话重放（0105）与 Provider 请求构造（0103）调用，保证"真正发出的消息"与"重放得到的消息"走同一函数。
+- **配对不可违背**：`Turn` 只能由 `TurnBuilder.Finish()` 构造；builder 持有 `map[ToolCallId]struct{}`，只有收到同 id 的 `ToolResult` 才从集合移除。`Finish()` 在集合非空时返回 `WF1001` 而非产出 `Turn`。错误、hook 拦截、中断、参数解析失败都走同一个 `ToolResult{IsError: true}` 构造路径（对齐 pi 的 `createErrorToolResult` 与 Claude 的 `generateErrorResult`）。
+- **前缀稳定**：`SystemPrompt` 保存冻结的 `[]byte`，一旦构造不可变；压缩只能在其后插入 `Summary`，绝不改写。比较用字节相等而非语义相等。
+- **generation 归属**：每条流式 delta 带 `Generation`；消费者丢弃 `Gen < current` 的 delta，避免把上一回合的残留文本拼进新回合（呼应 `docs/002-architecture.md:83`–`:84`）。
+- **投影校验**：`Project(conversation) (Projection, error)`（违反返回 `WF1001`）同时被会话重放（0105）与 Provider 请求构造（0103）调用，保证"真正发出的消息"与"重放得到的消息"走同一函数。
 - **相对参考更强**：pi 的配对靠 loop 约定，dsh 的投影靠运行时 fold 且可扩展；wonderful 把配对、前缀、generation 变成构造期/类型期约束，违反者无法生成合法 `Conversation`。
 
 错误码：`WF1001` 未配对工具调用、`WF1002` 重复 tool result id、`WF1003` system 前缀字节漂移、`WF1004` 陈旧 generation delta。
 
 ## 4. 接口与契约
 
-```rust
-// wf-core::message
-pub trait Projection: Sized {
-    fn project(log: &[SessionEvent]) -> Result<Self, MessageError>;
-    fn messages(&self) -> &[Message];
+```go
+// sketch: package message (wf-core)
+type Projection interface {
+    Messages() []Message
 }
-pub fn validate_turn(turn: &Turn) -> Result<(), MessageError>;
-pub fn is_paired(turn: &Turn) -> bool;
+
+func Project(log []SessionEvent) (Projection, error) // MessageError
+func ValidateTurn(turn *Turn) error                  // MessageError
+func IsPaired(turn *Turn) bool
 ```
 
 不变量（由构造与 fuzz 双重保证）：
-1. 对任意 `ToolCall{id}`，同 turn 内恰有一个 `ToolResult{id}`；`is_error` 不影响配对。
+1. 对任意 `ToolCall{id}`，同 turn 内恰有一个 `ToolResult{id}`；`IsError` 不影响配对。
 2. `ToolResult` 无对应 `ToolCall` 时在投影阶段被丢弃并计 `WF1002` 指标，不静默保留。
-3. 同一 `Conversation` 的 `system.bytes()` 在压缩前后逐字节相等。
+3. 同一 `Conversation` 的 `System.Bytes()` 在压缩前后逐字节相等。
 4. `generation` 在 session 内严格递增；delta 的 generation 必须等于当前 turn 的 generation。
 
 配置：本 issue 无独立配置节；通过 `core.message` 的固定 ABI 暴露给其他插件。
 
 ## 5. 验证方法
 
-用 L1 单测覆盖 builder 状态机与 `project()` 的四个不变量；用 L7 proptest 随机生成工具调用/结果序列（含乱序、重复、错误、缺失），断言投影中无 orphan、无重复；用 L5 golden 固定一组历史字节，断言压缩前后 `system` 字节一致。核心断言："对任意生成的调用序列，`is_paired(project(log))` 为真或返回 `WF1001`"。
+用 L1 单测覆盖 builder 状态机与 `Project()` 的四个不变量；用 L7 fuzz 随机生成工具调用/结果序列（含乱序、重复、错误、缺失），断言投影中无 orphan、无重复；用 L5 golden 固定一组历史字节，断言压缩前后 `system` 字节一致。核心断言："对任意生成的调用序列，`IsPaired(Project(log))` 为真或返回 `WF1001`"。
 
 ## 6. 测试方案
 
@@ -95,15 +121,15 @@ pub fn is_paired(turn: &Turn) -> bool;
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0101-01 | 任意缺失 `ToolResult` 的 turn 在 `finish()` 返回 `WF1001`，不能构造 | `message::tests::tool_call_without_result_is_rejected` | ⬜ |
-| AC-0101-02 | 错误/截断/hook 拦截的工具均产出 `is_error=true` 的 `ToolResult`，零 orphan | `fault::truncated_arguments_yield_error_result` | ⬜ |
+| AC-0101-01 | 任意缺失 `ToolResult` 的 turn 在 `Finish()` 返回 `WF1001`，不能构造 | `message::tests::tool_call_without_result_is_rejected` | ⬜ |
+| AC-0101-02 | 错误/截断/hook 拦截的工具均产出 `IsError=true` 的 `ToolResult`，零 orphan | `fault::truncated_arguments_yield_error_result` | ⬜ |
 | AC-0101-03 | 压缩前后 `system` 字节逐字节相等 | `message::tests::system_prefix_bytes_stable_across_summary` | ⬜ |
 | AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id | `proptest::no_orphan_tool_calls_over_random_histories` | ⬜ |
-| AC-0101-05 | 同日志两次 `project()` 输出字节相等，且等于 Provider 实际收到的消息 | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls` | ⬜ |
+| AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息 | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls` | ⬜ |
 
 ## 8. 为什么这是 SOTA
 
-对应 D1.2（无 orphan tool call，目标 0 违规，`docs/006-sota-scorecard.md:19`）。参考实现中，pi 依赖 loop 约定（`agent-loop.ts:480`–`:513` 是补丁式防护），dsh 的 `SessionEventMap` 可声明合并扩展（`core.md:430`–`:441`），Claude Code 为闭源行为观察。wonderful 把不变量下沉到构造器与类型，违反即编译/构造失败，并用 proptest 把"0 违规"变成可复现的机械证据。这是**结构性更强**，而不是"更小心"。
+对应 D1.2（无 orphan tool call，目标 0 违规，`docs/006-sota-scorecard.md:19`）。参考实现中，pi 依赖 loop 约定（`agent-loop.ts:480`–`:513` 是补丁式防护），dsh 的 `SessionEventMap` 可声明合并扩展（`core.md:430`–`:441`），Claude Code 为闭源行为观察。wonderful 把不变量下沉到构造器与类型，违反即编译/构造失败，并用 fuzz 把"0 违规"变成可复现的机械证据。这是**结构性更强**，而不是"更小心"。
 
 ## 9. 溯源
 
@@ -118,4 +144,4 @@ pub fn is_paired(turn: &Turn) -> bool;
 
 ## 10. 风险与回滚
 
-风险：`TurnBuilder` 过严可能拒绝合法的历史（例如 fork 截断处故意缺失结果）；缓解方案是 `project()` 对历史日志生产合成错误结果（对齐 pi durable 的 `Synthesize an error result for every call without one`，`refs/pi/packages/durable/docs/spec.md:325`），但合成事件必须标记 `synthetic` 且不改写原日志。回滚：本 issue 是内核类型，不能通过 enable/disable 关闭；回滚需回退 ABI 并让 0102–0105 同步适配。后续项：把 generation 字段与 0104 的 `AgentEvent` 对齐；把 summary 的插入位置与 0202 压缩器统一。
+风险：`TurnBuilder` 过严可能拒绝合法的历史（例如 fork 截断处故意缺失结果）；缓解方案是 `Project()` 对历史日志生产合成错误结果（对齐 pi durable 的 `Synthesize an error result for every call without one`，`refs/pi/packages/durable/docs/spec.md:325`），但合成事件必须标记 `synthetic` 且不改写原日志。回滚：本 issue 是内核类型，不能通过 enable/disable 关闭；回滚需回退 ABI 并让 0102–0105 同步适配。后续项：把 generation 字段与 0104 的 `AgentEvent` 对齐；把 summary 的插入位置与 0202 压缩器统一。

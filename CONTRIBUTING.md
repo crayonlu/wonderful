@@ -18,7 +18,7 @@ spec, tests, and a changelog entry. The rules below are enforced by CI and revie
    Unverified claims are marked `[unverified]`.
 5. **Changelog on every change.** Add an `## [Unreleased]` entry per `CHANGELOG.md` rules.
 6. **Tests are part of the definition of done.** A plugin is not "done" until its acceptance
-   criteria (`AC-*`) pass in CI. "基本完成" is not a state.
+   criteria (`AC-*`) pass in CI. "basically done" is not a state.
 
 ## Workflow
 
@@ -33,11 +33,11 @@ issue (spec) ─► branch ─► PR (impl + tests + changelog) ─► CI gates 
 
 ## Quality gates (CI)
 
-- `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test --all-features`.
-- `cargo build --release` produces a single static binary (`CGO`-free equivalent: no dynamic deps).
-- Every `AC-*` in a touched issue must have a named test (or `#[ignore]` with a tracking TODO).
+- `gofmt -l .` (must be empty), `go vet ./...`, `golangci-lint run`, `go test -race ./...`.
+- `CGO_ENABLED=0 go build ./cmd/wf` produces a single static binary (no cgo, no dynamic deps).
+- Every `AC-*` in a touched issue must have a named test (or `t.Skip` with a tracking TODO).
 - Docs link check (`scripts/check-docs.sh`).
-- Coverage ratchet on `core` crates (see `docs/005-testing-and-verification.md`).
+- Coverage ratchet on `core` packages (see `docs/005-testing-and-verification.md`).
 
 ## Reference sources
 
@@ -49,4 +49,4 @@ SHA from `refs/LOCK.json` so reviewers can reproduce it.
 - English for all model-facing text, code, comments, commit messages, and identifiers.
 - Chinese is acceptable in design discussion docs, but code and prompts stay English.
 - Errors are actionable and carry a stable error code (`WFxxxx`), see `docs/002-architecture.md`.
-- No `unwrap`/`expect` in library crates except where provably unreachable, with a comment.
+- No `panic` for control flow in library packages; never ignore an error; return `WFError` with a `WFxxxx` code.

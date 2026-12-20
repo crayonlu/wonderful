@@ -33,12 +33,12 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`crates/wf-memory::search`，与 0203 共用 `index.sqlite`（WAL 模式；索引 DB 放 `~/.wonderful/index/`，不进仓库目录，避免 `-wal/-shm` 污染 git）。
+`internal/wfmemory/search`，与 0203 共用 `index.sqlite`（WAL 模式；索引 DB 放 `~/.wonderful/index/`，不进仓库目录，避免 `-wal/-shm` 污染 git）。
 
 - **memory 索引**：`memory_fts(path UNINDEXED, scope UNINDEXED, name UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')`，命中 `ORDER BY rank LIMIT ?`；查询词先转义双引号成短语。**CJK 回退**：查询含非 ASCII 且 FTS 零命中（或查询本身报错）时改用 `content LIKE '%q%' OR name LIKE '%q%'`。
 - **session 索引**：`session_docs(session_id, cwd, title, content, content_hash, updated_at)` + content-synced `session_docs_fts(title, content, content='session_docs', content_rowid='rowid')` + 三个触发器；`bm25(session_docs_fts, 10.0, 1.0)` 排序，并 `ORDER BY rank ASC, updated_at DESC, session_id ASC`；UUID/≥8 hex 前缀走 session_id 子串。
 - **重建**：`Reindex` 清空 `memory_fts` 并逐文件插入（单事务）；`SessionReindex` 同样清空后从日志重提取；结果集合与全量新建逐行相等（集合比较，不保证 rowid）。`reindex_claim` 租约防止多进程同时重建（带过期阈值）。`index.sqlite` 损坏时：移到 `index.sqlite.corrupt.<ts>`，新建空库并重建一次。
-- **不建向量索引**：`VectorIndex` trait 留作可选适配器（`None` 即纯 FTS）；默认关闭，配置 `vector.enabled=false`。
+- **不建向量索引**：`VectorIndex` interface 留作可选适配器（`nil` 即纯 FTS）；默认关闭，配置 `vector.enabled=false`。
 
 错误码：`WF44xx`：`WF4401 EmptyQuery`、`WF4402 IndexCorrupt`（隔离失败）、`WF4403 ReindexInProgress`（租约被他人持有）。
 
@@ -56,18 +56,43 @@ enabled = false              # 适配器接口预留，默认关
 
 ## 4. 接口与契约
 
-```rust
-pub struct MemoryQuery { pub text: String, pub scopes: Vec<Scope>, pub limit: usize }
-pub struct Hit { pub path: String, pub scope: String, pub snippet: String, pub rank: f64 } // rank 越小越好
-pub struct SessionQuery { pub text: String, pub cwd: Option<String>, pub limit: usize, pub offset: usize }
-pub struct SessionHit { pub session_id: String, pub cwd: Option<String>, pub title: String,
-                        pub updated_at: i64, pub score: f32, pub snippet: Option<String> }
+```go
+// wfmemory/search.go (sketch)
+type MemoryQuery struct {
+	Text   string
+	Scopes []Scope
+	Limit  int
+}
 
-pub trait SearchIndex: Send + Sync {
-    fn memory_search(&self, q: &MemoryQuery) -> Result<Vec<Hit>, WfError>;
-    fn session_search(&self, q: &SessionQuery) -> Result<Page<SessionHit>, WfError>;
-    fn reindex_memory(&self) -> Result<ReindexReport, WfError>;
-    fn reindex_sessions(&self) -> Result<ReindexReport, WfError>;
+type Hit struct {
+	Path    string
+	Scope   string
+	Snippet string
+	Rank    float64 // rank 越小越好
+}
+
+type SessionQuery struct {
+	Text   string
+	Cwd    *string
+	Limit  int
+	Offset int
+}
+
+type SessionHit struct {
+	SessionId string
+	Cwd       *string
+	Title     string
+	UpdatedAt int64
+	Score     float32
+	Snippet   *string
+}
+
+// SearchIndex is goroutine-safe.
+type SearchIndex interface {
+	MemorySearch(ctx context.Context, q *MemoryQuery) ([]Hit, error)
+	SessionSearch(ctx context.Context, q *SessionQuery) (Page[SessionHit], error)
+	ReindexMemory(ctx context.Context) (ReindexReport, error)
+	ReindexSessions(ctx context.Context) (ReindexReport, error)
 }
 ```
 

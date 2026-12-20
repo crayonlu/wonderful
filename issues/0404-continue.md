@@ -40,16 +40,46 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-continue
-pub enum CandidateKind { Goal, Todo, Plan, LastRequest, FailureRetry, Handoff, AssistantNextStep }
-pub struct Candidate { pub kind: CandidateKind, pub objective: String, pub score: f64, pub parts: ScoreParts, pub reasons: Vec<String> }
-pub struct ContinuationState { pub objective: String, pub todos: Vec<TodoItem>, pub goal: Option<GoalRef>, pub last_failure: Option<Failure>, pub rewind: Option<RewindInfo> }
+```go
+// wf-continue — sketch
 
-pub trait Resolver: Send + Sync {
-    fn resolve(&self, session: &SessionId, leaf: &EntryId) -> Result<Resolution>; // WF5401/WF5405
+type CandidateKind int
+
+const (
+	CandidateKindGoal CandidateKind = iota
+	CandidateKindTodo
+	CandidateKindPlan
+	CandidateKindLastRequest
+	CandidateKindFailureRetry
+	CandidateKindHandoff
+	CandidateKindAssistantNextStep
+)
+
+type Candidate struct {
+	Kind      CandidateKind
+	Objective string
+	Score     float64
+	Parts     ScoreParts
+	Reasons   []string
 }
-pub struct Resolution { pub candidates: Vec<Candidate>, pub complete: bool, pub rewind: Option<RewindInfo> }
+
+type ContinuationState struct {
+	Objective   string
+	Todos       []TodoItem
+	Goal        *GoalRef
+	LastFailure *Failure
+	Rewind      *RewindInfo
+}
+
+type Resolution struct {
+	Candidates []Candidate
+	Complete   bool
+	Rewind     *RewindInfo
+}
+
+type Resolver interface {
+	Resolve(ctx context.Context, session SessionID, leaf EntryID) (*Resolution, error) // WF5401/WF5405
+}
 ```
 
 ```toml

@@ -13,7 +13,7 @@ Two available models fail us (see `docs/001-design-philosophy.md`):
 
 Adopt a **curated, compile-time plugin architecture**:
 - Every capability (including turn engine, provider, session store, tool registry, compactor) is a
-  `Plugin` implementing a fixed capability trait.
+  `Plugin` implementing a fixed capability interface.
 - Plugins are **first-party** and compiled into the binary; there is no dynamic loading or `eval` on
   the hot path.
 - Users **enable/disable and configure** built-in plugins; they do not author hot-path plugins.
@@ -28,11 +28,11 @@ stable, versioned ABI so components remain swappable without a privileged core.
 
 ## Consequences
 
-- Composability is expressed through config + trait selection, not runtime code injection. Some
+- Composability is expressed through config + interface selection, not runtime code injection. Some
   third-party extension use cases must go through sanctioned seams (hooks, MCP servers, skills).
-- A plugin's guarantees are enforced by per-trait conformance suites (`docs/003-plugin-abi.md`).
+- A plugin's guarantees are enforced by per-interface conformance suites (`docs/003-plugin-abi.md`).
 
 ## Alternatives rejected
 
 - **Dynamic `.so`/WASM plugin loading**: reintroduces the untrusted-code and determinism problems.
-- **Pure monolith (no traits)**: loses the composability and testability we want.
+- **Pure monolith (no interfaces)**: loses the composability and testability we want.

@@ -12,7 +12,7 @@
 | blocks | 0204 |
 | labels | `area:memory`, `type:plugin`, `type:memory-store`, `sota:D1.4` |
 
-> **Reuse-first (2026-12-20)**: SQLite FTS5 用 `rusqlite`（bundled），不手写索引。见 `docs/012-library-decisions.md`。
+> **Reuse-first (2026-12-20)**: SQLite FTS5 用 `modernc.org/sqlite`（pure Go，CGO-free，含 FTS5），不手写索引。见 `docs/012-library-decisions.md`。
 
 ## 1. 背景与目标
 
@@ -35,7 +35,7 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`crates/wf-memory`，一个 `MemoryStore` 插件，目录布局：
+`internal/wfmemory`，一个 `MemoryStore` 插件，目录布局：
 
 ```
 ~/.wonderful/memory/
@@ -47,7 +47,7 @@
 
 - **真源**：`<scope>/MEMORY.md`（入口索引，只存链接 + 一行描述）+ `topics/<slug>.md`。任何 SQLite 文件删除后 `wf memory reindex` 从 Markdown 全量重建。
 - **提案对象**：`Proposal{id, scope, action: Add|Update|Delete|None, target, text, reason, session_id, ts, status: Pending|Accepted|Rejected}`，追加写 `<scope>/inbox.jsonl`（`0600`），accept 时改写该行状态并合并进 `MEMORY.md`（UPDATE 保留旧条目为 `~~…~~ (superseded YYYY-MM-DD)`，DELETE 为删除线），随后触发该文件的 `reindex_content`。
-- **写入路径**：`MemoryStore::propose`（模型调用，永远进 inbox）；`MemoryStore::remember`（`/remember` 或 CLI 显式，直写真源 + 记 `actor=user`）；`auto_write = true` 时 `propose` 等价 `remember`（仅显式开启）。
+- **写入路径**：`MemoryStore.Propose`（模型调用，永远进 inbox）；`MemoryStore.Remember`（`/remember` 或 CLI 显式，直写真源 + 记 `actor=user`）；`auto_write = true` 时 `propose` 等价 `remember`（仅显式开启）。
 - **去重**：规范化文本（小写、折叠空白）做 SHA-256，与现有条目比对，命中只更新 `last_seen`。
 - **页面预算**：`MEMORY.md` 注入前按 `max_lines=200` 与 `max_bytes=25000` 双截断（对齐 Claude Code 常量），超出部分只留标题索引；单文件 > 25 KB 时在行边界截断并写 `[truncated: N bytes]`。
 - **安全**：`SafeJoin`（Clean → 解析符号链接 → 前缀检查，拒绝 `..`、`%2e`、NUL、指向根目录外的链接）；写入用 `flock` + 临时文件 rename；session scope 目录权限 `0700`，文件 `0600`。
@@ -59,18 +59,29 @@
 
 ## 4. 接口与契约
 
-```rust
-pub trait MemoryStore: Send + Sync {
-    fn view(&self, scope: Scope, path: &str, lines: Option<Range<u32>>) -> Result<String, WfError>;
-    fn search(&self, q: &MemoryQuery) -> Result<Vec<Hit>, WfError>;          // 0204 实现排序细节
-    fn propose(&self, p: Proposal) -> Result<ProposalId, WfError>;           // 模型写入 -> inbox
-    fn remember(&self, scope: Scope, text: &str) -> Result<PathBuf, WfError>; // 显式直写
-    fn list_inbox(&self, scope: Option<Scope>) -> Result<Vec<Proposal>, WfError>;
-    fn accept(&self, id: &ProposalId) -> Result<(), WfError>;
-    fn reject(&self, id: &ProposalId) -> Result<(), WfError>;
-    fn reindex(&self) -> Result<ReindexReport, WfError>;                    // 删库可重建
+```go
+// wfmemory/store.go (sketch)
+type LineRange struct {
+	Start uint32
+	End   uint32
 }
-pub enum MemoryWrite { Propose(Proposal), Direct(WriteOp) }
+
+// MemoryStore is goroutine-safe.
+type MemoryStore interface {
+	View(ctx context.Context, scope Scope, path string, lines *LineRange) (string, error) // lines=nil 表示整文件
+	Search(ctx context.Context, q *MemoryQuery) ([]Hit, error)                            // 0204 实现排序细节
+	Propose(ctx context.Context, p Proposal) (ProposalId, error)                          // 模型写入 -> inbox
+	Remember(ctx context.Context, scope Scope, text string) (string, error)               // 显式直写
+	ListInbox(ctx context.Context, scope *Scope) ([]Proposal, error)
+	Accept(ctx context.Context, id ProposalId) error
+	Reject(ctx context.Context, id ProposalId) error
+	Reindex(ctx context.Context) (ReindexReport, error)                                   // 删库可重建
+}
+
+// MemoryWrite is either Propose(Proposal) or Direct(WriteOp).
+type MemoryWrite interface {
+	isMemoryWrite()
+}
 ```
 
 配置：
@@ -84,7 +95,7 @@ inbox_ttl_days = 30
 ```
 
 不变量：
-- **文件即真源**：任何 `search`/`view` 命中都能在磁盘找到对应字节，且 `index.sqlite` 不存在时 `MemoryStore::open` 后 `reindex` 恢复等价结果。
+- **文件即真源**：任何 `search`/`view` 命中都能在磁盘找到对应字节，且 `index.sqlite` 不存在时 `MemoryStore.Open` 后 `Reindex` 恢复等价结果。
 - **模型写不可直改真源**：`auto_write=false` 时，任何 `propose` 调用之后真源文件 mtime/sha 不变，只 `inbox.jsonl` 增长。
 - **accept 幂等**：同一 proposal 二次 `accept` → `WF4304`；已 `Rejected` 的不能再 `accept`。
 - **scope 隔离**：给定 `session_id`，`search` 的 session 结果只来自该会话目录。

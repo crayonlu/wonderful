@@ -34,7 +34,7 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`crates/wf-context::compact`，单一 `Compactor` 插件，内部四阶段流水线，每阶段产出可序列化的 `CompactStep`：
+`internal/wfcontext/compact`，单一 `Compactor` 插件，内部四阶段流水线，每阶段产出可序列化的 `CompactStep`：
 
 1. **L0 spill（事件驱动，不等压缩）**：tool result 超过 `spill_bytes`（默认 8 KB）时写入 `~/.wonderful/spill/<session>/<call_id>.txt`（sha256 去重），消息内替换为 `[spilled: N bytes, path; head/tail …]`；`recall` token 由 0308 实现读回。原始全文永远保留在日志里。
 2. **L1 prune（不调 LLM）**：条件 `projected ≥ prune_start` 且可回收 ≥ `prune_min_reclaim`；保护最近 `prune_protect_turns` 回合、最近 `prune_protect_tokens` 与 `protected_tools` 的结果；按 `prune_batch` 整批推进（默认 20k token），两次 prune 之间前缀不变；骨架保留错误首行 200 字符。只改“模型视图”，日志与 UI 仍是全文。
@@ -62,15 +62,23 @@
 
 ## 4. 接口与契约
 
-```rust
-pub trait Compactor: Send + Sync {
-    fn plan(&self, proj: &Conversation, m: &dyn TokenMeter, cfg: &CompactCfg) -> Result<CompactionPlan, WfError>;
-    async fn summarize(&self, plan: &CompactionPlan, prev: Option<&str>, cx: &CancelToken) -> Result<SummaryOut, WfError>;
-    fn apply(&self, proj: Conversation, plan: CompactionPlan, s: SummaryOut) -> (CompactionEvent, Conversation);
-    fn precompute(&self, proj: &Conversation, m: &dyn TokenMeter) -> Option<PreparedJob>; // 后台，无副作用
+```go
+// wfcontext/compact.go (sketch)
+// Compactor is goroutine-safe.
+type Compactor interface {
+	Plan(ctx context.Context, proj *Conversation, m TokenMeter, cfg *CompactCfg) (CompactionPlan, error)
+	Summarize(ctx context.Context, plan *CompactionPlan, prev *string, cx *CancelToken) (SummaryOut, error)
+	Apply(ctx context.Context, proj Conversation, plan CompactionPlan, s SummaryOut) (CompactionEvent, Conversation)
+	Precompute(ctx context.Context, proj *Conversation, m TokenMeter) (*PreparedJob, error) // 后台，无副作用；nil = 无
 }
-pub struct CompactionPlan { pub first_kept: EntryId, pub split_turn: bool, pub tail_budget: u64,
-                             pub prefix_digest: [u8; 32], pub prune: Vec<PruneOp> }
+
+type CompactionPlan struct {
+	FirstKept    EntryId
+	SplitTurn    bool
+	TailBudget   uint64
+	PrefixDigest [32]byte
+	Prune        []PruneOp
+}
 ```
 
 ```toml
@@ -93,7 +101,7 @@ summary_timeout_secs = 300
 max_summary_tokens = 8192
 ```
 
-不变量（proptest，见 0901）：
+不变量（property test / rapid，见 0901）：
 - `apply` 后 `conv.system` 与压缩前逐字节相同；`tail(first_kept..)` 是原消息的后缀；`summary` 紧随首条 user 之后。
 - 任何合法输出中不存在无匹配 `ToolResult` 的 `ToolCall` 落在被裁区间；跨边界的 `tool_call` 对整体落在保留侧。
 - `plan` 对同一 `(conv, meter, cfg, prev)` 纯函数、`apply` 纯函数；`summarize` 是唯一有 I/O 的步骤且可取消（取消不落事件）。
@@ -104,7 +112,7 @@ max_summary_tokens = 8192
 - **假 provider**（0901）录制引擎“实际发出的 messages”：压缩后下一条请求断言 `messages[0]` 与压缩前相同字节，第一轮被裁内容不再出现，摘要文本在请求中；为每个阶梯级注入对应故障（400 context_length / 摘要 length 截断 / 超时 / 取消）。
 - **L5 golden replay**：固定会话 fixture 重放得同一 `CompactionEvent` 与同一请求序列。
 - **L6 故障注入**：摘要服务在 1–6 级分别失败，断言走了预期级且最终落/不落合法事件。
-- **L7 proptest**：随机历史 + 随机触发点下验证三条不变量。
+- **L7 property test（rapid）**：随机历史 + 随机触发点下验证三条不变量。
 - **bench**：脚本化“查事实”探针题（D1.4 召回）在压缩前后的答案是同一套，对比 pi-go 同场景。
 
 ## 6. 测试方案
@@ -165,7 +173,7 @@ max_summary_tokens = 8192
 ## 10. 风险与回滚
 
 - **摘要模型不可用/昂贵**：`compact_model` 可指定更便宜模型；L1 prune 是默认先手（不花 token）；`precompute=false` 关闭后台开销。
-- **重复压缩死循环**：`tail_keep ≤ 0.5×compact_at` 强制，proptest 守护；熔断 3 次后本会话退回 prune-only。
+- **重复压缩死循环**：`tail_keep ≤ 0.5×compact_at` 强制，property test 守护；熔断 3 次后本会话退回 prune-only。
 - **切点在回合中**：退回“仅摘要到切点之前”的 `CutPointInvalid` → 走 L1；不强制切 turn prefix。
 - **状态污染**：所有压缩都是追加事件，不删除原始消息；rewind 到压缩前即恢复原视图。
 - **回滚**：`disable=["context.compact"]` 时 engine 在超窗时只返回 `WF4203` 并停止（不静默截断）；已写 spill 文件保留。

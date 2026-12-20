@@ -37,29 +37,33 @@
 
 ## 4. 接口与契约
 
-```rust
-// wf-context::skills
-pub struct SkillFrontmatter {
-    pub name: String,
-    pub description: String,
-    pub when: String,
-    pub allowed_tools: Vec<String>,
+```go
+// wfcontext/skills.go (sketch)
+type SkillFrontmatter struct {
+	Name         string
+	Description  string
+	When         string
+	AllowedTools []string
 }
 
-pub struct SkillSummary {
-    pub name: String,
-    pub description: String,
-    pub when: String,
-    pub path: String,
-    pub sha256: [u8; 32],
+type SkillSummary struct {
+	Name        string
+	Description string
+	When        string
+	Path        string
+	Sha256      [32]byte
 }
 
-pub struct SkillBody { pub summary: SkillSummary, pub markdown: Arc<str> }
+type SkillBody struct {
+	Summary  SkillSummary
+	Markdown string
+}
 
-pub trait SkillSource: Send + Sync {
-    fn discover(&self, cwd: &Path, git_root: &Path) -> Result<Vec<SkillSummary>>; // WF4104
-    fn load(&self, name: &str) -> Result<SkillBody>;                            // WF4105
-    fn render_summaries(&self, skills: &[SkillSummary]) -> Result<Arc<str>>;    // WF4106
+// SkillSource is goroutine-safe.
+type SkillSource interface {
+	Discover(ctx context.Context, cwd, gitRoot string) ([]SkillSummary, error) // WF4104
+	Load(ctx context.Context, name string) (SkillBody, error)                   // WF4105
+	RenderSummaries(ctx context.Context, skills []SkillSummary) (string, error) // WF4106
 }
 ```
 

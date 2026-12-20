@@ -13,7 +13,7 @@ https://...                        # external claim
 ```
 
 `scripts/check-docs.sh` resolves every `refs/<repo>/<path>:<line>` against the checkout and fails CI
-if the file is missing or the line is out of range. This is how "可以溯源" is enforced mechanically,
+if the file is missing or the line is out of range. This is how "traceability" is enforced mechanically,
 not by trust.
 
 ## Pinned sources (refs/LOCK.json)
@@ -66,7 +66,7 @@ The user's existing projects contain deep analyses we cross-check against the cl
 - `~/Code/pi-go/docs/` — a Go harness's design/tech-selection/e2e docs, including a proven 4-layer
   compaction, retry ladder, and SOTA acceptance gate (`docs/16-sota-acceptance.md`). We reuse its AC
   *methodology* (not its code); every claim is re-verified against `refs/`.
-- `~/Code/deepseek-harness/DSH-vs-GrokBuild-对比报告.md` — a DSH vs Grok Build comparison.
+- `~/Code/deepseek-harness/DSH-vs-GrokBuild-*.md` — a DSH vs Grok Build comparison (local prior research).
 
 When a prior-research claim and the cloned source disagree, the cloned source wins; note the
 discrepancy in the issue.
