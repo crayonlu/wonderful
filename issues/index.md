@@ -51,8 +51,9 @@ keys (`kind.name`).
 | 0304 | `tool.search` | glob / grep / list_dir | M3 | 0301 | grok `xai-fuzzy-file-search`, `xai-gix-status`; pi tools |
 | 0305 | `tool.todo` | Todo & plan tools | M3 | 0301 | dsh `subsystems/todo.md`, `plan.md`; pi |
 | 0306 | `tool.ask` | ask_user / interaction primitive | M3 | 0301,0104 | pi `core/` interaction; grok |
-| 0307 | `tool.web` | web_fetch / web_search | M3 | 0301,0502 | pi web tools; grok |
+| 0307 | `tool.web` | web_fetch: SSRF-guarded fetch, HTML→markdown, cache | M3 | 0301,0502 | grok `web_fetch` ssrf/cache; cca `WebFetchTool`; dsh `web.md` (anti-pattern) |
 | 0308 | `tool.output` | Output shaping: spill, head/tail view, recall token | M3 | 0301 | pi-go docs/16 AC on spill; pi spill |
+| 0309 | `tool.web` | web_search: generic config-driven provider (`search.http`) | M3 | 0301,0307 | Tavily/Brave/Exa/SerpAPI/Bing/SearXNG response shapes; grok `web_search` |
 
 ## Multi-agent & orchestration (04xx)
 

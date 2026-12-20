@@ -17,6 +17,14 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Split web into 0307 web_fetch + 0309 generic web_search
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: split `issues/0307-tool-web.md` into `0307-tool-web-fetch.md` (SSRF-guarded fetch) and `0309-tool-websearch.md` (generic config-driven provider). Researched Tavily/Brave/Exa/SerpAPI/Bing/SearXNG response shapes and designed one `search.http` adapter with `results_path`/`title_path`/`url_path`/`snippet_path` mapping. Implemented `internal/wfweb`: `AddressPolicy` (netip classification, per-hop validation, dial-time IP pinning), redirect loop with cross-host notice, size/timeout/URL limits, `html-to-markdown/v2` conversion with script/style/comment stripping, `expirable` LRU+TTL cache, generic `HTTPProvider` (query/json/form modes; header/bearer/query/body auth), `web_fetch`/`web_search` tools, conditional registration. Added `wfcore.SearchHit/SearchQuery/SearchResponse/SearchProvider` and WF3808–WF3812 codes.
+- Verified: `go test ./...` 189 green before new tests, `go test ./tests/wfweb` 47 green (SSRF ranges, redirects, cache TTL/LRU, truncation, six provider shapes, four auth locations, credential store, domain filter, tool registration). `go vet`, `check-docs`, `check-file-size`, `check-issues` pass.
+- Next: 0308 output shaping → closes BF-0307-SHAPE; then 0305/0306 deferred replay evidence.
+
+
 ## 2026-12-20 — Grok — Implement 0306 tool.ask
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: internal/wfask headless policies (no_response/deny/default_answer/timeout), interactive timeout/cancel, structured AskOutcome, QuestionAsked/Answered events, RequiresUserInteraction true + registry serialization; ask_user plugin registration; tests/wfask and registry serialization.

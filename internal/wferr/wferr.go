@@ -84,6 +84,19 @@ const (
 	WF3701 WFCode = "WF3701" // ask: duplicate question id
 	WF3702 WFCode = "WF3702" // ask: interaction unavailable
 	WF3703 WFCode = "WF3703" // ask: invalid options/questions
+
+	WF3801 WFCode = "WF3801" // web: invalid URL
+	WF3802 WFCode = "WF3802" // web: blocked address
+	WF3803 WFCode = "WF3803" // web: response too large
+	WF3804 WFCode = "WF3804" // web: too many redirects
+	WF3805 WFCode = "WF3805" // web: timeout
+	WF3806 WFCode = "WF3806" // web: unsupported scheme
+	WF3807 WFCode = "WF3807" // web: search provider not configured
+	WF3808 WFCode = "WF3808" // web: provider response invalid
+	WF3809 WFCode = "WF3809" // web: provider HTTP error
+	WF3810 WFCode = "WF3810" // web: request failed
+	WF3811 WFCode = "WF3811" // web: unsupported content type
+	WF3812 WFCode = "WF3812" // web: invalid request
 )
 
 // WFError is a typed, actionable error with a stable code.

@@ -27,7 +27,8 @@ Rules:
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
-| BF-D3 | web/output tools (0301–0306 core done; 0305/0306 replay pending) | implementation | 0307–0308 | 0301 done | per-tool AC tests |
+| BF-D3 | web/output tools (0301–0306 core done; 0305/0306 replay pending; 0307/0309 done) | implementation | 0308 | 0301/0307/0309 done | per-tool AC tests |
+| BF-0307-SHAPE | web_fetch oversized markdown shaped/spilled through 0308 | implementation | 0308 | 0308 done | `test_web_truncated_markdown_shaped_and_spilled` + spill file assertion |
 | BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
 | BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 | 0105 done | kill/resume e2e |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |

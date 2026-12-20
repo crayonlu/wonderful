@@ -22,8 +22,8 @@ replayable session and a stable stream-json contract.
 
 ## M3 — Tools
 - `0301` tool registry & execution pipeline **DONE 2026-12-20** · `0302` fs tools & layered edit **DONE 2026-12-20** · `0303` shell & jobs **DONE 2026-12-20**
-- `0304` search (glob/grep/list_dir) **DONE 2026-12-20** · `0305` todo & plan **IN PROGRESS 2026-12-20** (headless/replay backfill) · `0306` ask_user **IN PROGRESS 2026-12-20** (transcript replay backfill) · `0307` web_fetch/web_search
-- `0308` output shaping / spill+recall
+- `0304` search (glob/grep/list_dir) **DONE 2026-12-20** · `0305` todo & plan **IN PROGRESS 2026-12-20** (headless/replay backfill) · `0306` ask_user **IN PROGRESS 2026-12-20** (transcript replay backfill) · `0307` web_fetch
+- `0308` output shaping / spill+recall · `0309` web_search (generic provider, split from 0307)
 
 ## M4 — Multi-agent & orchestration
 - `0401` subagent runtime · `0402` workflow DSL (restricted AST) · `0403` scheduler/jobs/goal

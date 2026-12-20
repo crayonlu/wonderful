@@ -40,6 +40,8 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | git | `github.com/go-git/go-git/v5` | shadow-git rewind / worktree |
 | file watch | `github.com/fsnotify/fsnotify` | |
 | HTML→markdown | `github.com/JohannesKaufmann/html-to-markdown/v2` | web_fetch |
+| cache (LRU+TTL) | `github.com/hashicorp/golang-lru/v2/expirable` | web_fetch URL cache |
+| JSON path extraction | `github.com/tidwall/gjson` | web_search provider mapping |
 | process group/signal | stdlib `os/exec` + `golang.org/x/sys/unix` | |
 | tests | stdlib `testing`, `github.com/stretchr/testify`, `github.com/google/go-cmp`, `pgregory.net/rapid`, `github.com/gkampitakis/go-snaps`, `github.com/rogpeppe/go-internal/testscript`, `net/http/httptest` | fake provider via `httptest` |
 | benchmark | stdlib `testing.B` | |
@@ -52,6 +54,8 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
   the canonical model only; wire shapes stay inside the Codec adapter.
 - **Tool search** (0304): stdlib `WalkDir` + `doublestar` + `go-gitignore`.
 - **Tool edit diff** (0302): `go-diff` / `go-difflib`.
+- **Web fetch** (0307): stdlib `net/http` + `html-to-markdown`; the SSRF policy and redirect rules are ours because no library encodes the fail-closed policy.
+- **Web search** (0309): one `gjson` path-mapping adapter; vendor SDKs are not linked.
 - **memory/session FTS** (0203/0204): `modernc.org/sqlite` FTS5 (no hand-rolled index).
 - **Test harness fake HTTP/SSE server** (0901): mostly `net/http/httptest`.
 - **benchmark** (1002): stdlib `testing.B`.

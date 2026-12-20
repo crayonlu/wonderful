@@ -23,7 +23,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 |---|---:|---:|---:|---|
 | D1 context correctness | 1 | 0 | 4 | 0105 (D1.1), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
-| D3 tools/context | 2 | 0 | 3 | 0304–0308 (D3.1/D3.2 done) |
+| D3 tools/context | 2 | 0 | 3 | 0308 (D3.1/D3.2/D3.5 done) |
 | D4 reliability | 0 | 1 | 3 | 0105 (D4.2), 0202 (D4.3), 0901 (D4.4) |
 | D5 performance | 2 | 0 | 3 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4), 0401 (D5.5) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
