@@ -62,6 +62,18 @@ An issue may move to `done` only when:
 - [ ] The issue file itself is updated (AC status, any design deltas discovered during impl).
 - [ ] Reviewer confirms the "Why SOTA" claim is backed by the cited evidence / benchmark.
 
+## Push cadence & finish-to-bar (2026-12-20)
+
+- **Finish a part before moving on.** A part is done only when every AC in its issue is ✅ with a
+  named passing test, the SOTA criteria it claims have benchmark/test evidence, the issue status and
+  `WORKLOG.md` are updated, and all gates pass.
+- **Commit and push without asking.** On completing a part, commit with a Conventional Commit and
+  push to `origin/main` yourself. Do not leave completed work for the user to push and do not ask
+  for a push prompt.
+- **Blocked work does not block everything.** If a part cannot reach the bar (missing dependency,
+  external service), set its issue to `in-progress`, record the blocker in `WORKLOG.md`, and continue
+  on unblocked work. Never silently drop the part.
+
 ## PR protocol
 
 - Title: `feat(<plugin-id>): <summary> (#NNNN)`; body filled from `.github/PULL_REQUEST_TEMPLATE.md`.

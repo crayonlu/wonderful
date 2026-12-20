@@ -62,6 +62,11 @@ For any task, read its issue (`issues/NNNN-*.md`) — the issue is the spec.
 4. Before commit run: `gofmt -l .` (must be empty), `go vet ./...`, `golangci-lint run`,
    `go test -race ./...`, `./scripts/check-issues.sh`, `./scripts/check-docs.sh`,
    `./scripts/check-file-size.sh`.
+   **After a part reaches its AC + SOTA evidence bar, commit and push to origin yourself. Do not
+   ask the user to push or wait for a push prompt.**
+5. Take one part to the bar before starting the next: AC ✅, issue status, WORKLOG entry, and
+   benchmark/test evidence for every SOTA claim. Blocked work = `in-progress` + blocker note,
+   then continue on unblocked work.
 5. Do not introduce a dependency absent from `docs/012-library-decisions.md` / an ADR; new
    dependencies must pass `govulncheck ./...` and `go-licenses check` (license allowlist
    MIT / Apache-2.0 / BSD; maintained within 12 months).

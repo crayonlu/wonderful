@@ -40,6 +40,11 @@ issue (spec) ─► branch ─► PR (impl + tests + worklog) ─► CI gates �
 - Docs link check (`scripts/check-docs.sh`).
 - Coverage ratchet on `core` packages (see `docs/005-testing-and-verification.md`).
 
+## Push cadence
+
+When a part reaches its AC + SOTA evidence bar, the implementing agent commits and pushes to
+`origin/main` itself. Do not leave completed work for the user to push.
+
 ## Reference sources
 
 Do not commit `refs/`. Run `./refs/clone.sh`. When an analysis depends on a ref, cite the pinned

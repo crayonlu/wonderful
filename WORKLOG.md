@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-21 — Grok — Implement provider.goai (unified Provider)
+## 2026-12-20 — Grok — 1002 benchmark harness (first slice) + push policy
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: docs/004 + AGENTS + CONTRIBUTING now require finish-to-bar and autonomous push (no user push prompts); added `internal/wfbench`, `cmd/wfbench`, `scripts/bench.sh`, result `benchmarks/results/2026-12-20-*.json`, tests in `tests/wfbench`; grok binary auto-detected for reference cold start.
+- Verified: wf cold_start 4.5ms, TTFT overhead 0.096ms, grok 7.7ms; go test ./tests/wfbench OK; 1002 AC-2/3/6 ✅, AC-1/4/5 blocked on real same-scenario/reference + engine/subagent work.
+- Next: 0103 AC-06 (config/credentials) then 0102.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: built `internal/wfprovider` (one Provider plugin over goai; `provider.LanguageModel`; canonical ↔ goai mapping; WF2xxx error mapping; catalog + retired WF2005; `wf models --json`); linked via `internal/plugins/all` + cmd/wf; enriched wfcore Request/Delta/Usage; tests under tests/wfprovider (fake SSE, retry/quota, unknown wire/model, wire/model match, retired, usage, live qiniu).
 - Verified: go test -race ./... 66 passed/15 packages; live provider test passed against qiniu/conatus-free; go vet/gofmt/check-issues(43)/check-docs(725)/check-file-size OK.

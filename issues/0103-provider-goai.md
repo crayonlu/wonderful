@@ -12,7 +12,7 @@
 | blocks | #0102 |
 | labels | `area:provider`, `type:plugin`, `d5` |
 
-> **Reuse-first (2026-12-21 重定范围)**：模型层早已统一为 `wfcore.Provider` 接口（0001），消息层也已统一为 canonical `message.Message` + `Codec`（0101）。本 issue 实现 **一个** 统一 Provider 插件 `provider.goai`，底层复用 `github.com/zendev-sh/goai`（ADR 0004）覆盖 25+ 家厂商、13 个 wire family；不重写 wire/SSE/retry/usage，不为每家 provider 各开插件。`provider.openai-chat` 降级为旧配置名/兼容别名。
+> **Reuse-first (2026-12-20 重定范围)**：模型层早已统一为 `wfcore.Provider` 接口（0001），消息层也已统一为 canonical `message.Message` + `Codec`（0101）。本 issue 实现 **一个** 统一 Provider 插件 `provider.goai`，底层复用 `github.com/zendev-sh/goai`（ADR 0004）覆盖 25+ 家厂商、13 个 wire family；不重写 wire/SSE/retry/usage，不为每家 provider 各开插件。`provider.openai-chat` 降级为旧配置名/兼容别名。
 
 ## 1. 背景与目标 (Problem)
 
@@ -125,4 +125,4 @@ model = "qiniu/conatus-free"
 - 风险：`qiniu/conatus-free` 是 free 模型，有全局限流（429）→ live 测试 env-gated + 重试 8 次；CI 不跑。
 - 风险：某 provider 有 goai 覆盖不了的特殊协议 → 另开 `provider.<vendor>` 插件 issue（`depends-on` 0001，`blocks` 视需要），不在本 issue 重写。
 - 回滚：`disable=["provider.goai"]` 后引擎无 provider 可跑；`wf doctor` 报缺 provider。`provider.openai-chat` 作为旧配置别名保留一个周期。
-- 进度（2026-12-21）：AC-01..05 已 ✅（fake SSE + live `qiniu/conatus-free`）；AC-06 的 `wf config dump`/凭据落盘属于 0002/0505，暂留 ⬜，因此状态 `in-progress`。
+- 进度（2026-12-20）：AC-01..05 已 ✅（fake SSE + live `qiniu/conatus-free`）；AC-06 的 `wf config dump`/凭据落盘属于 0002/0505，暂留 ⬜，因此状态 `in-progress`。
