@@ -1,0 +1,53 @@
+# Scorecard status — 2026-12-20
+
+The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
+green only when every criterion in it is green. This ledger records the current evidence and the
+blocker for each red row. Counts: **5 green, 2 partial, 37 red; 0/9 dimensions green.**
+
+Legend: green = named test/benchmark evidence; partial = mechanism exists but a criterion component
+is missing; red = not implemented or not measured.
+
+| Dimension | Green | Partial | Red | Blocked by |
+|---|---:|---:|---:|---|
+| D1 context correctness | 1 | 0 | 4 | 0105 (D1.1), 0202 (D1.3/1.4), 0503 (D1.5) |
+| D2 turn engine | 0 | 0 | 5 | 0102 |
+| D3 tools/context | 0 | 0 | 5 | 0301–0308 |
+| D4 reliability | 0 | 1 | 3 | 0105 (D4.2), 0202 (D4.3), 0901 (D4.4) |
+| D5 performance | 2 | 0 | 3 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4), 0401 (D5.5) |
+| D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
+| D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
+| D8 interop | 0 | 0 | 6 | 0701/0702/0603/0401/0004 |
+| D9 engineering | 1 | 0 | 4 | 0901 (D9.1/D9.2), 1001 (D9.4), 1002 full (D9.5) |
+
+## Green evidence
+
+| Criterion | Evidence |
+|---|---|
+| D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
+| D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
+| D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
+| D7.2 graph before first token | `tests/wfcore` deterministic manifest/golden; `wf plugins graph --json` |
+| D9.3 citations resolve | `scripts/check-docs.sh` 725 citations OK |
+
+## Partial
+
+| Criterion | What is missing |
+|---|---|
+| D4.1 retry classification | goai does retry; our provider maps quota/5xx and tests them, but no jitter/latency budget assertion yet |
+| D6.5 supply chain | compile-time registry + no dynamic loading; the audited built-in set still has only `core.registry` + `provider.goai` |
+
+## Why the current part is not SOTA
+
+- 0103 `provider.goai`: AC-01..05 are green; **AC-06 (config dump / credentials)** is blocked by
+  0002/0505. D5.3/D5.4/D5.5 need token meter, turn engine/session, and subagent runtime.
+- 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs 0102/0105/0401;
+  **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.
+- Real cross-harness comparison: `grok` binary is available; `pi`/`claude`/`codex` are not built here.
+  The result records them as `skipped` with a reason (AC-1002-6).
+- Real 13-family live proof: only `qiniu/conatus-free` credentials are available. Other families can
+  be covered with fake SSE fixtures; live coverage needs provider keys.
+
+## Measurement rule
+
+A release is SOTA only when all 44 rows are green and each "beats" claim points to an existing
+`benchmarks/results/*.json`. Partial work is recorded here, never promoted to green by prose.
