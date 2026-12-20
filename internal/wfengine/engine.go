@@ -36,6 +36,20 @@ type Event struct {
 // EventSink receives engine events (0104 will adapt this to the typed bus).
 type EventSink interface{ Emit(Event) }
 
+// State is the explicit per-run state (0102 §3).
+type State string
+
+const (
+	StateIdle        State = "idle"
+	StateTurnStart   State = "turn_start"
+	StateRequest     State = "request"
+	StateToolBatch   State = "tool_batch"
+	StateTurnEnd     State = "turn_end"
+	StateFollowUp    State = "follow_up"
+	StateInterrupted State = "interrupted"
+	StatePaused      State = "paused"
+)
+
 type noopSink struct{}
 
 func (noopSink) Emit(Event) {}
@@ -97,6 +111,7 @@ type Engine struct {
 
 type runState struct {
 	mu          sync.Mutex
+	state       State
 	steer       []message.Message
 	follow      []message.Message
 	interrupted bool
@@ -154,7 +169,7 @@ func (e *Engine) runFor(chain wfcore.ChainID) *runState {
 	defer e.mu.Unlock()
 	r := e.runs[chain]
 	if r == nil {
-		r = &runState{guard: map[string]int{}}
+		r = &runState{state: StateIdle, guard: map[string]int{}}
 		e.runs[chain] = r
 	}
 	return r
@@ -195,11 +210,13 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 	}
 
 	for turnNo := 0; turnNo < maxTurns; turnNo++ {
+		r.transition(StateTurnStart)
 		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})
 		step := 0
 		follow := false
 		for {
 			step++
+			r.transition(StateRequest)
 			e.emit(Event{Type: EventStepStarted, Chain: chain, Generation: gen, Step: step})
 			assistant, calls, err := e.request(runCtx, cx, msgs, gen)
 			if err != nil {
@@ -215,25 +232,32 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				msgs = append(msgs, c)
 			}
 			if len(calls) == 0 {
+				r.transition(StateTurnEnd)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
 					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
 				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
+					r.transition(StateFollowUp)
 					msgs = append(msgs, setGeneration(fups, gen)...)
 					gen++
 					follow = true
 					break
 				}
+				r.transition(StateIdle)
 				return exit(chain, gen, wfcore.ExitStop), nil
 			}
 
+			r.transition(StateToolBatch)
 			results, interrupted := e.runTools(runCtx, gen, calls)
+			r.transition(StateTurnEnd)
 			msgs = append(msgs, results...)
 			if interrupted {
+				r.transition(StateInterrupted)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
 					Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
 				return exit(chain, gen, wfcore.ExitInterrupted), nil
 			}
 			if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
+				r.transition(StatePaused)
 				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
 				return exit(chain, gen, reason.Kind), nil
@@ -398,6 +422,12 @@ func setGeneration(items []message.Message, gen message.Generation) []message.Me
 	return out
 }
 
+func (r *runState) transition(to State) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.state = to
+}
+
 func (r *runState) wasInterrupted() bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -466,6 +496,7 @@ func (e *Engine) Interrupt(_ context.Context, chain wfcore.ChainID, cause wfcore
 	}
 	r.mu.Lock()
 	r.interrupted = true
+	r.state = StateInterrupted
 	r.cause = cause
 	cancel := r.cancel
 	r.mu.Unlock()
