@@ -1,5 +1,8 @@
 # Backlog — one plugin, one issue
 
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 44 open issues (created 2026-12-20).
+> Issue numbers on GitHub correspond 1:1 to the file ids here (issue #1 = `0001`, … #44 = `1002`).
+
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
 per issue; milestone gates are in `docs/008-roadmap.md`; the "done" bar is `docs/006-sota-scorecard.md`.
 
