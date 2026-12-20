@@ -57,7 +57,7 @@ For any task, read its issue (`issues/NNNN-*.md`) — the issue is the spec.
 2. Every claim about a reference implementation cites `refs/<repo>/<path>:<line>` (refs fetched by
    `./refs/clone.sh`, pinned in `refs/LOCK.json`); if you cannot verify, mark `[unverified]` and
    state what you read.
-3. Every change: add a `CHANGELOG.md` `[Unreleased]` entry; write an ADR when a decision changes.
+3. Every change: prepend a `WORKLOG.md` entry (what the AI did: where / did / verified / next; `docs/004`); write an ADR when a decision changes.
 4. Before commit run: `gofmt -l .` (must be empty), `go vet ./...`, `golangci-lint run`,
    `go test -race ./...`, `./scripts/check-issues.sh`, `./scripts/check-docs.sh`,
    `./scripts/check-file-size.sh`.

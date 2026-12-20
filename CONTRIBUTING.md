@@ -3,7 +3,7 @@
 > Coding agents: read `AGENTS.md` first (hard constraints). Humans: also `docs/009` (reuse-first, file size, specs).
 
 `wonderful` is developed **spec-driven and issue-first**. No behavior lands without an issue, a
-spec, tests, and a changelog entry. The rules below are enforced by CI and review.
+spec, tests, and a worklog entry. The rules below are enforced by CI and review.
 
 ## Ground rules
 
@@ -16,14 +16,14 @@ spec, tests, and a changelog entry. The rules below are enforced by CI and revie
    (see issue for `workflow`).
 4. **Traceability.** Design claims cite `refs/<repo>/<path>:<line>` at the pinned SHA, or a URL.
    Unverified claims are marked `[unverified]`.
-5. **Changelog on every change.** Add an `## [Unreleased]` entry per `CHANGELOG.md` rules.
+5. **Worklog on every change.** Prepend one `WORKLOG.md` entry per session: where / did / verified / next (see `docs/004`).
 6. **Tests are part of the definition of done.** A plugin is not "done" until its acceptance
    criteria (`AC-*`) pass in CI. "basically done" is not a state.
 
 ## Workflow
 
 ```
-issue (spec) ─► branch ─► PR (impl + tests + changelog) ─► CI gates ─► review ─► merge
+issue (spec) ─► branch ─► PR (impl + tests + worklog) ─► CI gates ─► review ─► merge
 ```
 
 - Branch names: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`.

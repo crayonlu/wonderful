@@ -13,7 +13,8 @@ wonderful is built spec-first. The **issue is the spec**. Code is an implementat
 | SOTA scorecard | Binding "done" definition per dimension | `docs/006` |
 | Plugin issue | Binding spec for one plugin (design + AC + tests + sources) | `issues/NNNN-*.md` |
 | ADR | Binding decision record (why X, not Y) | `docs/adr/` |
-| Changelog | User-visible record of change | `CHANGELOG.md` |
+| Worklog | AI activity log — what an AI did, where, verified, next (not a release changelog) | `WORKLOG.md` |
+| Release notes | release-only, optional; separate from the worklog | `RELEASE_NOTES.md` |
 
 Precedence when documents conflict: **ADR > docs/00x > issue > code comment**. An issue may tighten
 a doc but may not contradict a doc without a new ADR.
@@ -57,7 +58,7 @@ An issue may move to `done` only when:
       deferred AC, which keeps the parent issue `in-progress`).
 - [ ] The plugin passes its capability-interface conformance suite (`docs/003-plugin-abi.md`).
 - [ ] `wf plugins graph` shows it registers cleanly and toggles on/off without affecting others.
-- [ ] Changelog `[Unreleased]` entry added.
+- [ ] `WORKLOG.md` entry added (what the AI did: where / did / verified / next).
 - [ ] The issue file itself is updated (AC status, any design deltas discovered during impl).
 - [ ] Reviewer confirms the "Why SOTA" claim is backed by the cited evidence / benchmark.
 
@@ -68,13 +69,21 @@ An issue may move to `done` only when:
   issue, updated), test evidence (commands + result), and a risk/rollback line.
 - A PR that changes a public contract edits the issue file in the same PR. Contract and code never
   drift in separate PRs.
-- Squash-merge; the squash message is the changelog source of truth.
+- Squash-merge; the commit message describes the change (no changelog artifact is derived from it).
 
-## Changelog protocol
+## Worklog protocol — what the AI did (not release notes)
 
-- Every PR adds a bullet under `## [Unreleased]` in the correct group (Added/Changed/Fixed/Removed/
-  Security). Breaking changes get a `### Changed` entry starting with **BREAKING:**.
-- On release, `[Unreleased]` is cut to a versioned section; the version is bumped per SemVer.
+`WORKLOG.md` is an **append-only log of AI work**, not a release changelog. It exists so work can
+be resumed across machines and directories: a fresh agent reads the top entries and knows what was
+already done, where, and what is next.
+
+- Every agent session that changes the repo prepends one entry (newest first):
+  `## <UTC time> — <agent/model> — <one-line>` then `Where: <dir> · <branch> · <short sha>`,
+  `Did:`, `Verified:`, `Next:`.
+- Append only; never rewrite old entries. One short entry per session — details live in the issue,
+  ADR or PR.
+- No versions, no `[Unreleased]` sections, no SemVer. Release notes (if ever needed) are a separate
+  artifact: `RELEASE_NOTES.md`.
 
 ## Traceability protocol
 

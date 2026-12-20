@@ -83,7 +83,7 @@ go run ./cmd/wf --version
 
 ## Contributing
 
-Spec-driven, issue-first, changelog-on-every-change. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
+Spec-driven, issue-first, worklog-on-every-change. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
 [`docs/004-spec-driven-development.md`](docs/004-spec-driven-development.md).
 
 ## License

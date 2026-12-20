@@ -14,9 +14,9 @@
 
 ## 1. 背景与目标
 
-wonderful 的价值主张之一是"单个静态 Go 二进制、无 Node 运行时、快冷启动"，供 CI/脚本/另一个 agent 直接驱动（`docs/000-vision.md`）。若发布物不可复现、依赖浮动工具链、二进制动态链接 libc、或没有校验和/签名，那么"单静态二进制"只是口号，"可复现"更无从谈起。发布工程把这条承诺**固化为可机械验证的产物**：固定工具链、静态链接、可复现构建、签名与校验和、版本与 changelog 切版。
+wonderful 的价值主张之一是"单个静态 Go 二进制、无 Node 运行时、快冷启动"，供 CI/脚本/另一个 agent 直接驱动（`docs/000-vision.md`）。若发布物不可复现、依赖浮动工具链、二进制动态链接 libc、或没有校验和/签名，那么"单静态二进制"只是口号，"可复现"更无从谈起。发布工程把这条承诺**固化为可机械验证的产物**：固定工具链、静态链接、可复现构建、签名与校验和、版本与 release notes 切版。
 
-目标：`go.mod` 的 `go 1.27` / `toolchain` 行固定工具链（`go env -w GOTOOLCHAIN=local`）；`CGO_ENABLED=0 go build` 产出单静态二进制；同输入可复现同字节；发布带 sha256 校验和与签名；版本号与 CHANGELOG 按切版流程更新。
+目标：`go.mod` 的 `go 1.27` / `toolchain` 行固定工具链（`go env -w GOTOOLCHAIN=local`）；`CGO_ENABLED=0 go build` 产出单静态二进制；同输入可复现同字节；发布带 sha256 校验和与签名；版本号与 RELEASE_NOTES 按切版流程更新。
 
 ## 2. 参考实现剖析
 
@@ -34,7 +34,7 @@ wonderful 的价值主张之一是"单个静态 Go 二进制、无 Node 运行�
 - **单静态二进制**：统一 `CGO_ENABLED=0 go build` 产出纯 Go 静态二进制（Linux 用 `GOOS=linux GOARCH=amd64`；macOS 无外部 `.dylib`）。发布后 `file`/`ldd` 断言"statically linked"或"no dynamic deps"。
 - **可复现构建**：`CGO_ENABLED=0 GOFLAGS=-mod=readonly go build -trimpath -buildvcs=false -ldflags="-s -w -buildid="`（依赖由 `go.mod`/`go.sum` 锁定）+ `SOURCE_DATE_EPOCH` 固定时间戳；可选 `goreleaser` 统一多平台矩阵与校验和；两次独立构建产物 sha256 相同。
 - **签名与校验和**：每个产物产出 `SHA256SUMS` 与 `minisign` 签名；安装脚本/CI 用公钥校验后才安装。
-- **切版**：`version` 由 `-ldflags -X` 注入（源出 `internal/version`），`CHANGELOG.md` 增段，`git tag vX.Y.Z`，发布物名带版本与 GOOS/GOARCH 平台对。
+- **切版**：`version` 由 `-ldflags -X` 注入（源出 `internal/version`），`RELEASE_NOTES.md` 增段，`git tag vX.Y.Z`，发布物名带版本与 GOOS/GOARCH 平台对。
 - 相对参考更强：grok 未公开"可复现 + 静态 + 签名"的完整链路；wonderful 把这三者做成 release 的硬门禁。
 
 ## 4. 接口与契约
@@ -66,13 +66,13 @@ minisign -Sm dist/wf-<version>-linux-amd64
 
 ## 5. 验证方法
 
-CI 中"构建两次、比对哈希"证可复现；`file dist/wf` 断言静态链接；`ldd`（Linux）断言"not a dynamic executable"；用公钥 verify 签名；用 `git describe --tags --exact-match` 断言 tag 与构建版本（`internal/version` / `-ldflags -X`）一致；`CHANGELOG.md` 断言含该版本段。
+CI 中"构建两次、比对哈希"证可复现；`file dist/wf` 断言静态链接；`ldd`（Linux）断言"not a dynamic executable"；用公钥 verify 签名；用 `git describe --tags --exact-match` 断言 tag 与构建版本（`internal/version` / `-ldflags -X`）一致；`RELEASE_NOTES.md` 断言含该版本段。
 
 ## 6. 测试方案
 
 - L1 配置断言：`toolchain_channel_is_pinned`、`release_profile_is_reproducible`。
 - L4 构建 e2e：`release_build_is_locked`、`release_binary_is_static`、`release_reproducible_double_build`。
-- L4 制品：`release_checksums_present`、`release_signature_verifies`、`release_tag_matches_version`、`release_changelog_has_section`。
+- L4 制品：`release_checksums_present`、`release_signature_verifies`、`release_tag_matches_version`、`release_notes_has_section`。
 
 ## 7. 验收标准
 
@@ -82,7 +82,7 @@ CI 中"构建两次、比对哈希"证可复现；`file dist/wf` 断言静态链
 | AC-1001-2 | 发布二进制为静态链接（Linux `ldd` 无动态依赖 / 无外部 `.dylib`） | `release::test_binary_is_static` | ⬜ |
 | AC-1001-3 | `-mod=readonly` 构建成功，且两次独立构建 sha256 相同（可复现） | `release::test_reproducible_double_build` | ⬜ |
 | AC-1001-4 | 每个产物附带 `SHA256SUMS` 与可 verify 的 minisign 签名 | `release::test_checksums_and_signature` | ⬜ |
-| AC-1001-5 | `git tag` 与构建版本（`internal/version`）一致，`CHANGELOG.md` 含该版本段 | `release::test_tag_and_changelog` | ⬜ |
+| AC-1001-5 | `git tag` 与构建版本（`internal/version`）一致，`RELEASE_NOTES.md` 含该版本段 | `release::test_tag_and_release_notes` | ⬜ |
 
 ## 8. 为什么这是 SOTA
 

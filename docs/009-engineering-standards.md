@@ -64,7 +64,7 @@ start with `// Code generated ... DO NOT EDIT.` and be listed in `scripts/file-s
 ## 4. Change discipline
 
 - Every change starts with an issue; the issue is the spec (`docs/004-spec-driven-development.md`).
-- Contract change: issue file + code + tests + `CHANGELOG.md [Unreleased]` in the same PR.
+- Contract change: issue file + code + tests + a `WORKLOG.md` entry in the same PR.
 - New dependency/library: write the library ADR first; CI rejects dependencies without an ADR.
 - Large change (cross-package, interface change, event schema change): ADR first.
 - Any behaviour tied to a `docs/006` SOTA criterion needs an AC and a named test.

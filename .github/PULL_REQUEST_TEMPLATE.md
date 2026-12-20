@@ -28,7 +28,7 @@ $ go test ./...   # paste the relevant lines
 
 ## Checklist
 
-- [ ] Changelog `[Unreleased]` entry added
+- [ ] `WORKLOG.md` entry added (what the AI did: where / did / verified / next)
 - [ ] Issue file updated (AC status / design deltas)
 - [ ] Plugin registered via inventory and toggle-gated; no privileged-core shortcut
 - [ ] `gofmt -l .` empty, `go vet ./...`, `go test -race ./...` pass
