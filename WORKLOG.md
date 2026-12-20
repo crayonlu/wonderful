@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Review & harden 0001 core.registry
+## 2026-12-20 — Grok — Sync #1 to done; next issue chosen: 0101 core.message
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: created `status:done` label; #1 label proposed→done, state CLOSED (completed), title fix; #40 title drift fixed; roadmap marks 0001 DONE. Next: 0101 core.message (depends only 0001; blocks 5); alternates: 0002, 0901 (parallel).
+- Verified: gh issue view #1 closed with status:done; checks OK.
+- Next: implement issue 0101 core.message.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: manifest deep-copy (no shared slices), one registry snapshot per resolve, shared per-Running service registry so PluginCtx.Provide/Get cross plugin boundaries (the injection seam was broken), added 16 hardening tests (all capability gates both ways, ctx identity, shutdown order/idempotent, disable/kernel rules, preset errors, duplicate Register, manifest immutability); updated issue 0001 + docs/003 for RequiresOptional/Default.
 - Verified: go test -race ./... 39 subtests, coverage 78.6% -> 85.7%; go vet/gofmt/check-issues/check-docs/check-file-size OK.
