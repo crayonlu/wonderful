@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-21 — Grok — Rescope 0103 from provider.openai-chat to provider.goai (unified)
+## 2026-12-21 — Grok — Implement provider.goai (unified Provider)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: built `internal/wfprovider` (one Provider plugin over goai; `provider.LanguageModel`; canonical ↔ goai mapping; WF2xxx error mapping; catalog + retired WF2005; `wf models --json`); linked via `internal/plugins/all` + cmd/wf; enriched wfcore Request/Delta/Usage; tests under tests/wfprovider (fake SSE, retry/quota, unknown wire/model, wire/model match, retired, usage, live qiniu).
+- Verified: go test -race ./... 66 passed/15 packages; live provider test passed against qiniu/conatus-free; go vet/gofmt/check-issues(43)/check-docs(725)/check-file-size OK.
+- Next: AC-06 (config/credentials) with 0002/0505; then 0102 turn engine.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: rewrote `issues/0103` as `provider.goai`（一个统一 Provider，底层 goai 覆盖 13 wire family / 25+ 厂商；`provider.openai-chat` 降为旧配置别名）；同步更新 `issues/index.md`、`docs/002-architecture.md`、`docs/003-plugin-abi.md`、`docs/008-roadmap.md`、`docs/012-library-decisions.md`，以及 0001/0002/0301/0505 的交叉引用；删除旧 0103 文件。
 - Verified: check-issues(43)/check-docs(725)/check-file-size OK；尚无代码实现。

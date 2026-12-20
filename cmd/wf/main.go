@@ -7,6 +7,7 @@ package main
 import (
 	"os"
 
+	_ "github.com/crayonlu/wonderful/internal/plugins/all"
 	"github.com/crayonlu/wonderful/internal/wfcli"
 )
 

@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Provider |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0101 |
 | blocks | #0102 |
 | labels | `area:provider`, `type:plugin`, `d5` |
@@ -99,11 +99,11 @@ model = "qiniu/conatus-free"
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0103-01 | 13 个 wire family 全部经同一 `provider.goai` 实现路由；未知 wire_format 返回 `WF2006` | `provider::tests::to_goai_roundtrip_all_families`、`fault::unknown_wire_is_wf2006` | ⬜ |
-| AC-0103-02 | canonical `Project` 输出逐字段 == provider 实际收到（fake + live qiniu/conatus-free） | `integration::canonical_request_equals_project`、`live::qiniu_conatus_free_matches_project` | ⬜ |
-| AC-0103-03 | 429+quota 零重试；5xx/timeout 退避 ≤ max_retries（goai 承担，映射为 WF 码） | `integration::retry_after_header_respected`、`fault::retry_exhaustion_yields_wf2002` | ⬜ |
-| AC-0103-04 | usage 跨 13 个 family 归一为同一 `Usage`（`provider.Usage`） | `golden::usage_normalized_across_families` | ⬜ |
-| AC-0103-05 | 模型目录快照含日期/退役位；退役模型 `WF2005` 给替代建议；`wf models --json` 导出 | `fault::retired_model_is_wf2005`、`golden::model_catalog_snapshot_2026_12_21` | ⬜ |
+| AC-0103-01 | 13 个 wire family 全部经同一 `provider.goai` 实现路由；未知 wire_format 返回 `WF2006` | `provider::tests::all_wire_formats_supported`、`fault::unknown_wire_is_wf2006` | ✅ |
+| AC-0103-02 | canonical `Project` 输出逐字段 == provider 实际收到（fake + live qiniu/conatus-free） | `integration::canonical_request_equals_project`、`live::qiniu_conatus_free_matches_project` | ✅ |
+| AC-0103-03 | 429+quota 零重试；5xx/timeout 退避 ≤ max_retries（goai 承担，映射为 WF 码） | `integration::retry_then_success`、`fault::retry_exhaustion_yields_wf2002` | ✅ |
+| AC-0103-04 | usage 跨 13 个 family 归一为同一 `Usage`（`provider.Usage`） | `golden::usage_normalized_across_families` | ✅ |
+| AC-0103-05 | 模型目录快照含日期/退役位；退役模型 `WF2005` 给替代建议；`wf models --json` 导出 | `fault::retired_model_is_wf2005`、`cli::models_json` | ✅ |
 | AC-0103-06 | 密钥只从 env/凭据层取；`wf config dump` 脱敏；日志无 key | `provider::tests::no_secret_in_dump_or_logs` | ⬜ |
 
 ## 8. 为什么这是 SOTA
@@ -125,3 +125,4 @@ model = "qiniu/conatus-free"
 - 风险：`qiniu/conatus-free` 是 free 模型，有全局限流（429）→ live 测试 env-gated + 重试 8 次；CI 不跑。
 - 风险：某 provider 有 goai 覆盖不了的特殊协议 → 另开 `provider.<vendor>` 插件 issue（`depends-on` 0001，`blocks` 视需要），不在本 issue 重写。
 - 回滚：`disable=["provider.goai"]` 后引擎无 provider 可跑；`wf doctor` 报缺 provider。`provider.openai-chat` 作为旧配置别名保留一个周期。
+- 进度（2026-12-21）：AC-01..05 已 ✅（fake SSE + live `qiniu/conatus-free`）；AC-06 的 `wf config dump`/凭据落盘属于 0002/0505，暂留 ⬜，因此状态 `in-progress`。

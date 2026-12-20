@@ -35,11 +35,33 @@ type Provider interface {
 
 // Request is a model request sent to a Provider.
 type Request struct {
-	Model string
+	Model           string
+	WireFormat      message.WireFormat
+	Messages        []message.Message
+	System          []byte
+	MaxRetries      int
+	MaxOutputTokens int
+	ReasoningEffort string
+}
+
+// Usage is the normalized provider usage across all wire families.
+type Usage struct {
+	InputTokens      int
+	OutputTokens     int
+	TotalTokens      int
+	ReasoningTokens  int
+	CacheReadTokens  int
+	CacheWriteTokens int
 }
 
 // Delta is one streamed chunk.
-type Delta struct{ Text string }
+type Delta struct {
+	Text         string
+	Reasoning    string
+	ToolCall     *message.ItemToolCall
+	FinishReason message.StopReason
+	Usage        *Usage
+}
 
 // Stream yields model deltas.
 type Stream interface {

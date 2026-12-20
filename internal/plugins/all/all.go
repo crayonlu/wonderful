@@ -1,0 +1,8 @@
+// Package all links every built-in plugin package into the binary. cmd/wf imports
+// this package for its side effects; a plugin that is not listed here is not in
+// the compiled registry.
+package all
+
+import (
+	_ "github.com/crayonlu/wonderful/internal/wfprovider"
+)

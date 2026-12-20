@@ -25,6 +25,13 @@ const (
 	WF4004 WFCode = "WF4004" // message: stale generation delta
 
 	WF7001 WFCode = "WF7001" // session replay cannot reproduce the recorded plugin graph
+
+	WF2001 WFCode = "WF2001" // provider: quota/billing fail-fast
+	WF2002 WFCode = "WF2002" // provider: retry exhausted
+	WF2003 WFCode = "WF2003" // provider: tool-argument repair rejected
+	WF2004 WFCode = "WF2004" // provider: bad SSE frame over threshold
+	WF2005 WFCode = "WF2005" // provider: retired model
+	WF2006 WFCode = "WF2006" // provider: unknown wire format / provider
 )
 
 // WFError is a typed, actionable error with a stable code.
