@@ -36,6 +36,7 @@ issue (spec) ─► branch ─► PR (impl + tests + worklog) ─► CI gates �
 - `gofmt -l .` (must be empty), `go vet ./...`, `golangci-lint run`, `go test -race ./...`.
 - `CGO_ENABLED=0 go build ./cmd/wf` produces a single static binary (no cgo, no dynamic deps).
 - Every `AC-*` in a touched issue must have a named test (or `t.Skip` with a tracking TODO).
+- Tests live in the top-level `tests/` tree (mirrors packages); never co-locate `*_test.go` in source dirs.
 - Docs link check (`scripts/check-docs.sh`).
 - Coverage ratchet on `core` packages (see `docs/005-testing-and-verification.md`).
 

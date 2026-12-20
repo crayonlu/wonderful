@@ -43,8 +43,7 @@ new dependency requires an ADR.
 - Errors: library code returns `(T, error)`; no `panic` for control flow; every error carries a
   stable `WFxxxx` code (`WFError`) and `errors.Is/As`-discriminable.
 - No commented-out dead code, no "TODO later" (file an issue), no duplicate types, no half branches.
-- Tests in the same package (`*_test.go`), test name = the name in the AC verification column.
-  `go test -race ./...` is a CI gate.
+- **Tests live in a dedicated top-level `tests/` tree** that mirrors the package tree (e.g. `tests/wfcore/registry_test.go`, `tests/wfcli/plugins_test.go`); never co-locate `*_test.go` in source directories. Test name = the name in the AC verification column. `go test -race ./...` is a CI gate.
 - Before commit: `gofmt -l .` (must be empty), `go vet ./...`, `golangci-lint run`,
   `go test -race ./...`.
 

@@ -1,16 +1,15 @@
 // wf — the wonderful harness entry point.
 //
-// This is a bootstrap stub. The real CLI, plugin registry, and turn engine are
-// specified under docs/ and tracked as issues under issues/. Keeping a
-// compilable binary here ensures CI has a build target from commit one.
+// This is the bootstrap CLI. The plugin registry lives in internal/wfcore;
+// capability plugins and the turn engine are tracked as issues under issues/.
 package main
 
 import (
-	"fmt"
+	"os"
 
-	"github.com/crayonlu/wonderful/internal/wf"
+	"github.com/crayonlu/wonderful/internal/wfcli"
 )
 
 func main() {
-	fmt.Printf("wonderful %s — bootstrap stub. See docs/ and issues/.\n", wf.Version)
+	os.Exit(wfcli.Run(os.Args[1:], os.Stdout, os.Stderr))
 }

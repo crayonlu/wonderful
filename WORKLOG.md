@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Clarify first development issue: 0001 core.registry
+## 2026-12-20 — Grok — Implement issue 0001 core.registry (foundation)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: built internal/wfcore plugin registry (Plugin/PluginMeta/PluginKind/CapabilityMask, package-init `Register`, NewResolvedGraph, GraphManifest, Instantiate rollback, capability gating WF1007), conformance suites (internal/wfcore/conformance), wfcli `wf plugins list|graph|check|diff`, wfsession graph header/replay guard WF7001; tests live in tests/{wfcore,wfcli,wfsession}; docs/009 + AGENTS: tests must be in top-level tests/ tree.
+- Verified: go test -race ./... (22+ tests), go vet, gofmt, check-issues/check-docs/check-file-size all OK.
+- Next: issue 0101 core.message (message model & invariants).
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: answer the ordering question; fixed the M1 Next pointer in WORKLOG (0001 is the zero-dep root; 0004 depends on 0102+0105 and is not first).
 - Verified: check-issues / check-docs / check-file-size OK.

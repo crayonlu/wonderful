@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Kernel（不属于任何能力 trait；承载 inventory、依赖解算与生命周期调度） |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | 0002, 0003, 0101, 0102, 0104 |
 | labels | `area:kernel`, `type:plugin`, `priority:P0`, `status:proposed` |
@@ -222,7 +222,7 @@ background   = true
 要证明的：G1 registry 覆盖完整、G2 依赖/冲突/环/未知 id 全部硬失败、G3 图确定性、G4 未声明能力不能获得、
 G5 init 失败有回滚、G6 每类能力 interface 的 conformance 可跑。全部用 `go test ./...`（L1/L2）+ 二进制 e2e（L4）：
 
-- 用测试专用的 registry 注册假插件（`*_test.go` 的 `init()` 调用 `wfcore.Register`），构造 `A→B→C` 依赖链、
+- 用测试专用的 registry 注册假插件（`tests/` 的 helper 调用 `wfcore.Register`），构造 `A→B→C` 依赖链、
   缺依赖、未知 id、两 Provider 冲突、环、abi 不符、特征越权等夹具，断言错误码与提示。
 - `ResolvedGraph.Manifest()` 序列化两次、以及打乱 `enable` 数组顺序后比较字节相等。
 - `Instantiate` 失败路径用 `Shutdown` 探针插件断言已 init 的插件都收到 `Shutdown` 调用（Go 无析构器，回滚必须显式调用）。
@@ -230,7 +230,7 @@ G5 init 失败有回滚、G6 每类能力 interface 的 conformance 可跑。全
 
 ## 6. 测试方案 (Test plan)
 
-按层列（`internal/wfcore/registry_*_test.go`、`internal/wftestkit`）：
+按层列（`tests/wfcore/registry_*_test.go`、`tests/wftestkit`）：
 
 **L1 单元**
 - `registry::tests::inventory_collects_without_io`
@@ -268,16 +268,16 @@ G5 init 失败有回滚、G6 每类能力 interface 的 conformance 可跑。全
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 任意未在 registry/已编译 preset 表中的 enabled id，`NewResolvedGraph` 返回 `WF1001` 错误（`unknown_plugin`）且 `wf plugins check` 退出码 1、stderr 含 `WF1001` | `plugins_cli::tests::unknown_enabled_is_exit_1_with_wf1001` | ⬜ |
-| AC-2 | 任一 enabled 插件的 `Requires` 未全部 enabled 时返回 `WF1002` 且消息列出缺失 id 与 `wf plugins list` 提示；`requires_optional` 缺失不报错并出现在 manifest `missing_optional` | `registry::tests::missing_dependency_is_wf1002_and_suggests` | ⬜ |
-| AC-3 | `ResolvedGraph.Manifest()` 与 `wf plugins graph --json` 对同一 config 字节相等（与 golden 文件比较），与 `enable` 数组顺序无关 | `plugins_cli::tests::graph_json_matches_fixture` + `registry::prop::manifest_is_order_independent` | ⬜ |
-| AC-4 | 启动 `Instantiate` 前 `Manifest` 已冻结且 session header 写入 `GraphManifest`；replay 时 graph 不可复现返回 `WF7xxx` | `registry::tests::graph_freezes_before_first_token` + `session::tests::replay_refuses_unreproducible_graph` | ⬜ |
-| AC-5 | `Features` 未声明 `FS_WRITE` 的插件调用 `cx.FSWrite()` 返回 `WF1007`，不产生任何文件系统写；`PROC_SPAWN` 同理 | `registry::tests::capability_mask_denies_undeclared_feature` | ⬜ |
-| AC-6 | 第 k 个插件 `init` 失败时，前 k−1 个插件的 `Shutdown` 按逆序各被调用一次，其余无调用，最终错误为 `WF1006` | `registry::tests::init_failure_rolls_back_in_reverse_order` | ⬜ |
-| AC-7 | 依赖环返回 `WF1004` 且 `cycle` 列出环上 id；`ABI != PLUGIN_ABI` 返回 `WF1005` | `registry::tests::dependency_cycle_is_wf1004` + `registry::tests::conformance_requires_abi_match` | ⬜ |
-| AC-8 | `wf plugins list --json` 列出 registry 中每个 builtin 的 `id/version/kind/requires/features`，隐藏的测试专用（`*_test.go` 的 `init()`）假插件不出现在 release 构建 | `plugins_cli::tests::list_json_lists_all_builtins` | ⬜ |
-| AC-9 | 每类能力 interface 的 conformance 套件在本仓库至少被一个 mock 实现跑通（`go test ./internal/wfcore -run conformance` 全绿） | `registry::tests::conformance_requires_abi_match`（跑全部 suite） | ⬜ |
-| AC-10 | `wf plugins diff a.toml b.toml` 输出 added/removed/changed 三类且退出码 0；当两图相等时输出为空 | `plugins_cli::tests::diff_reports_added_and_removed` | ⬜ |
+| AC-1 | 任意未在 registry/已编译 preset 表中的 enabled id，`NewResolvedGraph` 返回 `WF1001` 错误（`unknown_plugin`）且 `wf plugins check` 退出码 1、stderr 含 `WF1001` | `plugins_cli::tests::unknown_enabled_is_exit_1_with_wf1001` | ✅ |
+| AC-2 | 任一 enabled 插件的 `Requires` 未全部 enabled 时返回 `WF1002` 且消息列出缺失 id 与 `wf plugins list` 提示；`requires_optional` 缺失不报错并出现在 manifest `missing_optional` | `registry::tests::missing_dependency_is_wf1002_and_suggests` | ✅ |
+| AC-3 | `ResolvedGraph.Manifest()` 与 `wf plugins graph --json` 对同一 config 字节相等（与 golden 文件比较），与 `enable` 数组顺序无关 | `plugins_cli::tests::graph_json_matches_fixture` + `registry::prop::manifest_is_order_independent` | ✅ |
+| AC-4 | 启动 `Instantiate` 前 `Manifest` 已冻结且 session header 写入 `GraphManifest`；replay 时 graph 不可复现返回 `WF7xxx` | `registry::tests::graph_freezes_before_first_token` + `session::tests::replay_refuses_unreproducible_graph` | ✅ |
+| AC-5 | `Features` 未声明 `FS_WRITE` 的插件调用 `cx.FSWrite()` 返回 `WF1007`，不产生任何文件系统写；`PROC_SPAWN` 同理 | `registry::tests::capability_mask_denies_undeclared_feature` | ✅ |
+| AC-6 | 第 k 个插件 `init` 失败时，前 k−1 个插件的 `Shutdown` 按逆序各被调用一次，其余无调用，最终错误为 `WF1006` | `registry::tests::init_failure_rolls_back_in_reverse_order` | ✅ |
+| AC-7 | 依赖环返回 `WF1004` 且 `cycle` 列出环上 id；`ABI != PLUGIN_ABI` 返回 `WF1005` | `registry::tests::dependency_cycle_is_wf1004` + `registry::tests::conformance_requires_abi_match` | ✅ |
+| AC-8 | `wf plugins list --json` 列出 registry 中每个 builtin 的 `id/version/kind/requires/features`，隐藏的测试专用（`*_test.go` 的 `init()`）假插件不出现在 release 构建 | `plugins_cli::tests::list_json_lists_all_builtins` | ✅ |
+| AC-9 | 每类能力 interface 的 conformance 套件在本仓库至少被一个 mock 实现跑通（`go test ./tests/wfcore -run TestConformance` 全绿） | `registry::tests::conformance_requires_abi_match`（跑全部 suite） | ✅ |
+| AC-10 | `wf plugins diff a.toml b.toml` 输出 added/removed/changed 三类且退出码 0；当两图相等时输出为空 | `plugins_cli::tests::diff_reports_added_and_removed` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 
@@ -315,8 +315,8 @@ G5 init 失败有回滚、G6 每类能力 interface 的 conformance 可跑。全
   registry 里就缺项，`inventory_collects_without_io` 会在 CI（L4）先失败。缓解：`cmd/wf` 通过 `internal/plugins/all`
   集中 blank import 所有内置插件包（见 `docs/003-plugin-abi.md`），并在 1001 的 release job 加
   `wf plugins list --json | jq 'length == N'` 断言；不依赖 linker flags。
-- **测试假插件污染**：`*_test.go` 的 `init()`（调用 `wfcore.Register`）只进入测试二进制而非 `wf`；
-  用 `*_test.go` 内的 fixture helper 约束，且 e2e 对 `wf` 二进制断言 `list` 只含真实 builtin。
+- **测试假插件污染**：`tests/` 的 helper（调用 `wfcore.Register`）只进入测试二进制而非 `wf`；
+  用 `tests/` 内的 fixture helper 约束，且 e2e 对 `wf` 二进制断言 `list` 只含真实 builtin。
 - **回滚**：`core.registry` 是 kernel，用户不能 disable（不可 disable 的 `Kernel` kind）；但其失败只发生在启动
   且无任何副作用（不写 session）。若需要临时绕过某插件：在 config 里 `disable = ["…"]`；若某插件 `init` 总失败，
   删掉其 `enable` 或换 preset。没有运行期降级路径，因此不存在"回滚到一半运行"的状态。

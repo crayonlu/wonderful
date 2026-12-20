@@ -1,0 +1,225 @@
+package wfcore
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// The capability interfaces below are intentionally small sketches at this stage.
+// They are the Go form of the plugin kinds in docs/002-architecture.md; their
+// behaviour is specified by the individual capability issues. Issue 0001 fixes
+// the names and the seam, not the full semantics.
+
+// TurnEngine runs one turn of the agent loop.
+type TurnEngine interface {
+	RunTurn(ctx context.Context, cx *TurnCtx) (*TurnOutcome, error)
+}
+
+// TurnCtx is the per-turn context passed to a TurnEngine.
+type TurnCtx struct {
+	SessionID string
+	TurnID    string
+}
+
+// TurnOutcome is what a TurnEngine returns when a turn ends.
+type TurnOutcome struct {
+	StopReason string
+}
+
+// Provider is one model wire adapter.
+type Provider interface {
+	Stream(ctx context.Context, req *Request) (Stream, error)
+}
+
+// Request is a model request sent to a Provider.
+type Request struct {
+	Model string
+}
+
+// Delta is one streamed chunk.
+type Delta struct{ Text string }
+
+// Stream yields model deltas.
+type Stream interface {
+	Next() (Delta, bool, error)
+}
+
+// SessionStore is the append-only session event log.
+type SessionStore interface {
+	Append(ev SessionEvent) (Seq, error)
+	Replay(from Seq) (*Projection, error)
+}
+
+// SessionEvent is one durable event.
+type SessionEvent struct{ Type string }
+
+// Seq is a session event sequence number.
+type Seq uint64
+
+// Projection is the validated conversation view rebuilt from a session log.
+type Projection struct{}
+
+// Tool is one model-callable tool.
+type Tool interface {
+	Schema() json.RawMessage
+	Invoke(ctx context.Context, args json.RawMessage) (*ToolResult, error)
+}
+
+// ToolResult is what a Tool returns to the model.
+type ToolResult struct {
+	Content string
+	IsError bool
+}
+
+// ContextEngine combines the context-window services: compaction, token metering
+// and prompt assembly.
+type ContextEngine interface {
+	Compactor
+	TokenMeter
+	PromptAssembler
+}
+
+// Compactor compresses conversation history.
+type Compactor interface {
+	Compact(ctx context.Context, req *CompactionRequest) (*CompactionResult, error)
+}
+
+// CompactionRequest is the input to a compaction.
+type CompactionRequest struct{ BudgetTokens int }
+
+// CompactionResult reports what a compaction retained.
+type CompactionResult struct{ Summary string }
+
+// TokenMeter estimates and accounts token usage.
+type TokenMeter interface{ Count(text string) int }
+
+// PromptAssembler assembles the system prompt.
+type PromptAssembler interface {
+	Assemble(ctx context.Context) (string, error)
+}
+
+// MemoryStore stores notes across sessions.
+type MemoryStore interface {
+	Search(ctx context.Context, q MemoryQuery) ([]MemoryHit, error)
+	Propose(ctx context.Context, m MemoryWrite) error
+}
+
+// MemoryQuery is a memory search query.
+type MemoryQuery struct{ Text string }
+
+// MemoryHit is one memory search result.
+type MemoryHit struct{ Text string }
+
+// MemoryWrite is a proposed memory write.
+type MemoryWrite struct{ Text string }
+
+// Hook observes lifecycle events and may veto a tool call.
+type Hook interface {
+	On(ctx context.Context, ev HookEvent) (HookOutcome, error)
+}
+
+// HookEvent is one lifecycle event delivered to hooks.
+type HookEvent struct{ Name string }
+
+// HookOutcome is a hook's decision.
+type HookOutcome struct {
+	Block        bool
+	UpdatedInput json.RawMessage
+}
+
+// Sandbox confines a command's filesystem and network access.
+type Sandbox interface {
+	Confine(ctx context.Context, spec SandboxSpec) error
+}
+
+// SandboxSpec is the confinement request.
+type SandboxSpec struct{ Command []string }
+
+// ApprovalPolicy decides whether an action may run.
+type ApprovalPolicy interface {
+	Decide(ctx context.Context, action Action) (Decision, error)
+}
+
+// Action is an action awaiting a policy decision.
+type Action struct{ Name string }
+
+// Decision is an approval decision.
+type Decision string
+
+// McpClient connects to an MCP server.
+type McpClient interface {
+	ListTools(ctx context.Context) ([]string, error)
+}
+
+// TelemetrySink records local telemetry spans.
+type TelemetrySink interface {
+	Record(ctx context.Context, e Span)
+}
+
+// Span is a telemetry span.
+type Span struct{ Name string }
+
+// SecretRedactor redacts secrets from text.
+type SecretRedactor interface{ Redact(s string) string }
+
+// SkillSource discovers SKILL.md definitions.
+type SkillSource interface {
+	Discover(ctx context.Context) ([]Skill, error)
+}
+
+// Skill is one discovered skill.
+type Skill struct{ Name string }
+
+// RewindStore checkpoints and restores session state.
+type RewindStore interface {
+	Checkpoint(ctx context.Context) error
+}
+
+// SubagentRuntime spawns and supervises subagents.
+type SubagentRuntime interface {
+	Spawn(ctx context.Context, req SpawnRequest) (SubagentID, error)
+}
+
+// SpawnRequest asks a subagent to run.
+type SpawnRequest struct{ Prompt string }
+
+// SubagentID identifies a subagent.
+type SubagentID string
+
+// WorkflowEngine runs a restricted-AST workflow.
+type WorkflowEngine interface {
+	Run(ctx context.Context, script string) (WorkflowResult, error)
+}
+
+// WorkflowResult is a workflow outcome.
+type WorkflowResult struct{ Value string }
+
+// Scheduler manages cron jobs and goals.
+type Scheduler interface {
+	Add(ctx context.Context, job Job) (JobID, error)
+}
+
+// Job is a scheduled job.
+type Job struct{ Name string }
+
+// JobID identifies a job.
+type JobID string
+
+// Interop exposes a non-interactive surface (SDK, ACP, headless).
+type Interop interface {
+	Serve(ctx context.Context) error
+}
+
+// ControlOp is the headless typed-operation interface (issue 0004).
+type ControlOp interface {
+	Spec() OpSpec
+	Invoke(ctx context.Context, args json.RawMessage) (any, error)
+}
+
+// OpSpec describes one control operation.
+type OpSpec struct {
+	ID string
+}
+
+// Kernel marks core.* plugins. Kernel plugins are always enabled and cannot be disabled.
+type Kernel interface{ isKernel() }

@@ -1,0 +1,44 @@
+// Package wfcli implements the `wf` command line (thin layer over wfcore).
+package wfcli
+
+import (
+	"fmt"
+	"io"
+
+	"github.com/crayonlu/wonderful/internal/wf"
+)
+
+// Run is the whole CLI. It returns the process exit code.
+func Run(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		usage(stdout)
+		return 0
+	}
+	switch args[0] {
+	case "plugins":
+		return runPlugins(args[1:], stdout, stderr)
+	case "version", "--version", "-v":
+		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
+		return 0
+	case "help", "--help", "-h":
+		usage(stdout)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "wf: unknown command %q\n\n", args[0])
+		usage(stderr)
+		return 2
+	}
+}
+
+func usage(w io.Writer) {
+	fmt.Fprint(w, `wf — wonderful headless harness (pre-development stub)
+
+Usage:
+  wf plugins list [--json]
+  wf plugins graph --json [--config FILE]
+  wf plugins check FILE
+  wf plugins diff FILE_A FILE_B
+  wf version
+
+`)
+}

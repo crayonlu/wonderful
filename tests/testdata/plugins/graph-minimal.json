@@ -1,0 +1,1 @@
+{"schema":"wf.plugins.v1","abi":1,"preset":"minimal","nodes":[{"id":"core.registry","version":"0.0.0","kind":"kernel","requires":[],"features":[],"layer":0}],"edges":[],"missing_optional":[]}
