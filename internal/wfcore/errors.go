@@ -18,6 +18,11 @@ const (
 	WF1006 WFCode = "WF1006" // plugin init failed
 	WF1007 WFCode = "WF1007" // capability denied
 
+	WF4001 WFCode = "WF4001" // message: unpaired tool call
+	WF4002 WFCode = "WF4002" // message: duplicate/orphan tool result id
+	WF4003 WFCode = "WF4003" // message: system prefix bytes drift
+	WF4004 WFCode = "WF4004" // message: stale generation delta
+
 	WF7001 WFCode = "WF7001" // session replay cannot reproduce the recorded plugin graph
 )
 

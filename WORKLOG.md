@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Sync #1 to done; next issue chosen: 0101 core.message
+## 2026-12-20 — Grok — Implement issue 0101 core.message (canonical message model)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: new internal/wfcore/message package: canonical Message/Item sum type, SystemPrompt frozen bytes, TurnBuilder (pairing; WF4001), ValidateTurn/IsPaired, Project (pure; never drops), Generation validation (WF4004), Codec interface + registry (canonical wire boundary), ErrorToolResult; WF4001-4004 new codes; updated 0101 for no-drop + unified Codec + code-range fix; tests/wfmessage (10 tests).
+- Verified: go test -race ./... 50 passed in 11 packages; go vet/gofmt/check-issues/check-docs/check-file-size OK.
+- Next: 0102 turn engine (depends 0101,0103) after 0103; alternatively 0002 config.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: created `status:done` label; #1 label proposed→done, state CLOSED (completed), title fix; #40 title drift fixed; roadmap marks 0001 DONE. Next: 0101 core.message (depends only 0001; blocks 5); alternates: 0002, 0901 (parallel).
 - Verified: gh issue view #1 closed with status:done; checks OK.
