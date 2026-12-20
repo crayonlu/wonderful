@@ -80,6 +80,10 @@ const (
 	WF3602 WFCode = "WF3602" // plan: write blocked
 	WF3603 WFCode = "WF3603" // plan: invalid plan.md
 	WF3604 WFCode = "WF3604" // plan: approval required
+
+	WF3701 WFCode = "WF3701" // ask: duplicate question id
+	WF3702 WFCode = "WF3702" // ask: interaction unavailable
+	WF3703 WFCode = "WF3703" // ask: invalid options/questions
 )
 
 // WFError is a typed, actionable error with a stable code.

@@ -136,6 +136,7 @@ type Tool interface {
 	ParallelSafety(args json.RawMessage) ParallelSafety
 	RequiresCapability() CapabilityMask
 	IsReadOnly() bool
+	RequiresUserInteraction() bool
 	Invoke(ctx context.Context, args json.RawMessage) (*ToolResult, error)
 }
 

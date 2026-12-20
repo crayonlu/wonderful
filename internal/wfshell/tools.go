@@ -37,7 +37,8 @@ func (RunShellTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 func (RunShellTool) RequiresCapability() wfcore.CapabilityMask {
 	return wfcore.CapProcSpawn | wfcore.CapFSWrite
 }
-func (RunShellTool) IsReadOnly() bool { return false }
+func (RunShellTool) IsReadOnly() bool              { return false }
+func (RunShellTool) RequiresUserInteraction() bool { return false }
 func (t RunShellTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Command      string            `json:"command"`
@@ -80,6 +81,7 @@ func (WaitJobTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (WaitJobTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapProcSpawn }
 func (WaitJobTool) IsReadOnly() bool                          { return false }
+func (WaitJobTool) RequiresUserInteraction() bool             { return false }
 func (t WaitJobTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		ID        string `json:"id"`
@@ -109,6 +111,7 @@ func (StopJobTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (StopJobTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapProcSpawn }
 func (StopJobTool) IsReadOnly() bool                          { return false }
+func (StopJobTool) RequiresUserInteraction() bool             { return false }
 func (t StopJobTool) Invoke(_ context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		ID string `json:"id"`

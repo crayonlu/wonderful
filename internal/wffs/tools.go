@@ -39,6 +39,7 @@ func (ReadTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (ReadTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSRead }
 func (ReadTool) IsReadOnly() bool                          { return true }
+func (ReadTool) RequiresUserInteraction() bool             { return false }
 func (t ReadTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Path   string `json:"path"`
@@ -64,6 +65,7 @@ func (WriteTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (WriteTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSWrite }
 func (WriteTool) IsReadOnly() bool                          { return false }
+func (WriteTool) RequiresUserInteraction() bool             { return false }
 func (t WriteTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Path    string `json:"path"`
@@ -88,6 +90,7 @@ func (EditTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (EditTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSWrite }
 func (EditTool) IsReadOnly() bool                          { return false }
+func (EditTool) RequiresUserInteraction() bool             { return false }
 func (t EditTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Path    string `json:"path"`

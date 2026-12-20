@@ -51,6 +51,7 @@ func (mockTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (mockTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (mockTool) IsReadOnly() bool                          { return true }
+func (mockTool) RequiresUserInteraction() bool             { return false }
 func (mockTool) Invoke(context.Context, json.RawMessage) (*wfcore.ToolResult, error) {
 	return &wfcore.ToolResult{Content: "ok"}, nil
 }

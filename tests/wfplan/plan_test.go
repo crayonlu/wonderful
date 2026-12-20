@@ -19,6 +19,7 @@ func (fakeTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (fakeTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (t fakeTool) IsReadOnly() bool                        { return t.readOnly }
+func (t fakeTool) RequiresUserInteraction() bool           { return false }
 func (fakeTool) Invoke(context.Context, json.RawMessage) (*wfcore.ToolResult, error) {
 	return &wfcore.ToolResult{}, nil
 }

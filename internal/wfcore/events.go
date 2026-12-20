@@ -65,6 +65,14 @@ type AgentTurnFinished struct {
 	Reason ExitReason
 }
 type ErrorEvent struct{ Code WFCode }
+type QuestionAsked struct {
+	CallID string
+	Count  int
+}
+type QuestionAnswered struct {
+	CallID  string
+	Outcome string
+}
 
 func (StepStarted) agentEvent()       {}
 func (AgentTurnStarted) agentEvent()  {}
@@ -73,6 +81,8 @@ func (ToolStarted) agentEvent()       {}
 func (ToolFinished) agentEvent()      {}
 func (AgentTurnFinished) agentEvent() {}
 func (ErrorEvent) agentEvent()        {}
+func (QuestionAsked) agentEvent()     {}
+func (QuestionAnswered) agentEvent()  {}
 
 // CapabilityEvent is a policy/adapter seam event; it must not import the engine.
 type CapabilityEvent interface{ capabilityEvent() }
@@ -197,6 +207,8 @@ type wireAgentEvent struct {
 	Generation uint64 `json:"generation,omitempty"`
 	Text       string `json:"text,omitempty"`
 	ToolID     string `json:"tool_id,omitempty"`
+	CallID     string `json:"call_id,omitempty"`
+	Outcome    string `json:"outcome,omitempty"`
 	OK         *bool  `json:"ok,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Code       string `json:"code,omitempty"`
@@ -221,6 +233,10 @@ func MarshalAgentEvent(ev AgentEvent) ([]byte, error) {
 		w.Type, w.Generation, w.Reason = "turn_finished", uint64(v.Gen), string(v.Reason.Kind)
 	case ErrorEvent:
 		w.Type, w.Code = "error", string(v.Code)
+	case QuestionAsked:
+		w.Type, w.CallID = "question_asked", v.CallID
+	case QuestionAnswered:
+		w.Type, w.CallID, w.Outcome = "question_answered", v.CallID, v.Outcome
 	default:
 		w.Type = "unknown"
 	}

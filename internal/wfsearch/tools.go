@@ -33,6 +33,7 @@ func (GrepTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (GrepTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSRead }
 func (GrepTool) IsReadOnly() bool                          { return true }
+func (GrepTool) RequiresUserInteraction() bool             { return false }
 func (t GrepTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req GrepReq
 	if err := json.Unmarshal(args, &req); err != nil {
@@ -54,6 +55,7 @@ func (GlobTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (GlobTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSRead }
 func (GlobTool) IsReadOnly() bool                          { return true }
+func (GlobTool) RequiresUserInteraction() bool             { return false }
 func (t GlobTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req GlobReq
 	if err := json.Unmarshal(args, &req); err != nil {
@@ -75,6 +77,7 @@ func (ListDirTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (ListDirTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSRead }
 func (ListDirTool) IsReadOnly() bool                          { return true }
+func (ListDirTool) RequiresUserInteraction() bool             { return false }
 func (t ListDirTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req ListDirReq
 	if err := json.Unmarshal(args, &req); err != nil {
@@ -96,6 +99,7 @@ func (FilenameSearchTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety 
 }
 func (FilenameSearchTool) RequiresCapability() wfcore.CapabilityMask { return wfcore.CapFSRead }
 func (FilenameSearchTool) IsReadOnly() bool                          { return true }
+func (FilenameSearchTool) RequiresUserInteraction() bool             { return false }
 func (t FilenameSearchTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Query string `json:"query"`

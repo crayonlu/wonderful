@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement 0305 tool.todo (Gate/Guard/todo)
+## 2026-12-20 — Grok — Implement 0306 tool.ask
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: internal/wfask headless policies (no_response/deny/default_answer/timeout), interactive timeout/cancel, structured AskOutcome, QuestionAsked/Answered events, RequiresUserInteraction true + registry serialization; ask_user plugin registration; tests/wfask and registry serialization.
+- Verified: go test ./tests/wfask ./tests/wftool green; AC-01..05 ✅; AC-06 replay backfilled.
+- Next: 0307 web (or 0308 output).
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: internal/wfplan explicit PlanGate Off→Planning→Awaiting→Approved/Rejected, tool-layer Guard WF3602, todo merge/replace + duplicate WF3501 + in_progress warning, plan.md validation, enter/exit/status tools; guard installed via ToolGuardSetter into tool.registry; tests/wfplan (state machine, guard, todo, plan file, registry integration).
 - Verified: go test ./tests/wfplan green; AC-01/02/04/05 ✅; AC-03/06 backfilled (0701/0105).

@@ -16,10 +16,11 @@ import (
 )
 
 type tool struct {
-	schema   string
-	safety   wfcore.ParallelSafety
-	fn       func(context.Context, json.RawMessage) (*wfcore.ToolResult, error)
-	readOnly bool
+	schema      string
+	safety      wfcore.ParallelSafety
+	fn          func(context.Context, json.RawMessage) (*wfcore.ToolResult, error)
+	readOnly    bool
+	interactive bool
 }
 
 func (t tool) Schema() json.RawMessage { return json.RawMessage(t.schema) }
@@ -31,6 +32,7 @@ func (t tool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (t tool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (t tool) IsReadOnly() bool                          { return t.readOnly }
+func (t tool) RequiresUserInteraction() bool             { return t.interactive }
 func (t tool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	return t.fn(ctx, args)
 }
@@ -238,5 +240,35 @@ func TestParallelSafetyFlagConformance(t *testing.T) {
 	})
 	if maxActive != 1 {
 		t.Fatalf("unsafe tools ran concurrently: max=%d", maxActive)
+	}
+}
+
+func TestRequiresUserInteractionSerialized(t *testing.T) {
+	var mu sync.Mutex
+	active, maxActive := 0, 0
+	mk := func() tool {
+		return tool{schema: pathSchema, safety: wfcore.ParallelSafe, interactive: true, fn: func(context.Context, json.RawMessage) (*wfcore.ToolResult, error) {
+			mu.Lock()
+			active++
+			if active > maxActive {
+				maxActive = active
+			}
+			mu.Unlock()
+			time.Sleep(10 * time.Millisecond)
+			mu.Lock()
+			active--
+			mu.Unlock()
+			return &wfcore.ToolResult{Content: "ok"}, nil
+		}}
+	}
+	r := wftool.New(wftool.Options{MaxParallel: 4})
+	_ = r.Register("a", mk())
+	_ = r.Register("b", mk())
+	_, _ = r.ExecuteBatch(context.Background(), []wfcore.ToolCall{
+		{ID: "c1", Name: "a", Args: json.RawMessage(`{"path":"x"}`), Index: 0},
+		{ID: "c2", Name: "b", Args: json.RawMessage(`{"path":"x"}`), Index: 1},
+	})
+	if maxActive != 1 {
+		t.Fatalf("user-interaction tools ran concurrently: max=%d", maxActive)
 	}
 }

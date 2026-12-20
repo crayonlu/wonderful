@@ -38,6 +38,7 @@ func (TodoTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (TodoTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (TodoTool) IsReadOnly() bool                          { return true }
+func (TodoTool) RequiresUserInteraction() bool             { return false }
 func (t TodoTool) Invoke(_ context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Todos []TodoItem `json:"todos"`
@@ -68,6 +69,7 @@ func (EnterPlanModeTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (EnterPlanModeTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (EnterPlanModeTool) IsReadOnly() bool                          { return true }
+func (EnterPlanModeTool) RequiresUserInteraction() bool             { return false }
 func (t EnterPlanModeTool) Invoke(_ context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	var req struct {
 		Goal string `json:"goal"`
@@ -97,6 +99,7 @@ func (ExitPlanModeTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (ExitPlanModeTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (ExitPlanModeTool) IsReadOnly() bool                          { return true }
+func (ExitPlanModeTool) RequiresUserInteraction() bool             { return false }
 func (t ExitPlanModeTool) Invoke(_ context.Context, _ json.RawMessage) (*wfcore.ToolResult, error) {
 	if err := ValidatePlanFile(t.P.PlanFile); err != nil {
 		return planResult(wfcore.CodeOf(err), err.Error()), nil
@@ -123,6 +126,7 @@ func (PlanStatusTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 }
 func (PlanStatusTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (PlanStatusTool) IsReadOnly() bool                          { return true }
+func (PlanStatusTool) RequiresUserInteraction() bool             { return false }
 func (t PlanStatusTool) Invoke(_ context.Context, _ json.RawMessage) (*wfcore.ToolResult, error) {
 	return &wfcore.ToolResult{Content: "plan state=" + string(t.P.Gate.State())}, nil
 }

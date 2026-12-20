@@ -145,7 +145,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			continue
 		}
 		tool, _, _ := r.lookup(calls[i].Name)
-		if tool.ParallelSafety(calls[i].Args) == wfcore.ParallelUnsafe {
+		if tool.ParallelSafety(calls[i].Args) == wfcore.ParallelUnsafe || tool.RequiresUserInteraction() {
 			results[i] = r.invokeOne(ctx, calls[i], tool, args[i])
 			i++
 			continue
@@ -153,7 +153,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 		j := i
 		for j < len(calls) && valid[j] {
 			t, _, _ := r.lookup(calls[j].Name)
-			if t.ParallelSafety(calls[j].Args) != wfcore.ParallelSafe {
+			if t.ParallelSafety(calls[j].Args) != wfcore.ParallelSafe || t.RequiresUserInteraction() {
 				break
 			}
 			j++

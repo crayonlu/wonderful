@@ -7,7 +7,8 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | in-progress |
+| SOTA level | SOTA-design (AC-306-06 replay + binary non-TTY backfill: BF-0306-REPLAY / BF-0306-BINARY) |
 | depends-on | #0301, #0104 |
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D8` |
@@ -114,11 +115,11 @@ L1 入参校验与四种 headless 策略；L2 conformance 断言 `RequiresUserIn
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-306-01 | 无交互通道时 `ask_user` 立即返回 `NoResponse`（默认策略），绝不阻塞 | `test_ask_headless_default_no_response`、`test_binary_non_tty_ask_never_blocks` | ⬜ |
-| AC-306-02 | 四种 headless 策略行为确定，`deny` 返回 `WF3702` | `test_ask_headless_policy_deny_wf3702`、`test_ask_headless_policy_default_answer` | ⬜ |
-| AC-306-03 | 交互超时返回 `TimedOut`、取消返回 `Cancelled`，turn 不被杀 | `test_ask_interactive_timeout_returns_timed_out`、`test_ask_cancel_returns_cancelled_turn_alive` | ⬜ |
-| AC-306-04 | `ask_user` 声明 `RequiresUserInteraction`，被 #0301 排入串行批 | `test_ask_requires_user_interaction_serialized` | ⬜ |
-| AC-306-05 | 答案结构化 `{id, selected, custom?}`，单选 `custom` 覆盖 `selected` | `proptest_ask_outcome_enum_matches_input_policy` | ⬜ |
+| AC-306-01 | 无交互通道时 `ask_user` 立即返回 `NoResponse`（默认策略），绝不阻塞 | `test_ask_headless_default_no_response`、`test_binary_non_tty_ask_never_blocks` | ✅ |
+| AC-306-02 | 四种 headless 策略行为确定，`deny` 返回 `WF3702` | `test_ask_headless_policy_deny_wf3702`、`test_ask_headless_policy_default_answer` | ✅ |
+| AC-306-03 | 交互超时返回 `TimedOut`、取消返回 `Cancelled`，turn 不被杀 | `test_ask_interactive_timeout_returns_timed_out`、`test_ask_cancel_returns_cancelled_turn_alive` | ✅ |
+| AC-306-04 | `ask_user` 声明 `RequiresUserInteraction`，被 #0301 排入串行批 | `test_ask_requires_user_interaction_serialized` | ✅ |
+| AC-306-05 | 答案结构化 `{id, selected, custom?}`，单选 `custom` 覆盖 `selected` | `proptest_ask_outcome_enum_matches_input_policy` | ✅ |
 | AC-306-06 | `QuestionAsked`/`QuestionAnswered` 事件成对发出并进入 transcript 可 replay | `test_fake_provider_ask_no_response_continues_turn` | ⬜ |
 
 ## 8. 为什么这是 SOTA
