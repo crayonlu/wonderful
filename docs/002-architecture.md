@@ -133,6 +133,7 @@ internal/
   wfcore        # kernel: registry, inventory, events, message model, config, errors
   wfcore/message # 0101: canonical Message/Conversation, TurnBuilder, Project, Codec
   wfcredentials # 0505: CredentialStore strategies (env/file) + SecretHandle
+  wftool        # 0301: ToolRegistry pipeline + tool.registry plugin
   wfprovider    # universal Provider over goai (13 wire families)
   wfengine      # default TurnEngine
   wfsession     # SessionStore (jsonl + replay + migrations)

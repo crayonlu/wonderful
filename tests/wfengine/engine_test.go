@@ -63,6 +63,11 @@ type fakeTool struct {
 }
 
 func (t fakeTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (t fakeTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
+	return wfcore.ParallelSafe
+}
+func (t fakeTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
+func (t fakeTool) IsReadOnly() bool                          { return true }
 func (t fakeTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	return t.fn(ctx, args)
 }
@@ -292,4 +297,44 @@ func toStrings(ids []message.ToolCallID) []string {
 		out[i] = string(id)
 	}
 	return out
+}
+
+func TestInterruptEmitsTypedAgentTurnFinished(t *testing.T) {
+	started := make(chan struct{})
+	p := &fakeProvider{steps: []step{{
+		deltas: []wfcore.Delta{call("c1", "block"), {FinishReason: message.StopToolUse}},
+	}}}
+	block := fakeTool{fn: func(ctx context.Context, _ json.RawMessage) (*wfcore.ToolResult, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	bus := wfcore.NewEventBus(64)
+	eng := wfengine.New(wfengine.Options{
+		Provider: p, Tools: map[string]wfcore.Tool{"block": block},
+		AgentSink: wfcore.BusSink{Bus: bus},
+	})
+	go func() {
+		_, _ = eng.RunTurn(context.Background(), &wfcore.TurnCtx{Chain: "c6", Model: "m", Messages: []message.Message{user("u", "start")}})
+	}()
+	<-started
+	_ = eng.Interrupt(context.Background(), "c6", wfcore.Cause{Kind: "user"})
+	deadline := time.After(2 * time.Second)
+	for {
+		select {
+		case env := <-bus.Events():
+			ae, ok := env.(wfcore.AgentEnvelope)
+			if !ok {
+				continue
+			}
+			if f, ok := ae.Event.(wfcore.AgentTurnFinished); ok {
+				if f.Reason.Kind != wfcore.ExitInterrupted {
+					t.Fatalf("reason = %s", f.Reason.Kind)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("did not see AgentTurnFinished{interrupted}")
+		}
+	}
 }

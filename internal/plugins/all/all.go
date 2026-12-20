@@ -7,4 +7,5 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfcredentials"
 	_ "github.com/crayonlu/wonderful/internal/wfengine"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
+	_ "github.com/crayonlu/wonderful/internal/wftool"
 )

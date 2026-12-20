@@ -168,6 +168,9 @@ func NewResolvedGraph(cfg *EnabledPlugins) (*ResolvedGraph, error) {
 	}
 	for _, k := range sortedKinds(byKind) {
 		group := byKind[k]
+		if k == KindTool {
+			continue // a tool registry aggregates many tools
+		}
 		if len(group) < 2 {
 			continue
 		}

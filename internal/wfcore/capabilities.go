@@ -114,16 +114,43 @@ type SessionStore interface {
 // Seq is a session event sequence number.
 type Seq uint64
 
+// ParallelSafety tells the registry whether a call may run concurrently.
+type ParallelSafety int
+
+const (
+	ParallelSafe ParallelSafety = iota
+	ParallelUnsafe
+)
+
+// ToolCall is one model tool call with its call-order index.
+type ToolCall struct {
+	ID    message.ToolCallID
+	Name  string
+	Args  json.RawMessage
+	Index int
+}
+
 // Tool is one model-callable tool.
 type Tool interface {
 	Schema() json.RawMessage
+	ParallelSafety(args json.RawMessage) ParallelSafety
+	RequiresCapability() CapabilityMask
+	IsReadOnly() bool
 	Invoke(ctx context.Context, args json.RawMessage) (*ToolResult, error)
 }
 
 // ToolResult is what a Tool returns to the model.
 type ToolResult struct {
+	ID      message.ToolCallID
+	Name    string
 	Content string
 	IsError bool
+}
+
+// ToolRegistry executes a batch and returns results in call-index order.
+type ToolRegistry interface {
+	ExecuteBatch(ctx context.Context, calls []ToolCall) ([]ToolResult, error)
+	KnownNames() []string
 }
 
 // ContextEngine combines the context-window services: compaction, token metering

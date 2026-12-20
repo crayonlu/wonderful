@@ -1,0 +1,228 @@
+package wfcore
+
+import (
+	"context"
+	"encoding/json"
+	"sync/atomic"
+
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
+)
+
+// EventSchema is the stable headless event schema id.
+const EventSchema = "wf.event.v1"
+
+// --- three event domains ------------------------------------------------------
+
+// SessionEvent is a durable fact (written to the session log).
+type SessionEvent interface{ sessionEvent() }
+
+type UserTurnAdded struct {
+	ID  message.MessageID
+	Gen message.Generation
+}
+type ToolCallRecorded struct {
+	ID  message.ToolCallID
+	Gen message.Generation
+}
+type ToolResultRecorded struct {
+	ID      message.ToolCallID
+	Gen     message.Generation
+	IsError bool
+}
+type CompactionApplied struct {
+	Summary   string
+	FirstKept int
+}
+type Rewind struct{ To message.Generation }
+type SessionTurnFinished struct {
+	Gen    message.Generation
+	Reason ExitReason
+}
+
+func (UserTurnAdded) sessionEvent()       {}
+func (ToolCallRecorded) sessionEvent()    {}
+func (ToolResultRecorded) sessionEvent()  {}
+func (CompactionApplied) sessionEvent()   {}
+func (Rewind) sessionEvent()              {}
+func (SessionTurnFinished) sessionEvent() {}
+
+// AgentEvent is a live event consumed by frontends; it is never written to the log.
+type AgentEvent interface{ agentEvent() }
+
+type StepStarted struct{ Gen message.Generation }
+type AgentTurnStarted struct{ Gen message.Generation }
+type TextDelta struct {
+	Gen  message.Generation
+	Text string
+}
+type ToolStarted struct{ ID message.ToolCallID }
+type ToolFinished struct {
+	ID message.ToolCallID
+	OK bool
+}
+type AgentTurnFinished struct {
+	Gen    message.Generation
+	Reason ExitReason
+}
+type ErrorEvent struct{ Code WFCode }
+
+func (StepStarted) agentEvent()       {}
+func (AgentTurnStarted) agentEvent()  {}
+func (TextDelta) agentEvent()         {}
+func (ToolStarted) agentEvent()       {}
+func (ToolFinished) agentEvent()      {}
+func (AgentTurnFinished) agentEvent() {}
+func (ErrorEvent) agentEvent()        {}
+
+// CapabilityEvent is a policy/adapter seam event; it must not import the engine.
+type CapabilityEvent interface{ capabilityEvent() }
+
+type FsRead struct{ Path string }
+type ToolsPre struct{ Name string }
+type TelemetrySpan struct{ Name string }
+
+func (FsRead) capabilityEvent()        {}
+func (ToolsPre) capabilityEvent()      {}
+func (TelemetrySpan) capabilityEvent() {}
+
+// --- envelopes and bus -------------------------------------------------------
+
+// Envelope is one bus message.
+type Envelope interface{ envelope() }
+
+type SessionEnvelope struct{ Event SessionEvent }
+type AgentEnvelope struct{ Event AgentEvent }
+type CapabilityEnvelope struct{ Event CapabilityEvent }
+
+func (SessionEnvelope) envelope()    {}
+func (AgentEnvelope) envelope()      {}
+func (CapabilityEnvelope) envelope() {}
+
+// EventSink is a passive subscriber. Implementations must not mutate engine state.
+type EventSink interface {
+	OnAgent(ctx context.Context, ev AgentEvent) error
+}
+
+// EventBus is a bounded, non-blocking fan-out. A full buffer increments Lagged
+// instead of blocking the engine; the frontend can request session replay.
+type EventBus struct {
+	ch         chan Envelope
+	lagged     atomic.Uint64
+	dropped    atomic.Uint64
+	generation atomic.Uint64
+}
+
+// NewEventBus creates a bus with the given capacity (minimum 1).
+func NewEventBus(capacity int) *EventBus {
+	if capacity < 1 {
+		capacity = 1
+	}
+	return &EventBus{ch: make(chan Envelope, capacity)}
+}
+
+// Events is the consumer side.
+func (b *EventBus) Events() <-chan Envelope { return b.ch }
+
+// Lagged reports how many publishes were dropped because the buffer was full.
+func (b *EventBus) Lagged() uint64 { return b.lagged.Load() }
+
+// DroppedStale reports stale-generation deltas rejected by the generation gate.
+func (b *EventBus) DroppedStale() uint64 { return b.dropped.Load() }
+
+// SetGeneration advances the current generation gate.
+func (b *EventBus) SetGeneration(g message.Generation) {
+	b.generation.Store(uint64(g))
+}
+
+func (b *EventBus) publish(env Envelope) bool {
+	select {
+	case b.ch <- env:
+		return true
+	default:
+		b.lagged.Add(1)
+		return false
+	}
+}
+
+// PublishAgent publishes a live event, dropping stale TextDelta generations.
+func (b *EventBus) PublishAgent(ev AgentEvent) bool {
+	if d, ok := ev.(TextDelta); ok && uint64(d.Gen) < b.generation.Load() {
+		b.dropped.Add(1)
+		return false
+	}
+	return b.publish(AgentEnvelope{Event: ev})
+}
+
+// PublishSession publishes a durable event envelope (0105 consumes this).
+func (b *EventBus) PublishSession(ev SessionEvent) bool {
+	return b.publish(SessionEnvelope{Event: ev})
+}
+
+// PublishCapability publishes a seam event.
+func (b *EventBus) PublishCapability(ev CapabilityEvent) bool {
+	return b.publish(CapabilityEnvelope{Event: ev})
+}
+
+// Close closes the consumer channel.
+func (b *EventBus) Close() { close(b.ch) }
+
+// IsStaleDelta reports whether delta belongs to an older generation.
+func IsStaleDelta(current, delta message.Generation) bool { return delta < current }
+
+// CheckEventSchema validates a schema id against wf.event.v1.
+func CheckEventSchema(id string) error {
+	if id != EventSchema {
+		return &WFError{Code: WF4101, Op: "event_schema_mismatch",
+			Msg: "unsupported event schema " + id, Hint: "expected " + EventSchema}
+	}
+	return nil
+}
+
+// BusSink adapts a bus to EventSink.
+type BusSink struct{ Bus *EventBus }
+
+func (s BusSink) OnAgent(_ context.Context, ev AgentEvent) error {
+	if s.Bus != nil && !s.Bus.PublishAgent(ev) {
+		// lag is explicit; not an engine error
+		return nil
+	}
+	return nil
+}
+
+// --- stable wire format ------------------------------------------------------
+
+type wireAgentEvent struct {
+	Schema     string `json:"schema"`
+	Type       string `json:"type"`
+	Generation uint64 `json:"generation,omitempty"`
+	Text       string `json:"text,omitempty"`
+	ToolID     string `json:"tool_id,omitempty"`
+	OK         *bool  `json:"ok,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	Code       string `json:"code,omitempty"`
+}
+
+// MarshalAgentEvent serialises a live event to the stable wf.event.v1 bytes.
+func MarshalAgentEvent(ev AgentEvent) ([]byte, error) {
+	w := wireAgentEvent{Schema: EventSchema}
+	switch v := ev.(type) {
+	case StepStarted:
+		w.Type, w.Generation = "step_started", uint64(v.Gen)
+	case AgentTurnStarted:
+		w.Type, w.Generation = "turn_started", uint64(v.Gen)
+	case TextDelta:
+		w.Type, w.Generation, w.Text = "text_delta", uint64(v.Gen), v.Text
+	case ToolStarted:
+		w.Type, w.ToolID = "tool_started", string(v.ID)
+	case ToolFinished:
+		ok := v.OK
+		w.Type, w.ToolID, w.OK = "tool_finished", string(v.ID), &ok
+	case AgentTurnFinished:
+		w.Type, w.Generation, w.Reason = "turn_finished", uint64(v.Gen), string(v.Reason.Kind)
+	case ErrorEvent:
+		w.Type, w.Code = "error", string(v.Code)
+	default:
+		w.Type = "unknown"
+	}
+	return json.Marshal(w)
+}

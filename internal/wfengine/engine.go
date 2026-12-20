@@ -92,18 +92,22 @@ func (c Config) withDefaults() Config {
 
 // Options wires the engine for tests or the plugin graph.
 type Options struct {
-	Provider wfcore.Provider
-	Tools    map[string]wfcore.Tool
-	Events   EventSink
-	Config   Config
+	Provider  wfcore.Provider
+	Tools     map[string]wfcore.Tool
+	Registry  wfcore.ToolRegistry
+	Events    EventSink
+	AgentSink wfcore.EventSink
+	Config    Config
 }
 
 // Engine is the default TurnEngine.
 type Engine struct {
-	provider wfcore.Provider
-	tools    map[string]wfcore.Tool
-	events   EventSink
-	cfg      Config
+	provider  wfcore.Provider
+	tools     map[string]wfcore.Tool
+	registry  wfcore.ToolRegistry
+	events    EventSink
+	agentSink wfcore.EventSink
+	cfg       Config
 
 	mu   sync.Mutex
 	runs map[wfcore.ChainID]*runState
@@ -129,11 +133,13 @@ func New(opts Options) *Engine {
 		opts.Tools = map[string]wfcore.Tool{}
 	}
 	return &Engine{
-		provider: opts.Provider,
-		tools:    opts.Tools,
-		events:   opts.Events,
-		cfg:      opts.Config.withDefaults(),
-		runs:     map[wfcore.ChainID]*runState{},
+		provider:  opts.Provider,
+		tools:     opts.Tools,
+		registry:  opts.Registry,
+		events:    opts.Events,
+		agentSink: opts.AgentSink,
+		cfg:       opts.Config.withDefaults(),
+		runs:      map[wfcore.ChainID]*runState{},
 	}
 }
 
@@ -150,6 +156,11 @@ func (e *Engine) Init(cx *wfcore.PluginCtx) error {
 	if e.provider == nil {
 		if p, ok := wfcore.Get[wfcore.Provider](cx); ok {
 			e.provider = p
+		}
+	}
+	if e.registry == nil {
+		if r, ok := wfcore.Get[wfcore.ToolRegistry](cx); ok {
+			e.registry = r
 		}
 	}
 	return nil
@@ -181,7 +192,26 @@ func (e *Engine) lookupRun(chain wfcore.ChainID) *runState {
 	return e.runs[chain]
 }
 
-func (e *Engine) emit(ev Event) { e.events.Emit(ev) }
+func (e *Engine) emit(ev Event) {
+	e.events.Emit(ev)
+	if e.agentSink == nil {
+		return
+	}
+	var ae wfcore.AgentEvent
+	switch ev.Type {
+	case EventTurnStarted:
+		ae = wfcore.AgentTurnStarted{Gen: ev.Generation}
+	case EventStepStarted:
+		ae = wfcore.StepStarted{Gen: ev.Generation}
+	case EventTurnFinished:
+		ae = wfcore.AgentTurnFinished{Gen: ev.Generation, Reason: ev.Reason}
+	case EventGuardWarning:
+		ae = wfcore.ErrorEvent{Code: ev.Reason.Code}
+	}
+	if ae != nil {
+		_ = e.agentSink.OnAgent(context.Background(), ae)
+	}
+}
 
 // RunTurn executes the outer follow-up loop and inner steering loop.
 func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
@@ -324,6 +354,22 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 
 // runTools executes all calls concurrently but returns results in call order.
 func (e *Engine) runTools(ctx context.Context, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool) {
+	if e.registry != nil {
+		tcalls := make([]wfcore.ToolCall, len(calls))
+		for i, c := range calls {
+			tcalls[i] = wfcore.ToolCall{ID: c.ID, Name: c.Name, Args: c.Arguments, Index: i}
+		}
+		trs, err := e.registry.ExecuteBatch(ctx, tcalls)
+		out := make([]message.Message, len(calls))
+		for i, c := range calls {
+			if err == nil && i < len(trs) {
+				out[i] = message.ItemToolResult{ID: c.ID, Content: []message.Content{{Type: "text", Text: trs[i].Content}}, IsError: trs[i].IsError, Gen: gen}
+			} else {
+				out[i] = message.ErrorToolResult(c.ID, gen, "tool registry failure")
+			}
+		}
+		return out, ctx.Err() != nil
+	}
 	results := make([]message.ItemToolResult, len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {

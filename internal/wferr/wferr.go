@@ -24,6 +24,10 @@ const (
 	WF4003 WFCode = "WF4003" // message: system prefix bytes drift
 	WF4004 WFCode = "WF4004" // message: stale generation delta
 
+	WF4101 WFCode = "WF4101" // events: schema version mismatch
+	WF4102 WFCode = "WF4102" // events: channel lag threshold
+	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
+
 	WF7001 WFCode = "WF7001" // session replay cannot reproduce the recorded plugin graph
 
 	WF2001 WFCode = "WF2001" // provider: quota/billing fail-fast
@@ -42,6 +46,13 @@ const (
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed
 	WF9004 WFCode = "WF9004" // engine: unknown chain
+
+	WF3001 WFCode = "WF3001" // tool: invalid schema/args
+	WF3002 WFCode = "WF3002" // tool: unknown name
+	WF3003 WFCode = "WF3003" // tool: parallel-safety inconsistency
+	WF3004 WFCode = "WF3004" // tool: panic/failure
+	WF3005 WFCode = "WF3005" // tool: output shaping failure
+	WF6001 WFCode = "WF6001" // approval denied
 )
 
 // WFError is a typed, actionable error with a stable code.

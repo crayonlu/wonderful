@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | 内核内建类型（wf-core 事件总线，非可切换能力插件） |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0101 |
 | blocks | #0701 |
 | labels | `area:core`, `type:plugin`, `D8.1` |
@@ -87,7 +87,7 @@ type TelemetrySpan struct{}
 - **稳定序列化**：只序列化 `AgentEvent` + 终态 `RunResult` 到 `wf.event.v1`，字段顺序与枚举标签固定，golden 测试锁定字节。
 - **订阅者不拥有引擎**：frontends 只实现 `EventSink`；policy 通过 `CapabilityEvent` 挂到 seam，不 import `wf-engine`（依赖规则见 `docs/002-architecture.md:130`–`:132`）。
 
-错误码：`WF4001` schema 版本不匹配、`WF4002` 事件通道 lag 超阈值、`WF4003` 陈旧 generation delta。
+错误码（event 专属 `WF41xx`，避免与 message 的 `WF400x` 撞号）：`WF4101` schema 版本不匹配、`WF4102` 事件通道 lag 超阈值、`WF4103` 陈旧 generation delta。
 
 ## 4. 接口与契约
 
@@ -140,11 +140,11 @@ L1 测 `switch` 穷尽与序列化 golden；L3 用 fake provider 发 1000 个 de
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0104-01 | 三域事件均为 Go 封闭 sum type，新增变体导致穷尽性检查失败（`switch` 穷尽） | `events::tests::all_three_domains_are_enums` | ⬜ |
-| AC-0104-02 | 同一输入下 `wf.event.v1` 序列化字节与 golden 相等 | `events::tests::schema_v1_byte_stable`、`golden::agent_event_stream_v1` | ⬜ |
-| AC-0104-03 | 陈旧 generation delta 被丢弃，不进入新 turn | `events::tests::stale_generation_delta_dropped` | ⬜ |
-| AC-0104-04 | 慢消费者只产生 `Lagged(n)`，引擎吞吐下降 < 5% | `integration::slow_consumer_yields_lag_not_block` | ⬜ |
-| AC-0104-05 | interrupt 后发出 `AgentTurnFinished{Reason: ExitInterrupted}` 且无 orphan | `e2e::interrupt_emits_turn_finished_interrupted` | ⬜ |
+| AC-0104-01 | 三域事件均为 Go 封闭 sum type，新增变体导致穷尽性检查失败（`switch` 穷尽） | `events::tests::all_three_domains_are_enums` | ✅ |
+| AC-0104-02 | 同一输入下 `wf.event.v1` 序列化字节与 golden 相等 | `events::tests::schema_v1_byte_stable`、`golden::agent_event_stream_v1` | ✅ |
+| AC-0104-03 | 陈旧 generation delta 被丢弃，不进入新 turn | `events::tests::stale_generation_delta_dropped` | ✅ |
+| AC-0104-04 | 慢消费者只产生 `Lagged(n)`，引擎吞吐下降 < 5% | `integration::slow_consumer_yields_lag_not_block` | ✅ |
+| AC-0104-05 | interrupt 后发出 `AgentTurnFinished{Reason: ExitInterrupted}` 且无 orphan | `e2e::interrupt_emits_turn_finished_interrupted` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

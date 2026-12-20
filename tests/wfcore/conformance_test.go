@@ -46,6 +46,11 @@ func (mockProjection) Messages() []message.Message { return nil }
 type mockTool struct{}
 
 func (mockTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object"}`) }
+func (mockTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
+	return wfcore.ParallelSafe
+}
+func (mockTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
+func (mockTool) IsReadOnly() bool                          { return true }
 func (mockTool) Invoke(context.Context, json.RawMessage) (*wfcore.ToolResult, error) {
 	return &wfcore.ToolResult{Content: "ok"}, nil
 }

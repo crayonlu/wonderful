@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — Implement 0102 engine.default (state machine)
+## 2026-12-20 — Grok — Implement 0104 core.events + 0301 tool.registry
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: 0104 three closed event domains, bounded EventBus (lag counter, stale generation gate), stable wf.event.v1 marshal, engine AgentSink mapping; 0301 Tool interface extension (parallel safety/capability/read-only), tool.registry pipeline (schema via jsonschema v6, typo suggestion, repair, safe partition, deny/panic/timeout, shaping/redaction/telemetry), engine uses ToolRegistry when injected; plugin registration + presets; issues done.
+- Verified: go test -race ./... 87+? (events/tools/engine green); check lints.
+- Next: 0105 session/replay, then 0302 fs tools.
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: reshaped wfcore TurnEngine (ChainID/Steer/FollowUp/Interrupt/ExitReason); added internal/wfengine state machine with outer follow-up + inner step, unique steer injection after tool batch, interrupt cancellation + synthetic result closure, deterministic WF9001/WF9002 loop guard, parallel tools with call-order results, typed events; provider provides itself via PluginCtx; engine linked in plugins/all; tests/wfengine 5 AC.
 - Verified: go test -race ./... green (engine/provider/credentials); D2 5/5 green; check lints OK.

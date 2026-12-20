@@ -1,0 +1,271 @@
+// Package wftool implements the tool.registry execution pipeline (issue 0301).
+package wftool
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+)
+
+// Options wires the registry. All hooks are optional.
+type Options struct {
+	MaxParallel int
+	ToolTimeout time.Duration
+	Repair      func(name string, args json.RawMessage) (json.RawMessage, error)
+	Shape       func(*wfcore.ToolResult) *wfcore.ToolResult
+	Redact      func(string) string
+	PreExecute  func(context.Context, wfcore.ToolCall) error
+	Telemetry   func(name string, d time.Duration, isError bool)
+}
+
+// Registry is a goroutine-safe ToolRegistry.
+type Registry struct {
+	mu      sync.RWMutex
+	tools   map[string]wfcore.Tool
+	schemas map[string]*jsonschema.Schema
+	opts    Options
+}
+
+// New returns an empty registry.
+func New(opts Options) *Registry {
+	if opts.MaxParallel <= 0 {
+		opts.MaxParallel = 8
+	}
+	return &Registry{tools: map[string]wfcore.Tool{}, schemas: map[string]*jsonschema.Schema{}, opts: opts}
+}
+
+// Register validates and stores a tool. Invalid schema returns WF3001.
+func (r *Registry) Register(name string, tool wfcore.Tool) error {
+	s, err := compileSchema(name, tool.Schema())
+	if err != nil {
+		return &wfcore.WFError{Code: wfcore.WF3001, Op: "tool_schema_invalid",
+			Msg: fmt.Sprintf("tool %q schema is invalid: %v", name, err)}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tools[name] = tool
+	r.schemas[name] = s
+	return nil
+}
+
+func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error) {
+	var doc any
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		return nil, err
+	}
+	url := "https://wf.local/tool/" + name + ".json"
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource(url, doc); err != nil {
+		return nil, err
+	}
+	return c.Compile(url)
+}
+
+// KnownNames returns sorted registered names.
+func (r *Registry) KnownNames() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]string, 0, len(r.tools))
+	for n := range r.tools {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// ExecuteBatch runs calls and returns results in call-index order.
+func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([]wfcore.ToolResult, error) {
+	results := make([]wfcore.ToolResult, len(calls))
+	for i := range results {
+		results[i] = wfcore.ToolResult{ID: calls[i].ID, Name: calls[i].Name, IsError: true,
+			Content: "WF3005: call was not executed"}
+	}
+	// Validate/resolve first; a bad call still gets a structured result.
+	valid := make([]bool, len(calls))
+	args := make([]json.RawMessage, len(calls))
+	for i, call := range calls {
+		if ctx.Err() != nil {
+			results[i] = r.errResult(call, wfcore.WF3005, "canceled before execution")
+			continue
+		}
+		tool, schema, ok := r.lookup(call.Name)
+		if !ok {
+			results[i] = r.errResult(call, wfcore.WF3002, unknownMessage(call.Name, r.KnownNames()))
+			continue
+		}
+		if r.opts.PreExecute != nil {
+			if err := r.opts.PreExecute(ctx, call); err != nil {
+				results[i] = r.errResult(call, wfcore.WF6001, "denied: "+err.Error())
+				continue
+			}
+		}
+		callArgs := call.Args
+		if r.opts.Repair != nil {
+			repaired, err := r.opts.Repair(call.Name, callArgs)
+			if err != nil {
+				results[i] = r.errResult(call, wfcore.WF3001, "argument repair failed: "+err.Error())
+				continue
+			}
+			callArgs = repaired
+		}
+		if err := validate(schema, callArgs); err != nil {
+			results[i] = r.errResult(call, wfcore.WF3001, "schema: "+err.Error())
+			continue
+		}
+		valid[i] = true
+		args[i] = callArgs
+		_ = tool
+	}
+
+	// Partition consecutive safe calls; unsafe calls run alone.
+	for i := 0; i < len(calls); {
+		if !valid[i] {
+			i++
+			continue
+		}
+		tool, _, _ := r.lookup(calls[i].Name)
+		if tool.ParallelSafety(calls[i].Args) == wfcore.ParallelUnsafe {
+			results[i] = r.invokeOne(ctx, calls[i], tool, args[i])
+			i++
+			continue
+		}
+		j := i
+		for j < len(calls) && valid[j] {
+			t, _, _ := r.lookup(calls[j].Name)
+			if t.ParallelSafety(calls[j].Args) != wfcore.ParallelSafe {
+				break
+			}
+			j++
+		}
+		var wg sync.WaitGroup
+		sem := make(chan struct{}, r.opts.MaxParallel)
+		for k := i; k < j; k++ {
+			k := k
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				sem <- struct{}{}
+				defer func() { <-sem }()
+				t, _, _ := r.lookup(calls[k].Name)
+				results[k] = r.invokeOne(ctx, calls[k], t, args[k])
+			}()
+		}
+		wg.Wait()
+		i = j
+	}
+	return results, nil
+}
+
+func (r *Registry) lookup(name string) (wfcore.Tool, *jsonschema.Schema, bool) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	t, ok := r.tools[name]
+	return t, r.schemas[name], ok
+}
+
+func validate(s *jsonschema.Schema, args json.RawMessage) error {
+	var v any
+	if err := json.Unmarshal(args, &v); err != nil {
+		return err
+	}
+	return s.Validate(v)
+}
+
+func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfcore.Tool, args json.RawMessage) (res wfcore.ToolResult) {
+	start := time.Now()
+	defer func() {
+		if p := recover(); p != nil {
+			res = r.errResult(call, wfcore.WF3004, fmt.Sprintf("tool panic: %v", p))
+		}
+		if r.opts.Telemetry != nil {
+			r.opts.Telemetry(call.Name, time.Since(start), res.IsError)
+		}
+	}()
+	ictx := ctx
+	if r.opts.ToolTimeout > 0 {
+		var cancel context.CancelFunc
+		ictx, cancel = context.WithTimeout(ctx, r.opts.ToolTimeout)
+		defer cancel()
+	}
+	out, err := tool.Invoke(ictx, args)
+	if err != nil {
+		return r.errResult(call, wfcore.WF3004, err.Error())
+	}
+	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError}
+	if r.opts.Shape != nil {
+		shaped := r.opts.Shape(&res)
+		if shaped != nil {
+			res = *shaped
+		}
+	}
+	if r.opts.Redact != nil {
+		res.Content = r.opts.Redact(res.Content)
+	}
+	return res
+}
+
+func (r *Registry) errResult(call wfcore.ToolCall, code wfcore.WFCode, msg string) wfcore.ToolResult {
+	return wfcore.ToolResult{ID: call.ID, Name: call.Name, IsError: true,
+		Content: string(code) + ": " + msg}
+}
+
+func unknownMessage(name string, known []string) string {
+	best := nearest(name, known)
+	if best != "" {
+		return fmt.Sprintf("unknown tool %q; did you mean %q?", name, best)
+	}
+	return fmt.Sprintf("unknown tool %q", name)
+}
+
+func nearest(target string, candidates []string) string {
+	best, bestD := "", 1<<30
+	for _, c := range candidates {
+		d := levenshtein(target, c)
+		if d < bestD {
+			best, bestD = c, d
+		}
+	}
+	if bestD <= len(target)/2+2 {
+		return best
+	}
+	return ""
+}
+
+func levenshtein(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	d := make([][]int, len(ra)+1)
+	for i := range d {
+		d[i] = make([]int, len(rb)+1)
+		d[i][0] = i
+	}
+	for j := 0; j <= len(rb); j++ {
+		d[0][j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			d[i][j] = min3(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1]+cost)
+		}
+	}
+	return d[len(ra)][len(rb)]
+}
+
+func min3(a, b, c int) int {
+	if b < a {
+		a = b
+	}
+	if c < a {
+		a = c
+	}
+	return a
+}

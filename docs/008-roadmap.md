@@ -13,7 +13,7 @@ Goal: `wf run --prompt` works end-to-end against a fake and a real provider, wit
 replayable session and a stable stream-json contract.
 
 - `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system · `0004` headless control interface
-- `0101` message model & invariants **DONE 2026-12-20** · `0102` turn engine **DONE 2026-12-20** · `0103` provider.goai (统一, goai) **DONE 2026-12-20** · `0104` event bus & streaming · `0105` session store & replay
+- `0101` message model & invariants **DONE 2026-12-20** · `0102` turn engine **DONE 2026-12-20** · `0103` provider.goai (统一, goai) **DONE 2026-12-20** · `0104` event bus & streaming **DONE 2026-12-20** · `0105` session store & replay
 - `0201` token meter · `0701` headless output formats & exit codes
 
 ## M2 — Context & memory
@@ -21,7 +21,7 @@ replayable session and a stable stream-json contract.
 - `0205` prompt assembly & prefix stability · `0206` skills · `0207` attachments/images
 
 ## M3 — Tools
-- `0301` tool registry & execution pipeline · `0302` fs tools & layered edit · `0303` shell & jobs
+- `0301` tool registry & execution pipeline **DONE 2026-12-20** · `0302` fs tools & layered edit · `0303` shell & jobs
 - `0304` search (glob/grep/list) · `0305` todo & plan · `0306` ask_user · `0307` web_fetch/web_search
 - `0308` output shaping / spill+recall
 

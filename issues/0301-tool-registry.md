@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `Tool`（注册表插件，聚合 `Tool` trait 实现） |
 | 里程碑 | M3 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0102, #0104 |
 | blocks | #0302, #0303, #0304, #0305, #0306, #0307, #0308 |
 | labels | `area:tools`, `type:plugin`, `D2.5`, `D3.5` |
@@ -109,14 +109,14 @@ L2 泛型一致性套件对**每个** `Tool` 实现跑同一组断言：schema �
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-301-01 | 所有启用工具的 schema 通过 draft 2020-12 校验，非法返回 `WF3001` | `test_tool_schema_json_schema_valid` | ⬜ |
-| AC-301-02 | 混合批次中连续安全工具并发执行，结果按下标 0..n 返回 | `test_results_reordered_to_call_index` | ⬜ |
-| AC-301-03 | 并发安全标记与实际副作用一致性通过泛型套件 | `test_parallel_safety_flag_conformance` | ⬜ |
-| AC-301-04 | 畸形参数调用 #0103 修复函数并记录事件，修复后仍过 schema | `test_args_repair_hook_wired` | ⬜ |
-| AC-301-05 | 审批拒绝/工具 panic/超时均产出带 id 的 `ToolResult{IsError: true}`，无孤儿 | `test_denied_call_still_yields_tool_result`、`test_tool_panic_yields_error_result` | ⬜ |
-| AC-301-06 | 出口统一执行 shaping + redaction + telemetry，顺序不可被插件改写 | `test_tool_output_shaping_and_redaction` | ⬜ |
-| AC-301-07 | 未知工具返回 `WF3002` 并给出 typo 建议（与 knownNames 区分） | `test_unknown_tool_typo_suggestion` | ⬜ |
-| AC-301-08 | 随机批次下配对与顺序不变量为零违例 | `proptest_no_orphan_tool_calls` | ⬜ |
+| AC-301-01 | 所有启用工具的 schema 通过 draft 2020-12 校验，非法返回 `WF3001` | `test_tool_schema_json_schema_valid` | ✅ |
+| AC-301-02 | 混合批次中连续安全工具并发执行，结果按下标 0..n 返回 | `test_results_reordered_to_call_index` | ✅ |
+| AC-301-03 | 并发安全标记与实际副作用一致性通过泛型套件 | `test_parallel_safety_flag_conformance` | ✅ |
+| AC-301-04 | 畸形参数调用 #0103 修复函数并记录事件，修复后仍过 schema | `test_args_repair_hook_wired` | ✅ |
+| AC-301-05 | 审批拒绝/工具 panic/超时均产出带 id 的 `ToolResult{IsError: true}`，无孤儿 | `test_denied_call_still_yields_tool_result`、`test_tool_panic_yields_error_result` | ✅ |
+| AC-301-06 | 出口统一执行 shaping + redaction + telemetry，顺序不可被插件改写 | `test_tool_output_shaping_and_redaction` | ✅ |
+| AC-301-07 | 未知工具返回 `WF3002` 并给出 typo 建议（与 knownNames 区分） | `test_unknown_tool_typo_suggestion` | ✅ |
+| AC-301-08 | 随机批次下配对与顺序不变量为零违例 | `proptest_no_orphan_tool_calls` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
