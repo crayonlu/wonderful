@@ -7,6 +7,7 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/conformance"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
 type mockTurnEngine struct{}
@@ -27,10 +28,12 @@ func (mockProvider) Stream(context.Context, *wfcore.Request) (wfcore.Stream, err
 
 type mockSessionStore struct{}
 
-func (mockSessionStore) Append(wfcore.SessionEvent) (wfcore.Seq, error) { return 1, nil }
-func (mockSessionStore) Replay(wfcore.Seq) (*wfcore.Projection, error) {
-	return &wfcore.Projection{}, nil
-}
+func (mockSessionStore) Append(message.SessionEvent) (wfcore.Seq, error) { return 1, nil }
+func (mockSessionStore) Replay(wfcore.Seq) (message.Projection, error)   { return mockProjection{}, nil }
+
+type mockProjection struct{}
+
+func (mockProjection) Messages() []message.Message { return nil }
 
 type mockTool struct{}
 

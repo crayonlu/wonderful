@@ -1,0 +1,62 @@
+// Package wferr holds the shared WF error type so leaf packages (wfcore,
+// wfcore/message, ...) can all use one stable error vocabulary without import cycles.
+package wferr
+
+import (
+	"errors"
+	"fmt"
+)
+
+// WFCode is a stable wonderful error code.
+type WFCode string
+
+const (
+	WF1001 WFCode = "WF1001" // unknown plugin id
+	WF1002 WFCode = "WF1002" // missing dependency
+	WF1003 WFCode = "WF1003" // capability conflict
+	WF1004 WFCode = "WF1004" // dependency cycle
+	WF1005 WFCode = "WF1005" // unavailable plugin / ABI mismatch
+	WF1006 WFCode = "WF1006" // plugin init failed
+	WF1007 WFCode = "WF1007" // capability denied
+
+	WF4001 WFCode = "WF4001" // message: unpaired tool call
+	WF4002 WFCode = "WF4002" // message: duplicate/orphan tool result id
+	WF4003 WFCode = "WF4003" // message: system prefix bytes drift
+	WF4004 WFCode = "WF4004" // message: stale generation delta
+
+	WF7001 WFCode = "WF7001" // session replay cannot reproduce the recorded plugin graph
+)
+
+// WFError is a typed, actionable error with a stable code.
+type WFError struct {
+	Code  WFCode
+	Op    string // short machine operation, e.g. "unknown_plugin"
+	Msg   string
+	Hint  string
+	Cycle []string
+}
+
+func (e *WFError) Error() string {
+	if e == nil {
+		return ""
+	}
+	s := fmt.Sprintf("%s %s: %s", e.Code, e.Op, e.Msg)
+	if e.Hint != "" {
+		s += " (hint: " + e.Hint + ")"
+	}
+	return s
+}
+
+// CodeOf returns the WF error code of err, or "" when it carries none.
+func CodeOf(err error) WFCode {
+	var wf *WFError
+	if errors.As(err, &wf) {
+		return wf.Code
+	}
+	return ""
+}
+
+// New builds a WFError.
+func New(code WFCode, op, msg, hint string) *WFError {
+	return &WFError{Code: code, Op: op, Msg: msg, Hint: hint}
+}

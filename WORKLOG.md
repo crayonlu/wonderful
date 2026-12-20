@@ -17,7 +17,12 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-20 — Grok — 0101 wire-format matrix complete + use goai adapter (no wheel)
+## 2026-12-20 — Grok — Align 0001 to 0101 canonical message types (post-0101 follow-up)
+- Where: /Users/crayonlu/Code/wdf · main
+- Did: moved WF error types to shared internal/wferr (breaks wfcore<->message import cycle); wfcore.SessionStore now uses message.SessionEvent/message.Projection, removed duplicate placeholder SessionEvent/Projection; conformance mocks updated; 0001 text notes the canonical types; docs/002 map adds wfcore/message.
+- Verified: go test -race ./... green; go vet/gofmt/check-issues(43)/check-docs(737)/check-file-size OK.
+- Next: no more drift; SOTA gate still 0/9 dims (2/43 active issues done).
+
 - Where: /Users/crayonlu/Code/wdf · main
 - Did: expanded message.WireFormat to all 13 current families (openai-completions/responses/azure/codex, anthropic, bedrock-converse, google-generative-ai/vertex/interactions, mistral, pi-messages, ollama, cohere-v2) + AllWireFormats(); enriched canonical Content/AssistantBlock/ItemUnknown for all shapes; added goai bridge internal/wfcore/message/goai_bridge.go; ADR 0004 picks github.com/zendev-sh/goai v0.11.0 (MIT, 25+ providers) as wire adapter substrate; docs 010/012 updated; 2 new tests.
 - Verified: go test -race ./... 52 passed 11 packages; go vet/gofmt/check-issues/check-docs(737)/check-file-size OK.

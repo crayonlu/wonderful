@@ -3,6 +3,8 @@ package wfcore
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
 // The capability interfaces below are intentionally small sketches at this stage.
@@ -44,20 +46,15 @@ type Stream interface {
 	Next() (Delta, bool, error)
 }
 
-// SessionStore is the append-only session event log.
+// SessionStore is the append-only session event log. It speaks the canonical
+// message types from issue 0101 (message.SessionEvent / message.Projection).
 type SessionStore interface {
-	Append(ev SessionEvent) (Seq, error)
-	Replay(from Seq) (*Projection, error)
+	Append(ev message.SessionEvent) (Seq, error)
+	Replay(from Seq) (message.Projection, error)
 }
-
-// SessionEvent is one durable event.
-type SessionEvent struct{ Type string }
 
 // Seq is a session event sequence number.
 type Seq uint64
-
-// Projection is the validated conversation view rebuilt from a session log.
-type Projection struct{}
 
 // Tool is one model-callable tool.
 type Tool interface {

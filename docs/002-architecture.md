@@ -130,6 +130,7 @@ Bootstrap ships one module (`github.com/crayonlu/wonderful`) with `cmd/wf` + `in
 ```
 internal/
   wfcore        # kernel: registry, inventory, events, message model, config, errors
+  wfcore/message # 0101: canonical Message/Conversation, TurnBuilder, Project, Codec
   wfprovider    # Provider impls (openai-chat, openai-responses, anthropic)
   wfengine      # default TurnEngine
   wfsession     # SessionStore (jsonl + replay + migrations)

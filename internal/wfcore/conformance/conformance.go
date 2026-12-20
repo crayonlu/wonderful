@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
 // TurnEngine is the conformance suite for wfcore.TurnEngine.
@@ -44,7 +45,7 @@ func SessionStore(t *testing.T, impl wfcore.SessionStore) {
 	if impl == nil {
 		t.Fatal("conformance.SessionStore: nil implementation")
 	}
-	if _, err := impl.Append(wfcore.SessionEvent{Type: "conformance"}); err != nil {
+	if _, err := impl.Append(message.SessionEvent{Kind: "conformance"}); err != nil {
 		t.Fatalf("conformance.SessionStore: Append: %v", err)
 	}
 	if _, err := impl.Replay(0); err != nil {

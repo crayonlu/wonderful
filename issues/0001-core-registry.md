@@ -182,8 +182,8 @@ type Provider interface {
     Stream(ctx context.Context, req *Request) (Stream, error) // Stream yields Delta / error
 }
 type SessionStore interface {
-    Append(ev SessionEvent) (Seq, error)
-    Replay(from Seq) (*Projection, error)
+    Append(ev message.SessionEvent) (Seq, error)   // 0101 canonical types
+    Replay(from Seq) (message.Projection, error)
 }
 
 // … Tool / ContextEngine / MemoryStore / Hook / Sandbox / ApprovalPolicy / McpClient / TelemetrySink / …
@@ -194,6 +194,8 @@ func NewResolvedGraph(cfg *EnabledPlugins) (*ResolvedGraph, error)
 func (g *ResolvedGraph) Manifest() GraphManifest          // for `--json` and the session header
 func (g *ResolvedGraph) Instantiate() (*Running, error)   // init in order; rollback on error
 ```
+
+> 2026-12-20 0101 对齐：`SessionEvent` / `Projection` 已改用 0101 的 canonical message 类型（`internal/wfcore/message.SessionEvent` / `message.Projection`）。0001 原先的占位 `SessionEvent{Type string}` / `Projection struct{}` 已删除，不要再定义同名的平行类型；`TurnCtx`/`TurnOutcome`/`ToolResult` 等仍是 0001 的占位，待 0102/0103 落地时换成 canonical。
 
 ```toml
 # config schema（本 issue 只定义 [plugins] 段；其它段归 0002/0602）
