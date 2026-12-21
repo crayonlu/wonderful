@@ -18,7 +18,11 @@ func (s *Service) Recall(ctx context.Context, req RecallReq) (string, error) {
 		return "", &wfcore.WFError{Code: wfcore.WF3901, Op: "unknown_token",
 			Msg: fmt.Sprintf("invalid spill token %q", token)}
 	}
-	release := s.acquire(token)
+	release, ok := s.acquire(token)
+	if !ok {
+		return "", &wfcore.WFError{Code: wfcore.WF3901, Op: "unknown_token",
+			Msg: fmt.Sprintf("spill token %q is being cleaned up", token)}
+	}
 	defer release()
 	data, err := s.readSpill(token)
 	if err != nil {

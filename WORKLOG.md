@@ -21,6 +21,7 @@ Format per entry (newest first; entries are append-only):
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree
 - Did: made `Session.Recover` atomic inside the commit lock (concurrent recoveries close a turn once); deep-copied `Entries`/`Document` reads; guarded one running turn per chain with `WF9005` and reset per-run interrupt/guard state; moved parallel tool batches to `golang.org/x/sync/errgroup`; split `engine.go` control code to stay under the file budget. Added `tests/wfdurable/concurrency_test.go` (concurrent commits, SQLite reopen, single-close recovery, snapshot readers, close rejection) and `tests/wfengine/concurrency_test.go` (one run per chain + concurrent steer/follow-up).
+- Also: `tool.output` cleanup and `recall` now share a per-token delete guard, so a file cannot be unlinked between the "not being read" check and `os.Remove`.
 - Verified: `go test -race ./...` 229 green; gofmt/vet and all lint scripts pass; CI already runs `-race`.
 - Next: `wf.live` + task records, then migrate plan/todo/ask/subagent.
 

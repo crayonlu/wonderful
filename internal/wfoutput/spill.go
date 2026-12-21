@@ -23,8 +23,9 @@ var tokenRe = regexp.MustCompile(`^[0-9a-f]{16}$`)
 type Service struct {
 	cfg Config
 
-	mu     sync.Mutex
-	active map[string]int
+	mu       sync.Mutex
+	readers  map[string]int
+	deleting map[string]bool
 
 	startOnce sync.Once
 	stopOnce  sync.Once
@@ -34,7 +35,10 @@ type Service struct {
 
 // NewService builds a Service from config.
 func NewService(cfg Config) *Service {
-	return &Service{cfg: cfg, active: map[string]int{}, stop: make(chan struct{}), done: make(chan struct{})}
+	return &Service{
+		cfg: cfg, readers: map[string]int{}, deleting: map[string]bool{},
+		stop: make(chan struct{}), done: make(chan struct{}),
+	}
 }
 
 // Config returns the active configuration.
@@ -98,25 +102,42 @@ func (s *Service) readSpill(token string) ([]byte, error) {
 	return b, nil
 }
 
-func (s *Service) acquire(token string) func() {
+// acquire registers a reader. It returns false while the token is being
+// deleted; the caller then treats the token as gone instead of racing unlink.
+func (s *Service) acquire(token string) (func(), bool) {
 	s.mu.Lock()
-	s.active[token]++
+	if s.deleting[token] {
+		s.mu.Unlock()
+		return nil, false
+	}
+	s.readers[token]++
 	s.mu.Unlock()
 	return func() {
 		s.mu.Lock()
-		if s.active[token] <= 1 {
-			delete(s.active, token)
+		if s.readers[token] <= 1 {
+			delete(s.readers, token)
 		} else {
-			s.active[token]--
+			s.readers[token]--
 		}
 		s.mu.Unlock()
-	}
+	}, true
 }
 
-func (s *Service) isActive(token string) bool {
+// tryDelete reserves a token for removal only when no reader holds it.
+func (s *Service) tryDelete(token string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.active[token] > 0
+	if s.readers[token] > 0 || s.deleting[token] {
+		return false
+	}
+	s.deleting[token] = true
+	return true
+}
+
+func (s *Service) finishDelete(token string) {
+	s.mu.Lock()
+	delete(s.deleting, token)
+	s.mu.Unlock()
 }
 
 // StartCleanup launches one background cleanup pass; it never blocks a turn.
@@ -152,8 +173,10 @@ func (s *Service) Cleanup(ctx context.Context) error {
 	cutoff := time.Now().Add(-s.cfg.Retention())
 	total := int64(0)
 	for _, f := range files {
-		if f.mod.Before(cutoff) && !s.isActive(f.token) {
-			if os.Remove(f.path) == nil {
+		if f.mod.Before(cutoff) && s.tryDelete(f.token) {
+			err := os.Remove(f.path)
+			s.finishDelete(f.token)
+			if err == nil {
 				continue
 			}
 		}
@@ -168,10 +191,12 @@ func (s *Service) Cleanup(ctx context.Context) error {
 		if total <= s.cfg.SpillBudgetBytes {
 			break
 		}
-		if s.isActive(f.token) {
+		if !s.tryDelete(f.token) {
 			continue
 		}
-		if os.Remove(f.path) == nil {
+		err := os.Remove(f.path)
+		s.finishDelete(f.token)
+		if err == nil {
 			total -= f.size
 		}
 	}
