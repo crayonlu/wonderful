@@ -48,6 +48,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
+| BF-0203-INJECT | `MEMORY.md` 截断视图注入 system prompt（前缀稳定由 0205 负责） | implementation | 0205 | 0205 done | `wf run` 的 system prompt 含 `Store.Entrypoint` 输出 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
 

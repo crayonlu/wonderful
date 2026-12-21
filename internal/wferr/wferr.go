@@ -31,6 +31,12 @@ const (
 	WF4203 WFCode = "WF4203" // compaction: failure ladder exhausted
 	WF4204 WFCode = "WF4204" // compaction: no valid cut point
 	WF4205 WFCode = "WF4205" // compaction: cancelled
+
+	WF4301 WFCode = "WF4301" // memory: path escapes the scope root
+	WF4302 WFCode = "WF4302" // memory: invalid name or scope
+	WF4303 WFCode = "WF4303" // memory: proposal not found
+	WF4304 WFCode = "WF4304" // memory: proposal already decided / write conflict
+	WF4305 WFCode = "WF4305" // memory: index rebuild failed
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 

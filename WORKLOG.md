@@ -17,6 +17,21 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Markdown memory with an approval inbox (0203)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfmemory, wfcli, wfcore
+- Did: `internal/wfmemory` implements `memory.markdown-fts`: Markdown files are the truth
+  (`MEMORY.md` index + `topics/*.md`), SQLite FTS5 is a rebuildable index. Model-originated writes go
+  through `inbox.jsonl` as `add/update/delete` proposals that only a human accept/reject applies;
+  `remember` is the explicit direct path. Added SafeJoin (traversal, NUL, %2e, symlink escape),
+  entrypoint truncation (200 lines then 25 KB), dedup by normalized text, audit table with
+  before/after sha, session-scope isolation, corrupt-index quarantine + rebuild, and the `memory`
+  tool. CLI: `wf memory add|read|search|review|reindex|log`.
+- Verified: `go test -race ./...` 348 green. `tests/wfmemory` covers AC-1..9 plus truncated inbox
+  lines and corrupt-index recovery; `tests/wfmemory/cli_test.go` proves a write in one process is
+  readable/searchable in another and survives `reindex`.
+- Next: 0205 prompt assembly (inject the truncated entrypoint, BF-0203-INJECT), or 0503 rewind.
+
 ## 2026-12-21 — Grok — Four-layer context compaction (0202)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext, wfdurable, wfengine, wfrun, wfcore

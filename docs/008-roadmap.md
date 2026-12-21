@@ -17,7 +17,7 @@ replayable session and a stable stream-json contract.
 - `0201` token meter · `0701` headless output formats & exit codes **DONE 2026-12-21**
 
 ## M2 — Context & memory
-- `0202` 4-layer compaction **IN PROGRESS 2026-12-21** (AC-1..9 done; live recall probe BF-D1.4) · `0203` memory store (markdown+FTS) · `0204` session search
+- `0202` 4-layer compaction **IN PROGRESS 2026-12-21** (AC-1..9 done; live recall probe BF-D1.4) · `0203` memory store (markdown+FTS) **DONE 2026-12-21** · `0204` session search
 - `0205` prompt assembly & prefix stability · `0206` skills · `0207` attachments/images
 
 ## M3 — Tools

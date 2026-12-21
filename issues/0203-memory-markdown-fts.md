@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | MemoryStore |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0105 |
 | blocks | 0204 |
 | labels | `area:memory`, `type:plugin`, `type:memory-store`, `sota:D1.4` |
+| SOTA level | SOTA-verified (AC-1..9 全绿，含跨进程与索引重建) |
 
 > **Reuse-first (2026-12-20)**: SQLite FTS5 用 `modernc.org/sqlite`（pure Go，CGO-free，含 FTS5），不手写索引。见 `docs/012-library-decisions.md`。
 
@@ -124,15 +125,25 @@ inbox_ttl_days = 30
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | `auto_write=false` 时模型 `memory` 工具调用只写 inbox：真源文件 sha 不变、inbox 条数 +1 | `memory::it::model_memory_tool_lands_in_inbox_not_truth` | ⬜ |
-| AC-2 | accept 后条目合并进 `MEMORY.md`/`topics` 且立即可被 `search` 命中；reject 不改真源 | `memory::conformance::accept_merges_into_memory_md_and_reindexes` | ⬜ |
-| AC-3 | 会话隔离：session A 的提案/条目在 session B 的 `search` 结果中不出现 | `memory::it::session_scope_isolated_between_sessions` | ⬜ |
-| AC-4 | 跨进程：进程 1 `remember` 后进程 2 可 `view` 且 `search` 命中；重启后仍在 | `memory::e2e::wf_memory_add_read_search_across_processes` | ⬜ |
-| AC-5 | 删除 `index.sqlite` 后 `reindex` 从 Markdown 重建，命中集合与原索引一致 | `memory::e2e::delete_index_then_reindex_restores_hits` | ⬜ |
-| AC-6 | 路径穿越/符号链接逃逸全部被拒（`WF4301`），无文件写到根外 | `memory::path::safe_join_rejects_traversal_and_symlink_escape` | ⬜ |
-| AC-7 | `MEMORY.md` 超过 200 行或 25 KB 时按行后再按字节截断，并带 `[truncated: …]` 标记 | `memory::entrypoint::truncates_lines_then_bytes` | ⬜ |
-| AC-8 | 每次真源变更在 `memory_events` 留一条含 `actor/op/path/before_sha/after_sha` | `memory::conformance::every_write_appends_audit_event` | ⬜ |
-| AC-9 | 同一 proposal 二次 accept 返回 `WF4304`；已 reject 的不能再 accept | `memory::inbox::accept_reject_state_machine` | ⬜ |
+| AC-1 | `auto_write=false` 时模型 `memory` 工具调用只写 inbox：真源文件 sha 不变、inbox 条数 +1 | `TestProposeDoesNotTouchTruth`、`TestMemoryToolLandsInInbox` | ✅ |
+| AC-2 | accept 后条目合并进 `MEMORY.md`/`topics` 且立即可被 `search` 命中；reject 不改真源 | `TestAcceptMergesAndIsSearchable` | ✅ |
+| AC-3 | 会话隔离：session A 的提案/条目在 session B 的 `search` 结果中不出现 | `TestSessionScopeIsolation` | ✅ |
+| AC-4 | 跨进程：进程 1 `remember` 后进程 2 可 `view` 且 `search` 命中；重启后仍在 | `TestCrossProcessAddReadSearch` | ✅ |
+| AC-5 | 删除 `index.sqlite` 后 `reindex` 从 Markdown 重建，命中集合与原索引一致 | `TestReindexRestoresHits` | ✅ |
+| AC-6 | 路径穿越/符号链接逃逸全部被拒（`WF4301`），无文件写到根外 | `TestSafeJoinRejectsTraversalAndSymlink` | ✅ |
+| AC-7 | `MEMORY.md` 超过 200 行或 25 KB 时按行后再按字节截断，并带 `[truncated: …]` 标记 | `TestEntrypointTruncation` | ✅ |
+| AC-8 | 每次真源变更在 `memory_events` 留一条含 `actor/op/path/before_sha/after_sha` | `TestAuditEvents` | ✅ |
+| AC-9 | 同一 proposal 二次 accept 返回 `WF4304`；已 reject 的不能再 accept | `TestInboxStateMachine` | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. **布局收敛到一个 root**：`<root>/user`、`<root>/project`（可用 `project_dir` 指到仓库）、`<root>/session/<sid>`，索引在 `<root>/index.sqlite`；session 隔离由索引的 `session` 列 + 查询过滤保证，而不是三套独立根。
+2. **FTS5 用普通表**（非 contentless）：删除按 rowid，避免 contentless 表不能 DELETE 的限制；索引损坏时自动隔离为 `index.sqlite.corrupt-<ts>` 并从 Markdown 重建。
+3. **去重键**取 topic 文件正文（去掉 `# 标题` 行）的规范化哈希，因此 `remember` 的重复文本不会生成第二个文件。
+4. **并发**：单进程内 `Store` 用互斥串行化，写入是临时文件 + rename；未使用 `flock`。跨进程并发 accept 依赖 rename 的原子性，`before_sha` 冲突检测留到 0204。
+5. **TTL 只在读取时标记 `expired`**，不自动删除或改状态（`wf memory review` 可见）。
+6. `auto_write = true` 时提案直接落真源并记为 `accepted`。
+7. **system prompt 注入未接线**：`Store.Entrypoint` 已实现截断视图，注入到 system prompt 属 0205（BF-0203-INJECT）。
 
 ## 8. 为什么这是 SOTA
 
