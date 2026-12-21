@@ -42,6 +42,8 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | HTML→markdown | `github.com/JohannesKaufmann/html-to-markdown/v2` | web_fetch |
 | cache (LRU+TTL) | `github.com/hashicorp/golang-lru/v2/expirable` | web_fetch URL cache |
 | JSON path extraction | `github.com/tidwall/gjson` | web_search provider mapping |
+| fuzzy match | `github.com/sahilm/fuzzy` | `tool.search` degraded ranking |
+| bounded parallelism | `golang.org/x/sync/errgroup` (+`SetLimit`) | parallel tool batches, subagent fan-out |
 | process group/signal | stdlib `os/exec` + `golang.org/x/sys/unix` | |
 | tests | stdlib `testing`, `github.com/stretchr/testify`, `github.com/google/go-cmp`, `pgregory.net/rapid`, `github.com/gkampitakis/go-snaps`, `github.com/rogpeppe/go-internal/testscript`, `net/http/httptest` | fake provider via `httptest` |
 | benchmark | stdlib `testing.B` | |

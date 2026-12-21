@@ -8,6 +8,7 @@
 | 里程碑 | M1 |
 | 优先级 | P0 |
 | 状态 | in-progress |
+| SOTA level | SOTA-design (AC-0701-7 binary backfill: BF-0701-BINARY) |
 | depends-on | #0104 |
 | blocks | #0702, #0801, #0802 |
 | labels | `area:interop`, `type:plugin`, `d8` |
@@ -112,8 +113,9 @@ jq -e 'select(.type=="run_result") | .stop_reason=="stop" and .exit_code==0' run
 | AC-0701-2 | `stream-json` 每行符合 `wf.event.v1`、`seq` 从 0 连续递增且无洞 | `TestStreamJSONSeqDenseAndRunResultLast` | ✅ |
 | AC-0701-3 | 任何格式的进程退出码 == 终态 `run_result.exit_code` | `TestRunMaxTurnsExitCode`、`TestFormatsAgreeOnTextAndUsage` | ✅ |
 | AC-0701-4 | 五种 `stop_reason` 各自映射到固定退出码 0/1/2/3/130 | `TestStopReasonExitCodeExhaustive` | ✅ |
-| AC-0701-5 | 同一场景三格式最终 `text` 与 `usage` 一致 | `TestFormatsAgreeOnTextAndUsage` | ✅ |
+| AC-0701-5 | 同一场景三格式最终 `text` 与 `usage` 一致（当前 `usage` 恒为零值：engine 事件流尚未携带 usage，见 AC-0701-7） | `TestFormatsAgreeOnTextAndUsage` | ✅ |
 | AC-0701-6 | `jq -e 'select(.type=="run_result")|.stop_reason=="stop"'` 在正常场景返回 0 | `TestStreamJSONSeqDenseAndRunResultLast`（run_result 字段断言） | ✅ |
+| AC-0701-7 | 真实 `wf` 二进制接真实 provider 后：进程退出码 == `run_result.exit_code`、`stream-json` 逐行合法、`usage` 非零 | `TestBinaryRunExitCodeMatrix`、`TestBinaryRunUsageNonZero`（依赖 `wf run` 接 provider 图：BF-0701-BINARY） | ⬜ |
 
 ## 8. 为什么这是 SOTA
 

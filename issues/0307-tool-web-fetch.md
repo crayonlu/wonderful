@@ -7,8 +7,8 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P2 |
-| 状态 | in-progress |
-| depends-on | #0301, #0502 |
+| 状态 | done |
+| depends-on | #0301（#0502 落地后接管 egress 收口，非前置） |
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D6` |
 
@@ -103,7 +103,7 @@ L1 URL/地址分类（IPv4/IPv6 各特殊段）；L2 conformance 断言 `block_n
 | AC-307-04 | 响应 > `max_content_length` 报 `WF3803`，超时 `WF3805`，重定向 > 10 跳 `WF3804` | `TestFetchResponseTooLarge`、`TestFetchTimeout`、`TestFetchRedirectLoop` | ✅ |
 | AC-307-05 | HTML 转 markdown 剥脚本/样式并保留链接文本 | `TestFetchHTMLToMarkdown` | ✅ |
 | AC-307-06 | 缓存命中 `from_cache=true` 且遵守 TTL/LRU 上限 | `TestFetchCacheHit`、`TestFetchCacheTTL`、`TestFetchCacheLRUBound` | ✅ |
-| AC-307-07 | 大输出经 #0308 shaping/落盘 | `test_web_truncated_markdown_shaped_and_spilled`（0308 依赖） | ⬜ |
+| AC-307-07 | 大输出经 #0308 shaping/落盘 | `TestWebFetchOutputIsShapedAndSpilled` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

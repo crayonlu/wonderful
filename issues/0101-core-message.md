@@ -155,12 +155,12 @@ type Codec interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0101-01 | 任意缺失 `ToolResult` 的 turn 在 `Finish()` 返回 `WF4001`，不能构造 | `message::tests::tool_call_without_result_is_rejected` | ✅ |
-| AC-0101-02 | 错误/截断/hook 拦截的工具均产出 `IsError=true` 的 `ToolResult`，零 orphan | `fault::truncated_arguments_yield_error_result` | ✅ |
-| AC-0101-03 | `SystemPrompt` 构造后 `System.Bytes()` 逐字节稳定（外部改原 slice 不影响） | `message::tests::system_prefix_bytes_stable_across_summary` | ✅ |
-| AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id；fuzz 输入不产生非法 paired turn | `proptest::no_orphan_tool_calls_over_random_histories`、`fuzz::validate_turn_no_orphan` | ✅ |
-| AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息（fake + live qiniu/conatus-free） | `message::conformance::project_is_pure`、`integration::provider_sees_only_paired_calls`、`live::provider_sees_only_paired_calls` | ✅ |
-| AC-0101-06 | 下游只接受 canonical `message.Message`；`AllWireFormats()` 全部 13 个 family 都有 Codec 承载、decode 成同一 canonical，无 provider-native 类型泄漏；`Project` 不丢项（输入项数 == 输出项数） | `message::tests::codec_canonical_roundtrip`、`message::tests::all_wire_formats_cover_major_families`、`message::tests::project_never_drops_items` | ✅ |
+| AC-0101-01 | 任意缺失 `ToolResult` 的 turn 在 `Finish()` 返回 `WF4001`，不能构造 | `TestToolCallWithoutResultIsRejected` | ✅ |
+| AC-0101-02 | 错误/截断/hook 拦截的工具均产出 `IsError=true` 的 `ToolResult`，零 orphan | `TestTruncatedArgumentsYieldErrorResult`、`TestErroredToolStillProducesResult` | ✅ |
+| AC-0101-03 | `SystemPrompt` 构造后 `System.Bytes()` 逐字节稳定（外部改原 slice 不影响） | `TestSystemPrefixBytesStableAcrossSummary` | ✅ |
+| AC-0101-04 | 随机历史 10k 例无 orphan、无重复 result id；fuzz 输入不产生非法 paired turn | `TestNoOrphanToolCallsOverRandomHistories`、`TestValidateTurnBasics` | ✅ |
+| AC-0101-05 | 同日志两次 `Project()` 输出字节相等，且等于 Provider 实际收到的消息（fake + live qiniu/conatus-free） | `TestProjectIsPure`、`TestStreamCanonicalRequestEqualsProject`（`tests/wfprovider`）、`TestLiveQiniuConatusFree_RequestMatchesProject` | ✅ |
+| AC-0101-06 | 下游只接受 canonical `message.Message`；`AllWireFormats()` 全部 13 个 family 都有 Codec 承载、decode 成同一 canonical，无 provider-native 类型泄漏；`Project` 不丢项（输入项数 == 输出项数） | `TestCodecCanonicalRoundtrip`、`TestAllWireFormatsCoverMajorFamilies`、`TestProjectNeverDropsItems` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

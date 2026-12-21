@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 43 active issues + 2 deferred (2026-12-20).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 44 active issues + 2 deferred (2026-12-21).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked

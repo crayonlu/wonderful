@@ -110,13 +110,13 @@ L1 截断函数（头尾比例、UTF-8 边界、空输出）；L2 conformance �
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-303-01 | 前台等待到期自动转后台并返回 `job_id`，命令不被杀 | `test_fake_provider_shell_auto_background_then_wait_job` | ✅ |
-| AC-303-02 | kill/stop 先 SIGTERM 后 SIGKILL，只作用于子进程组 | `test_shell_kill_sigterm_then_sigkill_process_group` | ✅ |
-| AC-303-03 | 背景子进程持有 pipe 时 `wait` 不挂死（`wait_delay` 生效） | `test_binary_shell_background_pipe_not_hang` | ✅ |
-| AC-303-04 | 显式 `timeout_s` 到期杀进程组并返回 `WF3302` | `test_binary_shell_timeout_wf3302` | ✅ |
-| AC-303-05 | 输出超 24KB 时模型只见头尾+绝对路径，落盘文件完整 | `test_shell_head_tail_truncation_utf8_boundary`、`test_shell_spill_path_absolute_and_readable` | ✅ |
-| AC-303-06 | job 表满 64 只淘汰已结束 job，运行中 job 永远保留 | `test_shell_job_table_evicts_only_done`、`proptest_job_table_never_evicts_running` | ✅ |
-| AC-303-07 | `cwd` 越出工作区返回 `WF3305`；无背景能力返回 `WF3304` | `test_shell_cwd_outside_workspace_wf3305` | ✅ |
+| AC-303-01 | 前台等待到期自动转后台并返回 `job_id`，命令不被杀 | `TestAutoBackgroundThenWaitJob` | ✅ |
+| AC-303-02 | kill/stop 先 SIGTERM 后 SIGKILL，只作用于子进程组 | `TestStopJobKillsProcessGroup` | ✅ |
+| AC-303-03 | 背景子进程持有 pipe 时 `wait` 不挂死（`wait_delay` 生效） | `TestWaitDelayPreventsPipeHang` | ✅ |
+| AC-303-04 | 显式 `timeout_s` 到期杀进程组并返回 `WF3302` | `TestHardTimeoutKillsCommand` | ✅ |
+| AC-303-05 | 输出超 24KB 时模型只见头尾+绝对路径，落盘文件完整 | `TestOutputTruncationAndSpill` | ✅ |
+| AC-303-06 | job 表满 64 只淘汰已结束 job，运行中 job 永远保留 | `TestJobTableNeverEvictsRunning` | ✅ |
+| AC-303-07 | `cwd` 越出工作区返回 `WF3305`；无背景能力返回 `WF3304` | `TestCwdOutsideWorkspace` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

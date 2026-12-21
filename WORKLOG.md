@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Audit issue/AC sync against the code
+
+- Where: /Users/crayonlu/Code/wdf · main · issues/, BACKFILL.md, docs/012, docs/scorecard-status.md, tests/wfweb
+- Did: verified every AC row that cites a Go test name against the actual `func Test…`/`Benchmark…`
+  symbols; rewrote 76 verification cells in 12 issues (0001, 0101–0104, 0301–0306, 1002) from
+  plan-style snake_case names to the real tests. Split the binary-only claims out of green ACs:
+  0306 gains AC-306-08, 0701 gains AC-0701-7, both ⬜ behind BF-0306-BINARY / BF-0701-BINARY.
+  Added `TestWebFetchOutputIsShapedAndSpilled` and closed 0307 AC-07, so 0307 is done. Marked 0401
+  done (real ACP/SDK launcher stays BF-D8.5). Moved two malformed BF rows into the open table and
+  added BF-0701-BINARY / BF-0105-MIGRATE; re-baselined scorecard-status to 16 green / 5 partial /
+  23 red; added D3.5, D8.1, D8.2 evidence; docs/012 records errgroup and fuzzy; index count 44.
+- Verified: `go test ./...` 266 green, `go vet`, check-issues (44), check-docs (737), check-file-size.
+  Found and recorded one real gap: **0901 testkit is not implemented** (no fake provider/PTY/fault
+  matrix), so D4.4/D9.1 remain red.
+- Next: 0901 testkit, then wire `wf run` to the provider graph to close BF-0701-BINARY.
+
 ## 2026-12-21 — Grok — Implement 0701 interop.headless
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfheadless, wfcli, wfcore

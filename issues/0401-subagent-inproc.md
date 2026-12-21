@@ -7,7 +7,8 @@
 | 插件类型 (PluginKind) | `SubagentRuntime` |
 | 里程碑 | M4 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
+| SOTA level | SOTA-verified (AC-401-01..08 全绿；真实 ACP/SDK 启动器为 BF-D8.5) |
 | depends-on | #0102, #0301 |
 | blocks | #0402, #0405 |
 | labels | `area:orchestration`, `type:plugin`, `D5.5`, `D8.5` |

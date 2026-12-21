@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **13 green, 4 partial, 27 red; 1/9 dimensions green (D2).**
+blocker for each red row. Counts: **16 green, 5 partial, 23 red; 1/9 dimensions green (D2).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -16,19 +16,28 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   per-vendor wire code; live qiniu proves the canonical request path; SOTA-D.
 - **1002 wfbench** — result files carry machine info and tie claims to artifacts; SOTA-D for the
   benchmark contract.
+- **0105 core.durable** — mutation-line core with atomic multi-record commits, SQLite materialized
+  views, per-session files, admission/publication split, incremental reads, deferred commits,
+  `wf.live` + task records; SOTA-D.
+- **0305 / 0306 documents** — plan/todo/ask state lives in `wf.plan` / `wf.todo` / `wf.ask`, so a
+  restart restores it; SOTA-D.
+- **0401 subagent.inproc** — global 8 / per-parent 4 quota with no queueing, paired events,
+  worktree isolation, timeout/budget outcomes; SOTA-D.
+- **0701 interop.headless** — three formats over one typed event stream, five-value `stop_reason`,
+  single exit-code mapping; SOTA-D.
 ## Verified counts
 
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 1 | 1 | 3 | 0701 (D1.1 e2e), 0202 (D1.3/1.4), 0503 (D1.5) |
+| D1 context correctness | 1 | 1 | 3 | BF-0701-BINARY (D1.1 e2e), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
-| D3 tools/context | 3 | 0 | 2 | 0202 (D3.4); D3.5 evidence pending |
-| D4 reliability | 0 | 2 | 2 | 0701 (D4.2 e2e), 0202 (D4.3), 0901 (D4.4) |
-| D5 performance | 2 | 0 | 3 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4), 0401 (D5.5) |
+| D3 tools/context | 4 | 0 | 1 | 0202 (D3.4) |
+| D4 reliability | 0 | 2 | 2 | BF-0701-BINARY (D4.2 e2e), 0202 (D4.3), 0901 (D4.4) |
+| D5 performance | 2 | 1 | 2 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
-| D8 interop | 0 | 0 | 6 | 0701/0702/0603/0401/0004 |
+| D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
 | D9 engineering | 1 | 0 | 4 | 0901 (D9.1/D9.2), 1001 (D9.4), 1002 full (D9.5) |
 
 ## Green evidence
@@ -38,7 +47,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D2.1–D2.5 turn engine | `tests/wfengine`: steer injection, follow-up chain, interrupt closure, guard warn/pause, parallel result order |
 | D3.1 layered edit | `tests/wffs`: six tiers, CRLF preservation, atomic edits, path locks, freshness; |
 | D3.2 shell/jobs | `tests/wfshell`: auto-background, process-group kill, WaitDelay, timeout, head/tail spill, job table; |
-| D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; |
+| D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; `tests/wfweb`: `TestWebFetchOutputIsShapedAndSpilled` |
+| D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
+| D8.1 headless formats | `tests/wfheadless` + `tests/wfcli`: three formats, dense `seq`, terminal `run_result`; `wf run` returns the mapped exit code |
+| D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
@@ -50,16 +62,23 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | Criterion | What is missing |
 |---|---|
 | D4.1 retry classification | goai does retry; our provider maps quota/5xx and tests them, but no jitter/latency budget assertion yet |
-| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently and SQLite reopens with identical context; process-kill e2e at every byte boundary needs 0701 |
-| D1.1 replay equals sent | each provider request equals the committed context in the engine test; byte-for-byte wire replay against a fake provider needs 0701 |
+| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently and SQLite reopens with identical context; process-kill e2e needs `wf run` wired to a provider (BF-0701-BINARY) |
+| D1.1 replay equals sent | each provider request equals the committed context in the engine test; byte-for-byte wire replay against a fake provider needs BF-0701-BINARY |
+| D5.5 8-way subagent concurrency | `benchmarks/results/2026-12-21-subagent.json`: per-subagent ~2.5µs→~2.0µs at 8 concurrent; p95 ratio not sampled yet |
 | D6.5 supply chain | compile-time registry + no dynamic loading; the audited built-in set still has only `core.registry` + `provider.goai` |
 
 ## Why the current part is not SOTA
 
 - 0103 `provider.goai`: AC-01..05 are green; **AC-06 (config dump / credentials)** is blocked by
-  0002/0505. D5.3/D5.4/D5.5 need token meter, turn engine/session, and subagent runtime.
-- 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs 0102/0105/0401;
-  **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.
+  0002/0505. D5.3/D5.4 need token meter and a real 50-turn session.
+- 0701 `interop.headless`: AC-01..06 are green in-process; **AC-07 (real binary + non-zero usage)**
+  needs `wf run` wired to the provider graph (BF-0701-BINARY). 0305 AC-03 and 0306 AC-08 ride on
+  the same gap.
+- **0901 `testkit` is not implemented**: there is no fake-provider SSE server, no PTY harness, and
+  no fault-injection matrix, so D4.4 and D9.1 stay red. Every AC row now names a Go test that
+  exists, except the two rows explicitly blocked above.
+- 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs a real
+  50-turn session; **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.
 - Real cross-harness comparison: `grok` binary is available; `pi`/`claude`/`codex` are not built here.
   The result records them as `skipped` with a reason (AC-1002-6).
 - Real 13-family live proof: only `qiniu/conatus-free` credentials are available. Other families can

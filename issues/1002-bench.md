@@ -77,12 +77,12 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `bench::test_runs_targets_same_scenario` | ✅ |
-| AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/go_version）与各指标数值/单位 | `bench::test_result_schema_has_machine_info` | ✅ |
-| AC-1002-3 | `wf` 冷启动 < 100 ms、TTFT overhead < 30 ms（宽松上限，记录趋势） | `bench::test_cold_start_and_ttft_bounds` | ✅ |
+| AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `TestRunWithEchoBinary`、`scripts/bench.sh` | ✅ |
+| AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/go_version）与各指标数值/单位 | `TestResultValidate` | ✅ |
+| AC-1002-3 | `wf` 冷启动 < 100 ms、TTFT overhead < 30 ms（宽松上限，记录趋势） | `TestRunWithEchoBinary` + `benchmarks/results/2026-12-20-253d4e3.json`（4.18 ms / 0.10 ms） | ✅ |
 | AC-1002-4 | 采集 50 回合峰值 RSS 与并发退化点（1→N 子代理 p95 倍率） | `bench::test_peak_rss_and_concurrency` | ⬜ |
 | AC-1002-5 | scorecard 每条 D5 beat 都引用一个存在的 `benchmarks/results/*.json` | `bench::test_scorecard_beats_cite_results` | ⬜ |
-| AC-1002-6 | 目标不可用时记 `skipped`+原因，不使脚本失败 | `bench::test_missing_target_skipped` | ✅ |
+| AC-1002-6 | 目标不可用时记 `skipped`+原因，不使脚本失败 | `TestRunWithEchoBinary`（缺失目标记 `skipped`） | ✅ |
 
 ## 8. 为什么这是 SOTA
 

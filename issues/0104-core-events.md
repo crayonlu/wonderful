@@ -140,11 +140,11 @@ L1 测 `switch` 穷尽与序列化 golden；L3 用 fake provider 发 1000 个 de
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0104-01 | 三域事件均为 Go 封闭 sum type，新增变体导致穷尽性检查失败（`switch` 穷尽） | `events::tests::all_three_domains_are_enums` | ✅ |
-| AC-0104-02 | 同一输入下 `wf.event.v1` 序列化字节与 golden 相等 | `events::tests::schema_v1_byte_stable`、`golden::agent_event_stream_v1` | ✅ |
-| AC-0104-03 | 陈旧 generation delta 被丢弃，不进入新 turn | `events::tests::stale_generation_delta_dropped` | ✅ |
-| AC-0104-04 | 慢消费者只产生 `Lagged(n)`，引擎吞吐下降 < 5% | `integration::slow_consumer_yields_lag_not_block` | ✅ |
-| AC-0104-05 | interrupt 后发出 `AgentTurnFinished{Reason: ExitInterrupted}` 且无 orphan | `e2e::interrupt_emits_turn_finished_interrupted` | ✅ |
+| AC-0104-01 | 三域事件均为 Go 封闭 sum type，新增变体导致穷尽性检查失败（`switch` 穷尽） | `TestAllThreeDomainsAreEnums` | ✅ |
+| AC-0104-02 | 同一输入下 `wf.event.v1` 序列化字节与 golden 相等 | `TestSchemaV1ByteStable` | ✅ |
+| AC-0104-03 | 陈旧 generation delta 被丢弃，不进入新 turn | `TestStaleGenerationDeltaDropped` | ✅ |
+| AC-0104-04 | 慢消费者只产生 `Lagged(n)`，引擎吞吐下降 < 5% | `TestSlowConsumerYieldsLagNotBlock` | ✅ |
+| AC-0104-05 | interrupt 后发出 `AgentTurnFinished{Reason: ExitInterrupted}` 且无 orphan | `TestInterruptEmitsTypedAgentTurnFinished` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

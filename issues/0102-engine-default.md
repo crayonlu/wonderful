@@ -123,11 +123,11 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0102-01 | steer 后请求体中用户消息位于 tool result 之后，且 `TurnStarted` 计数不增加 | `integration::steer_injected_after_tool_batch_before_next_request` | ✅ |
-| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.StopReason` 仍为最终答复 | `integration::follow_up_after_final_answer_same_run` | ✅ |
-| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `fault::interrupt_during_stream_and_tool` | ✅ |
-| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ✅ |
-| AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `integration::parallel_results_in_call_order` | ✅ |
+| AC-0102-01 | steer 后请求体中用户消息位于 tool result 之后，且 `TurnStarted` 计数不增加 | `TestSteerInjectedAfterToolBatchBeforeNextRequest` | ✅ |
+| AC-0102-02 | follow-up 继续后 `chain` 不变，`RunResult.StopReason` 仍为最终答复 | `TestFollowUpKeepsChain` | ✅ |
+| AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `TestInterruptClosesPendingToolCalls` | ✅ |
+| AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `TestGuardWarnThenPause` | ✅ |
+| AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `TestParallelToolsResultsInCallOrder` | ✅ |
 | AC-0102-06 | 设置 `TurnCtx.Log` 时 assistant/tool result/turn end 先 commit 再继续；请求 == 已提交上下文；恢复幂等 | `TestEngineCommitBeforeContinue`、`TestRecoverClosesInterruptedTurnIdempotently` | ✅ |
 | AC-0102-07 | 同一 chain 并发 `RunTurn` 返回 `WF9005`；并发 `Steer`/`FollowUp` 无数据竞争 | `TestOneRunPerChain` | ✅ |
 

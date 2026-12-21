@@ -21,19 +21,19 @@ Rules:
 | BF-0103-LIVE13 | live proof for all 13 wire families (only qiniu/conatus-free today) | external evidence | provider keys (Anthropic/Google/Bedrock/…) or per-family fake SSE fixtures | fixture work or keys available | one fake/live decode test per family; same canonical request assertion |
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
 | BF-0103-RETRY | retry jitter/latency budget assertion (goai owns retry; code path exists) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
-| BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102, 0105, 0401 | those issues done | `bench::test_peak_rss_and_concurrency` on a real 50-turn session |
+| BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102/0105/0401 done; 缺 50 回合真实会话 | `wf run` 接 provider 图 | `TestPeakRSSAndConcurrency` on a real 50-turn session |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
-| BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | 0105 + 0701 | 0105 core done | replay fixture against fake provider; exact request bytes |
+| BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | BF-0701-BINARY（`wf run` 接 provider 图） | BF-0701-BINARY closed | replay fixture against fake provider; exact request bytes |
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
 | BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
-| BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 + 0701 | 0105 core done | kill/resume e2e |
+| BF-D4.2 | crash-safe resume at arbitrary byte boundary (in-process `Recover` 已幂等；缺进程级 kill) | verification | BF-0701-BINARY | BF-0701-BINARY closed | 外部 SIGKILL 后重开，请求仍合法 |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
 | BF-D4.4 | full fault-injection matrix at stated rate | verification | 0901 | 0901 done | L6 matrix result |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
-| BF-D5.5 | ≥8 concurrent in-proc subagents before 2× p95 | benchmark | 0401 | subagent done | concurrency result JSON |
+| BF-D5.5 | ≥8 concurrent in-proc subagents before 2× p95（已有吞吐基准：`benchmarks/results/2026-12-21-subagent.json`，per-subagent ~2.5µs→~2.0µs；缺 p95 采样） | benchmark | 0401 done | p95 harness | 8 并发 p95 与 1 并发 p95 比值 < 2 |
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |
 | BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
 | BF-D6.3 | secret redaction at one choke point | implementation | 0504 | 0301/0308 done | redaction fault tests |
@@ -42,15 +42,18 @@ Rules:
 | BF-D7.1 | every capability is toggleable built-in | implementation | capability issues | plugins exist | registry/conformance matrix |
 | BF-D7.3 | env→user→project→managed layering | implementation | 0002/0602 | 0002 done | four-layer merge tests |
 | BF-D7.4 | Claude-compatible hooks | implementation | 0601 | 0102/0301 done | hook parity tests |
-| BF-D8.1/8.2 | headless formats/exit codes/RunResult | implementation | 0701 | 0104 done | stream-json golden + exit matrix |
 | BF-D8.3 | MCP client | implementation | 0603 | 0301 done | MCP stdio/http tests |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
-| BF-D8.5 | host Claude/Codex/Grok as subagents | implementation | 0401 | subagent done | heterogeneous e2e |
+| BF-D8.5 | host Claude/Codex/Grok as subagents（`subagent.inproc` 已交付；真实 ACP/SDK 启动器未接） | implementation | 0702 + 0401 increment | 0702 done | heterogeneous e2e |
 | BF-D8.6 | `wf.control.v1` typed ops | implementation | 0004 | 0102/0105 done | `wf op list --json` + AC-0004 |
 | BF-D9.1 | every AC has a named passing test | verification | all issues | each issue done | CI AC lint |
 | BF-D9.2 | `wf-core` coverage ≥85% | verification | 0101/0105 | more core code lands | coverage report |
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
+| BF-0306-BINARY | non-TTY binary ask event pair/no-block | implementation | `wf run` 接真实 provider 图 | BF-0701-BINARY closed | AC-306-08 `TestBinaryNonTTYAskNeverBlocks` |
+| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` | implementation | `wf run` 接真实 provider 图 + CLI `--plan/--approve` | BF-0701-BINARY closed | AC-305-03 `TestBinaryRunPlanHeadlessRequiresApprove` |
+| BF-0701-BINARY | 真实二进制端到端：进程退出码 == `run_result.exit_code`、stream-json 逐行合法、`usage` 非零 | implementation | `wf run` 接 0103 provider 图（`HeadlessRun` 目前为注入 seam） | provider 图接进 `wf run` | AC-0701-7 `TestBinaryRunExitCodeMatrix`、`TestBinaryRunUsageNonZero` |
+| BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
 
@@ -58,15 +61,14 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D8.1/8.2 | 2026-12-21 | 0701 契约落地：三格式 + 五值 `stop_reason` + 单点退出码映射；`tests/wfheadless` + `tests/wfcli` 覆盖 seq/终态/退出码/格式一致性。二进制 e2e 见 BF-0701-BINARY。 |
 | BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
-| BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestRegistryShapeAfterRedaction`. |
+| BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestWebFetchOutputIsShapedAndSpilled`（fetch → registry shaping → 0600 spill）。 |
 | BF-0105-CORE | 2026-12-21 | `internal/wfdurable`: atomic SQLite commit log + materialized entries/documents/submissions, deterministic context derivation, idempotent interrupted-turn recovery, idempotent requestID, `wf.agent` model/effort; engine commits each step before continuing. Tests `tests/wfdurable` (6). |
 | BF-0305-REPLAY | 2026-12-21 | `wfplan` op-transcript replay: Enter/Submit/Approve/Reject/Revise/Exit/Todo restore todo+plan state; JSON log form replays identically; write guard holds after unapproved replay. Property: no random transcript reaches Approved without Enter→Submit→Approve. Tests `tests/wfplan/replay_test.go` (8). |
 | BF-0306-REPLAY | 2026-12-21 | `wfask` `Service.ReplayAsk` reproduces AskOutcome and QuestionAsked/Answered event pair from a `RecordedAsk` transcript; headless no-response path covered; property replays a 4-outcome sequence. Tests `tests/wfask/replay_test.go` (3). |
 | BF-0505-FILE | 2026-12-20 | `credentials.file` FileStore: 0600, atomic temp+fsync+rename, env fallback, Refresh, WF6301 repair; tests in `tests/wfcredentials/file_test.go`. Full 0505 telemetry/spill/session no-secret matrix remains BF-D6.4. |
 | BF-D3.4 | 2026-12-20 | `tool.search` grep/glob/list_dir/fuzzy + stable ordering + gitignore closed. |
-| BF-0306-BINARY | non-TTY binary ask event pair/no-block (blocked by 0701 headless `run`) | implementation | 0701 | 0701 done | AC-306-01 binary test |
-| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` (blocked by 0701 headless `run`) | implementation | 0701 + CLI | 0701 done | AC-305-03 binary test |
 | BF-D3.2 | 2026-12-20 | `tool.shell` auto-background/process-group/WaitDelay/job table closed; D3.2 green. |
 | BF-D3.1 | 2026-12-20 | `tool.fs` six-tier edit + path lock + freshness closed; D3.1 green. |
 | BF-D2 | 2026-12-20 | `engine.default` implemented + 5 AC tests in `tests/wfengine`; D2 green. |

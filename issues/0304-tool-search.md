@@ -109,12 +109,12 @@ L1 参数解析与稳定排序；L2 conformance 断言“两次调用结果逐�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-304-01 | grep 支持 `output_mode` 三态且 `-A/-B/-C` 独立生效 | `test_grep_output_mode_variants`、`test_grep_context_abc_lines` | ✅ |
-| AC-304-02 | 默认尊重 `.gitignore`，显式 path 在 ignore 目录仍可命中 | `test_search_respects_gitignore`、`test_search_explicit_path_in_ignored_dir` | ✅ |
-| AC-304-03 | 同一快照多次调用结果逐字节一致（稳定排序） | `test_search_results_stable_order_across_calls` | ✅ |
-| AC-304-04 | 超过 `head_limit`/字节预算时截断并附 `N more` 提示且大输出走 shaping | `test_fake_provider_grep_head_limit_notice` | ✅ |
-| AC-304-05 | list_dir 在字符预算内 BFS，先 seed 深度 1，不超 10,000 字符 | `test_list_dir_budget_and_seed` | ✅ |
-| AC-304-06 | 模糊文件名搜索线程不可用时降级不崩 | `test_fuzzy_search_degraded_when_threads_unavailable` | ✅ |
+| AC-304-01 | grep 支持 `output_mode` 三态且 `-A/-B/-C` 独立生效 | `TestGrepOutputModes` | ✅ |
+| AC-304-02 | 默认尊重 `.gitignore`，显式 path 在 ignore 目录仍可命中 | `TestGrepRespectsGitignoreAndExplicitPath` | ✅ |
+| AC-304-03 | 同一快照多次调用结果逐字节一致（稳定排序） | `TestGrepContextAndStableOrder` | ✅ |
+| AC-304-04 | 超过 `head_limit`/字节预算时截断并附 `N more` 提示且大输出走 shaping | `TestGrepHeadLimitNoticeAndGlob` | ✅ |
+| AC-304-05 | list_dir 在字符预算内 BFS，先 seed 深度 1，不超 10,000 字符 | `TestListDirBudgetAndFuzzyDegraded` | ✅ |
+| AC-304-06 | 模糊文件名搜索线程不可用时降级不崩 | `TestListDirBudgetAndFuzzyDegraded` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
