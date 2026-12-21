@@ -29,6 +29,18 @@ func (m *MemoryStorage) Commit(c *Commit) error {
 	return nil
 }
 
+// CommitBatch applies every commit in order under one lock.
+func (m *MemoryStorage) CommitBatch(batch []*Commit) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, c := range batch {
+		cp := *c
+		m.commits = append(m.commits, &cp)
+		applyCommit(&m.state, c)
+	}
+	return nil
+}
+
 func (m *MemoryStorage) Close() error { return nil }
 
 // Commits returns a copy of the raw commit log, for replay tests.

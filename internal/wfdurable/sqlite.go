@@ -187,6 +187,39 @@ func (s *SQLiteStorage) Commit(c *Commit) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := s.applyCommit(tx, c); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// CommitBatch writes several commits in one transaction. Each commit gets a
+// savepoint so a future refusal can keep the durable prefix; v1 has no refusal
+// that can fire, so this is one transaction per batch.
+func (s *SQLiteStorage) CommitBatch(batch []*Commit) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, c := range batch {
+		if _, err := tx.Exec(`SAVEPOINT wf_commit`); err != nil {
+			return err
+		}
+		if err := s.applyCommit(tx, c); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`RELEASE wf_commit`); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *SQLiteStorage) applyCommit(tx *sql.Tx, c *Commit) error {
 	idx := commitIndex{Seq: c.Seq, TimeUnixMS: c.TimeUnixMS}
 	for _, e := range c.Entries {
 		idx.Entries = append(idx.Entries, e.ID)
@@ -249,7 +282,7 @@ func (s *SQLiteStorage) Commit(c *Commit) error {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 func nextEntryOf(c *Commit) EntryID {

@@ -1,6 +1,6 @@
 # 014 — Durable multi-session execution and throughput
 
-Status: accepted · 2026-12-21 · design reviewed to 0 open issues
+Status: accepted · 2026-12-21 · design reviewed to 0 open issues · core implemented
 
 Full reviewed design: [`design/durable-multisession-full.md`](design/durable-multisession-full.md)
 (capacity math, crash matrix, schema, API, alternatives, 13-PR plan).
@@ -121,7 +121,27 @@ unknown · `WF7008` cross-host write · `WF7009` pruned history · `WF7010` sche
 PRs 1–2 are pure read-path wins with no format change. PRs 3–5 are the write-path core. PRs 6–12
 are operator/robustness surfaces. PR 13 is the only one that marks a scorecard criterion green.
 
-## 9. Confidence
+## 9. Implementation status
+
+Done (2026-12-21):
+
+- Per-conversation append-only index and `Context` cache (PR 1).
+- Process-wide `Coordinator`: bounded admission (`Acquire`/`Release`), non-blocking
+  `Enqueue`, per-store FIFO batches, `Wait` / `WaitSync`, `CommitBatch` for Memory and
+  SQLite (PR 3–4).
+- Admission/publication split: `Seq` and IDs reserved under the line; the line is released
+  before the durability wait; publication applies entries/documents/submissions under `view`.
+- Reservation view: `pendingReq` makes `Admit` idempotent across unpublished commits and is
+  cleared at publication.
+- `CommitSync` for `Recover`: same coordinator, `WaitSync` with the line held, so N concurrent
+  recoveries close a turn once.
+- `WF7007 commit_outcome_unknown`, `WF7012 commit_queue_full`; `Close` waits for in-flight
+  commits.
+
+Not yet: incremental load/paging/idle unload (PR 2 remainder), deferred commits (PR 5),
+metrics exporter, catalog, `flock` ownership, checksums/compression, prune/backup, fork, CLI.
+
+## 10. Confidence
 
 The write path, ownership, read model, and crash matrix are **SOTA-design**, source-backed by
 pi-durable (`docs/spec.md` §1/§4/§5, `group-commit.md`), DeepSeek Harness persistence, and the

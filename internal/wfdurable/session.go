@@ -9,20 +9,29 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
-// Session is one mutation line over a Storage. Every Commit is serialized,
-// assigned a Seq, written atomically, and only then applied to memory.
+// Session is one mutation line over a Storage. Admission (identity + order) is
+// serialized by line; durability and publication run in the shared Coordinator
+// so other conversations can commit while a batch is in flight.
 type Session struct {
-	mu    sync.Mutex
+	line  sync.Mutex
+	view  sync.RWMutex
 	store Storage
+	batch BatchStorage
+	coord *Coordinator
+	prio  Priority
 
-	seq     Seq
-	nextEnt EntryID
-	nextSub SubmissionID
-	entries []Entry
-	docs    map[docKey]Document
-	subs    []Submission
-	byReq   map[reqKey]SubmissionID
-	closed  bool
+	seq      Seq
+	nextEnt  EntryID
+	nextSub  SubmissionID
+	entries  []Entry
+	index    map[ConversationID][]Entry
+	cache    map[ConversationID][]message.Message
+	docs     map[docKey]Document
+	subs     []Submission
+	byReq    map[reqKey]SubmissionID
+	pending  map[reqKey]SubmissionID
+	closed   bool
+	inflight sync.WaitGroup
 }
 
 type docKey struct {
@@ -34,15 +43,31 @@ type reqKey struct {
 	requestID string
 }
 
-// Open loads the materialized state and starts a Session.
+// Open loads the materialized state and uses the process-wide coordinator.
 func Open(store Storage) (*Session, error) {
+	return OpenWithCoordinator(store, DefaultCoordinator())
+}
+
+// OpenWithCoordinator is Open with an explicit coordinator (tests, Manager).
+func OpenWithCoordinator(store Storage, coord *Coordinator) (*Session, error) {
 	st, err := store.Load()
 	if err != nil {
 		return nil, err
 	}
+	batch, ok := store.(BatchStorage)
+	if !ok {
+		batch = serialBatch{store}
+	}
 	s := &Session{
-		store: store, seq: st.Seq, nextEnt: st.NextEntry, nextSub: st.NextSubmission,
-		entries: st.Entries, docs: map[docKey]Document{}, byReq: map[reqKey]SubmissionID{},
+		store: store, batch: batch, coord: coord, prio: PriorityNormal,
+		seq: st.Seq, nextEnt: st.NextEntry, nextSub: st.NextSubmission,
+		index: map[ConversationID][]Entry{}, cache: map[ConversationID][]message.Message{},
+		docs: map[docKey]Document{}, byReq: map[reqKey]SubmissionID{},
+		pending: map[reqKey]SubmissionID{},
+	}
+	for _, e := range st.Entries {
+		s.entries = append(s.entries, e)
+		s.index[e.Conversation] = append(s.index[e.Conversation], e)
 	}
 	for _, d := range st.Documents {
 		s.docs[docKey{d.Conversation, d.Kind}] = d
@@ -56,21 +81,36 @@ func Open(store Storage) (*Session, error) {
 	return s, nil
 }
 
-// Close releases the storage.
+// serialBatch adapts a Storage without CommitBatch.
+type serialBatch struct{ Storage }
+
+func (s serialBatch) CommitBatch(batch []*Commit) error {
+	for _, c := range batch {
+		if err := s.Commit(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Close releases the storage. A Commit that returns before Close is already
+// durable and published.
 func (s *Session) Close() error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.line.Lock()
 	if s.closed {
+		s.line.Unlock()
 		return nil
 	}
 	s.closed = true
+	s.line.Unlock()
+	s.inflight.Wait()
 	return s.store.Close()
 }
 
-// Seq returns the newest committed sequence.
+// Seq returns the newest admitted sequence.
 func (s *Session) Seq() Seq {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.line.Lock()
+	defer s.line.Unlock()
 	return s.seq
 }
 
@@ -78,14 +118,20 @@ func (s *Session) Seq() Seq {
 type Tx struct {
 	s       *Session
 	seq     Seq
+	entBase EntryID
+	subBase SubmissionID
 	entries []Entry
 	docs    []Document
 	subs    []Submission
 }
 
-// Append adds one immutable entry and returns its eventual ID.
+func (tx *Tx) empty() bool {
+	return len(tx.entries) == 0 && len(tx.docs) == 0 && len(tx.subs) == 0
+}
+
+// Append adds one immutable entry and returns its reserved ID.
 func (tx *Tx) Append(conv ConversationID, kind string, gen message.Generation, model []message.Message, data any) EntryID {
-	id := tx.s.nextEnt + EntryID(len(tx.entries)) + 1
+	id := tx.entBase + EntryID(len(tx.entries)) + 1
 	raw, _ := json.Marshal(data)
 	if data == nil {
 		raw = nil
@@ -107,10 +153,17 @@ func (tx *Tx) PutDocument(conv ConversationID, kind string, version uint32, valu
 }
 
 // Admit records a durably queued input. A repeated requestID returns the
-// existing submission, which makes retries idempotent.
+// existing submission, whether it is already published or still reserved.
 func (tx *Tx) Admit(conv ConversationID, requestID, kind, content string) (SubmissionID, bool) {
 	if requestID != "" {
-		if id, ok := tx.s.byReq[reqKey{conv, requestID}]; ok {
+		key := reqKey{conv, requestID}
+		tx.s.view.RLock()
+		id, ok := tx.s.byReq[key]
+		if !ok {
+			id, ok = tx.s.pending[key]
+		}
+		tx.s.view.RUnlock()
+		if ok {
 			return id, false
 		}
 		for _, sub := range tx.subs {
@@ -119,7 +172,7 @@ func (tx *Tx) Admit(conv ConversationID, requestID, kind, content string) (Submi
 			}
 		}
 	}
-	id := tx.s.nextSub + SubmissionID(len(tx.subs)) + 1
+	id := tx.subBase + SubmissionID(len(tx.subs)) + 1
 	tx.subs = append(tx.subs, Submission{
 		ID: id, Conversation: conv, RequestID: requestID, Kind: kind,
 		Content: content, Status: StatusQueued, Seq: tx.seq,
@@ -127,190 +180,84 @@ func (tx *Tx) Admit(conv ConversationID, requestID, kind, content string) (Submi
 	return id, true
 }
 
-// Commit runs fn and stores every write atomically. Nothing is applied to
-// memory unless Storage accepted the whole commit.
+// Commit admits fn under the line, releases the line, then waits off the line
+// for durability and publication.
 func (s *Session) Commit(ctx context.Context, fn func(*Tx) error) (Seq, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	return s.commit(ctx, fn, false)
+}
+
+// CommitSync is the line-held variant used by Recover. It waits with the line
+// held so a later Recover observes its closing records, and it waits
+// unconditionally so cancellation cannot release the line before publication.
+func (s *Session) CommitSync(ctx context.Context, fn func(*Tx) error) (Seq, error) {
+	return s.commit(ctx, fn, true)
+}
+
+func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool) (Seq, error) {
+	if err := s.coord.Acquire(ctx, s.prio); err != nil {
+		return 0, err
+	}
+	s.line.Lock()
 	if s.closed {
+		s.line.Unlock()
+		s.coord.Release()
 		return 0, &wfcore.WFError{Code: wfcore.WF7000, Op: "session_closed", Msg: "session is closed"}
 	}
 	if err := ctx.Err(); err != nil {
+		s.line.Unlock()
+		s.coord.Release()
 		return 0, err
 	}
-	tx := &Tx{s: s, seq: s.seq + 1}
+
+	seq := s.seq + 1
+	tx := &Tx{s: s, seq: seq, entBase: s.nextEnt, subBase: s.nextSub}
 	if err := fn(tx); err != nil {
+		s.line.Unlock()
+		s.coord.Release()
 		return 0, err
 	}
-	if len(tx.entries) == 0 && len(tx.docs) == 0 && len(tx.subs) == 0 {
+	if tx.empty() {
+		s.line.Unlock()
+		s.coord.Release()
 		return s.seq, nil
 	}
-	commit := &Commit{
-		Seq: tx.seq, TimeUnixMS: TimeNow().UnixMilli(),
-		Entries: tx.entries, Documents: tx.docs, Submissions: tx.subs,
+
+	s.seq = seq
+	s.nextEnt = tx.entBase + EntryID(len(tx.entries))
+	s.nextSub = tx.subBase + SubmissionID(len(tx.subs))
+	s.recordReservedReqs(tx)
+
+	cm := &Commit{Seq: seq, TimeUnixMS: TimeNow().UnixMilli(),
+		Entries: tx.entries, Documents: tx.docs, Submissions: tx.subs}
+	s.inflight.Add(1)
+	job := s.coord.Enqueue(s.batch, cm, func() error { return s.publish(tx) }, s.prio)
+	if syncWait {
+		err := s.coord.WaitSync(job)
+		s.inflight.Done()
+		s.line.Unlock()
+		return seq, err
 	}
-	if err := s.store.Commit(commit); err != nil {
-		return 0, err
-	}
-	s.seq = tx.seq
-	s.nextEnt += EntryID(len(tx.entries))
-	s.nextSub += SubmissionID(len(tx.subs))
-	s.entries = append(s.entries, tx.entries...)
-	s.subs = append(s.subs, tx.subs...)
-	for _, d := range tx.docs {
-		s.docs[docKey{d.Conversation, d.Kind}] = d
-	}
+	s.line.Unlock()
+	err := s.coord.Wait(ctx, job)
+	s.inflight.Done()
+	return seq, err
+}
+
+// recordReservedReqs moves reserved request IDs into pendingReq under view
+// while the line is still held; publication clears them into byReq.
+func (s *Session) recordReservedReqs(tx *Tx) {
+	s.view.Lock()
 	for _, sub := range tx.subs {
 		if sub.RequestID != "" {
-			s.byReq[reqKey{sub.Conversation, sub.RequestID}] = sub.ID
+			s.pending[reqKey{sub.Conversation, sub.RequestID}] = sub.ID
 		}
 	}
-	return s.seq, nil
+	s.view.Unlock()
 }
 
-// Entries returns a deep copy of the committed entries of one conversation in
-// Seq order, so callers cannot mutate committed state.
-func (s *Session) Entries(conv ConversationID) []Entry {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return cloneEntries(s.orderedEntries(conv))
-}
-
-// Document reads a copy of one typed document; ok is false when never written.
-func (s *Session) Document(conv ConversationID, kind string) (Document, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.docs[docKey{conv, kind}]
-	if ok {
-		d.Value = append([]byte(nil), d.Value...)
-	}
-	return d, ok
-}
-
-func cloneEntries(in []Entry) []Entry {
-	out := make([]Entry, len(in))
-	for i, e := range in {
-		e.Model = append([]message.Message(nil), e.Model...)
-		e.Data = append([]byte(nil), e.Data...)
-		out[i] = e
-	}
-	return out
-}
-
-// Submissions returns a copy of every submission.
-func (s *Session) Submissions() []Submission {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([]Submission(nil), s.subs...)
-}
-
-// AgentState is the per-conversation model choice persisted as wf.agent.
-type AgentState struct {
-	Model    string `json:"model,omitempty"`
-	Effort   string `json:"effort,omitempty"`
-	System   string `json:"system,omitempty"`
-	MaxTurns int    `json:"max_turns,omitempty"`
-}
-
-// Agent reads wf.agent, returning zero values when absent.
-func (s *Session) Agent(conv ConversationID) AgentState {
-	var st AgentState
-	if d, ok := s.Document(conv, "wf.agent"); ok {
-		_ = json.Unmarshal(d.Value, &st)
-	}
-	return st
-}
-
-// SetAgent persists the agent choice in one commit.
-func (s *Session) SetAgent(ctx context.Context, conv ConversationID, st AgentState) error {
-	_, err := s.Commit(ctx, func(tx *Tx) error {
-		return tx.PutDocument(conv, "wf.agent", 1, st)
-	})
-	return err
-}
-
-// AppendUser records one user input as an immutable entry.
-func (s *Session) AppendUser(ctx context.Context, conv ConversationID, text string) (EntryID, error) {
-	var id EntryID
-	_, err := s.Commit(ctx, func(tx *Tx) error {
-		id = tx.Append(conv, KindUser, 1, []message.Message{message.ItemUser{
-			Content: []message.Content{{Type: "text", Text: text}},
-			Gen:     1,
-		}}, nil)
-		return nil
-	})
-	return id, err
-}
-
-// Recover closes an interrupted turn deterministically: it synthesizes an error
-// result for every tool call without one and appends a turn_end marker. It is
-// idempotent and safe to call on every open.
-func (s *Session) Recover(ctx context.Context, conv ConversationID) (int, error) {
-	recovered := 0
-	_, err := s.Commit(ctx, func(tx *Tx) error {
-		// Commit holds the mutation lock, so this read and the appends it
-		// decides on are one atomic step: concurrent Recover calls cannot
-		// both close the same interrupted turn.
-		entries := tx.s.orderedEntries(conv)
-		lastEnd := -1
-		for i, e := range entries {
-			if e.Kind == KindTurnEnd {
-				lastEnd = i
-			}
-		}
-		if lastEnd == len(entries)-1 {
-			return nil
-		}
-		// A lone user entry is the start of the next turn, not an interrupted one.
-		hasProgress := false
-		for _, e := range entries[lastEnd+1:] {
-			if e.Kind == KindAssistant || e.Kind == KindToolResult {
-				hasProgress = true
-			}
-		}
-		if !hasProgress {
-			return nil
-		}
-		answered := map[message.ToolCallID]bool{}
-		var calls []message.ItemToolCall
-		for _, e := range entries[lastEnd+1:] {
-			for _, m := range e.Model {
-				switch v := m.(type) {
-				case message.ItemToolCall:
-					calls = append(calls, v)
-				case message.ItemToolResult:
-					answered[v.ID] = true
-				}
-			}
-		}
-		var missing []message.ItemToolResult
-		for _, c := range calls {
-			if !answered[c.ID] {
-				missing = append(missing, message.ItemToolResult{
-					ID: c.ID, IsError: true, Gen: c.Gen,
-					Content: []message.Content{{Type: "text", Text: "tool call interrupted by process restart"}},
-				})
-			}
-		}
-		gen := message.Generation(1)
-		if len(entries) > 0 {
-			gen = entries[len(entries)-1].Gen
-		}
-		if len(missing) > 0 {
-			msgs := make([]message.Message, len(missing))
-			for i, r := range missing {
-				msgs[i] = r
-			}
-			tx.Append(conv, KindToolResult, gen, msgs, map[string]any{"recovered": true})
-		}
-		tx.Append(conv, KindTurnEnd, gen, nil, map[string]any{
-			"reason": string(wfcore.ExitInterrupted), "recovered": true,
-		})
-		recovered = len(missing)
-		return nil
-	})
-	if err != nil {
-		return 0, err
-	}
-	return recovered, nil
+// SetPriority changes the admission class used by later commits.
+func (s *Session) SetPriority(p Priority) {
+	s.line.Lock()
+	s.prio = p
+	s.line.Unlock()
 }

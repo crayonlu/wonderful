@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Implement coordinator and admission/publication split
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable
+- Did: added `Coordinator` (process-wide bounded admission, non-blocking enqueue, per-store FIFO batches with ticket ordering, `Wait`/`WaitSync`, counters) and `BatchStorage.CommitBatch` for Memory/SQLite (one transaction, savepoints). Session now reserves `Seq`/ID bases under the line, runs `fn` against the reservation view (`pendingReq`), releases the line, then waits off-line; `CommitSync` keeps the line across `WaitSync` for `Recover`. Added per-conversation index + `Context` cache; `Close` waits for in-flight commits. Added WF7007/WF7012 and tests for concurrent admission, batch ordering, queue-full, pending cleanup.
+- Verified: `go test -race ./...` 234 green; all lint scripts pass.
+- Next: incremental load/paging/idle unload (PR 2 remainder), deferred commits (PR 5), then ownership/catalog/lifecycle.
+
 ## 2026-12-21 — Grok — Reviewed multi-session design (design skill loop)
 
 - Where: /Users/crayonlu/Code/wdf · main · docs
