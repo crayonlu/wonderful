@@ -166,13 +166,38 @@ func (s *SQLiteStorage) queryMeta(key string, dst *int64) error {
 	return err
 }
 
+// commitIndex is the compact per-commit audit row: record IDs only. The full
+// records live in the materialized tables, so a commit does not write them twice.
+type commitIndex struct {
+	Seq        Seq            `json:"seq"`
+	TimeUnixMS int64          `json:"ts"`
+	Entries    []EntryID      `json:"e,omitempty"`
+	Docs       []documentKey  `json:"d,omitempty"`
+	Subs       []SubmissionID `json:"s,omitempty"`
+}
+
+type documentKey struct {
+	Conversation ConversationID `json:"c"`
+	Kind         string         `json:"k"`
+}
+
 func (s *SQLiteStorage) Commit(c *Commit) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	payload, err := json.Marshal(c)
+	idx := commitIndex{Seq: c.Seq, TimeUnixMS: c.TimeUnixMS}
+	for _, e := range c.Entries {
+		idx.Entries = append(idx.Entries, e.ID)
+	}
+	for _, d := range c.Documents {
+		idx.Docs = append(idx.Docs, documentKey{d.Conversation, d.Kind})
+	}
+	for _, sub := range c.Submissions {
+		idx.Subs = append(idx.Subs, sub.ID)
+	}
+	payload, err := json.Marshal(idx)
 	if err != nil {
 		return err
 	}
@@ -205,12 +230,22 @@ func (s *SQLiteStorage) Commit(c *Commit) error {
 			return err
 		}
 	}
-	for key, val := range map[string]int64{
-		"seq": int64(c.Seq), "next_entry": int64(nextEntryOf(c)), "next_submission": int64(nextSubOf(c)),
-	} {
+	if _, err := tx.Exec(
+		`INSERT INTO wf_meta(key,value) VALUES('seq',?) ON CONFLICT(key) DO UPDATE SET value=MAX(wf_meta.value,excluded.value)`,
+		int64(c.Seq)); err != nil {
+		return err
+	}
+	if len(c.Entries) > 0 {
 		if _, err := tx.Exec(
-			`INSERT INTO wf_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=MAX(wf_meta.value,excluded.value)`,
-			key, val); err != nil {
+			`INSERT INTO wf_meta(key,value) VALUES('next_entry',?) ON CONFLICT(key) DO UPDATE SET value=MAX(wf_meta.value,excluded.value)`,
+			int64(nextEntryOf(c))); err != nil {
+			return err
+		}
+	}
+	if len(c.Submissions) > 0 {
+		if _, err := tx.Exec(
+			`INSERT INTO wf_meta(key,value) VALUES('next_submission',?) ON CONFLICT(key) DO UPDATE SET value=MAX(wf_meta.value,excluded.value)`,
+			int64(nextSubOf(c))); err != nil {
 			return err
 		}
 	}

@@ -72,8 +72,12 @@ type TurnLog interface {
 
 ```toml
 [plugins.options.session.sqlite]
-path = "~/.local/state/wonderful/session.db"
+dir = "~/.local/state/wonderful/sessions"   # one DB per session
+session_id = "root"
 ```
+
+`path`/`WF_SESSION_DB` remains for a single legacy file; its directory becomes
+the session dir and its base name the root id.
 
 不变量：
 1. 一个 commit 跨 entry/document/submission 原子。
@@ -108,6 +112,7 @@ L2 conformance：Memory/SQLite 的 commit/load/reopen/migration；L3 引擎 fake
 | AC-0105-08 | `wf.live` 运行状态与 task 记录 | 下一增量 | ⬜ |
 | AC-0105-09 | 迁移链 v0→vN 与旧代不可变 | 下一增量 | ⬜ |
 | AC-0105-10 | 并发 commit 串行、并发 Recover 只关闭一次、Context 读快照无竞态 | `TestConcurrentCommitsSerializeMemory`、`TestConcurrentCommitsSerializeSQLite`、`TestConcurrentRecoverClosesTurnOnce`、`TestConcurrentContextReadsSeeCommittedSnapshots` | ✅ |
+| AC-0105-11 | 多 session 并行写：每 session 独立库文件，Manager 打开/列出/重开，互不阻塞 | `TestParallelSessionsHaveIndependentWriters`、`BenchmarkParallelSessionsCommit` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

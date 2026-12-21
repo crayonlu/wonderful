@@ -120,7 +120,36 @@ future export backend.
 | AC-DUR-06 agent model/effort persist and reach the provider | `TestEngineCommitBeforeContinue` |
 | AC-DUR-07 reset clears the active context | `TestContextSynthesizesMissingResultAndReset` |
 
-## 9. Concurrency and race policy
+## 9. Multi-session throughput
+
+A single SQLite file has one writer. wonderful therefore treats a **session**
+as the isolation unit: `wfdurable.Manager` opens one database per session
+(`<dir>/<session-id>.db`). Each session owns its mutation line, so N concurrent
+sessions write to N files and do not contend on one SQLite write lock.
+
+- `Manager.Open(id)` validates the id (`[A-Za-z0-9][A-Za-z0-9._-]{0,63}`),
+  opens or reuses the session, and never lets two callers open the same file
+  twice.
+- `Manager.List()` lists `.db` files; `Manager.Close()` closes every session.
+- `session.sqlite` provides both the root `*Session` and the `*Manager`, so a
+  headless runner can open one session per conversation group.
+- Within one session, commits are still serialized by design (one transcript,
+  one ordering). Cross-session parallelism does not weaken that guarantee.
+
+Measured on an Apple M5 with 3,000 commits (`tests/wfdurable/bench_test.go`,
+SQLite WAL, `synchronous=NORMAL`):
+
+| Workload | ns/op |
+|---|---:|
+| one session, sequential | ~44–49 µs |
+| one session, 10 parallel committers | ~41–45 µs |
+| 8 sessions, parallel committers | ~26–28 µs |
+
+The remaining cost is per-file durability (fsync), not lock contention. Group
+commit within one session is the next step if a single conversation needs more
+burst throughput; it requires per-key publication gates (the pi-durable model).
+
+## 10. Concurrency and race policy
 
 - **One writer per Session.** `Commit` holds the mutation lock from ID
   assignment through storage acceptance; a failed commit applies nothing.
@@ -135,11 +164,11 @@ future export backend.
   goroutine writes a distinct result slot, and results are read in call order.
 - **CI runs `go test -race ./...`** (`.github/workflows/ci.yml`).
 
-## 10. Next increments
+## 11. Next increments
 
-1. `wf.live` document: run, generation partial, tool slots, failure reason.
-2. Task records: tool/generation/compaction state machines, ownership, sleeps.
-3. Migrate plan/todo/ask/subagent onto documents and tasks.
-4. `session.sqlite` plugin wiring into the plugin graph, and `0601`/`0701`
-   consuming the durable session.
+1. Group commit within one session (batch logical commits into one storage
+   transaction) once a single conversation's burst rate matters.
+2. `wf.live` document: run, generation partial, tool slots, failure reason.
+3. Task records: tool/generation/compaction state machines, ownership, sleeps.
+4. Migrate plan/todo/ask/subagent onto documents and tasks.
 5. JSONL export backend and migration chain.

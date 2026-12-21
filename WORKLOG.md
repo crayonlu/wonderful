@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Multi-session throughput (one SQLite DB per session)
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: added `wfdurable.Manager` (one SQLite file per session, validated ids, list/close/reopen) and switched `session.sqlite` to a session directory (`dir` + `session_id`, legacy `path`/`WF_SESSION_DB` still works). Reduced SQLite write amplification: `wf_commits` now stores compact record IDs instead of duplicating full entries, and meta rows for `next_entry`/`next_submission` update only when those IDs advance.
+- Verified: `go test -race ./...` 229 green; `TestParallelSessionsHaveIndependentWriters` (8 sessions × 40 commits, reopen) passes; benchmarks on M5: one session ~44–49 µs/commit, shared parallel ~41–45 µs, 8 sessions parallel ~26–28 µs.
+- Next: group commit within one session (per-key publication gates), then `wf.live`/tasks.
+
 ## 2026-12-21 — Grok — Concurrency audit and race hardening
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree

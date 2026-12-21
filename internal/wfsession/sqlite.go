@@ -3,6 +3,7 @@ package wfsession
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -13,16 +14,22 @@ import (
 // SQLitePluginID is the primary durable session backend.
 const SQLitePluginID wfcore.PluginID = "session.sqlite"
 
-// DefaultSQLitePath resolves $XDG_STATE_HOME/wonderful/session.db.
-func DefaultSQLitePath() string {
+// DefaultSessionDir resolves $XDG_STATE_HOME/wonderful/sessions.
+func DefaultSessionDir() string {
 	if d := os.Getenv("XDG_STATE_HOME"); d != "" {
-		return filepath.Join(d, "wonderful", "session.db")
+		return filepath.Join(d, "wonderful", "sessions")
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {
-		return filepath.Join(os.TempDir(), "wonderful-session.db")
+		return filepath.Join(os.TempDir(), "wonderful-sessions")
 	}
-	return filepath.Join(home, ".local", "state", "wonderful", "session.db")
+	return filepath.Join(home, ".local", "state", "wonderful", "sessions")
+}
+
+// Settings is where sessions live and which one this process roots.
+type Settings struct {
+	Dir    string
+	RootID string
 }
 
 type rawConfig struct {
@@ -30,35 +37,61 @@ type rawConfig struct {
 		Options struct {
 			Session struct {
 				SQLite struct {
-					Path string `toml:"path"`
+					Dir       string `toml:"dir"`
+					Path      string `toml:"path"`
+					SessionID string `toml:"session_id"`
 				} `toml:"sqlite"`
 			} `toml:"session"`
 		} `toml:"options"`
 	} `toml:"plugins"`
 }
 
-// SQLitePath returns the configured path: WF_SESSION_DB wins, then
-// [plugins.options.session.sqlite] path, then the XDG default.
-func SQLitePath() (string, error) {
+// LoadSettings resolves WF_SESSION_DIR/WF_SESSION_ID, then config, then the XDG
+// default. A legacy single-file `path` or WF_SESSION_DB keeps working: its
+// directory becomes the session dir and its base name the root session id.
+func LoadSettings() (Settings, error) {
 	if p := os.Getenv("WF_SESSION_DB"); p != "" {
-		return expandHome(p), nil
+		return fromPath(expandHome(p)), nil
 	}
+	dir := os.Getenv("WF_SESSION_DIR")
+	root := os.Getenv("WF_SESSION_ID")
+
 	path := os.Getenv("WF_CONFIG")
-	if path == "" {
-		return DefaultSQLitePath(), nil
+	if path != "" {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return Settings{}, err
+		}
+		var raw rawConfig
+		if err := toml.Unmarshal(b, &raw); err != nil {
+			return Settings{}, err
+		}
+		cfg := raw.Plugins.Options.Session.SQLite
+		if cfg.Path != "" {
+			return fromPath(expandHome(cfg.Path)), nil
+		}
+		if dir == "" {
+			dir = expandHome(cfg.Dir)
+		}
+		if root == "" {
+			root = cfg.SessionID
+		}
 	}
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
+	if dir == "" {
+		dir = DefaultSessionDir()
 	}
-	var raw rawConfig
-	if err := toml.Unmarshal(b, &raw); err != nil {
-		return "", err
+	if root == "" {
+		root = "root"
 	}
-	if p := raw.Plugins.Options.Session.SQLite.Path; p != "" {
-		return expandHome(p), nil
+	return Settings{Dir: dir, RootID: root}, nil
+}
+
+func fromPath(path string) Settings {
+	base := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
+	if base == "" {
+		base = "root"
 	}
-	return DefaultSQLitePath(), nil
+	return Settings{Dir: filepath.Dir(path), RootID: base}
 }
 
 func expandHome(p string) string {
@@ -71,8 +104,8 @@ func expandHome(p string) string {
 }
 
 type sqlitePlugin struct {
-	store *wfdurable.SQLiteStorage
-	sess  *wfdurable.Session
+	mgr  *wfdurable.Manager
+	root *wfdurable.Session
 }
 
 func init() {
@@ -90,29 +123,27 @@ func (p *sqlitePlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *sqlitePlugin) Init(cx *wfcore.PluginCtx) error {
-	path, err := SQLitePath()
+	settings, err := LoadSettings()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	store, err := wfdurable.OpenSQLite(path)
+	mgr, err := wfdurable.OpenManager(settings.Dir)
 	if err != nil {
 		return err
 	}
-	sess, err := wfdurable.Open(store)
+	root, err := mgr.Open(settings.RootID)
 	if err != nil {
-		store.Close()
+		mgr.Close()
 		return err
 	}
-	p.store, p.sess = store, sess
-	wfcore.Provide[*wfdurable.Session](cx, sess)
+	p.mgr, p.root = mgr, root
+	wfcore.Provide[*wfdurable.Manager](cx, mgr)
+	wfcore.Provide[*wfdurable.Session](cx, root)
 	return nil
 }
 
 func (p *sqlitePlugin) Shutdown() {
-	if p.sess != nil {
-		p.sess.Close()
+	if p.mgr != nil {
+		p.mgr.Close()
 	}
 }

@@ -234,3 +234,69 @@ func TestCommitAfterCloseIsRejected(t *testing.T) {
 		t.Fatalf("entries = %d, want 0", got)
 	}
 }
+
+func TestParallelSessionsHaveIndependentWriters(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "sessions")
+	mgr, err := wfdurable.OpenManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sessions, perSession = 8, 40
+	ss := make([]*wfdurable.Session, sessions)
+	for i := range ss {
+		s, err := mgr.Open(fmt.Sprintf("s%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ss[i] = s
+	}
+	var g errgroup.Group
+	for i := range ss {
+		i := i
+		g.Go(func() error {
+			for k := 0; k < perSession; k++ {
+				if _, err := ss[i].Commit(context.Background(), func(tx *wfdurable.Tx) error {
+					tx.Append(wfdurable.RootConversationID, wfdurable.KindUser, 1,
+						userEntry(fmt.Sprintf("%d-%d", i, k)), nil)
+					return nil
+				}); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	}
+	if err := g.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := mgr.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != sessions {
+		t.Fatalf("listed %d sessions, want %d", len(ids), sessions)
+	}
+	for i, s := range ss {
+		if got := len(s.Entries(wfdurable.RootConversationID)); got != perSession {
+			t.Fatalf("session %d entries = %d, want %d", i, got, perSession)
+		}
+	}
+	if err := mgr.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr2, err := wfdurable.OpenManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer mgr2.Close()
+	for i := 0; i < sessions; i++ {
+		s, err := mgr2.Open(fmt.Sprintf("s%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(s.Entries(wfdurable.RootConversationID)); got != perSession {
+			t.Fatalf("reopened session %d entries = %d", i, got)
+		}
+	}
+}
