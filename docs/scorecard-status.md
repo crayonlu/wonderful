@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **20 green, 7 partial, 17 red; 2/9 dimensions green (D2, D3).**
+blocker for each red row. Counts: **21 green, 7 partial, 16 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -32,7 +32,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 2 | 2 | 1 | BF-D1.1 (byte-level), BF-D1.4 (live recall), 0503 (D1.5) |
+| D1 context correctness | 3 | 2 | 0 | BF-D1.1 (byte-level), BF-D1.4 (live recall) |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 2 | 2 | 0 | BF-D4.2 (SIGKILL e2e) |
@@ -57,6 +57,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
+| D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
@@ -80,10 +81,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo` and 0202 `context.compact` are complete,
-  including the real binary path, the plan approval gate and end-to-end compaction; 0202's live
-  recall probe (AC-10) is blocked on provider quota (BF-D1.4). The next gaps are 0503 rewind and
-  0203 memory.
+- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo`, 0202 `context.compact`, 0203 memory,
+  0205 prompt assembly, 0206 skills, 0207 attachments and 0503 rewind are complete at their AC bar.
+  Remaining partials: D1.1 (byte-level wire equality), D1.4 (live recall probe), D4.1/D4.2
+  (SIGKILL e2e), D5.3/D5.5 (reference comparisons).
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
   gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.

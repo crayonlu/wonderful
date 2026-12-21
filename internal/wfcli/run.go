@@ -22,7 +22,11 @@ type HeadlessRequest struct {
 	// that headless runs cannot get from a human.
 	Plan    bool
 	Approve bool
-	Sink    wfcore.EventSink
+	// Attachments are file paths to ingest as images or PDF pages (0207).
+	Attachments []string
+	// PdfPages selects PDF pages, "N" or "N-M" (1-indexed).
+	PdfPages string
+	Sink     wfcore.EventSink
 }
 
 // HeadlessResponse is the runner's terminal outcome.
@@ -48,6 +52,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	maxTurns := 0
 	retries := 2
 	plan, approve := false, false
+	var attachments []string
+	pdfPages := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -65,6 +71,12 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 			i++
 		case a == "--max-turns" && i+1 < len(args):
 			fmt.Sscanf(args[i+1], "%d", &maxTurns)
+			i++
+		case a == "--attach" && i+1 < len(args):
+			attachments = append(attachments, args[i+1])
+			i++
+		case a == "--pdf-pages" && i+1 < len(args):
+			pdfPages = args[i+1]
 			i++
 		case a == "--plan":
 			plan = true
@@ -97,7 +109,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	}
 	resp, err := HeadlessRun(context.Background(), HeadlessRequest{
 		Prompt: prompt, Model: model, MaxTurns: maxTurns, Retries: retries,
-		SessionID: sessionID, Plan: plan, Approve: approve, Sink: w,
+		SessionID: sessionID, Plan: plan, Approve: approve,
+		Attachments: attachments, PdfPages: pdfPages, Sink: w,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

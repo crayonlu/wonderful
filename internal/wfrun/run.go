@@ -103,7 +103,15 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 
 	conv := wfdurable.RootConversationID
-	if _, err := sess.AppendUser(ctx, conv, req.Prompt); err != nil {
+	userMsg, err := userMessage(ctx, running, req)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	userEntry, err := sess.AppendUserMessage(ctx, conv, userMsg)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	if err := checkpoint(ctx, running, uint64(userEntry)); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
 	// Dynamic context is a second user message: it may change per turn without

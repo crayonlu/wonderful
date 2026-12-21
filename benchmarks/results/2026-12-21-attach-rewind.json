@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "6c1da97",
+  "host": { "os": "darwin", "arch": "arm64", "go_version": "go1.27.5", "cpu": "Apple M5" },
+  "metrics": {
+    "attach_ingest_1600x1200_png": { "ns_per_op": 49607375, "encoded_bytes": 8130 },
+    "rewind_checkpoint_40_files_2kb": { "ns_per_op": 3816862 }
+  },
+  "note": "Attach includes decode + downscale + best-compression encode. Checkpoint is a shadow-git tree+commit on a 40-file worktree; the 0503 target is < 20 ms."
+}

@@ -25,7 +25,6 @@ Rules:
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.1 | `replay(log).messages == recorded_requests` **byte-for-byte**（canonical 级等价已由 `TestReplayEqualsRecordedRequest` 证明；字节级由 goai 序列化，未断言） | verification | goai 序列化契约 | 需要 wire 级 codec | 录制请求字节与重建字节逐字节相等 |
 | BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
-| BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
 | BF-D4.1 | retry latency budget (classification itself is now covered by `TestFaultMatrix`) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | latency distribution result |
 | BF-D4.2 | crash-safe resume at arbitrary byte boundary（`wf run` 已可被外部 kill；缺 SIGKILL 用例） | verification | 0105 + 0901 harness | 随时可做 | 外部 SIGKILL 后重开，请求仍合法 |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
@@ -48,6 +47,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
+| BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
 | BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
 | BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
@@ -57,6 +57,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D1.5 | 2026-12-21 | 0503 `rewind.shadowgit`：shadow-git 快照/还原/undo、四类副作用结构化披露、追加式会话截断；`tests/wfrewind` + `tests/wfrun` e2e（rewind 后下一请求不含被放弃回合）。 |
 | BF-0203-INJECT | 2026-12-21 | 0205 的 dynamic 段落把 `Store.Entrypoints` 注入为第二条 user 消息；`TestPromptPrefixStableAcrossRuns` 断言它不进入冻结前缀。 |
 | BF-0202-RECALL | 2026-12-21 | 0202 四层压缩落地：`tests/wfcontext` 覆盖切点/apply/6 级阶梯/预计算/熔断/取消/确定性/L0 spill，`tests/wfrun` 端到端证明压缩后请求 `messages[0]` 逐字节不变、摘要进入请求、被裁前缀不泄漏。live 探针在 conatus free 模型上被 `length` 截断与限流阻塞，记 BF-D1.4。 |
 | BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |

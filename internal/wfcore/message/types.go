@@ -64,6 +64,23 @@ type ItemUser struct {
 	ID      MessageID  `json:"id"`
 	Content []Content  `json:"content"`
 	Gen     Generation `json:"gen"`
+	// Attachments are inline image references (0207). The bytes are the
+	// downscaled, encoded form that was sent to the provider, so replay can
+	// rebuild the exact image parts without touching the original file.
+	Attachments []ImageRef `json:"attachments,omitempty"`
+}
+
+// ImageRef is one persisted image attachment (issue 0207).
+type ImageRef struct {
+	// Sha256 is the hex digest of Bytes.
+	Sha256       string `json:"sha256"`
+	Mime         string `json:"mime"`
+	Bytes        []byte `json:"bytes"`
+	OriginalPath string `json:"original_path,omitempty"`
+	Width        uint32 `json:"width"`
+	Height       uint32 `json:"height"`
+	// PdfPage is set when the image came from a PDF page (1-indexed).
+	PdfPage *uint16 `json:"pdf_page,omitempty"`
 }
 
 // ItemAssistant is an assistant message.

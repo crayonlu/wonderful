@@ -17,6 +17,24 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Image attachments and shadow-git rewind (0207, 0503)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfattach, wfrewind, wfdurable, wfcore, wfrun, wfcli
+- Did: 0207 `attach.image` ingests images and PDF pages: MIME allow-list, decode-bomb guard,
+  truncated-JPEG/CRC checks, 2000px downscale, PNG/JPEG budget search, SHA-256 refs stored in
+  `message.ItemUser.Attachments` and replayed as `data:` URLs; rejected files leave a visible
+  placeholder. PDF rendering is a pluggable backend (poppler by default). 0503 `rewind.shadowgit`
+  keeps a bare shadow git per workdir, checkpoints every user turn, restores files/conversation/both,
+  discloses four kinds of irreversible side effects as structured events, supports exact undo, and
+  refuses to claim success when the scan is incomplete (WF7204). Conversation rewind is an
+  append-only `KindRewind` entry; the projection ignores everything after it.
+- Verified: `go test -race ./...` all green (29 packages). `tests/wfattach` (8) covers limits,
+  corruption, budget, PDF ranges and provider blocks; `tests/wfrewind` (6) covers roundtrip, git
+  isolation, disclosures, undo, fail-closed and truncation; `tests/wfrun` proves image replay across
+  runs and that a rewind removes the abandoned turn from the next request.
+  Benchmarks: `benchmarks/results/2026-12-21-attach-rewind.json` (attach 49.6 ms, checkpoint 3.8 ms).
+- Next: 0207 TUI placeholder (BF-0207-TUI, blocked on 0801), or 0201 token meter.
+
 ## 2026-12-21 — Grok — SKILL.md discovery with progressive disclosure (0206)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfskill, wfprompt, wfcli, wfrun

@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | `ContextEngine` / `AttachmentSource` |
 | 里程碑 | M2 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0101 |
 | blocks | — |
 | labels | `area:context`, `type:plugin`, `D1` |
+| SOTA level | SOTA-design (AC-207-06 TUI placeholder: BF-0207-TUI) |
 
 ## 1. 背景与目标
 
@@ -100,14 +101,22 @@ L1 校验 MIME allow-list、CRC/EOI、缩放与编码预算；L2 用 `ImageAttac
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-207-01 | 用户事件持久化的 ImageRef 含 SHA-256、downscaled bytes、MIME、原路径，且哈希等于字节哈希 | `test_image_ref_sha256_mime_original_path_roundtrip` | ⬜ |
-| AC-207-02 | Replay 重建的 provider image block 与首次发送逐字节一致 | `test_replay_rebuilds_message_images` | ⬜ |
-| AC-207-03 | 原始 >16MB 或解码 >64Mpx 的图片被拒并给出占位，不进入请求 | `test_image_bytes_limit_16mb_64mpx` | ⬜ |
-| AC-207-04 | 缩放后长边 ≤2000px、编码 ≤4MB、每消息 ≤10 张 | `test_image_downscale_2000px_and_base64_budget` | ⬜ |
-| AC-207-05 | PDF `pages` 为 1-indexed 且单次 ≤20 页，超限返回 `WF4107` | `test_pdf_page_range_extraction` | ⬜ |
-| AC-207-06 | TUI 对 live 与 resumed 附件都显示占位行 | `test_tui_image_placeholder_live_and_resumed` | ⬜ |
-| AC-207-07 | 无 `images` 字段的旧 transcript 纯文本回放成功 | `test_legacy_transcript_without_images_replays_text` | ⬜ |
-| AC-207-08 | 截断 JPEG / 坏 CRC PNG 被拒且返回 `WF7101` | `test_image_corrupt_crc_rejected` | ⬜ |
+| AC-207-01 | 用户事件持久化的 ImageRef 含 SHA-256、downscaled bytes、MIME、原路径，且哈希等于字节哈希 | `TestIngestDownscaleAndDigest` | ✅ |
+| AC-207-02 | Replay 重建的 provider image block 与首次发送逐字节一致 | `TestProviderBlocksFromRef`、`TestAttachImageReplayAcrossRuns` | ✅ |
+| AC-207-03 | 原始 >16MB 或解码 >64Mpx 的图片被拒并给出占位，不进入请求 | `TestImageLimits`、`TestAttachRejectedShowsPlaceholder` | ✅ |
+| AC-207-04 | 缩放后长边 ≤2000px、编码 ≤4MB、每消息 ≤10 张 | `TestEncodedBudget` | ✅ |
+| AC-207-05 | PDF `pages` 为 1-indexed 且单次 ≤20 页，超限返回 `WF4107` | `TestPageRangeValidation`、`TestPDFIngest` | ✅ |
+| AC-207-06 | TUI 对 live 与 resumed 附件都显示占位行 | `TestAttachRejectedShowsPlaceholder`（headless 占位文本与事件）；TUI 渲染属 0801（BF-0207-TUI） | ⬜ |
+| AC-207-07 | 无 `images` 字段的旧 transcript 纯文本回放成功 | `TestProviderBlocksFromRef` | ✅ |
+| AC-207-08 | 截断 JPEG / 坏 CRC PNG 被拒且返回 `WF7101` | `TestCorruptImagesRejected` | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. **错误码**：附件失败统一 `WF7101`，PDF 页码/渲染问题 `WF4107`。
+2. **PDF 渲染是可插拔后端**：默认 shell 出 poppler 的 `pdfinfo`/`pdftoppm`；没有渲染器时返回 `WF4107` 并提示安装，而不是静默跳过。测试注入假渲染器验证范围与页号。纯 Go 无光栅化库，CGO 渲染器会破坏静态二进制承诺，故采用后端注入。
+3. **`ImageRef` 放在消息层**（`message.ItemUser.Attachments`），随 durable entry 一起落盘；`ToGoAIMessages` 生成 `data:` URL，replay 字节与发送一致。
+4. **占位是可见文本**：被拒附件在 user 内容后追加 `[attachment omitted: name (reason)]`，运行继续，不静默吞掉。
+5. 图片快照测试覆盖解码炸弹（伪造 IHDR）、截断 JPEG（EOI 检查）、CRC 损坏 PNG、4MB 编码预算。
 
 ## 8. 为什么这是 SOTA
 

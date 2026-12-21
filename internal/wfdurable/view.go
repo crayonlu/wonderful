@@ -31,6 +31,33 @@ func (s *Session) publish(tx *Tx) error {
 	return nil
 }
 
+// applyRewind drops every entry committed after the last rewind target.
+func applyRewind(entries []Entry) []Entry {
+	last, cut := -1, Seq(0)
+	for i, e := range entries {
+		if e.Kind != KindRewind {
+			continue
+		}
+		var data struct {
+			ToSeq uint64 `json:"to_seq"`
+		}
+		if err := json.Unmarshal(e.Data, &data); err != nil {
+			continue
+		}
+		last, cut = i, Seq(data.ToSeq)
+	}
+	if last < 0 {
+		return entries
+	}
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		if e.Seq <= cut {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // applyCompaction returns the entries from the last compaction boundary on,
 // plus the preserved first user message and the summary/runtime-state items.
 // A reset after the compaction voids it.
@@ -114,6 +141,7 @@ func (s *Session) Context(conv ConversationID) ([]message.Message, error) {
 		}
 	}
 
+	entries = applyRewind(entries)
 	entries, head, summary := applyCompaction(entries)
 	var flat []message.Message
 	for _, e := range entries {

@@ -1,6 +1,7 @@
 package message
 
 import (
+	"encoding/base64"
 	"fmt"
 
 	"github.com/zendev-sh/goai/provider"
@@ -79,7 +80,17 @@ func ToGoAIMessages(msgs []Message) ([]provider.Message, error) {
 func ToGoAIMessage(it Message) (provider.Message, error) {
 	switch v := it.(type) {
 	case ItemUser:
-		return provider.Message{Role: provider.RoleUser, Content: contentToGoAIParts(v.Content)}, nil
+		parts := contentToGoAIParts(v.Content)
+		// Attachments travel as inline data URLs so the bytes are exactly the
+		// ones recorded in the session log (replay equals sent).
+		for _, img := range v.Attachments {
+			parts = append(parts, provider.Part{
+				Type:      provider.PartImage,
+				URL:       "data:" + img.Mime + ";base64," + base64.StdEncoding.EncodeToString(img.Bytes),
+				MediaType: img.Mime,
+			})
+		}
+		return provider.Message{Role: provider.RoleUser, Content: parts}, nil
 	case ItemAssistant:
 		parts := make([]provider.Part, 0, len(v.Content))
 		for _, b := range v.Content {

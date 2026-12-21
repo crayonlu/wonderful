@@ -32,6 +32,8 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | JSON | stdlib `encoding/json` | |
 | TOML | `github.com/pelletier/go-toml/v2` | config |
 | YAML | `gopkg.in/yaml.v3` | SKILL.md frontmatter (0206) |
+| image decode/resize | `golang.org/x/image` (+ stdlib png/jpeg/gif) | attachments (0207); no hand-written codecs |
+| shadow git | `github.com/go-git/go-git/v5` | rewind snapshots (0503); never touches the user's .git |
 | JSON Schema | `github.com/santhosh-tekuri/jsonschema/v6` | config/args schema |
 | CLI args | `github.com/spf13/cobra` (or stdlib `flag`) | |
 | Errors | stdlib `errors` / `fmt.Errorf("%w")` | WF codes added by us |

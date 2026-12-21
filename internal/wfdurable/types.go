@@ -30,6 +30,7 @@ const (
 	KindSystem     = "system"
 	KindReset      = "reset"
 	KindCompaction = "compaction"
+	KindRewind     = "rewind"
 )
 
 // Entry is one immutable transcript record. Model holds the exact canonical

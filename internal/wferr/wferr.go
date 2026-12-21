@@ -45,6 +45,7 @@ const (
 	WF4104 WFCode = "WF4104" // skills: invalid, unreadable or unknown skill
 	WF4105 WFCode = "WF4105" // skills: summary budget exceeded
 	WF4106 WFCode = "WF4106" // skills: summary template lost a required placeholder
+	WF4107 WFCode = "WF4107" // attach: PDF page range or renderer problem
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 
@@ -139,6 +140,13 @@ const (
 	WF8001 WFCode = "WF8001" // interop: unknown output format
 	WF8002 WFCode = "WF8002" // interop: event serialization failed
 	WF8003 WFCode = "WF8003" // interop: missing prompt / bad invocation
+
+	WF7101 WFCode = "WF7101" // attach: image rejected (size, pixels, corrupt, format)
+
+	WF7201 WFCode = "WF7201" // rewind: checkpoint not found
+	WF7202 WFCode = "WF7202" // rewind: shadow repository corrupt
+	WF7203 WFCode = "WF7203" // rewind: target tree cannot be checked out
+	WF7204 WFCode = "WF7204" // rewind: side-effect scan incomplete
 )
 
 // WFError is a typed, actionable error with a stable code.

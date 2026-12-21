@@ -1,0 +1,53 @@
+package wfrewind
+
+import (
+	"os"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfdurable"
+)
+
+type rewindPlugin struct{ s *Store }
+
+func init() {
+	wfcore.Register(wfcore.PluginRegistration{
+		Meta: func() wfcore.PluginMeta { return (&rewindPlugin{}).Meta() },
+		New:  func() wfcore.Plugin { return &rewindPlugin{} },
+	})
+}
+
+func (p *rewindPlugin) Meta() wfcore.PluginMeta {
+	return wfcore.PluginMeta{
+		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindRewindStore,
+		Features: wfcore.CapFSRead | wfcore.CapFSWrite,
+		Requires: []wfcore.PluginID{"session.sqlite"},
+		ABI:      wfcore.PluginABI,
+	}
+}
+
+func (p *rewindPlugin) Init(cx *wfcore.PluginCtx) error {
+	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	if err != nil {
+		return err
+	}
+	workdir := os.Getenv("WF_WORKSPACE")
+	if workdir == "" {
+		workdir, _ = os.Getwd()
+	}
+	s, err := Open(cfg, workdir)
+	if err != nil {
+		return err
+	}
+	if sess, ok := wfcore.Get[*wfdurable.Session](cx); ok {
+		s.AttachSession(sess, wfdurable.RootConversationID)
+	}
+	p.s = s
+	wfcore.Provide[*Store](cx, s)
+	return nil
+}
+
+func (p *rewindPlugin) Shutdown() {
+	if p.s != nil {
+		p.s.Close()
+	}
+}

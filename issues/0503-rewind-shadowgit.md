@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | RewindStore |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0105, #0302 |
 | blocks | — |
 | labels | `area:recovery`, `type:plugin`, `sota:D1.5` |
+| SOTA level | SOTA-verified (AC-01..04 全绿) |
 
 ## 1. 背景与目标
 
@@ -99,10 +100,19 @@ auto_checkpoint = "user_turn" # user_turn | off
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | `restore(Both)` 后文件内容与目标 checkpoint 逐字节一致；用户 `.git` 的 object 数不变 | `test::conformance_checkpoint_restore_roundtrip`、`test::e2e_shadow_git_not_in_user_repo` | ⬜ |
-| AC-02 | 放弃区间内 `shell_remote`/`background_task`/`subagent`/`mcp_write` 各产生至少一条含 `side effect not reverted` 的结构化披露 | `test::scripted_disclosure_from_tool_events`、`test::e2e_remote_shell_side_effect_disclosed` | ⬜ |
-| AC-03 | `undo_restore()` 精确回到还原前文件状态；shadow git 损坏/树缺失/扫描不完整分别报 `WF7102`/`WF7103`/`WF7104`，无虚假成功 | `test::conformance_undo_is_exact`、`test::shadow_git_corrupt_fail_closed`、`test::missing_target_treeWF7103`、`test::side_effect_scan_incomplete_denies_success` | ⬜ |
-| AC-04 | rewind 后 `replay(log).messages` 等于假 provider 实际收到的请求；`Turns` 只枚举 active branch | `test::replay_after_rewind_equals_recorded_requests`、`test::proptest_active_branch_unique`、`test::checkpoint_lookup_by_user_event_id` | ⬜ |
+| AC-01 | `restore(Both)` 后文件内容与目标 checkpoint 逐字节一致；用户 `.git` 的 object 数不变 | `TestRestoreRoundtripAndGitIsolation` | ✅ |
+| AC-02 | 放弃区间内 `shell_remote`/`background_task`/`subagent`/`mcp_write` 各产生至少一条含 `side effect not reverted` 的结构化披露 | `TestDisclosureKinds` | ✅ |
+| AC-03 | `undo_restore()` 精确回到还原前文件状态；shadow git 损坏/树缺失/扫描不完整分别报 `WF7202`/`WF7203`/`WF7204`，无虚假成功 | `TestUndoIsExact`、`TestFailClosed` | ✅ |
+| AC-04 | rewind 后 `replay(log).messages` 等于假 provider 实际收到的请求；`Turns` 只枚举 active branch | `TestConversationRewindTruncates`、`TestRewindTruncatesNextRequest` | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. **错误码改为 WF7201–WF7204**：issue 原文的 WF7101 已被 0207 的附件失败占用。
+2. **shadow 仓是 bare git 对象库**（go-git），快照 = blob/tree/commit，checkpoint 存在 `refs/checkpoints/<user_entry_id>`，索引在 `checkpoints.json`；从不创建 worktree、不写用户 `.git`。
+3. **会话截断是追加式**：`Session.Rewind` 追加 `KindRewind{to_seq}` 条目，投影忽略其后的条目；日志仍 append-only，`Entries` 可查。
+4. **force 规则**：restore 前比较当前树与最近 checkpoint 树，不一致且未 `--force` 返回 `WF7203`（避免冲掉用户改动）。
+5. **披露 fail-closed**：`disclose_irreversible=true` 且未挂载 session 时返回 `WF7204`，绝不声称“无副作用”。
+6. **快照预算**：`max_snapshot_bytes`（默认 256MB）超限 `WF7202`；`.gitignore` 生效，符号链接不跟随。
 
 ## 8. 为什么这是 SOTA
 
