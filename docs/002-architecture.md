@@ -139,10 +139,13 @@ internal/
   wfplan        # 0305: todo state + plan Gate/Guard
   wfask         # 0306: ask_user headless/interactive primitive
   wfprovider    # universal Provider over goai (13 wire families)
-  wfengine      # default TurnEngine
-  wfsession     # SessionStore (jsonl + replay + migrations)
+  wfengine      # default TurnEngine (storage-first via wfcore.TurnLog)
+  wfdurable     # 0105: durable core — atomic commits, entries/documents/submissions, SQLite
+  wfsession     # session header + replay guard; storage backend plugins
   wfcontext     # TokenMeter, Compactor (4-layer), PromptAssembler
   wfmemory      # MemoryStore + FTS index
+  wfweb         # 0307/0309: web_fetch + generic web_search
+  wfoutput      # 0308: output shaping (spill/head-tail/recall)
   wftools       # Tool impls (fs, shell, search, todo, ask, web)
   wfsubagent    # SubagentRuntime
   wfworkflow    # WorkflowEngine (restricted AST)

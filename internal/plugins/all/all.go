@@ -12,6 +12,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfplan"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
 	_ "github.com/crayonlu/wonderful/internal/wfsearch"
+	_ "github.com/crayonlu/wonderful/internal/wfsession"
 	_ "github.com/crayonlu/wonderful/internal/wfshell"
 	_ "github.com/crayonlu/wonderful/internal/wftool"
 	_ "github.com/crayonlu/wonderful/internal/wfweb"

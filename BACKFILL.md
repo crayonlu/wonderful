@@ -23,12 +23,12 @@ Rules:
 | BF-0103-RETRY | retry jitter/latency budget assertion (goai owns retry; code path exists) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
 | BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102, 0105, 0401 | those issues done | `bench::test_peak_rss_and_concurrency` on a real 50-turn session |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
-| BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | 0105 | 0105 done | replay fixture against fake provider; exact request bytes |
+| BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | 0105 + 0701 | 0105 core done | replay fixture against fake provider; exact request bytes |
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
 | BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
-| BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 | 0105 done | kill/resume e2e |
+| BF-D4.2 | crash-safe session resume at arbitrary byte boundary | implementation | 0105 + 0701 | 0105 core done | kill/resume e2e |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
 | BF-D4.4 | full fault-injection matrix at stated rate | verification | 0901 | 0901 done | L6 matrix result |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
@@ -60,6 +60,7 @@ Rules:
 |---|---|---|
 | BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
 | BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestRegistryShapeAfterRedaction`. |
+| BF-0105-CORE | 2026-12-21 | `internal/wfdurable`: atomic SQLite commit log + materialized entries/documents/submissions, deterministic context derivation, idempotent interrupted-turn recovery, idempotent requestID, `wf.agent` model/effort; engine commits each step before continuing. Tests `tests/wfdurable` (6). |
 | BF-0305-REPLAY | 2026-12-21 | `wfplan` op-transcript replay: Enter/Submit/Approve/Reject/Revise/Exit/Todo restore todo+plan state; JSON log form replays identically; write guard holds after unapproved replay. Property: no random transcript reaches Approved without Enter→Submit→Approve. Tests `tests/wfplan/replay_test.go` (8). |
 | BF-0306-REPLAY | 2026-12-21 | `wfask` `Service.ReplayAsk` reproduces AskOutcome and QuestionAsked/Answered event pair from a `RecordedAsk` transcript; headless no-response path covered; property replays a 4-outcome sequence. Tests `tests/wfask/replay_test.go` (3). |
 | BF-0505-FILE | 2026-12-20 | `credentials.file` FileStore: 0600, atomic temp+fsync+rename, env fallback, Refresh, WF6301 repair; tests in `tests/wfcredentials/file_test.go`. Full 0505 telemetry/spill/session no-secret matrix remains BF-D6.4. |

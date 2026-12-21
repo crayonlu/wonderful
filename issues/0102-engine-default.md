@@ -8,7 +8,7 @@
 | 里程碑 | M1 |
 | 优先级 | P0 |
 | 状态 | done |
-| SOTA level | SOTA-verified for D2 (AC-0102-01..05 tests) |
+| SOTA level | SOTA-verified for D2 (AC-0102-01..06 tests, storage-first via 0105) |
 | depends-on | #0101, #0103 |
 | blocks | #0104, #0301 |
 | labels | `area:engine`, `type:plugin`, `D2` |
@@ -128,6 +128,7 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 | AC-0102-03 | interrupt 取消 model+tool、无 orphan tool call、`ExitInterrupted` | `fault::interrupt_during_stream_and_tool` | ✅ |
 | AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `fault::guard_warn_then_pause_at_n` | ✅ |
 | AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `integration::parallel_results_in_call_order` | ✅ |
+| AC-0102-06 | 设置 `TurnCtx.Log` 时 assistant/tool result/turn end 先 commit 再继续；请求 == 已提交上下文；恢复幂等 | `TestEngineCommitBeforeContinue`、`TestRecoverClosesInterruptedTurnIdempotently` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

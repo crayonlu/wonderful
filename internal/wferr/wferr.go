@@ -28,7 +28,10 @@ const (
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 
+	WF7000 WFCode = "WF7000" // session is closed
 	WF7001 WFCode = "WF7001" // session replay cannot reproduce the recorded plugin graph
+	WF7002 WFCode = "WF7002" // durable storage failure
+	WF7003 WFCode = "WF7003" // durable record invalid
 
 	WF2001 WFCode = "WF2001" // provider: quota/billing fail-fast
 	WF2002 WFCode = "WF2002" // provider: retry exhausted

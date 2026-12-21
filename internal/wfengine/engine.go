@@ -234,12 +234,34 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 
 	msgs := cloneMessages(cx.Messages)
 	gen := message.Generation(1)
+	if cx.Log != nil {
+		if err := cx.Log.Recover(); err != nil {
+			return nil, err
+		}
+		derived, err := cx.Log.Messages()
+		if err != nil {
+			return nil, err
+		}
+		msgs = derived
+		if g := cx.Log.NextGeneration(); g > 0 {
+			gen = g
+		}
+	}
+	endRecorded := false
+	recordEnd := func(reason wfcore.ExitReason) {
+		if cx.Log == nil || endRecorded {
+			return
+		}
+		_ = cx.Log.RecordTurnEnd(gen, reason)
+		endRecorded = true
+	}
 	maxTurns := cx.MaxTurns
 	if maxTurns <= 0 {
 		maxTurns = 100
 	}
 
 	for turnNo := 0; turnNo < maxTurns; turnNo++ {
+		endRecorded = false
 		r.transition(StateTurnStart)
 		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})
 		step := 0
@@ -253,9 +275,15 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				if r.wasInterrupted() {
 					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
 						Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
 					return exit(chain, gen, wfcore.ExitInterrupted), nil
 				}
 				return nil, err
+			}
+			if cx.Log != nil {
+				if err := cx.Log.RecordAssistant(gen, assistant, calls); err != nil {
+					return nil, err
+				}
 			}
 			msgs = append(msgs, assistant)
 			for _, c := range calls {
@@ -265,6 +293,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				r.transition(StateTurnEnd)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
 					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitStop})
 				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
 					r.transition(StateFollowUp)
 					msgs = append(msgs, setGeneration(fups, gen)...)
@@ -279,17 +308,30 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			r.transition(StateToolBatch)
 			results, interrupted := e.runTools(runCtx, gen, calls)
 			r.transition(StateTurnEnd)
+			if cx.Log != nil {
+				trs := make([]message.ItemToolResult, 0, len(results))
+				for _, m := range results {
+					if tr, ok := m.(message.ItemToolResult); ok {
+						trs = append(trs, tr)
+					}
+				}
+				if err := cx.Log.RecordToolResults(gen, trs); err != nil {
+					return nil, err
+				}
+			}
 			msgs = append(msgs, results...)
 			if interrupted {
 				r.transition(StateInterrupted)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
 					Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
 				return exit(chain, gen, wfcore.ExitInterrupted), nil
 			}
 			if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
 				r.transition(StatePaused)
 				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
+				recordEnd(*reason)
 				return exit(chain, gen, reason.Kind), nil
 			} else if reminder != nil {
 				msgs = append(msgs, reminder)
@@ -316,6 +358,7 @@ func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind) *w
 func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message, gen message.Generation) (message.ItemAssistant, []message.ItemToolCall, error) {
 	stream, err := e.provider.Stream(ctx, &wfcore.Request{
 		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: 0,
+		ReasoningEffort: cx.Effort,
 	})
 	if err != nil {
 		return message.ItemAssistant{}, nil, err

@@ -54,7 +54,22 @@ type TurnCtx struct {
 	System    []byte
 	Messages  []message.Message
 	Model     string
+	Effort    string
 	MaxTurns  int
+	// Log is the durable transcript. When set, the engine reads messages from
+	// it and commits every assistant message, tool result and turn end before
+	// it continues, so a crash can always resume from committed state.
+	Log TurnLog
+}
+
+// TurnLog is the engine-facing durable transcript seam.
+type TurnLog interface {
+	Recover() error
+	NextGeneration() message.Generation
+	Messages() ([]message.Message, error)
+	RecordAssistant(gen message.Generation, assistant message.ItemAssistant, calls []message.ItemToolCall) error
+	RecordToolResults(gen message.Generation, results []message.ItemToolResult) error
+	RecordTurnEnd(gen message.Generation, reason ExitReason) error
 }
 
 // TurnOutcome is what a TurnEngine returns when a turn ends.

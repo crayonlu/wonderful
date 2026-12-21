@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **13 green, 2 partial, 29 red; 1/9 dimensions green (D2).**
+blocker for each red row. Counts: **13 green, 4 partial, 27 red; 1/9 dimensions green (D2).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -21,10 +21,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 1 | 0 | 4 | 0105 (D1.1), 0202 (D1.3/1.4), 0503 (D1.5) |
+| D1 context correctness | 1 | 1 | 3 | 0701 (D1.1 e2e), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 3 | 0 | 2 | 0202 (D3.4); D3.5 evidence pending |
-| D4 reliability | 0 | 1 | 3 | 0105 (D4.2), 0202 (D4.3), 0901 (D4.4) |
+| D4 reliability | 0 | 2 | 2 | 0701 (D4.2 e2e), 0202 (D4.3), 0901 (D4.4) |
 | D5 performance | 2 | 0 | 3 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4), 0401 (D5.5) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
@@ -50,6 +50,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | Criterion | What is missing |
 |---|---|
 | D4.1 retry classification | goai does retry; our provider maps quota/5xx and tests them, but no jitter/latency budget assertion yet |
+| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently and SQLite reopens with identical context; process-kill e2e at every byte boundary needs 0701 |
+| D1.1 replay equals sent | each provider request equals the committed context in the engine test; byte-for-byte wire replay against a fake provider needs 0701 |
 | D6.5 supply chain | compile-time registry + no dynamic loading; the audited built-in set still has only `core.registry` + `provider.goai` |
 
 ## Why the current part is not SOTA

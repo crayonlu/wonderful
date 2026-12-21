@@ -33,7 +33,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | Errors | stdlib `errors` / `fmt.Errorf("%w")` | WF codes added by us |
 | Logging/tracing | stdlib `log/slog`, `go.opentelemetry.io/otel` | |
 | Plugin registry | hand-rolled `wfcore` registry (`init()` register) | Go has no link-time inventory; explicit register |
-| SQLite + FTS5 | `modernc.org/sqlite` (pure Go, CGO-free, includes FTS5) | memory/session search |
+| SQLite + FTS5 | `modernc.org/sqlite` (pure Go, CGO-free, includes FTS5) | session store (0105) + memory/session FTS |
 | token estimation | `github.com/tiktoken-go/tokenizer` | estimate only, never billing |
 | search | stdlib `path/filepath.WalkDir` + `github.com/bmatcuk/doublestar/v4` + `github.com/sabhiram/go-gitignore` | no hand-written glob |
 | diff | `github.com/sergi/go-diff` (diffmatchpatch), `github.com/pmezard/go-difflib` | |

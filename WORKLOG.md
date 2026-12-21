@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Durable core + storage-first engine (0105/0102)
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: new `internal/wfdurable` (atomic mutation line: Entry/Document/Submission, Seq, commit-before-apply) with Memory and SQLite (WAL, one transaction per commit, `wf_commits` log + materialized tables) backends; deterministic context derivation (tool-result placement, missing-result synthesis, orphan WF4002, reset); idempotent interrupted-turn recovery; idempotent requestID submissions; `wf.agent` model/effort. Engine now accepts `TurnCtx.Log` (`wfcore.TurnLog`), recovers before deriving messages, commits assistant/tool-results/turn-end before continuing, and forwards `Effort`. Added `session.sqlite` plugin and `ConversationLog`. New `docs/013-durable-engine.md` defines the SOTA bar; rewrote 0105 as `core.durable`, added AC-0102-06.
+- Verified: `go test ./...` 223 green, including `tests/wfdurable` (SQLite reopen, request==committed-context, missing-result synthesis/reset, idempotent recover, requestID dedup, engine commit order/effort) and `tests/wfsession` plugin reopen. `go vet`, docs/file-size/issue lints pass.
+- Next: `wf.live` document + task records (generation/tool/compaction, ownership, sleeps), then migrate plan/todo/ask/subagent onto documents/tasks.
+
 ## 2026-12-21 — Grok — Backfill 0305/0306 replay evidence
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree
