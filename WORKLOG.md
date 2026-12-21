@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — SKILL.md discovery with progressive disclosure (0206)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfskill, wfprompt, wfcli, wfrun
+- Did: `internal/wfskill` discovers skills from `builtin://` (compile-time constants), `~/.wf/skills`
+  and `<project>/.wf/skills` up to the git root, with builtin < user < project precedence and
+  realpath dedupe. Frontmatter requires name/description/when; a missing description falls back to
+  the first body paragraph with a warning. Only summaries (name/description/when/path/sha256) enter
+  the prompt, as a Dynamic segment registered through the 0205 factory, so the frozen prefix never
+  changes. `load_skill` returns the body on demand and verifies the digest. Budget overflow is
+  WF4105, a template override that loses the 0205 placeholders is WF4106.
+- Verified: `go test -race ./...` 373 green. `tests/wfskill` covers precedence, frontmatter rules,
+  summary-only prompt, digest-checked loading, budget, overrides, determinism and a 200-iteration
+  random-catalog property; `tests/wfrun` proves the first request has summaries only and the second
+  has the body. Benchmark: `benchmarks/results/2026-12-21-skills.json` (18 skills, 849 summary
+  tokens, 10 µs render).
+- Next: reference-baseline comparison (BF-0206-REF), or 0207 attachments.
+
 ## 2026-12-21 — Grok — Prompt factory and frozen prefix (0205)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfprompt, wfrun, wfcore

@@ -21,7 +21,7 @@ var presetTable = map[string][]PluginID{
 	// durable session, and the built-in coding tools. No UI plugins.
 	"headless": {
 		"core.registry", "engine.default", "provider.goai", "session.sqlite",
-		"credentials.file", "context.compact", "context.prompt", "tool.registry", "tool.fs",
+		"credentials.file", "context.compact", "context.prompt", "skills.md", "tool.registry", "tool.fs",
 		"tool.search", "tool.shell", "tool.todo", "tool.ask", "tool.output", "tool.web",
 		"memory.markdown-fts",
 	},

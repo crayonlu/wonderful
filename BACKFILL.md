@@ -48,6 +48,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
+| BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
 | BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |

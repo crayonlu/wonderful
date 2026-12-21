@@ -41,6 +41,10 @@ const (
 	WF4401 WFCode = "WF4401" // prompt: invalid template / unknown or missing placeholder
 	WF4402 WFCode = "WF4402" // prompt: import cycle or depth exceeded
 	WF4403 WFCode = "WF4403" // prompt: instruction file unreadable
+
+	WF4104 WFCode = "WF4104" // skills: invalid, unreadable or unknown skill
+	WF4105 WFCode = "WF4105" // skills: summary budget exceeded
+	WF4106 WFCode = "WF4106" // skills: summary template lost a required placeholder
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 

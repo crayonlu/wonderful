@@ -25,6 +25,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runRun(args[1:], stdout, stderr)
 	case "memory":
 		return runMemory(args[1:], stdout, stderr)
+	case "skill":
+		return runSkill(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -46,6 +48,7 @@ Usage:
   wf plugins graph --json [--config FILE]
   wf plugins check FILE
   wf memory add|read|search|review|reindex|log
+  wf skill list|show
   wf plugins diff FILE_A FILE_B
   wf models [--json]
   wf config dump [--json] --config FILE

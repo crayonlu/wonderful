@@ -53,7 +53,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
 | D3.4 four-layer compaction | `tests/wfcontext`: L0 spill, L1 prune, L2 summary, L3 runtime-state; `tests/wfrun`: end-to-end compaction |
 | D1.3 prefix stable | `TestRunCompactsAndKeepsPrefix`, `TestPromptPrefixStableAcrossRuns`, `TestPrefixStableAcrossDynamicChanges`: `messages[0]` byte-identical across compaction, resume and per-turn dynamic changes |
-| D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; reference comparison pending (BF-0205-REF) |
+| D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; `2026-12-21-skills.json`: 18 skills = 849 summary tokens, bodies not injected. Reference comparison pending (BF-0205-REF, BF-0206-REF) |
 | D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |

@@ -33,9 +33,9 @@ model = "fake/model"
 api_key_env = "WF_FAKE_KEY"
 
 [plugins.options.context.compact]
-window_tokens = 1000
+window_tokens = 1200
 compact_ratio = 0.5
-tail_keep = 150
+tail_keep = 250
 reserve_tokens = 100
 prune_protect_tokens = 80
 prune_protect_turns = 1

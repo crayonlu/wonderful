@@ -18,7 +18,7 @@ replayable session and a stable stream-json contract.
 
 ## M2 — Context & memory
 - `0202` 4-layer compaction **IN PROGRESS 2026-12-21** (AC-1..9 done; live recall probe BF-D1.4) · `0203` memory store (markdown+FTS) **DONE 2026-12-21** · `0204` session search
-- `0205` prompt assembly & prefix stability **IN PROGRESS 2026-12-21** (AC-1..7 done; reference benchmark BF-0205-REF) · `0206` skills · `0207` attachments/images
+- `0205` prompt assembly & prefix stability **IN PROGRESS 2026-12-21** (AC-1..7 done; reference benchmark BF-0205-REF) · `0206` skills **IN PROGRESS 2026-12-21** (AC-1..7 done; reference benchmark BF-0206-REF) · `0207` attachments/images
 
 ## M3 — Tools
 - `0301` tool registry & execution pipeline **DONE 2026-12-20** · `0302` fs tools & layered edit **DONE 2026-12-20** · `0303` shell & jobs **DONE 2026-12-20**

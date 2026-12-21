@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | `SkillSource` |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0205 |
 | blocks | — |
 | labels | `area:context`, `type:plugin`, `D3`, `D5.3` |
+| SOTA level | SOTA-design (AC-206-08 reference baseline: BF-0206-REF) |
 
 ## 1. 背景与目标
 
@@ -101,14 +102,24 @@ L1 检查 frontmatter 解析、名称校验、摘要预算与占位符保留；L
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-206-01 | 三个根均能发现 SKILL.md，项目扫描止于 git root，同名按 builtin < user < project 覆盖 | `test_skill_source_conformance_discovery_precedence` | ⬜ |
-| AC-206-02 | frontmatter 缺 `name`/`description`/`when` 时按规则回退或返回 `WF4104` | `test_skill_frontmatter_name_description_when_required` | ⬜ |
-| AC-206-03 | 首轮请求只包含 name/description/when/path 摘要，无技能正文 | `test_skill_summary_in_dynamic_segment_only` | ⬜ |
-| AC-206-04 | 显式调用后正文进入 user 消息，且字节与 `sha256` 对应的 SKILL.md 一致 | `test_skill_body_injected_on_demand` | ⬜ |
-| AC-206-05 | 摘要数量/token 超预算返回 `WF4105`，不产生半截摘要 | `test_skill_budget_overflow_wf4105` | ⬜ |
-| AC-206-06 | 用户/项目覆盖保留 #0205 必需占位符，否则 `WF4106` | `test_skill_override_keeps_required_placeholders` | ⬜ |
-| AC-206-07 | 随机 frontmatter 组合下摘要预算不超限 | `proptest_skill_summary_never_exceeds_budget` | ⬜ |
-| AC-206-08 | 技能摘要 token 开销 ≤ 参考基线并落盘 benchmark | `bench_skill_catalog_token_overhead` | ⬜ |
+| AC-206-01 | 三个根均能发现 SKILL.md，项目扫描止于 git root，同名按 builtin < user < project 覆盖 | `TestDiscoveryPrecedenceAndGitRoot` | ✅ |
+| AC-206-02 | frontmatter 缺 `name`/`description`/`when` 时按规则回退或返回 `WF4104` | `TestFrontmatterRules` | ✅ |
+| AC-206-03 | 首轮请求只包含 name/description/when/path 摘要，无技能正文 | `TestSummaryOnlyInDynamicSegment`、`TestSkillSummaryThenBodyOnDemand` | ✅ |
+| AC-206-04 | 显式调用后正文进入 user 消息，且字节与 `sha256` 对应的 SKILL.md 一致 | `TestBodyOnDemandMatchesDigest`、`TestSkillSummaryThenBodyOnDemand` | ✅ |
+| AC-206-05 | 摘要数量/token 超预算返回 `WF4105`，不产生半截摘要 | `TestBudgetOverflow` | ✅ |
+| AC-206-06 | 用户/项目覆盖保留 #0205 必需占位符，否则 `WF4106` | `TestOverrideKeepsRequiredPlaceholders` | ✅ |
+| AC-206-07 | 随机 frontmatter 组合下摘要预算不超限 | `TestRandomCatalogsNeverExceedBudget` | ✅ |
+| AC-206-08 | 技能摘要 token 开销 ≤ 参考基线并落盘 benchmark | `BenchmarkSkillCatalog` + `benchmarks/results/2026-12-21-skills.json`（无参考基线：BF-0206-REF） | ⬜ |
+
+### 实现差异（deltas from spec）
+
+1. **摘要段是 #0205 的 Dynamic 段**（order 1020）：技能集合变化只改动态上下文，`messages[0]` 不变。
+2. **内置技能是编译期 Go 常量**（`builtin://<name>`），与“插件内建”的哲学一致；用户/项目目录按 builtin < user < project 覆盖。
+3. **`load_skill` 返回正文作为工具结果**：模型在下一轮请求里看到它，`messages[0]` 仍是冻结前缀；issue 里说的“user 消息”由工具结果消息承担。
+4. **`stop_at_git_root` 改为 `project_root_scope = "git-root" | "filesystem"`**：TOML 的 bool 无法区分“未设置”和“false”。
+5. **description 缺失/过长只记 warning**：从正文首段回退、按 1024 字符截断；只有缺 `when` 或名字非法才是 `WF4104`。
+6. **摘要模板整体渲染一次**；`{{WF_SESSION_HINT}}`/`{{WF_TOOL_SCHEMAS}}` 只校验存在（由各自的段展开），`WF_SKILLS` 才是技能清单。
+7. 错误码用 WF4104/4105/4106（与事件总线的 WF4101–4103 不冲突）。
 
 ## 8. 为什么这是 SOTA
 

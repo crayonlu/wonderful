@@ -31,6 +31,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | SSE framing | SDK's own stream; else `github.com/r3labs/sse/v2` | never hand-write |
 | JSON | stdlib `encoding/json` | |
 | TOML | `github.com/pelletier/go-toml/v2` | config |
+| YAML | `gopkg.in/yaml.v3` | SKILL.md frontmatter (0206) |
 | JSON Schema | `github.com/santhosh-tekuri/jsonschema/v6` | config/args schema |
 | CLI args | `github.com/spf13/cobra` (or stdlib `flag`) | |
 | Errors | stdlib `errors` / `fmt.Errorf("%w")` | WF codes added by us |

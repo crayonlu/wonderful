@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "0e84944",
+  "host": { "os": "darwin", "arch": "arm64", "go_version": "go1.27.5", "cpu": "Apple M5" },
+  "metric": "skill_summary_catalog",
+  "skills": 18,
+  "project_skills": 16,
+  "builtin_skills": 2,
+  "summary_tokens_est": 849,
+  "render_ns_per_op": 10335,
+  "note": "Summaries only; skill bodies are not injected. Token estimate is bytes/4; 0201 will replace the estimator. Reference baseline not available (BF-0206-REF)."
+}

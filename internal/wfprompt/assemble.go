@@ -1,12 +1,11 @@
 package wfprompt
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"sync"
-
-	"context"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
@@ -67,9 +66,6 @@ func NewAssembler(cfg Config) *Assembler {
 	for _, f := range builtins(a.cfg) {
 		a.Add(f)
 	}
-	for _, f := range Factories() {
-		a.Add(f)
-	}
 	return a
 }
 
@@ -105,12 +101,8 @@ func (a *Assembler) Assemble(ctx context.Context, cx *Context) (*Assembly, error
 		local.Memory = ""
 	}
 
-	a.mu.RLock()
-	factories := append([]Factory(nil), a.factories...)
-	a.mu.RUnlock()
-
 	var all []Segment
-	for _, f := range factories {
+	for _, f := range a.collectFactories() {
 		segs, err := f.Build(ctx, &local)
 		if err != nil {
 			return nil, err
@@ -177,6 +169,30 @@ func (a *Assembler) Assemble(ctx context.Context, cx *Context) (*Assembly, error
 		Digest:       digestOf(prefix),
 	}
 	return asm, nil
+}
+
+// collectFactories merges the assembler's own factories with the process-wide
+// registry at assemble time, so a plugin registered after construction still
+// contributes. Names registered here replace the assembler's own entry.
+func (a *Assembler) collectFactories() []Factory {
+	a.mu.RLock()
+	own := append([]Factory(nil), a.factories...)
+	a.mu.RUnlock()
+	merged := map[string]Factory{}
+	for _, f := range own {
+		merged[f.Name()] = f
+	}
+	// The live registry wins over the construction-time snapshot so a plugin
+	// registered later (or re-registered by a later graph) is the one used.
+	for _, f := range Factories() {
+		merged[f.Name()] = f
+	}
+	out := make([]Factory, 0, len(merged))
+	for _, f := range merged {
+		out = append(out, f)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name() < out[j].Name() })
+	return out
 }
 
 // override applies a configured template to a segment when one is set.
