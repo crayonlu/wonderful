@@ -126,6 +126,9 @@ are operator/robustness surfaces. PR 13 is the only one that marks a scorecard c
 Done (2026-12-21):
 
 - Per-conversation append-only index and `Context` cache (PR 1).
+- Incremental `Load` (512-entry tail per conversation, extended back to the newest reset),
+  `EntriesPage`/`EntriesBefore` paging, `context_floor` = newest reset, and idle unload with
+  `Manager` attach/detach/pin and `maxOpenSessions` eviction (PR 2).
 - Process-wide `Coordinator`: bounded admission (`Acquire`/`Release`), non-blocking
   `Enqueue`, per-store FIFO batches, `Wait` / `WaitSync`, `CommitBatch` for Memory and
   SQLite (PR 3–4).
@@ -138,8 +141,8 @@ Done (2026-12-21):
 - `WF7007 commit_outcome_unknown`, `WF7012 commit_queue_full`; `Close` waits for in-flight
   commits.
 
-Not yet: incremental load/paging/idle unload (PR 2 remainder), deferred commits (PR 5),
-metrics exporter, catalog, `flock` ownership, checksums/compression, prune/backup, fork, CLI.
+Not yet: deferred commits (PR 5), metrics exporter, catalog, `flock` ownership,
+checksums/compression, prune/backup, fork, CLI.
 
 ## 10. Confidence
 

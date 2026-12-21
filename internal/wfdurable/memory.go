@@ -1,6 +1,9 @@
 package wfdurable
 
-import "sync"
+import (
+	"sort"
+	"sync"
+)
 
 // MemoryStorage is an in-memory Storage for tests and ephemeral sessions.
 type MemoryStorage struct {
@@ -89,4 +92,67 @@ func cloneState(st *State) *State {
 	cp.Documents = append([]Document(nil), st.Documents...)
 	cp.Submissions = append([]Submission(nil), st.Submissions...)
 	return &cp
+}
+
+// LoadIncremental returns the same records trimmed to the per-conversation tail.
+func (m *MemoryStorage) LoadIncremental(opts LoadOptions) (*State, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := cloneState(&m.state)
+	return trimState(st, opts.TailPerConv), nil
+}
+
+// EntriesBefore pages older entries of one conversation.
+func (m *MemoryStorage) EntriesBefore(conv ConversationID, before Seq, limit int) ([]Entry, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 {
+		limit = 512
+	}
+	var out []Entry
+	for _, e := range m.state.Entries {
+		if e.Conversation == conv && e.Seq < before {
+			out = append(out, e)
+		}
+	}
+	if len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return cloneEntries(out), nil
+}
+
+// trimState keeps the newest tail per conversation, extended back to the newest
+// reset so the active context stays exact.
+func trimState(st *State, tail int) *State {
+	if tail <= 0 {
+		tail = 512
+	}
+	byConv := map[ConversationID][]Entry{}
+	for _, e := range st.Entries {
+		byConv[e.Conversation] = append(byConv[e.Conversation], e)
+	}
+	out := &State{
+		NextEntry: st.NextEntry, NextSubmission: st.NextSubmission, Seq: st.Seq,
+		Documents: st.Documents, Submissions: st.Submissions, Truncated: map[ConversationID]bool{},
+	}
+	for conv, list := range byConv {
+		start := len(list) - tail
+		if start < 0 {
+			start = 0
+		}
+		for i := len(list) - 1; i >= 0; i-- {
+			if list[i].Kind == KindReset {
+				if i < start {
+					start = i
+				}
+				break
+			}
+		}
+		if start > 0 {
+			out.Truncated[conv] = true
+		}
+		out.Entries = append(out.Entries, list[start:]...)
+	}
+	sort.Slice(out.Entries, func(i, j int) bool { return out.Entries[i].Seq < out.Entries[j].Seq })
+	return out
 }

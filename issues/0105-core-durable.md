@@ -114,6 +114,7 @@ L2 conformance：Memory/SQLite 的 commit/load/reopen/migration；L3 引擎 fake
 | AC-0105-10 | 并发 commit 串行、并发 Recover 只关闭一次、Context 读快照无竞态 | `TestConcurrentCommitsSerializeMemory`、`TestConcurrentCommitsSerializeSQLite`、`TestConcurrentRecoverClosesTurnOnce`、`TestConcurrentContextReadsSeeCommittedSnapshots` | ✅ |
 | AC-0105-11 | 多 session 并行写：每 session 独立库文件，Manager 打开/列出/重开，互不阻塞 | `TestParallelSessionsHaveIndependentWriters`、`BenchmarkParallelSessionsCommit` | ✅ |
 | AC-0105-12 | 写路径 admission/publication 分离：line 外等待存储、并发 admission 可继续、per-store 批次按 Seq 发布、队列满 `WF7012`、结果未知 `WF7007` | `TestAdmissionRunsWhileEarlierBatchIsInFlight`、`TestBatchesPublishInSeqOrderPerStore`、`TestBackgroundQueueFullWF7012` | ✅ |
+| AC-0105-13 | 增量加载/分页/tail/idle unload：长历史 Context 与全量一致、`EntriesPage` 可取旧条目、detached 空闲会话被卸载后可重开、resident 上限驱逐 | `TestIncrementalLoadKeepsContextExactWithReset`、`TestContextPagesWithoutReset`、`TestIdleUnloadReopens`、`TestResidentCapEvictsUnattached` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

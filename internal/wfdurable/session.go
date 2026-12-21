@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
@@ -20,18 +22,22 @@ type Session struct {
 	coord *Coordinator
 	prio  Priority
 
-	seq      Seq
-	nextEnt  EntryID
-	nextSub  SubmissionID
-	entries  []Entry
-	index    map[ConversationID][]Entry
-	cache    map[ConversationID][]message.Message
-	docs     map[docKey]Document
-	subs     []Submission
-	byReq    map[reqKey]SubmissionID
-	pending  map[reqKey]SubmissionID
-	closed   bool
-	inflight sync.WaitGroup
+	seq       Seq
+	nextEnt   EntryID
+	nextSub   SubmissionID
+	entries   []Entry
+	index     map[ConversationID][]Entry
+	cache     map[ConversationID][]message.Message
+	docs      map[docKey]Document
+	subs      []Submission
+	byReq     map[reqKey]SubmissionID
+	pending   map[reqKey]SubmissionID
+	truncated map[ConversationID]bool
+	tail      int
+	page      IncrementalStorage
+	closed    bool
+	inflight  sync.WaitGroup
+	lastUsed  atomic.Int64
 }
 
 type docKey struct {
@@ -50,7 +56,14 @@ func Open(store Storage) (*Session, error) {
 
 // OpenWithCoordinator is Open with an explicit coordinator (tests, Manager).
 func OpenWithCoordinator(store Storage, coord *Coordinator) (*Session, error) {
-	st, err := store.Load()
+	const tail = 512
+	var st *State
+	var err error
+	if inc, ok := store.(IncrementalStorage); ok {
+		st, err = inc.LoadIncremental(LoadOptions{TailPerConv: tail})
+	} else {
+		st, err = store.Load()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -60,10 +73,16 @@ func OpenWithCoordinator(store Storage, coord *Coordinator) (*Session, error) {
 	}
 	s := &Session{
 		store: store, batch: batch, coord: coord, prio: PriorityNormal,
-		seq: st.Seq, nextEnt: st.NextEntry, nextSub: st.NextSubmission,
+		seq: st.Seq, nextEnt: st.NextEntry, nextSub: st.NextSubmission, tail: tail,
 		index: map[ConversationID][]Entry{}, cache: map[ConversationID][]message.Message{},
 		docs: map[docKey]Document{}, byReq: map[reqKey]SubmissionID{},
-		pending: map[reqKey]SubmissionID{},
+		pending: map[reqKey]SubmissionID{}, truncated: map[ConversationID]bool{},
+	}
+	if inc, ok := store.(IncrementalStorage); ok {
+		s.page = inc
+	}
+	for conv, on := range st.Truncated {
+		s.truncated[conv] = on
 	}
 	for _, e := range st.Entries {
 		s.entries = append(s.entries, e)
@@ -222,6 +241,7 @@ func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool)
 		return s.seq, nil
 	}
 
+	s.lastUsed.Store(time.Now().UnixNano())
 	s.seq = seq
 	s.nextEnt = tx.entBase + EntryID(len(tx.entries))
 	s.nextSub = tx.subBase + SubmissionID(len(tx.subs))
@@ -253,6 +273,14 @@ func (s *Session) recordReservedReqs(tx *Tx) {
 		}
 	}
 	s.view.Unlock()
+}
+
+// Touch marks the session active, for idle unload bookkeeping.
+func (s *Session) Touch() { s.lastUsed.Store(time.Now().UnixNano()) }
+
+// LastUsed reports the newest admission time, for idle unload.
+func (s *Session) LastUsed() time.Time {
+	return time.Unix(0, s.lastUsed.Load())
 }
 
 // SetPriority changes the admission class used by later commits.

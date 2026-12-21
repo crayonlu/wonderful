@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Incremental read path and idle unload (PR 2)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable
+- Did: `LoadOptions`/`IncrementalStorage`, SQLite `LoadIncremental` (windowed 512-entry tail per conversation, extended to the newest reset, docs/subs/meta) and `EntriesBefore` paging; Memory equivalents. `Session` builds the index from the tail, trims on publish while keeping the newest reset, pages older entries on a cache miss, and exposes `EntriesPage`. `Manager` gained `OpenManagerWithOptions`, attach/detach/pin, `Reap` idle unload, `maxOpenSessions` eviction, and stats. `Session.Touch`/`LastUsed` feed the reaper.
+- Verified: `go test -race ./...` 239 green, including reset-floor context equality, no-reset paging, idle reopen, resident-cap eviction, and memory paging. All lint scripts pass.
+- Next: PR 5 deferred commits + `Flush`, then `wf.live`/task records (AC-0105-08).
+
 ## 2026-12-21 — Grok — Implement coordinator and admission/publication split
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable

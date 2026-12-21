@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"sort"
 
 	_ "modernc.org/sqlite"
 
@@ -78,70 +79,171 @@ func OpenSQLite(path string) (*SQLiteStorage, error) {
 }
 
 func (s *SQLiteStorage) Load() (*State, error) {
-	st := &State{Documents: nil}
-	var seq int64
-	if err := s.queryMeta("seq", &seq); err != nil {
+	st := &State{Truncated: map[ConversationID]bool{}}
+	if err := s.loadMeta(st); err != nil {
 		return nil, err
 	}
-	st.Seq = Seq(seq)
-
 	rows, err := s.db.Query(`SELECT id,conv,kind,gen,seq,model,data,by_task FROM wf_entries ORDER BY seq,id`)
 	if err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var e Entry
-		var model, data []byte
-		var byTask sql.NullString
-		if err := rows.Scan(&e.ID, &e.Conversation, &e.Kind, &e.Gen, &e.Seq, &model, &data, &byTask); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if e.Model, err = UnmarshalItems(model); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		e.Data = data
-		e.ByTask = byTask.String
-		st.Entries = append(st.Entries, e)
+	if st.Entries, err = scanEntries(rows); err != nil {
+		return nil, err
+	}
+	for _, e := range st.Entries {
 		if e.ID >= st.NextEntry {
 			st.NextEntry = e.ID + 1
 		}
 	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
+	if err := s.loadDocs(st); err != nil {
 		return nil, err
 	}
-	rows.Close()
+	if err := s.loadSubs(st); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
 
-	drows, err := s.db.Query(`SELECT conv,kind,version,value,updated_seq FROM wf_documents`)
+// LoadIncremental loads the per-conversation tail, extended back to the newest
+// reset so the active context stays exact, plus documents and submissions.
+func (s *SQLiteStorage) LoadIncremental(opts LoadOptions) (*State, error) {
+	tail := opts.TailPerConv
+	if tail <= 0 {
+		tail = 512
+	}
+	st := &State{Truncated: map[ConversationID]bool{}}
+	if err := s.loadMeta(st); err != nil {
+		return nil, err
+	}
+	rows, err := s.db.Query(`SELECT id,conv,kind,gen,seq,model,data,by_task FROM (
+		SELECT id,conv,kind,gen,seq,model,data,by_task,
+		       ROW_NUMBER() OVER (PARTITION BY conv ORDER BY seq DESC) AS rn
+		FROM wf_entries) WHERE rn <= ? ORDER BY seq,id`, tail)
 	if err != nil {
 		return nil, err
 	}
-	for drows.Next() {
-		var d Document
-		if err := drows.Scan(&d.Conversation, &d.Kind, &d.Version, &d.Value, &d.UpdatedSeq); err != nil {
-			drows.Close()
+	if st.Entries, err = scanEntries(rows); err != nil {
+		return nil, err
+	}
+	// A reset older than the tail extends the loaded range to the reset.
+	resets, err := s.db.Query(`SELECT conv, MAX(seq) FROM wf_entries WHERE kind=? GROUP BY conv`, KindReset)
+	if err != nil {
+		return nil, err
+	}
+	type floor struct {
+		conv ConversationID
+		seq  Seq
+	}
+	var floors []floor
+	for resets.Next() {
+		var f floor
+		if err := resets.Scan(&f.conv, &f.seq); err != nil {
+			resets.Close()
 			return nil, err
+		}
+		floors = append(floors, f)
+	}
+	resets.Close()
+	for _, f := range floors {
+		first := Seq(0)
+		for _, e := range st.Entries {
+			if e.Conversation == f.conv && (first == 0 || e.Seq < first) {
+				first = e.Seq
+			}
+		}
+		if first != 0 && f.seq < first {
+			kept := st.Entries[:0]
+			for _, e := range st.Entries {
+				if e.Conversation != f.conv {
+					kept = append(kept, e)
+				}
+			}
+			st.Entries = kept
+			erows, err := s.db.Query(
+				`SELECT id,conv,kind,gen,seq,model,data,by_task FROM wf_entries WHERE conv=? AND seq>=? ORDER BY seq,id`,
+				f.conv, f.seq)
+			if err != nil {
+				return nil, err
+			}
+			extra, err := scanEntries(erows)
+			if err != nil {
+				return nil, err
+			}
+			st.Entries = append(st.Entries, extra...)
+		}
+	}
+	sort.Slice(st.Entries, func(i, j int) bool { return st.Entries[i].Seq < st.Entries[j].Seq })
+	for _, e := range st.Entries {
+		if e.ID >= st.NextEntry {
+			st.NextEntry = e.ID + 1
+		}
+	}
+
+	counts, err := s.db.Query(`SELECT conv, COUNT(*) FROM wf_entries GROUP BY conv`)
+	if err != nil {
+		return nil, err
+	}
+	loaded := map[ConversationID]int{}
+	for _, e := range st.Entries {
+		loaded[e.Conversation]++
+	}
+	for counts.Next() {
+		var conv ConversationID
+		var n int
+		if err := counts.Scan(&conv, &n); err != nil {
+			counts.Close()
+			return nil, err
+		}
+		if loaded[conv] < n {
+			st.Truncated[conv] = true
+		}
+	}
+	counts.Close()
+	if err := s.loadDocs(st); err != nil {
+		return nil, err
+	}
+	if err := s.loadSubs(st); err != nil {
+		return nil, err
+	}
+	return st, nil
+}
+
+func (s *SQLiteStorage) loadMeta(st *State) error {
+	var seq int64
+	if err := s.queryMeta("seq", &seq); err != nil {
+		return err
+	}
+	st.Seq = Seq(seq)
+	return nil
+}
+
+func (s *SQLiteStorage) loadDocs(st *State) error {
+	rows, err := s.db.Query(`SELECT conv,kind,version,value,updated_seq FROM wf_documents`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d Document
+		if err := rows.Scan(&d.Conversation, &d.Kind, &d.Version, &d.Value, &d.UpdatedSeq); err != nil {
+			return err
 		}
 		st.Documents = append(st.Documents, d)
 	}
-	if err := drows.Err(); err != nil {
-		drows.Close()
-		return nil, err
-	}
-	drows.Close()
+	return rows.Err()
+}
 
-	srows, err := s.db.Query(`SELECT id,conv,request_id,kind,content,status,seq FROM wf_submissions ORDER BY seq,id`)
+func (s *SQLiteStorage) loadSubs(st *State) error {
+	rows, err := s.db.Query(`SELECT id,conv,request_id,kind,content,status,seq FROM wf_submissions ORDER BY seq,id`)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	for srows.Next() {
+	defer rows.Close()
+	for rows.Next() {
 		var sub Submission
 		var req sql.NullString
-		if err := srows.Scan(&sub.ID, &sub.Conversation, &req, &sub.Kind, &sub.Content, &sub.Status, &sub.Seq); err != nil {
-			srows.Close()
-			return nil, err
+		if err := rows.Scan(&sub.ID, &sub.Conversation, &req, &sub.Kind, &sub.Content, &sub.Status, &sub.Seq); err != nil {
+			return err
 		}
 		sub.RequestID = req.String
 		st.Submissions = append(st.Submissions, sub)
@@ -149,12 +251,49 @@ func (s *SQLiteStorage) Load() (*State, error) {
 			st.NextSubmission = sub.ID + 1
 		}
 	}
-	if err := srows.Err(); err != nil {
-		srows.Close()
+	return rows.Err()
+}
+
+func scanEntries(rows *sql.Rows) ([]Entry, error) {
+	defer rows.Close()
+	var out []Entry
+	for rows.Next() {
+		var e Entry
+		var model, data []byte
+		var byTask sql.NullString
+		if err := rows.Scan(&e.ID, &e.Conversation, &e.Kind, &e.Gen, &e.Seq, &model, &data, &byTask); err != nil {
+			return nil, err
+		}
+		m, err := UnmarshalItems(model)
+		if err != nil {
+			return nil, err
+		}
+		e.Model = m
+		e.Data = data
+		e.ByTask = byTask.String
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// EntriesBefore pages older entries of one conversation, newest first internally
+// but returned in Seq order.
+func (s *SQLiteStorage) EntriesBefore(conv ConversationID, before Seq, limit int) ([]Entry, error) {
+	if limit <= 0 {
+		limit = 512
+	}
+	rows, err := s.db.Query(
+		`SELECT id,conv,kind,gen,seq,model,data,by_task FROM wf_entries
+		 WHERE conv=? AND seq<? ORDER BY seq DESC LIMIT ?`, conv, before, limit)
+	if err != nil {
 		return nil, err
 	}
-	srows.Close()
-	return st, nil
+	out, err := scanEntries(rows)
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Seq < out[j].Seq })
+	return out, nil
 }
 
 func (s *SQLiteStorage) queryMeta(key string, dst *int64) error {

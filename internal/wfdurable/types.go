@@ -93,6 +93,21 @@ type State struct {
 	Entries        []Entry
 	Documents      []Document
 	Submissions    []Submission
+	// Truncated marks conversations whose older entries were not loaded.
+	Truncated map[ConversationID]bool
+}
+
+// LoadOptions bounds the materialized view loaded at open.
+type LoadOptions struct {
+	TailPerConv int
+	ContextOnly bool
+}
+
+// IncrementalStorage is the optional read path for bounded opens and paging.
+type IncrementalStorage interface {
+	Storage
+	LoadIncremental(LoadOptions) (*State, error)
+	EntriesBefore(conv ConversationID, before Seq, limit int) ([]Entry, error)
 }
 
 // Storage is the durable backend. Commit must be atomic: either the whole
