@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | `ContextEngine` / `PromptAssembler` |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0103 |
 | blocks | #0206 |
 | labels | `area:context`, `type:plugin`, `D1.3`, `D5.3` |
+| SOTA level | SOTA-design (AC-205-08 reference baseline: BF-0205-REF) |
 
 ## 1. 背景与目标
 
@@ -114,14 +115,24 @@ template = "{{WF_TOOL_SCHEMAS}}"
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-205-01 | 压缩与 resume 后 `messages[0]` 与压缩前 `frozen_prefix` 逐字节相同 | `test_prefix_bytes_identical_after_compaction` | ⬜ |
-| AC-205-02 | resume 新进程重建的前缀字节与旧进程一致 | `test_prefix_bytes_identical_after_resume` | ⬜ |
-| AC-205-03 | 指令文件按 config root → git root 顺序发现，git root 之外不读 | `test_instruction_files_config_root_to_git_root` | ⬜ |
-| AC-205-04 | `@path` 导入深度 ≤ 4，循环与超限返回 `WF4102`，每个文件记录 SHA-256 | `test_at_path_import_depth_limit_and_digest` | ⬜ |
-| AC-205-05 | 工具 schema 作为规范化 JSON 注入冻结前缀，启用集变化产生新 digest | `test_tool_schema_segment_injected_as_json` | ⬜ |
-| AC-205-06 | 段模板可覆盖，但缺失必需占位符返回 `WF4101` | `test_template_override_preserves_required_placeholders` | ⬜ |
-| AC-205-07 | 随机历史 + 压缩触发下前缀稳定 | `proptest_prefix_stability_random_history` | ⬜ |
-| AC-205-08 | 前缀 token 开销 ≤ 参考基线（记录在 `benchmarks/results/`） | `bench_prompt_overhead_vs_reference` | ⬜ |
+| AC-205-01 | 压缩与 resume 后 `messages[0]` 与压缩前 `frozen_prefix` 逐字节相同 | `TestRunCompactsAndKeepsPrefix` | ✅ |
+| AC-205-02 | resume 新进程重建的前缀字节与旧进程一致 | `TestPromptPrefixStableAcrossRuns` | ✅ |
+| AC-205-03 | 指令文件按 config root → git root 顺序发现，git root 之外不读 | `TestInstructionDiscoveryRootToCwd` | ✅ |
+| AC-205-04 | `@path` 导入深度 ≤ 4，循环与超限返回 `WF4402`，每个文件记录 SHA-256 | `TestImportDepthCycleAndDigest` | ✅ |
+| AC-205-05 | 工具 schema 作为规范化 JSON 注入冻结前缀，启用集变化产生新 digest | `TestToolSchemaSegment` | ✅ |
+| AC-205-06 | 段模板可覆盖，但缺失必需占位符返回 `WF4401` | `TestTemplateOverride` | ✅ |
+| AC-205-07 | 随机历史 + 压缩触发下前缀稳定 | `TestPrefixStableAcrossDynamicChanges` | ✅ |
+| AC-205-08 | 前缀 token 开销 ≤ 参考基线（记录在 `benchmarks/results/`） | `BenchmarkPromptAssembly` + `benchmarks/results/2026-12-21-prompt.json`（无参考基线：BF-0205-REF） | ⬜ |
+
+### 实现差异（deltas from spec）
+
+1. **工厂模型**：`wfprompt.Factory` 是唯一扩展点，任何插件或调用点用 `RegisterFactory`（进程级）或 `Assembler.Add`（运行期）插入段落；同名工厂按名字替换内置段落。内置工厂：identity、policy、instruction_file、tool_schema、runtime_context（dynamic）。
+2. **新增插件类型 `prompt-assembler`**：注册表对非工具插件强制“一种一个”，而 `context.compact` 已占用 `context-engine`；提示装配是独立能力，因此单独成一种 kind。
+3. **动态段落不进 system**：`Assembly.Dynamic` 由 `wf run` 作为**第二条 user 消息**注入，`messages[0]` 永远是冻结前缀；这样 `runtime-context`（日期、memory）每轮变化也不会破坏前缀缓存。
+4. **指令文件缺失不算错误**：只有存在但读不了才是 `WF4403`；否则每个没有 AGENTS.md 的仓库都会启动失败。
+5. **错误码改用 WF4401–WF4403**：issue 原文的 WF4101–4103 已被事件总线占用。
+6. **`@path` 导入必须在 workspace 内**：绝对路径与逃逸都返回 `WF4402`；导入文件逐个记录 SHA-256。
+7. **缓存键**由 `Assembly.CacheKey(provider, model, schemaVersion)` 生成，只有前缀 digest 与工具 schema 参与；动态内容不参与。
 
 ## 8. 为什么这是 SOTA
 

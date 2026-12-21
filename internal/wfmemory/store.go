@@ -155,6 +155,20 @@ func (s *Store) Entrypoint(_ context.Context, scope Scope) (string, bool, error)
 	return out, truncated, nil
 }
 
+// Entrypoints joins the truncated MEMORY.md of every scope for prompt
+// injection. Empty scopes are skipped.
+func (s *Store) Entrypoints(ctx context.Context) string {
+	var parts []string
+	for _, scope := range []Scope{ScopeUser, ScopeProject, ScopeSession} {
+		text, _, err := s.Entrypoint(ctx, scope)
+		if err != nil || strings.TrimSpace(text) == "" {
+			continue
+		}
+		parts = append(parts, "### "+string(scope)+" memory\n\n"+text)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
 // Propose records a model-originated change in the inbox. The truth is never
 // touched here.
 func (s *Store) Propose(ctx context.Context, p Proposal) (string, error) {

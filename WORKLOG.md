@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Prompt factory and frozen prefix (0205)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfprompt, wfrun, wfcore
+- Did: `internal/wfprompt` makes the system prompt a factory: anything registers a `Factory`
+  (process-wide `RegisterFactory` or runtime `Assembler.Add`, same-name replaces) and the assembler
+  sorts segments by (order, name), freezes identity/policy/instructions/tool schemas into
+  `FrozenPrefix`, and keeps per-turn material (date, model, memory) in `Dynamic`. Instruction files
+  are discovered from the git root down to the workspace, `@path` imports inline with depth/cycle/
+  escape checks and per-file SHA, untrusted `<` tags are escaped, and template overrides must keep
+  their required placeholders. `wf run` now sends the assembled prefix as the system prompt and the
+  dynamic block as a second user message, so `messages[0]` never changes.
+- Verified: `go test -race ./...` 358 green. `tests/wfprompt` covers ordering/digest, dynamic
+  stability, discovery order, imports, schemas, overrides, escaping; `tests/wfrun` proves
+  `messages[0]` is byte-identical across compaction and across resumed runs. Benchmark recorded in
+  `benchmarks/results/2026-12-21-prompt.json` (1069 B bare, 6870 B with AGENTS.md, 22 µs/assembly).
+- Next: reference-baseline comparison (BF-0205-REF), or 0206 skills as a registered factory.
+
 ## 2026-12-21 — Grok — Markdown memory with an approval inbox (0203)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfmemory, wfcli, wfcore

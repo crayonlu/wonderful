@@ -55,6 +55,8 @@ func sandboxEnv(t *testing.T, cfgPath string) {
 	t.Setenv("WF_SESSION_DIR", filepath.Join(dir, "sessions"))
 	t.Setenv("WF_CREDENTIALS_PATH", filepath.Join(dir, "credentials.toml"))
 	t.Setenv("WF_ASK_HEADLESS_POLICY", "no_response")
+	// Isolate prompt discovery from the repository's own instruction files.
+	t.Setenv("WF_WORKSPACE", t.TempDir())
 	wfprovider.ResetModelsForTest()
 	t.Cleanup(wfprovider.ResetModelsForTest)
 }
@@ -142,7 +144,7 @@ func TestRunResumesSameSession(t *testing.T) {
 	if len(bodies) != 2 {
 		t.Fatalf("requests = %d", len(bodies))
 	}
-	if strings.Count(bodies[1], `"role":"user"`) != 2 {
+	if strings.Count(bodies[1], `"role":"user"`) < 4 {
 		t.Fatalf("second request did not replay history: %s", bodies[1])
 	}
 }

@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "e08c959",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "go_version": "go1.27.5",
+    "cpu": "Apple M5"
+  },
+  "metric": "prompt_prefix",
+  "assembly_ns_per_op": 22241,
+  "bare_prefix_bytes": 1069,
+  "bare_prefix_tokens_est": 268,
+  "repo_prefix_bytes": 6870,
+  "repo_prefix_tokens_est": 1718,
+  "tools_in_bare_case": 2,
+  "note": "bare = identity + policy + two tool schemas, no instruction files. repo = same plus this repo's AGENTS.md (5763 bytes). Token estimate is bytes/4; 0201 will replace the estimator. No reference binary was available for the D5.3 comparison (BF-0205-REF)."
+}

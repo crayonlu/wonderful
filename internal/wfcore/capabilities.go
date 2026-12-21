@@ -194,6 +194,19 @@ type ToolResult struct {
 	StopTurn ExitKind
 }
 
+// ToolDoc is the model-facing description of one registered tool.
+type ToolDoc struct {
+	Name   string
+	Schema json.RawMessage
+}
+
+// ToolCatalog is implemented by registries that can describe their tools. The
+// prompt assembler uses it to inject schemas; it is optional so small registries
+// stay cheap.
+type ToolCatalog interface {
+	Catalog() []ToolDoc
+}
+
 // ToolRegistry executes a batch and returns results in call-index order.
 type ToolRegistry interface {
 	ExecuteBatch(ctx context.Context, calls []ToolCall) ([]ToolResult, error)
@@ -214,14 +227,6 @@ type ToolGuardSetter interface {
 // runs after redaction so a spilled copy never contains a secret.
 type ToolShapeSetter interface {
 	SetShaper(func(context.Context, *ToolResult) *ToolResult)
-}
-
-// ContextEngine combines the context-window services: compaction, token metering
-// and prompt assembly.
-type ContextEngine interface {
-	Compactor
-	TokenMeter
-	PromptAssembler
 }
 
 // Compactor compresses conversation history (issue 0202). Compact runs before
@@ -257,11 +262,6 @@ type CompactionEvent struct {
 
 // TokenMeter estimates and accounts token usage.
 type TokenMeter interface{ Count(text string) int }
-
-// PromptAssembler assembles the system prompt.
-type PromptAssembler interface {
-	Assemble(ctx context.Context) (string, error)
-}
 
 // MemoryStore stores notes across sessions.
 type MemoryStore interface {

@@ -48,7 +48,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
-| BF-0203-INJECT | `MEMORY.md` 截断视图注入 system prompt（前缀稳定由 0205 负责） | implementation | 0205 | 0205 done | `wf run` 的 system prompt 含 `Store.Entrypoint` 输出 |
+| BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
 
@@ -56,6 +56,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0203-INJECT | 2026-12-21 | 0205 的 dynamic 段落把 `Store.Entrypoints` 注入为第二条 user 消息；`TestPromptPrefixStableAcrossRuns` 断言它不进入冻结前缀。 |
 | BF-0202-RECALL | 2026-12-21 | 0202 四层压缩落地：`tests/wfcontext` 覆盖切点/apply/6 级阶梯/预计算/熔断/取消/确定性/L0 spill，`tests/wfrun` 端到端证明压缩后请求 `messages[0]` 逐字节不变、摘要进入请求、被裁前缀不泄漏。live 探针在 conatus free 模型上被 `length` 截断与限流阻塞，记 BF-D1.4。 |
 | BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |
 | BF-0701-BINARY | 2026-12-21 | `internal/wfrun` 接真实图；`tests/wfrun` 覆盖真实二进制的 stop/error/max_turns 退出码、`usage` 非零、ask 非 TTY 事件对；live conatus 复测 `stop/exit 0/usage 76`。 |

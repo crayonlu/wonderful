@@ -72,6 +72,22 @@ func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error)
 }
 
 // KnownNames returns sorted registered names.
+// Catalog describes every registered tool for prompt injection, sorted by name.
+func (r *Registry) Catalog() []wfcore.ToolDoc {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	names := make([]string, 0, len(r.tools))
+	for name := range r.tools {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]wfcore.ToolDoc, 0, len(names))
+	for _, name := range names {
+		out = append(out, wfcore.ToolDoc{Name: name, Schema: r.tools[name].Schema()})
+	}
+	return out
+}
+
 func (r *Registry) KnownNames() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

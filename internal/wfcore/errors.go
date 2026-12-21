@@ -36,6 +36,9 @@ const (
 	WF4303 = wferr.WF4303
 	WF4304 = wferr.WF4304
 	WF4305 = wferr.WF4305
+	WF4401 = wferr.WF4401
+	WF4402 = wferr.WF4402
+	WF4403 = wferr.WF4403
 	WF4102 = wferr.WF4102
 	WF4103 = wferr.WF4103
 

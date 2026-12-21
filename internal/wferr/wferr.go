@@ -37,6 +37,10 @@ const (
 	WF4303 WFCode = "WF4303" // memory: proposal not found
 	WF4304 WFCode = "WF4304" // memory: proposal already decided / write conflict
 	WF4305 WFCode = "WF4305" // memory: index rebuild failed
+
+	WF4401 WFCode = "WF4401" // prompt: invalid template / unknown or missing placeholder
+	WF4402 WFCode = "WF4402" // prompt: import cycle or depth exceeded
+	WF4403 WFCode = "WF4403" // prompt: instruction file unreadable
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 

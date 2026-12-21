@@ -26,10 +26,6 @@ const Preset = "headless"
 // DefaultSystemPrompt is the minimal system prompt until 0205 owns assembly.
 const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use the provided tools when they help. Answer concisely."
 
-// PlanSystemPrompt is appended for --plan runs: plan mode is enforced by the
-// write guard, this only tells the model how to make progress.
-const PlanSystemPrompt = " You are in plan mode: only read-only tools run. Write the plan to plan.md, then call exit_plan_mode."
-
 // Run implements the headless runner seam.
 func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
 	if req.Prompt == "" {
@@ -97,13 +93,27 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		gate.SetAutoApprove(req.Approve)
 	}
 
+	asm, err := buildPrompt(ctx, running, req, model, req.Plan)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	system := DefaultSystemPrompt
+	if asm != nil && len(asm.FrozenPrefix) > 0 {
+		system = string(asm.FrozenPrefix)
+	}
+
 	conv := wfdurable.RootConversationID
 	if _, err := sess.AppendUser(ctx, conv, req.Prompt); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
-	system := DefaultSystemPrompt
-	if req.Plan {
-		system += PlanSystemPrompt
+	// Dynamic context is a second user message: it may change per turn without
+	// touching messages[0] (the frozen prefix).
+	if asm != nil {
+		if dyn := asm.DynamicText(); dyn != "" {
+			if _, err := sess.AppendUser(ctx, conv, dyn); err != nil {
+				return wfcli.HeadlessResponse{}, err
+			}
+		}
 	}
 	out, err := engine.RunTurn(ctx, &wfcore.TurnCtx{
 		SessionID: req.SessionID,

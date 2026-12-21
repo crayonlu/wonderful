@@ -26,6 +26,7 @@ const (
 	KindSessionStore     PluginKind = "session-store"
 	KindTool             PluginKind = "tool"
 	KindContextEngine    PluginKind = "context-engine"
+	KindPromptAssembler  PluginKind = "prompt-assembler"
 	KindMemoryStore      PluginKind = "memory-store"
 	KindHook             PluginKind = "hook"
 	KindSandbox          PluginKind = "sandbox"
@@ -47,7 +48,7 @@ const (
 // AllPluginKinds is the complete, fixed list of plugin kinds.
 func AllPluginKinds() []PluginKind {
 	return []PluginKind{
-		KindTurnEngine, KindProvider, KindSessionStore, KindTool, KindContextEngine,
+		KindTurnEngine, KindProvider, KindSessionStore, KindTool, KindContextEngine, KindPromptAssembler,
 		KindMemoryStore, KindHook, KindSandbox, KindApprovalPolicy, KindMcpClient,
 		KindTelemetrySink, KindSecretRedactor, KindSkillSource, KindRewindStore,
 		KindSubagentRuntime, KindWorkflowEngine, KindScheduler, KindInterop,
