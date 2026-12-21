@@ -7,10 +7,11 @@
 | 插件类型 (PluginKind) | ContextEngine（`Compactor` 契约） |
 | 里程碑 | M2 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | 0201, 0105 |
 | blocks | 0404 |
 | labels | `area:context`, `type:plugin`, `type:compactor`, `sota:D1.3`, `sota:D1.4`, `sota:D3.4`, `sota:D4.3` |
+| SOTA level | SOTA-design (AC-10 live/pi-go evidence: BF-0202-RECALL) |
 
 ## 1. 背景与目标
 
@@ -132,16 +133,26 @@ max_summary_tokens = 8192
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 任意历史下切点不落在 `tool_call` 与其 `tool_result` 之间；无 orphan `ToolCall` | `compact::prop::random_history_no_orphan_and_prefix_stable` | ⬜ |
-| AC-2 | 压缩后下一次请求 `messages[0]` 与压缩前逐字节相等；首条 user 保留；摘要紧随其后 | `compact::it::fake_provider_sees_summary_and_not_pruned_prefix` | ⬜ |
-| AC-3 | 6 级阶梯每级有注入测试：第 1–4 级重试成功落事件，第 5 级落抽取式摘要，第 6 级只 prune 且不落 compaction | `compact::ladder::levels_1_to_6_selected_by_injected_fault` | ⬜ |
-| AC-4 | `stop_reason=length` 的摘要被拒绝，日志无 `CompactionApplied`，返回 `WF4202` | `compact::it::summary_length_stop_is_rejected` | ⬜ |
-| AC-5 | 预计算命中后实际 `Compact` 不再调用摘要模型（摘要调用计数不增） | `compact::it::precompute_cache_hit_skips_summary_call` | ⬜ |
-| AC-6 | 压缩后 `tokens_after < tokens_before` 且 `tokens_after ≤ window`；否则继续 L0/L1 或 `WF4203` | `compact::fault::ladder_exhausted_falls_back_to_prune_only` | ⬜ |
-| AC-7 | 取消摘要不追加任何事件，日志字节不变 | `compact::fault::cancel_during_summary_leaves_log_untouched` | ⬜ |
-| AC-8 | 连续失败 3 次后该会话不再自动触发压缩 | `compact::fault::three_consecutive_failures_trip_breaker` | ⬜ |
-| AC-9 | 固定会话 replay 得到同一 `CompactionEvent` 与同一请求序列（D1.1） | `compact::golden::fixed_session_replays_identical_compaction_event` | ⬜ |
-| AC-10 | 探针题召回 ≥ pi-go 同场景，且请求 ≤ 窗口（D1.4） | `bench::compact::probe_fact_recall_vs_pi_go` | ⬜ |
+| AC-1 | 任意历史下切点不落在 `tool_call` 与其 `tool_result` 之间；无 orphan `ToolCall` | `TestCutPointNeverSplitsToolPair` | ✅ |
+| AC-2 | 压缩后下一次请求 `messages[0]` 与压缩前逐字节相等；首条 user 保留；摘要紧随其后 | `TestApplyKeepsHeadSummaryTail`、`TestRunCompactsAndKeepsPrefix` | ✅ |
+| AC-3 | 6 级阶梯每级有注入测试：第 1–4 级重试成功落事件，第 5 级落抽取式摘要，第 6 级只 prune 且不落 compaction | `TestLadderLevels`（level1..6） | ✅ |
+| AC-4 | `stop_reason=length` 的摘要被拒绝，日志无 `CompactionApplied`，返回 `WF4202` | `TestSummaryLengthIsRejected` | ✅ |
+| AC-5 | 预计算命中后实际 `Compact` 不再调用摘要模型（摘要调用计数不增） | `TestPrecomputeSkipsSummaryCall` | ✅ |
+| AC-6 | 压缩后 `tokens_after < tokens_before` 且 `tokens_after ≤ window`；否则继续 L0/L1 或 `WF4203` | `TestCompactProducesEvent`、`TestLadderLevels/level6_prune_only` | ✅ |
+| AC-7 | 取消摘要不追加任何事件，日志字节不变 | `TestCancelLeavesNoEvent` | ✅ |
+| AC-8 | 连续失败 3 次后该会话不再自动触发压缩 | `TestBreakerTripsAfterThreeFailures` | ✅ |
+| AC-9 | 固定会话 replay 得到同一 `CompactionEvent` 与同一请求序列（D1.1） | `TestCompactionIsDeterministic`、`TestCompactionProjectionAndReopen` | ✅ |
+| AC-10 | 探针题召回 ≥ pi-go 同场景，且请求 ≤ 窗口（D1.4） | `TestLiveProbeRecallAfterCompaction`（live，默认 skip；BF-0202-RECALL） | ⬜ |
+
+### 实现差异（deltas from spec）
+
+1. **L0 在压缩时执行，不是事件驱动**：`Compact` 先用 `tool.output` 的 spill 服务把超过 `spill_bytes` 的 tool result 换成头尾视图（复用 0308 的 `recall` token），再规划切点。0308 已经承担 fs/shell 的实时落盘；本 issue 只保证“压缩时模型视图有界”。
+2. **预计算缓存键是前缀消息的规范化 digest**，命中时 `summarize` 直接返回缓存、不产生模型调用（AC-5 用调用计数证明）。
+3. **`length` 截断直接返回 `WF4202`**，不落到 level 5/6：它意味着摘要预算不足，应由调用方调整 `max_summary_tokens`，静默降级会掩盖配置问题。其他 LLM 失败走 level 5 抽取式摘要。
+4. **新增配置 `disable_extractive_fallback`**：关闭 level 5，让第 6 级（仅 prune、不落 compaction）可被确定性测试。
+5. **handoff 文档**：`handoff_dir` 非空时写 `handoff-<n>.md`；默认关闭，`/handoff` 的编辑回灌留给 0802。
+6. **token 计量是本地估算**（4 字节/token），0201 落地后替换；阈值参数与 0201 的校准无关。
+7. 摘要请求走 `provider.goai`，`summary_model` 缺省用 provider 的 `default_model`；`context.compact` 把 `provider.goai` 作为硬依赖以获得确定初始化顺序。
 
 ## 8. 为什么这是 SOTA
 

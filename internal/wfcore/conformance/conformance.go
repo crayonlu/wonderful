@@ -73,7 +73,11 @@ func Compactor(t *testing.T, impl wfcore.Compactor) {
 	if impl == nil {
 		t.Fatal("conformance.Compactor: nil implementation")
 	}
-	if _, err := impl.Compact(context.Background(), &wfcore.CompactionRequest{}); err != nil {
-		t.Fatalf("conformance.Compactor: Compact: %v", err)
+	out, err := impl.Compact(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("conformance.Compactor: Compact(nil): %v", err)
+	}
+	if out != nil {
+		t.Fatalf("conformance.Compactor: empty input must yield no outcome, got %+v", out)
 	}
 }

@@ -58,8 +58,8 @@ func (mockTool) Invoke(context.Context, json.RawMessage) (*wfcore.ToolResult, er
 
 type mockCompactor struct{}
 
-func (mockCompactor) Compact(context.Context, *wfcore.CompactionRequest) (*wfcore.CompactionResult, error) {
-	return &wfcore.CompactionResult{}, nil
+func (mockCompactor) Compact(context.Context, []message.Message) (*wfcore.CompactOutcome, error) {
+	return nil, nil
 }
 
 // TestConformanceSuiteMockImplementations proves every capability interface has a

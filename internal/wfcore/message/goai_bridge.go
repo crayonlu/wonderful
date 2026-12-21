@@ -100,6 +100,11 @@ func ToGoAIMessage(it Message) (provider.Message, error) {
 			textParts = append(textParts, provider.Part{Type: provider.PartToolResult, ToolCallID: string(v.ID), ToolOutput: c.Text})
 		}
 		return provider.Message{Role: provider.RoleTool, Content: textParts}, nil
+	case ItemSummary:
+		// A compaction summary is context for the model, not a turn of its own.
+		return provider.Message{Role: provider.RoleUser, Content: []provider.Part{{
+			Type: provider.PartText, Text: "<summary>\n" + v.Text + "\n</summary>",
+		}}}, nil
 	case ItemUnknown:
 		return provider.Message{}, fmt.Errorf("message: ItemUnknown(%s/%s) has no goai mapping", v.Provider, v.Kind)
 	default:

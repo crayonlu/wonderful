@@ -1,6 +1,8 @@
 package wfdurable
 
 import (
+	"encoding/json"
+
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
@@ -27,6 +29,61 @@ func (s *Session) publish(tx *Tx) error {
 		}
 	}
 	return nil
+}
+
+// applyCompaction returns the entries from the last compaction boundary on,
+// plus the preserved first user message and the summary/runtime-state items.
+// A reset after the compaction voids it.
+func applyCompaction(entries []Entry) ([]Entry, []message.Message, []message.Message) {
+	lastCompaction, lastReset := -1, -1
+	for i, e := range entries {
+		switch e.Kind {
+		case KindCompaction:
+			lastCompaction = i
+		case KindReset:
+			lastReset = i
+		}
+	}
+	if lastCompaction < 0 || lastReset > lastCompaction {
+		return entries, nil, nil
+	}
+	var data struct {
+		Summary      string `json:"summary"`
+		RuntimeState string `json:"runtime_state"`
+		FirstKept    uint64 `json:"first_kept"`
+	}
+	if err := json.Unmarshal(entries[lastCompaction].Data, &data); err != nil {
+		return entries, nil, nil
+	}
+	var head []message.Message
+	for _, e := range entries[:lastCompaction] {
+		for _, m := range e.Model {
+			if u, ok := m.(message.ItemUser); ok {
+				head = []message.Message{u}
+				break
+			}
+		}
+		if head != nil {
+			break
+		}
+	}
+	cut := Seq(data.FirstKept)
+	kept := make([]Entry, 0, len(entries)-lastCompaction)
+	for _, e := range entries {
+		if e.Kind == KindCompaction || e.Seq < cut {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	injected := []message.Message{message.ItemSummary{FirstKept: int(cut), Text: data.Summary}}
+	if data.RuntimeState != "" {
+		injected = append(injected, message.ItemUser{
+			ID:      "runtime-state",
+			Gen:     0,
+			Content: []message.Content{{Type: "text", Text: data.RuntimeState}},
+		})
+	}
+	return kept, head, injected
 }
 
 // Context derives the provider messages for one conversation. Readers may see
@@ -57,6 +114,7 @@ func (s *Session) Context(conv ConversationID) ([]message.Message, error) {
 		}
 	}
 
+	entries, head, summary := applyCompaction(entries)
 	var flat []message.Message
 	for _, e := range entries {
 		switch e.Kind {
@@ -65,6 +123,12 @@ func (s *Session) Context(conv ConversationID) ([]message.Message, error) {
 		default:
 			flat = append(flat, e.Model...)
 		}
+	}
+	if summary != nil {
+		flat = append(summary, flat...)
+	}
+	if head != nil {
+		flat = append(head, flat...)
 	}
 	msgs, err := Normalize(flat)
 	if err != nil {

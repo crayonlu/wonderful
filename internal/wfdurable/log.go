@@ -73,6 +73,44 @@ func (l *ConversationLog) RecordToolResults(gen message.Generation, results []me
 	return err
 }
 
+// RecordCompaction implements wfcore.TurnLog. first_kept is the Seq of the
+// first entry that survives; the projection drops everything before it except
+// the first user message.
+func (l *ConversationLog) RecordCompaction(gen message.Generation, ev wfcore.CompactionEvent) error {
+	firstSeq, ok := l.firstKeptSeq(ev.FirstKept)
+	if !ok {
+		return &wfcore.WFError{Code: wfcore.WF7003, Op: "compaction_boundary",
+			Msg: "compaction first_kept has no durable entry"}
+	}
+	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
+		tx.Append(l.Conv, KindCompaction, gen, nil, map[string]any{
+			"summary": ev.Summary, "runtime_state": ev.RuntimeState,
+			"first_kept": uint64(firstSeq), "tokens_before": ev.TokensBefore,
+			"tokens_after": ev.TokensAfter, "trigger": ev.Trigger, "mode": ev.Mode,
+			"level": ev.Level,
+		})
+		return nil
+	})
+	return err
+}
+
+// firstKeptSeq maps an engine message index to the Seq of the durable entry it
+// starts. The engine and the log derive the same view, so the index is exact.
+func (l *ConversationLog) firstKeptSeq(index int) (Seq, bool) {
+	entries := l.S.Entries(l.Conv)
+	n := 0
+	for _, e := range entries {
+		if e.Kind == KindCompaction {
+			continue
+		}
+		if n >= index {
+			return e.Seq, true
+		}
+		n += len(e.Model)
+	}
+	return 0, false
+}
+
 // RecordTurnEnd implements wfcore.TurnLog.
 func (l *ConversationLog) RecordTurnEnd(gen message.Generation, reason wfcore.ExitReason) error {
 	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {

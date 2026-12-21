@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **17 green, 5 partial, 22 red; 1/9 dimensions green (D2).**
+blocker for each red row. Counts: **20 green, 6 partial, 18 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -16,6 +16,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   per-vendor wire code; live qiniu proves the canonical request path; SOTA-D.
 - **1002 wfbench** — result files carry machine info and tie claims to artifacts; SOTA-D for the
   benchmark contract.
+- **0202 context.compact** — four-layer compaction with a pure plan/apply split, a 6-level
+  failure ladder, precompute cache and a failure breaker; SOTA-D.
 - **0105 core.durable** — mutation-line core with atomic multi-record commits, SQLite materialized
   views, per-session files, admission/publication split, incremental reads, deferred commits,
   `wf.live` + task records; SOTA-D.
@@ -30,10 +32,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 1 | 1 | 3 | BF-D1.1 (byte-level), 0202 (D1.3/1.4), 0503 (D1.5) |
+| D1 context correctness | 2 | 2 | 1 | BF-D1.1 (byte-level), BF-D1.4 (live recall), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
-| D3 tools/context | 4 | 0 | 1 | 0202 (D3.4) |
-| D4 reliability | 1 | 2 | 1 | BF-D4.2 (SIGKILL e2e), 0202 (D4.3) |
+| D3 tools/context | 5 | 0 | 0 | — |
+| D4 reliability | 2 | 2 | 0 | BF-D4.2 (SIGKILL e2e) |
 | D5 performance | 2 | 1 | 2 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
@@ -49,6 +51,9 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.2 shell/jobs | `tests/wfshell`: auto-background, process-group kill, WaitDelay, timeout, head/tail spill, job table; |
 | D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; `tests/wfweb`: `TestWebFetchOutputIsShapedAndSpilled` |
 | D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
+| D3.4 four-layer compaction | `tests/wfcontext`: L0 spill, L1 prune, L2 summary, L3 runtime-state; `tests/wfrun`: end-to-end compaction |
+| D1.3 prefix stable | `TestRunCompactsAndKeepsPrefix`: first message byte-identical after compaction; system prompt is a separate field |
+| D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
@@ -74,8 +79,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless`, 0306 `tool.ask` and 0305 `tool.todo` are complete, including the real
-  binary path and the plan approval gate; the next headless gaps are 0202 compaction and 0503 rewind.
+- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo` and 0202 `context.compact` are complete,
+  including the real binary path, the plan approval gate and end-to-end compaction; 0202's live
+  recall probe (AC-10) is blocked on provider quota (BF-D1.4). The next gaps are 0503 rewind and
+  0203 memory.
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
   gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.

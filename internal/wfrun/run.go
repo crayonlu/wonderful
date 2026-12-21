@@ -12,6 +12,7 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcli"
+	"github.com/crayonlu/wonderful/internal/wfcontext"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
@@ -112,6 +113,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		MaxTurns:  req.MaxTurns,
 		Retries:   req.Retries,
 		Log:       sess.ConversationLog(conv),
+		Compactor: compactor(running),
 	})
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
@@ -122,6 +124,16 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		resp.PlanApproved = &approved
 	}
 	return resp, nil
+}
+
+// compactor returns the context.compact service, or nil when it is disabled.
+func compactor(running *wfcore.Running) wfcore.Compactor {
+	cx := running.Ctx(wfcontext.PluginID)
+	if cx == nil {
+		return nil
+	}
+	c, _ := wfcore.Get[wfcore.Compactor](cx)
+	return c
 }
 
 // planGate returns the gate from the graph.

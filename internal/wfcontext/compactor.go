@@ -1,0 +1,333 @@
+package wfcontext
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
+)
+
+// Spiller is the L0 sink: it replaces an oversized tool result with a bounded
+// view and keeps the full text retrievable (issue 0308's spill service).
+type Spiller interface {
+	Spill(ctx context.Context, tool, content string) (view string, ok bool)
+}
+
+// Compactor is the context.compact implementation (issue 0202).
+type Compactor struct {
+	cfg   Config
+	meter Meter
+	sum   Summarizer
+	spill Spiller
+
+	mu       sync.Mutex
+	failures int
+	cache    map[[32]byte]SummaryOut
+
+	calls atomic.Int64
+}
+
+// New builds a compactor.
+func New(cfg Config, meter Meter, sum Summarizer) *Compactor {
+	if meter == nil {
+		meter = Estimator{}
+	}
+	return &Compactor{cfg: cfg.withDefaults(), meter: meter, sum: sum, cache: map[[32]byte]SummaryOut{}}
+}
+
+// SetSpiller installs the L0 spill sink.
+func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
+
+// Config exposes the effective configuration.
+func (c *Compactor) Config() Config { return c.cfg }
+
+// SummaryCalls is the number of model summary requests made (AC-5 evidence).
+func (c *Compactor) SummaryCalls() int64 { return c.calls.Load() }
+
+// Compact implements wfcore.Compactor. It returns nil when the context fits or
+// when the failure breaker has tripped.
+func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcore.CompactOutcome, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(msgs) < 4 {
+		return nil, nil
+	}
+	before := c.meter.Estimate(msgs)
+	if before < c.cfg.triggerTokens() {
+		return nil, nil
+	}
+	if c.tripped() {
+		return nil, nil
+	}
+	// L0: spill oversized tool results before anything else, so the plan and
+	// the summary input both see the bounded view. If that alone fits the
+	// budget, no summary is needed.
+	msgs = c.SpillResults(ctx, msgs)
+	before = c.meter.Estimate(msgs)
+	if before < c.cfg.triggerTokens() {
+		return nil, nil
+	}
+	plan, err := BuildPlan(msgs, c.meter, c.cfg)
+	if err != nil {
+		return nil, err
+	}
+	out, level, err := c.summarize(ctx, plan)
+	if err != nil {
+		// A truncated summary is a configuration signal, not a transient fault:
+		// surface it instead of hiding it behind a prune-only fallback.
+		if wfcore.CodeOf(err) == wfcore.WF4202 {
+			return nil, err
+		}
+		// Level 6: L1 only, no compaction event is written.
+		view := ApplyPruneOnly(plan, msgs)
+		if len(plan.Prune) == 0 {
+			return nil, &wfcore.WFError{Code: wfcore.WF4203, Op: "ladder_exhausted",
+				Msg: "compaction failed and nothing could be pruned", Hint: err.Error()}
+		}
+		return &wfcore.CompactOutcome{Messages: view}, nil
+	}
+	runtimeState := BuildRuntimeState(plan, before, 0, level)
+	view := ApplyPlan(plan, out.Text, runtimeState)
+	after := c.meter.Estimate(view)
+	if after >= before {
+		return nil, &wfcore.WFError{Code: wfcore.WF4203, Op: "no_reduction",
+			Msg: fmt.Sprintf("compaction did not reduce tokens (%d -> %d)", before, after)}
+	}
+	if after > c.cfg.WindowTokens {
+		return nil, &wfcore.WFError{Code: wfcore.WF4203, Op: "still_over_window",
+			Msg: fmt.Sprintf("compacted view still exceeds the window (%d > %d)", after, c.cfg.WindowTokens)}
+	}
+	ev := &wfcore.CompactionEvent{
+		Summary:      out.Text,
+		RuntimeState: BuildRuntimeState(plan, before, after, level),
+		FirstKept:    plan.FirstKept,
+		TokensBefore: before,
+		TokensAfter:  after,
+		Trigger:      "auto",
+		Mode:         "summary",
+		Level:        level,
+		Details: map[string]any{
+			"pruned_results":  len(plan.Prune),
+			"prefix_messages": len(plan.Prefix),
+			"tail_messages":   len(plan.Tail),
+		},
+		Usage: out.Usage,
+	}
+	c.succeeded()
+	if c.cfg.HandoffDir != "" {
+		writeHandoff(c.cfg.HandoffDir, ev)
+	}
+	return &wfcore.CompactOutcome{Event: ev}, nil
+}
+
+// SpillResults applies L0 to every tool result above spill_bytes. It is pure
+// with respect to msgs and is safe to call on its own.
+func (c *Compactor) SpillResults(ctx context.Context, msgs []message.Message) []message.Message {
+	if c.spill == nil {
+		return msgs
+	}
+	out := append([]message.Message(nil), msgs...)
+	for i, m := range out {
+		r, ok := m.(message.ItemToolResult)
+		if !ok || r.IsError {
+			continue
+		}
+		text := itemText(r)
+		if len(text) <= c.cfg.SpillBytes {
+			continue
+		}
+		view, ok := c.spill.Spill(ctx, "tool", text)
+		if !ok {
+			continue
+		}
+		r.Content = []message.Content{{Type: "text", Text: view}}
+		out[i] = r
+	}
+	return out
+}
+
+// Precompute summarises the prefix that the next trigger would cut, caching it
+// by digest. It is safe to call from a background goroutine.
+func (c *Compactor) Precompute(ctx context.Context, msgs []message.Message) error {
+	if !c.cfg.Precompute || len(msgs) < 4 {
+		return nil
+	}
+	before := c.meter.Estimate(msgs)
+	if before < c.cfg.triggerTokens()-c.cfg.PrecomputeLeadToken {
+		return nil
+	}
+	plan, err := BuildPlan(msgs, c.meter, c.cfg)
+	if err != nil {
+		return nil
+	}
+	if _, ok := c.cached(plan.Digest); ok {
+		return nil
+	}
+	out, err := c.call(ctx, plan.Prefix)
+	if err != nil {
+		return nil
+	}
+	c.mu.Lock()
+	c.cache[plan.Digest] = out
+	c.mu.Unlock()
+	return nil
+}
+
+// summarize runs the 6-level ladder. It returns the summary and the level that
+// produced it; an error means the ladder is exhausted (level 6).
+func (c *Compactor) summarize(ctx context.Context, plan *Plan) (SummaryOut, int, error) {
+	if out, ok := c.cached(plan.Digest); ok {
+		return out, 0, nil // precomputed, no model call
+	}
+	// Level 1: verbatim input, bounded retry on transient errors.
+	for attempt := 0; attempt < 2; attempt++ {
+		out, err := c.call(ctx, plan.Prefix)
+		if err == nil {
+			return out, 1, nil
+		}
+		if wfcore.CodeOf(err) == wfcore.WF4202 || ctx.Err() != nil {
+			// A truncated summary means the input is too large: go to the
+			// no-LLM path instead of asking again.
+			c.failed()
+			return SummaryOut{}, 0, err
+		}
+		if !transient(err) {
+			break
+		}
+	}
+	// Level 2: tool bodies trimmed to head/tail lines.
+	trimmed := trimToolResults(plan.Prefix, 100)
+	if out, err := c.call(ctx, trimmed); err == nil {
+		return out, 2, nil
+	}
+	// Level 3: drop the oldest quarter, then half, then three quarters.
+	for _, f := range []float64{0.25, 0.5, 0.75} {
+		if out, err := c.call(ctx, dropOldest(trimmed, f)); err == nil {
+			return out, 3, nil
+		}
+		if ctx.Err() != nil {
+			return SummaryOut{}, 0, ctx.Err()
+		}
+	}
+	// Level 4: scale tool bodies down.
+	for _, r := range []float64{0.85, 0.7, 0.5, 0.35} {
+		if out, err := c.call(ctx, scaleToolResults(trimmed, r)); err == nil {
+			return out, 4, nil
+		}
+		if ctx.Err() != nil {
+			return SummaryOut{}, 0, ctx.Err()
+		}
+	}
+	// Level 5: no-LLM extractive summary.
+	if !c.cfg.DisableExtractive {
+		c.failed()
+		text := ExtractiveSummary(plan.Prefix)
+		if strings.TrimSpace(text) != "" {
+			return SummaryOut{Text: text, Stop: message.StopEndTurn}, 5, nil
+		}
+	}
+	// Level 6: caller falls back to prune-only.
+	c.failed()
+	return SummaryOut{}, 0, &wfcore.WFError{Code: wfcore.WF4203, Op: "ladder_exhausted",
+		Msg: "all summary levels failed"}
+}
+
+func (c *Compactor) call(ctx context.Context, msgs []message.Message) (SummaryOut, error) {
+	if c.sum == nil {
+		return SummaryOut{}, &wfcore.WFError{Code: wfcore.WF4203, Op: "no_summarizer", Msg: "no summariser configured"}
+	}
+	if err := ctx.Err(); err != nil {
+		return SummaryOut{}, err
+	}
+	c.calls.Add(1)
+	return c.sum.Summarize(ctx, msgs, "")
+}
+
+func (c *Compactor) cached(d [32]byte) (SummaryOut, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	v, ok := c.cache[d]
+	return v, ok
+}
+
+func (c *Compactor) tripped() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.failures >= c.cfg.MaxConsecutiveFailures
+}
+
+func (c *Compactor) failed() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failures++
+}
+
+func (c *Compactor) succeeded() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.failures = 0
+}
+
+// ResetBreaker clears the failure counter (manual compaction or a new session).
+func (c *Compactor) ResetBreaker() {
+	c.succeeded()
+}
+
+// transient reports whether a summary failure may be retried.
+func transient(err error) bool {
+	switch wfcore.CodeOf(err) {
+	case wfcore.WF2001:
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	for _, s := range []string{"timeout", "deadline", "connection", "unexpected eof", "stream", "503", "502", "429"} {
+		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// BuildRuntimeState renders the host-owned <runtime-state> block. It never
+// touches the system prompt, so the prefix stays byte-identical.
+func BuildRuntimeState(p *Plan, before, after, level int) string {
+	var b strings.Builder
+	b.WriteString("<runtime-state>\n")
+	if after > 0 {
+		fmt.Fprintf(&b, "compaction: level=%d tokens_before=%d tokens_after=%d\n", level, before, after)
+	} else {
+		fmt.Fprintf(&b, "compaction: level=%d tokens_before=%d\n", level, before)
+	}
+	if files := touchedFiles(p.Prefix); len(files) > 0 {
+		b.WriteString("files_changed: " + strings.Join(files, ", ") + "\n")
+	}
+	if errs := recentErrors(p.Prefix, 3); len(errs) > 0 {
+		b.WriteString("recent_failures:\n")
+		for _, e := range errs {
+			b.WriteString("- " + e + "\n")
+		}
+	}
+	b.WriteString("</runtime-state>")
+	return b.String()
+}
+
+func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
+
+// writeHandoff persists the human-editable L3 handoff document.
+func writeHandoff(dir string, ev *wfcore.CompactionEvent) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	body := "# Handoff\n\n" + ev.RuntimeState + "\n\n" + ev.Summary + "\n"
+	name := fmt.Sprintf("handoff-%d.md", time.Now().UTC().UnixNano())
+	_ = os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600)
+}

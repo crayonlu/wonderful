@@ -24,12 +24,10 @@ Rules:
 | BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102/0105/0401 done; 缺 50 回合真实会话 | `wf run` 接 provider 图 | `TestPeakRSSAndConcurrency` on a real 50-turn session |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.1 | `replay(log).messages == recorded_requests` **byte-for-byte**（canonical 级等价已由 `TestReplayEqualsRecordedRequest` 证明；字节级由 goai 序列化，未断言） | verification | goai 序列化契约 | 需要 wire 级 codec | 录制请求字节与重建字节逐字节相等 |
-| BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
-| BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
+| BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
 | BF-D4.1 | retry latency budget (classification itself is now covered by `TestFaultMatrix`) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | latency distribution result |
 | BF-D4.2 | crash-safe resume at arbitrary byte boundary（`wf run` 已可被外部 kill；缺 SIGKILL 用例） | verification | 0105 + 0901 harness | 随时可做 | 外部 SIGKILL 后重开，请求仍合法 |
-| BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D5.5 | ≥8 concurrent in-proc subagents before 2× p95（已有吞吐基准：`benchmarks/results/2026-12-21-subagent.json`，per-subagent ~2.5µs→~2.0µs；缺 p95 采样） | benchmark | 0401 done | p95 harness | 8 并发 p95 与 1 并发 p95 比值 < 2 |
@@ -57,6 +55,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0202-RECALL | 2026-12-21 | 0202 四层压缩落地：`tests/wfcontext` 覆盖切点/apply/6 级阶梯/预计算/熔断/取消/确定性/L0 spill，`tests/wfrun` 端到端证明压缩后请求 `messages[0]` 逐字节不变、摘要进入请求、被裁前缀不泄漏。live 探针在 conatus free 模型上被 `length` 截断与限流阻塞，记 BF-D1.4。 |
 | BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |
 | BF-0701-BINARY | 2026-12-21 | `internal/wfrun` 接真实图；`tests/wfrun` 覆盖真实二进制的 stop/error/max_turns 退出码、`usage` 非零、ask 非 TTY 事件对；live conatus 复测 `stop/exit 0/usage 76`。 |
 | BF-0306-BINARY | 2026-12-21 | `TestBinaryAskNonTTYDoesNotBlock`：真实二进制非 TTY 下 `question_asked`/`question_answered{no_response}` 成对，进程不挂起。 |

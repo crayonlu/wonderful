@@ -70,6 +70,9 @@ type TurnCtx struct {
 	// Live is the optional wf.live observer: run, generation partial, tool
 	// slots. It is visible before it is durable (deferred commit).
 	Live TurnLive
+	// Compactor runs before every request. It returns nil when the context
+	// fits, so the engine keeps the fast path.
+	Compactor Compactor
 }
 
 // TurnLog is the engine-facing durable transcript seam.
@@ -80,6 +83,8 @@ type TurnLog interface {
 	RecordAssistant(gen message.Generation, assistant message.ItemAssistant, calls []message.ItemToolCall) error
 	RecordToolResults(gen message.Generation, results []message.ItemToolResult) error
 	RecordTurnEnd(gen message.Generation, reason ExitReason) error
+	// RecordCompaction appends the compaction event; the projection applies it.
+	RecordCompaction(gen message.Generation, ev CompactionEvent) error
 }
 
 // TurnLive is the engine's streaming-progress observer (wf.live + task records).
@@ -219,16 +224,36 @@ type ContextEngine interface {
 	PromptAssembler
 }
 
-// Compactor compresses conversation history.
+// Compactor compresses conversation history (issue 0202). Compact runs before
+// every provider request and is pure with respect to its input: it returns the
+// view to send and never mutates the caller's history. A nil outcome means the
+// context already fits.
 type Compactor interface {
-	Compact(ctx context.Context, req *CompactionRequest) (*CompactionResult, error)
+	Compact(ctx context.Context, msgs []message.Message) (*CompactOutcome, error)
 }
 
-// CompactionRequest is the input to a compaction.
-type CompactionRequest struct{ BudgetTokens int }
+// CompactOutcome is the result of one compaction decision.
+type CompactOutcome struct {
+	// Messages is the view to send. It is only used when Event is nil; when
+	// Event is set the caller re-derives messages from its durable log.
+	Messages []message.Message
+	// Event is set when a compaction was committed; nil means "nothing to do".
+	Event *CompactionEvent
+}
 
-// CompactionResult reports what a compaction retained.
-type CompactionResult struct{ Summary string }
+// CompactionEvent is the durable record of one compaction.
+type CompactionEvent struct {
+	Summary      string         `json:"summary"`
+	RuntimeState string         `json:"runtime_state,omitempty"`
+	FirstKept    int            `json:"first_kept"`
+	TokensBefore int            `json:"tokens_before"`
+	TokensAfter  int            `json:"tokens_after"`
+	Trigger      string         `json:"trigger"`
+	Mode         string         `json:"mode"`
+	Level        int            `json:"level,omitempty"`
+	Details      map[string]any `json:"details,omitempty"`
+	Usage        Usage          `json:"usage,omitempty"`
+}
 
 // TokenMeter estimates and accounts token usage.
 type TokenMeter interface{ Count(text string) int }

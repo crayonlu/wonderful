@@ -25,6 +25,12 @@ const (
 	WF4004 WFCode = "WF4004" // message: stale generation delta
 
 	WF4101 WFCode = "WF4101" // events: schema version mismatch
+
+	WF4201 WFCode = "WF4201" // compaction: summary input too long
+	WF4202 WFCode = "WF4202" // compaction: summary truncated (length stop)
+	WF4203 WFCode = "WF4203" // compaction: failure ladder exhausted
+	WF4204 WFCode = "WF4204" // compaction: no valid cut point
+	WF4205 WFCode = "WF4205" // compaction: cancelled
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 

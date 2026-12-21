@@ -99,6 +99,11 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 			r.transition(StateRequest)
 			e.emit(Event{Type: EventStepStarted, Chain: chain, Generation: gen, Step: step})
+			compacted, cerr := e.maybeCompact(runCtx, cx, msgs, gen)
+			if cerr != nil {
+				return nil, cerr
+			}
+			msgs = compacted
 			assistant, calls, reqUsage, err := e.request(runCtx, cx, msgs, gen)
 			usage = addUsage(usage, reqUsage)
 			if err != nil {
@@ -185,6 +190,39 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 		}
 	}
 	return exit(chain, gen, wfcore.ExitStop, usage), nil
+}
+
+// maybeCompact runs the compactor before a request. A committed compaction is
+// written to the log and the view is re-derived from it, so a restart sees the
+// same context.
+func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message, gen message.Generation) ([]message.Message, error) {
+	if cx.Compactor == nil {
+		return msgs, nil
+	}
+	out, err := cx.Compactor.Compact(ctx, msgs)
+	if err != nil {
+		// Only "cannot fit the window" is fatal; a missing cut point or a
+		// tripped breaker leaves the request to the provider.
+		if wfcore.CodeOf(err) == wfcore.WF4203 {
+			return msgs, err
+		}
+		return msgs, nil
+	}
+	if out == nil {
+		return msgs, nil
+	}
+	if out.Event != nil && cx.Log != nil {
+		if err := cx.Log.RecordCompaction(gen, *out.Event); err != nil {
+			return msgs, nil
+		}
+		if derived, derr := cx.Log.Messages(); derr == nil {
+			return derived, nil
+		}
+	}
+	if len(out.Messages) > 0 {
+		return out.Messages, nil
+	}
+	return msgs, nil
 }
 
 func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind, usage wfcore.Usage) *wfcore.TurnOutcome {

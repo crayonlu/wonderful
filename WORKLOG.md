@@ -17,6 +17,24 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Four-layer context compaction (0202)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext, wfdurable, wfengine, wfrun, wfcore
+- Did: `internal/wfcontext` implements `context.compact`: L0 spill (reuses tool.output's spill/recall),
+  L1 prune (turn/token/tool protection, batched), L2 summary (pi-style cut point that never splits a
+  tool pair, fixed Markdown skeleton, `length` rejected as WF4202), L3 `<runtime-state>` + optional
+  handoff file. 6-level failure ladder with precompute cache, failure breaker, cancellation and a
+  pure plan/apply split. Durable `KindCompaction` entries project as
+  [head user, summary, runtime-state, tail]; a later reset voids them. Engine compacts before each
+  request and re-derives from the log.
+- Verified: `go test -race ./...` 334 green. `tests/wfcontext` (18) covers cut-point invariants,
+  apply purity, all six ladder levels, precompute cache hit, breaker, cancellation, determinism, L0
+  spill; `tests/wfrun` proves end-to-end that the post-compaction request keeps `messages[0]`
+  byte-identical, carries the summary and drops the pruned prefix; `tests/wfdurable` covers
+  projection/reopen/reset. Live probe harness added but blocked on conatus free-model output cap and
+  rate limits (BF-D1.4).
+- Next: 0203 memory store, or 0503 rewind (D1.5).
+
 ## 2026-12-21 — Grok — Plan approval gate in headless runs (0305)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfplan, wfengine, wfheadless, wfcli, wfrun
