@@ -248,6 +248,9 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 		r.mu.Unlock()
 	}()
 
+	if cx.Live != nil {
+		cx.Live.RunStarted()
+	}
 	msgs := cloneMessages(cx.Messages)
 	gen := message.Generation(1)
 	if cx.Log != nil {
@@ -269,6 +272,9 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			return
 		}
 		_ = cx.Log.RecordTurnEnd(gen, reason)
+		if cx.Live != nil {
+			cx.Live.TurnEnded(gen, reason)
+		}
 		endRecorded = true
 	}
 	maxTurns := cx.MaxTurns
@@ -322,7 +328,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 
 			r.transition(StateToolBatch)
-			results, interrupted := e.runTools(runCtx, gen, calls)
+			results, interrupted := e.runTools(runCtx, cx, gen, calls)
 			r.transition(StateTurnEnd)
 			if cx.Log != nil {
 				trs := make([]message.ItemToolResult, 0, len(results))
@@ -379,6 +385,9 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	if err != nil {
 		return message.ItemAssistant{}, nil, err
 	}
+	if cx.Live != nil {
+		cx.Live.GenerationStarted(gen)
+	}
 	var text, reasoning string
 	var calls []message.ItemToolCall
 	var finish message.StopReason
@@ -392,6 +401,9 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		}
 		text += d.Text
 		reasoning += d.Reasoning
+		if cx.Live != nil && d.Text != "" {
+			cx.Live.AssistantDelta(gen, text)
+		}
 		if d.ToolCall != nil {
 			tc := *d.ToolCall
 			tc.Gen = gen
@@ -408,11 +420,33 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	if reasoning != "" {
 		asst.Content = append(asst.Content, message.AssistantBlock{Type: "reasoning", Text: reasoning})
 	}
+	if cx.Live != nil {
+		cx.Live.AssistantCommitted(gen, text)
+	}
 	return asst, calls, nil
 }
 
 // runTools executes all calls concurrently but returns results in call order.
-func (e *Engine) runTools(ctx context.Context, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool) {
+func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool) {
+	if cx != nil && cx.Live != nil {
+		for _, c := range calls {
+			cx.Live.ToolStarted(gen, c)
+		}
+	}
+	finishTools := func(out []message.Message) {
+		if cx == nil || cx.Live == nil {
+			return
+		}
+		for i, c := range calls {
+			isErr := true
+			if i < len(out) {
+				if tr, ok := out[i].(message.ItemToolResult); ok {
+					isErr = tr.IsError
+				}
+			}
+			cx.Live.ToolFinished(gen, c, isErr)
+		}
+	}
 	if e.registry != nil {
 		tcalls := make([]wfcore.ToolCall, len(calls))
 		for i, c := range calls {
@@ -427,6 +461,7 @@ func (e *Engine) runTools(ctx context.Context, gen message.Generation, calls []m
 				out[i] = message.ErrorToolResult(c.ID, gen, "tool registry failure")
 			}
 		}
+		finishTools(out)
 		return out, ctx.Err() != nil
 	}
 	results := make([]message.ItemToolResult, len(calls))
@@ -461,6 +496,7 @@ func (e *Engine) runTools(ctx context.Context, gen message.Generation, calls []m
 		}
 		out[i] = r
 	}
+	finishTools(out)
 	return out, interrupted
 }
 

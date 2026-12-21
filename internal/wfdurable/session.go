@@ -343,16 +343,35 @@ func (s *Session) recordDeferred(tx *Tx, withinMS int) {
 	}
 	s.view.Unlock()
 	s.deferredMu.Lock()
+	for i := range s.deferred {
+		if sameDocKeys(s.deferred[i].commit.Documents, tx.docs) {
+			s.deferred[i].commit.Documents = tx.docs
+			s.deferredMu.Unlock()
+			return
+		}
+	}
 	s.deferred = append(s.deferred, deferredCommit{
 		commit: &Commit{Seq: s.seq, TimeUnixMS: TimeNow().UnixMilli(), Documents: tx.docs},
 	})
+	dc := &s.deferred[len(s.deferred)-1]
 	s.deferredMu.Unlock()
 	if withinMS > 0 {
-		dc := &s.deferred[len(s.deferred)-1]
 		dc.timer = time.AfterFunc(time.Duration(withinMS)*time.Millisecond, func() {
 			_ = s.Flush(context.Background())
 		})
 	}
+}
+
+func sameDocKeys(a, b []Document) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Conversation != b[i].Conversation || a[i].Kind != b[i].Kind {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Session) nextDeferredSeq() Seq {

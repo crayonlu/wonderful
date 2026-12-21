@@ -60,6 +60,9 @@ type TurnCtx struct {
 	// it and commits every assistant message, tool result and turn end before
 	// it continues, so a crash can always resume from committed state.
 	Log TurnLog
+	// Live is the optional wf.live observer: run, generation partial, tool
+	// slots. It is visible before it is durable (deferred commit).
+	Live TurnLive
 }
 
 // TurnLog is the engine-facing durable transcript seam.
@@ -70,6 +73,17 @@ type TurnLog interface {
 	RecordAssistant(gen message.Generation, assistant message.ItemAssistant, calls []message.ItemToolCall) error
 	RecordToolResults(gen message.Generation, results []message.ItemToolResult) error
 	RecordTurnEnd(gen message.Generation, reason ExitReason) error
+}
+
+// TurnLive is the engine's streaming-progress observer (wf.live + task records).
+type TurnLive interface {
+	RunStarted()
+	GenerationStarted(gen message.Generation)
+	AssistantDelta(gen message.Generation, text string)
+	AssistantCommitted(gen message.Generation, text string)
+	ToolStarted(gen message.Generation, call message.ItemToolCall)
+	ToolFinished(gen message.Generation, call message.ItemToolCall, isError bool)
+	TurnEnded(gen message.Generation, reason ExitReason)
 }
 
 // TurnOutcome is what a TurnEngine returns when a turn ends.

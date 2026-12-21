@@ -144,7 +144,9 @@ Done (2026-12-21):
   streaming progress; non-document commits fall back to immediate (PR 5).
 - `internal/wftask`: durable task records (`generation`/`tool`/`compaction`/`subagent`,
   phase/checkpoint/status, owner abort cascade) and the `wf.live` document (run, generation
-  partial, tool slots, compactions, failure). Engine wiring is the next increment.
+  partial, tool slots, compactions, failure). Wired into `engine.default` through
+  `wfcore.TurnLive` + `wftask.Observer`: generation/tool tasks and live updates are
+  produced per step.
 
 Not yet: engine wiring of `wf.live`/tasks, metrics exporter, catalog, `flock` ownership,
 checksums/compression, prune/backup, fork, CLI.

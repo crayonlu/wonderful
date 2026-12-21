@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Wire wf.live and task records into engine.default
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcore, internal/wfengine, internal/wftask
+- Did: added `wfcore.TurnLive` (RunStarted, GenerationStarted, AssistantDelta, AssistantCommitted, ToolStarted, ToolFinished, TurnEnded) and `TurnCtx.Live`; `engine.default` drives it per step (stream deltas, tool calls, turn end). `wftask.Observer` implements it: generation/tool task records + `wf.live` updates via deferred commits; deferred doc updates now coalesce by document key so streaming doesn't grow the pending list.
+- Verified: `TestEngineWritesLiveAndTaskRecords` (2 generation tasks done, 1 tool task done, live tool slot done, run cleared), full `go test -race ./...` 246 green. Lints pass.
+- Next: 0305 plan/todo, 0306 ask, 0401 subagent on document/task; then 0701 headless + 0901 kill/resume e2e.
+
 ## 2026-12-21 — Grok — Deferred commits (PR 5), wf.live and task records
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable, internal/wftask
