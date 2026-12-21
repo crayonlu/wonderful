@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `SubagentRuntime` |
 | 里程碑 | M4 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | #0102, #0301 |
 | blocks | #0402, #0405 |
 | labels | `area:orchestration`, `type:plugin`, `D5.5`, `D8.5` |

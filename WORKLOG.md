@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Plan/todo/ask documents and subagent runtime core
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfplan, wfask, wfsubagent
+- Did: `wfplan.DurableGate`/`DurableTodos` persist plan/todo as `wf.plan`/`wf.todo` documents on transitions; `wfask.Durable` records questions+outcome as `wf.ask`; new `internal/wfsubagent` runtime core: global 8 / per-parent 4 quota (`WF5102`, no queue), paired start/stop events, kind read-only defaults, worktree dir isolation and reclaim, timeout→aborted / budget→max_tokens, external backend `Send`→`WF5106`, random quota test.
+- Verified: `go test -race ./...` 255 passed (durable plan/todo/ask, subagent quota/events/worktree/timeout/budget). Lints pass. AC-305-07 / AC-306-07 green; 0401 in-progress.
+- Next: 0401 tool surface + task records; 0701 headless; 0901 kill/resume e2e.
+
 ## 2026-12-21 — Grok — Wire wf.live and task records into engine.default
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcore, internal/wfengine, internal/wftask

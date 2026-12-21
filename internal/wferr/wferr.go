@@ -108,6 +108,13 @@ const (
 	WF3902 WFCode = "WF3902" // output: spill write failed
 	WF3903 WFCode = "WF3903" // output: recall offset out of range
 	WF3904 WFCode = "WF3904" // output: invalid grep pattern
+
+	WF5101 WFCode = "WF5101" // subagent: invalid spawn
+	WF5102 WFCode = "WF5102" // subagent: capacity exceeded
+	WF5103 WFCode = "WF5103" // subagent: duplicate name
+	WF5104 WFCode = "WF5104" // subagent: unknown id
+	WF5105 WFCode = "WF5105" // subagent: depth/kind not allowed
+	WF5106 WFCode = "WF5106" // subagent: external backend is not continuable
 )
 
 // WFError is a typed, actionable error with a stable code.

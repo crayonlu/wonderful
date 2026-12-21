@@ -121,6 +121,7 @@ L1 入参校验与四种 headless 策略；L2 conformance 断言 `RequiresUserIn
 | AC-306-04 | `ask_user` 声明 `RequiresUserInteraction`，被 #0301 排入串行批 | `test_ask_requires_user_interaction_serialized` | ✅ |
 | AC-306-05 | 答案结构化 `{id, selected, custom?}`，单选 `custom` 覆盖 `selected` | `proptest_ask_outcome_enum_matches_input_policy` | ✅ |
 | AC-306-06 | `QuestionAsked`/`QuestionAnswered` 事件成对发出并进入 transcript 可 replay | `TestReplayRestoresQAAndOutcome`、`TestProptestAskTranscriptReplay` | ✅ |
+| AC-306-07 | ask 的 questions/outcome 以 wf.ask document 持久化 | `TestDurableAskRecordsOutcome`、`TestDurableAskHeadlessNoResponse` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
