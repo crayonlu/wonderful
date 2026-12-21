@@ -17,7 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
-## 2026-12-21 — Grok — Implement 0308 tool.output (spill / head-tail / recall)
+## 2026-12-21 — Grok — Backfill 0305/0306 replay evidence
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: added `wfplan` op-transcript replay (`Replay`/`ReplayJSON`/`ReplayGate` + `CheckInvariant`) and `wfask` `Service.ReplayAsk` replay harness. New tests: `tests/wfplan/replay_test.go` (restore todo+plan from ops and JSON form, unapproved write guard, 20k-case property that no random transcript reaches Approved without Enter→Submit→Approve, determinism) and `tests/wfask/replay_test.go` (answered outcome replay, headless no-response replay, 4-outcome transcript property). Closed BF-0305-REPLAY and BF-0306-REPLAY; marked AC-305-06 and AC-306-06 green.
+- Verified: `go test ./...` 215 green (11 new); `go vet`, docs/file-size/issue lints pass. Binary non-TTY tests remain blocked by 0701 headless `run` and stay deferred.
+- Next: 0105 session store (D1.1/D4.2), then real cross-harness comparison.
+
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree
 - Did: `internal/wfoutput` with denoise (ANSI/OSC, `\r` progress, ≥3 duplicate lines, control bytes, small-output bypass), head+tail shaping by bytes or lines, sha256 spill tokens with 0600 files and 0700 dir, background 7-day/256MB cleanup that skips active tokens, `recall` tool (offset/limit or RE2 grep, result re-shaped), and config `[plugins.options.tool.output]`. Registry now redacts before shaping and exposes `ToolShapeSetter`; `tool.output` installs the shaper and registers `recall`. Added WF3901–WF3904.

@@ -120,7 +120,7 @@ L1 入参校验与四种 headless 策略；L2 conformance 断言 `RequiresUserIn
 | AC-306-03 | 交互超时返回 `TimedOut`、取消返回 `Cancelled`，turn 不被杀 | `test_ask_interactive_timeout_returns_timed_out`、`test_ask_cancel_returns_cancelled_turn_alive` | ✅ |
 | AC-306-04 | `ask_user` 声明 `RequiresUserInteraction`，被 #0301 排入串行批 | `test_ask_requires_user_interaction_serialized` | ✅ |
 | AC-306-05 | 答案结构化 `{id, selected, custom?}`，单选 `custom` 覆盖 `selected` | `proptest_ask_outcome_enum_matches_input_policy` | ✅ |
-| AC-306-06 | `QuestionAsked`/`QuestionAnswered` 事件成对发出并进入 transcript 可 replay | `test_fake_provider_ask_no_response_continues_turn` | ⬜ |
+| AC-306-06 | `QuestionAsked`/`QuestionAnswered` 事件成对发出并进入 transcript 可 replay | `TestReplayRestoresQAAndOutcome`、`TestProptestAskTranscriptReplay` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

@@ -60,12 +60,12 @@ Rules:
 |---|---|---|
 | BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
 | BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestRegistryShapeAfterRedaction`. |
+| BF-0305-REPLAY | 2026-12-21 | `wfplan` op-transcript replay: Enter/Submit/Approve/Reject/Revise/Exit/Todo restore todo+plan state; JSON log form replays identically; write guard holds after unapproved replay. Property: no random transcript reaches Approved without Enter→Submit→Approve. Tests `tests/wfplan/replay_test.go` (8). |
+| BF-0306-REPLAY | 2026-12-21 | `wfask` `Service.ReplayAsk` reproduces AskOutcome and QuestionAsked/Answered event pair from a `RecordedAsk` transcript; headless no-response path covered; property replays a 4-outcome sequence. Tests `tests/wfask/replay_test.go` (3). |
 | BF-0505-FILE | 2026-12-20 | `credentials.file` FileStore: 0600, atomic temp+fsync+rename, env fallback, Refresh, WF6301 repair; tests in `tests/wfcredentials/file_test.go`. Full 0505 telemetry/spill/session no-secret matrix remains BF-D6.4. |
 | BF-D3.4 | 2026-12-20 | `tool.search` grep/glob/list_dir/fuzzy + stable ordering + gitignore closed. |
-| BF-0306-BINARY | non-TTY binary ask event pair/no-block | implementation | 0701 | 0701 done | AC-306-01 binary test |
-| BF-0306-REPLAY | transcript replays QuestionAsked/Answered + AskOutcome | verification | 0105 | 0105 done | AC-306-06 |
-| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` | implementation | 0701 + CLI | 0701 done | AC-305-03 binary test |
-| BF-0305-REPLAY | replay restores todo/plan state | verification | 0105 | 0105 done | AC-305-06 |
+| BF-0306-BINARY | non-TTY binary ask event pair/no-block (blocked by 0701 headless `run`) | implementation | 0701 | 0701 done | AC-306-01 binary test |
+| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` (blocked by 0701 headless `run`) | implementation | 0701 + CLI | 0701 done | AC-305-03 binary test |
 | BF-D3.2 | 2026-12-20 | `tool.shell` auto-background/process-group/WaitDelay/job table closed; D3.2 green. |
 | BF-D3.1 | 2026-12-20 | `tool.fs` six-tier edit + path lock + freshness closed; D3.1 green. |
 | BF-D2 | 2026-12-20 | `engine.default` implemented + 5 AC tests in `tests/wfengine`; D2 green. |

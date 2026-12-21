@@ -113,7 +113,7 @@ L1 状态机全迁移表 + 非法迁移；L2 conformance 断言“plan 未批准
 | AC-305-03 | headless 无 `--approve` 结束于 `plan_awaiting_approval`，`plan_approved=false`，不写工作区 | `test_binary_run_plan_headless_requires_approve` | ⬜ |
 | AC-305-04 | `exit_plan_mode` 读磁盘 `plan.md` 且校验以 `#` 开头，无效返回 `WF3603` | `test_fake_provider_exit_plan_mode_reads_disk_plan`、`test_exit_plan_mode_invalid_plan_wf3603` | ✅ |
 | AC-305-05 | todo 支持整表替换与按 id 合并，重复 id 返回 `WF3501`，`in_progress` 多项给 warning | `test_todo_merge_by_id_and_replace`、`test_todo_duplicate_id_wf3501`、`test_todo_single_in_progress_warn` | ✅ |
-| AC-305-06 | replay 恢复 todo 与 plan 状态，任意历史无“跳过审批直达 approved” | `test_replay_restores_todo_and_plan_state`、`proptest_plan_gate_never_reaches_approved_without_submit_and_approve` | ⬜ |
+| AC-305-06 | replay 恢复 todo 与 plan 状态，任意历史无“跳过审批直达 approved” | `TestReplayRestoresTodoAndPlanState`、`TestProptestPlanGateNeverReachesApprovedWithoutSubmitAndApprove` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
