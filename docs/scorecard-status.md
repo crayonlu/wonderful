@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **16 green, 5 partial, 23 red; 1/9 dimensions green (D2).**
+blocker for each red row. Counts: **17 green, 5 partial, 22 red; 1/9 dimensions green (D2).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -33,7 +33,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D1 context correctness | 1 | 1 | 3 | BF-0701-BINARY (D1.1 e2e), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 4 | 0 | 1 | 0202 (D3.4) |
-| D4 reliability | 0 | 2 | 2 | BF-0701-BINARY (D4.2 e2e), 0202 (D4.3), 0901 (D4.4) |
+| D4 reliability | 1 | 2 | 1 | BF-0701-BINARY (D4.2 e2e), 0202 (D4.3) |
 | D5 performance | 2 | 1 | 2 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
@@ -51,6 +51,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli`: three formats, dense `seq`, terminal `run_result`; `wf run` returns the mapped exit code |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
+| D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
@@ -70,13 +71,15 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 ## Why the current part is not SOTA
 
 - 0103 `provider.goai`: AC-01..05 are green; **AC-06 (config dump / credentials)** is blocked by
-  0002/0505. D5.3/D5.4 need token meter and a real 50-turn session.
+  0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
+  exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
+  `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
 - 0701 `interop.headless`: AC-01..06 are green in-process; **AC-07 (real binary + non-zero usage)**
   needs `wf run` wired to the provider graph (BF-0701-BINARY). 0305 AC-03 and 0306 AC-08 ride on
   the same gap.
-- **0901 `testkit` is not implemented**: there is no fake-provider SSE server, no PTY harness, and
-  no fault-injection matrix, so D4.4 and D9.1 stay red. Every AC row now names a Go test that
-  exists, except the two rows explicitly blocked above.
+- 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
+  gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
+  that proves every AC row maps to a passing test; the mapping is now checkable by script.
 - 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs a real
   50-turn session; **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.
 - Real cross-harness comparison: `grok` binary is available; `pi`/`claude`/`codex` are not built here.

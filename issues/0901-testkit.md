@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Tooling (test harness) |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | #1002 |
 | labels | `area:quality`, `type:meta`, `d9` |
@@ -89,13 +89,21 @@ testdata/
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0901-1 | 假 provider 同时支持 OpenAI chat-completions 与 Anthropic Messages 的 SSE | `testkit::test_provider_both_wire_formats` | ⬜ |
-| AC-0901-2 | 脚本化覆盖工具调用/坏 JSON/半包/429/5xx/断流六类，逐条断言 | `testkit::test_scripted_matrix` | ⬜ |
-| AC-0901-3 | 429 限流重试、429 配额不重试，请求计数符合约定 | `testkit::test_429_classification` | ⬜ |
-| AC-0901-4 | `cut_after_bytes` 制造半帧断流，判定可重试且半截文本不入最终消息 | `testkit::test_partial_frame_cut` | ⬜ |
-| AC-0901-5 | 真实 `wf` 二进制 e2e 可用 `os/exec` + PTY 启动并断言退出码/输出 | `testkit::test_binary_e2e_stream_json` | ⬜ |
-| AC-0901-6 | replay fixture 归一化后逐字节一致 | `testkit::test_replay_fixture_byte_equal` | ⬜ |
-| AC-0901-7 | 故障注入矩阵全格通过，且无外网访问、无 `$HOME` 外写入 | `testkit::test_fault_matrix_and_isolation` | ⬜ |
+| AC-0901-1 | 假 provider 同时支持 OpenAI chat-completions 与 Anthropic Messages 的 SSE | `TestFakeProviderServesBothWireFormats`、`TestSSEFixturesFromDisk` | ✅ |
+| AC-0901-2 | 脚本化覆盖工具调用/坏 JSON/半包/429/5xx/断流六类，逐条断言 | `TestFaultMatrix`（9 格）、`TestOpenAIToolCallSplitAcrossDeltas` | ✅ |
+| AC-0901-3 | 429 限流重试、429 配额不重试，请求计数符合约定 | `TestFaultMatrix/429_rate_limit_retries_then_ok`、`TestFaultMatrix/429_quota_fails_fast` | ✅ |
+| AC-0901-4 | `cut_after_bytes` 制造半帧断流：未产出内容时重试，已产出内容时不重放 | `TestFaultMatrix/stream_death_retries_then_ok`、`TestFaultMatrix/stream_death_after_output_is_not_replayed` | ✅ |
+| AC-0901-5 | 真实 `wf` 二进制 e2e 可用 `os/exec` + PTY 启动并断言退出码/输出 | `TestBinaryRunsUnderSandbox`、`TestBinaryReportsTypedError`、`TestBinaryUnderPTY` | ✅ |
+| AC-0901-6 | replay fixture 归一化后逐字节一致 | `TestReplayFixtureIsByteEqual`、`TestReplayNormalizesTempPaths`（golden `tests/testdata/replays/basic/session.ndjson`） | ✅ |
+| AC-0901-7 | 故障注入矩阵全格通过，且无外网访问、无 `$HOME` 外写入 | `TestFaultMatrix`、`TestStrictGatewayRejectsContractViolations`、`TestBinaryRunsUnderSandbox`（HOME/XDG/TMPDIR 沙箱 + proxy 变量清除 + `$HOME` 无写入） | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. **重试归属从 goai 移到 `provider.goai`。** 矩阵暴露两个真实缺陷：goai 对 429 一律重试（配额也会重试，浪费 3 次退避），且流中途断连（`unexpected EOF`）从不重试、却报 `WF2002 retries exhausted`。现在 provider 用 `WithMaxRetries(0)` 关掉 goai 的重试，自己执行类型化策略：配额不重试（`WF2001`）、429 限流/5xx/传输错误重试、已产出 delta 的断流不重放。错误码不变。
+2. **工具调用的 finish reason 之前会丢。** goai 在 `ChunkStepFinish` 上给终止原因，末尾 `ChunkFinish` 常为空；旧代码只看 `ChunkFinish`，于是 `tool_use` 被报成 `end_turn`。已改为记录 step finish 并在收尾时使用。
+3. **上下文取消要显式上报。** goai 在 ctx 取消时只是关闭 chunk 通道、不设 `Err()`，旧代码会把它当成正常结束；现在收尾检查 `ctx.Err()`。
+4. **二进制 e2e 当前用 `plugins list` / `run --output-format` 覆盖**：`wf run` 尚未接 provider 图，stream-json 的二进制端到端随 BF-0701-BINARY 一起补。
+5. **"无外网" 的判据**是：所有 fake 只绑 loopback、子进程不继承 `HTTP(S)_PROXY`、`HOME/XDG/TMPDIR` 指向沙箱且运行后 `$HOME` 无写入；进程级系统调用层面的出网拦截不在本 issue 范围（属 0502）。
 
 ## 8. 为什么这是 SOTA
 

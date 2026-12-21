@@ -102,10 +102,11 @@ model = "qiniu/conatus-free"
 |---|---|---|---|
 | AC-0103-01 | 13 个 wire family 全部经同一 `provider.goai` 实现路由；未知 wire_format 返回 `WF2006` | `TestAllWireFormatsSupported`、`TestUnknownWireAndModel` | ✅ |
 | AC-0103-02 | canonical `Project` 输出逐字段 == provider 实际收到（fake + live qiniu/conatus-free） | `TestStreamCanonicalRequestEqualsProject`、`TestLiveProviderQiniuConatusFree` | ✅ |
-| AC-0103-03 | 429+quota 零重试；5xx/timeout 退避 ≤ max_retries（goai 承担，映射为 WF 码） | `TestRetryThenSuccess`、`TestRetryExhaustedIsWF2002`、`TestQuotaErrorIsWF2001` | ✅ |
+| AC-0103-03 | 429+quota 零重试；5xx/timeout 退避 ≤ max_retries（provider 的类型化策略承担，映射为 WF 码） | `TestRetryThenSuccess`、`TestRetryExhaustedIsWF2002`、`TestQuotaErrorIsWF2001`、`TestFaultMatrix/429_quota_fails_fast` | ✅ |
 | AC-0103-04 | usage 跨 13 个 family 归一为同一 `Usage`（`provider.Usage`） | `TestNormalizeUsage` | ✅ |
 | AC-0103-05 | 模型目录快照含日期/退役位；退役模型 `WF2005` 给替代建议；`wf models --json` 导出 | `TestRetiredModelIsWF2005`、`TestCatalogSnapshot`、`TestModelsJSON` | ✅ |
 | AC-0103-06 | 密钥只从 env/凭据层取；`wf config dump` 脱敏；日志无 key | `TestProviderConfigLoadAndDump`、`TestLiteralSecretInConfigIsWF6303`、`TestConfigDumpRedactsCredential`、`TestConfigValidateRejectsLiteralSecret` | ✅ |
+| AC-0103-07 | 流中途断连：未产出任何 delta 时重试，已产出时上报错误且不重放；ctx 取消必须显式上报而非当作正常结束 | `TestFaultMatrix/stream_death_retries_then_ok`、`TestFaultMatrix/stream_death_after_output_is_not_replayed`、`TestFaultMatrix/timeout_is_classified` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

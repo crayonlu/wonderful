@@ -1,0 +1,7 @@
+{"schema":"wf.session.v1","session_id":"<id>","created_at":"<ts>"}
+{"schema":"wf.event.v1","type":"step_started","generation":1}
+{"schema":"wf.event.v1","type":"text_delta","generation":1,"text":"hello"}
+{"schema":"wf.event.v1","type":"tool_started","tool_id":"t1"}
+{"schema":"wf.event.v1","type":"tool_finished","tool_id":"t1","ok":true}
+{"schema":"wf.event.v1","type":"turn_finished","generation":1,"reason":"stop"}
+{"schema":"wf.session.v1","duration_ms":<ms>,"session_id":"<id>"}

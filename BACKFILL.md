@@ -20,17 +20,16 @@ Rules:
 |---|---|---|---|---|---|
 | BF-0103-LIVE13 | live proof for all 13 wire families (only qiniu/conatus-free today) | external evidence | provider keys (Anthropic/Google/Bedrock/…) or per-family fake SSE fixtures | fixture work or keys available | one fake/live decode test per family; same canonical request assertion |
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
-| BF-0103-RETRY | retry jitter/latency budget assertion (goai owns retry; code path exists) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
+| BF-0103-RETRY | retry latency budget assertion (typed policy landed in `provider.goai`; jitter/distribution not measured) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
 | BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102/0105/0401 done; 缺 50 回合真实会话 | `wf run` 接 provider 图 | `TestPeakRSSAndConcurrency` on a real 50-turn session |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | BF-0701-BINARY（`wf run` 接 provider 图） | BF-0701-BINARY closed | replay fixture against fake provider; exact request bytes |
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
-| BF-D4.1 | retry classification jitter/latency budget (typed policy) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | fault matrix + latency result |
+| BF-D4.1 | retry latency budget (classification itself is now covered by `TestFaultMatrix`) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | latency distribution result |
 | BF-D4.2 | crash-safe resume at arbitrary byte boundary (in-process `Recover` 已幂等；缺进程级 kill) | verification | BF-0701-BINARY | BF-0701-BINARY closed | 外部 SIGKILL 后重开，请求仍合法 |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
-| BF-D4.4 | full fault-injection matrix at stated rate | verification | 0901 | 0901 done | L6 matrix result |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D5.5 | ≥8 concurrent in-proc subagents before 2× p95（已有吞吐基准：`benchmarks/results/2026-12-21-subagent.json`，per-subagent ~2.5µs→~2.0µs；缺 p95 采样） | benchmark | 0401 done | p95 harness | 8 并发 p95 与 1 并发 p95 比值 < 2 |
@@ -61,6 +60,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D4.4 | 2026-12-21 | 0901 `wftestkit`: `TestFaultMatrix` 9 格（429 rate-limit/quota、5xx、流断、超时、非法 UTF-8、截断参数、工具 panic、落盘失败）+ strict gateway 三类拒绝；矩阵同时暴露并修掉 provider 的配额重试与 `tool_use` 终止原因丢失。 |
 | BF-D8.1/8.2 | 2026-12-21 | 0701 契约落地：三格式 + 五值 `stop_reason` + 单点退出码映射；`tests/wfheadless` + `tests/wfcli` 覆盖 seq/终态/退出码/格式一致性。二进制 e2e 见 BF-0701-BINARY。 |
 | BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
 | BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestWebFetchOutputIsShapedAndSpilled`（fetch → registry shaping → 0600 spill）。 |

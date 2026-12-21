@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/zendev-sh/goai"
 	"github.com/zendev-sh/goai/provider"
@@ -120,16 +122,19 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 		goai.WithSystem(string(req.System)),
 		goai.WithMessages(wireMsgs...),
 		goai.WithProviderOptions(wireOptions(wire)),
-		goai.WithMaxRetries(req.MaxRetries),
+		// goai retries every 429, including quota/billing, and never retries a
+		// stream that dies mid-frame. Both decisions belong to the typed policy
+		// below, so its own retry loop is disabled.
+		goai.WithMaxRetries(0),
 	}
 	if req.MaxOutputTokens > 0 {
 		opts = append(opts, goai.WithMaxOutputTokens(req.MaxOutputTokens))
 	}
-	stream, err := goai.StreamText(ctx, gm.lm, opts...)
-	if err != nil {
-		return nil, mapProviderError(err)
+	st := &goaiStream{ctx: ctx, lm: gm.lm, opts: opts, max: req.MaxRetries}
+	if err := st.ensure(); err != nil {
+		return nil, err
 	}
-	return &goaiStream{stream: stream}, nil
+	return st, nil
 }
 
 // WireSupported reports whether the provider.goai plugin knows a wire family.
@@ -153,15 +158,79 @@ func wireOptions(w message.WireFormat) map[string]any {
 }
 
 type goaiStream struct {
-	stream *goai.TextStream
-	done   bool
+	ctx  context.Context
+	lm   provider.LanguageModel
+	opts []goai.Option
+	max  int
+
+	cur      *goai.TextStream
+	attempts int
+	emitted  bool
+	done     bool
+	// finish is the step's terminal reason. goai reports it on
+	// ChunkStepFinish; the final ChunkFinish often carries no reason at all,
+	// so a tool-call turn would otherwise be reported as end_turn.
+	finish message.StopReason
 }
 
-func (s *goaiStream) Next() (wfcore.Delta, bool, error) {
-	if s.done {
-		return wfcore.Delta{}, false, nil
+// ensure opens the request, retrying transport-level failures.
+func (s *goaiStream) ensure() error {
+	for {
+		cur, err := goai.StreamText(s.ctx, s.lm, s.opts...)
+		if err == nil {
+			s.cur = cur
+			return nil
+		}
+		if !s.retry(err) {
+			return mapProviderError(err)
+		}
 	}
-	for ch := range s.stream.Stream() {
+}
+
+// retry reports whether another attempt is allowed. A turn that already
+// emitted text or a tool call is never re-requested: replaying it would
+// duplicate output.
+func (s *goaiStream) retry(err error) bool {
+	if s.emitted || s.attempts >= s.max || s.ctx.Err() != nil || !retryableError(err) {
+		return false
+	}
+	s.attempts++
+	if err := backoff(s.ctx, err, s.attempts); err != nil {
+		return false
+	}
+	s.done = false
+	s.finish = ""
+	return true
+}
+
+// Next maps one goai chunk, reopening the request if the stream died before
+// producing any output.
+func (s *goaiStream) Next() (wfcore.Delta, bool, error) {
+	for {
+		if s.done {
+			return wfcore.Delta{}, false, nil
+		}
+		if s.cur == nil {
+			if err := s.ensure(); err != nil {
+				return wfcore.Delta{}, false, err
+			}
+		}
+		d, ok, err := s.nextChunk()
+		if err == nil {
+			if d.Text != "" || d.ToolCall != nil || d.Reasoning != "" {
+				s.emitted = true
+			}
+			return d, ok, nil
+		}
+		s.cur = nil
+		if !s.retry(err) {
+			return wfcore.Delta{}, false, mapProviderError(err)
+		}
+	}
+}
+
+func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
+	for ch := range s.cur.Stream() {
 		switch ch.Type {
 		case provider.ChunkText:
 			return wfcore.Delta{Text: ch.Text}, true, nil
@@ -182,20 +251,33 @@ func (s *goaiStream) Next() (wfcore.Delta, bool, error) {
 				}
 			}
 			return d, true, nil
+		case provider.ChunkStepFinish:
+			if ch.FinishReason != "" {
+				s.finish = mapStop(ch.FinishReason)
+			}
+			continue
 		case provider.ChunkFinish:
-			d := wfcore.Delta{FinishReason: mapStop(ch.FinishReason), Usage: mapUsage(ch.Usage)}
+			reason := s.finish
+			if reason == "" {
+				reason = mapStop(ch.FinishReason)
+			}
+			d := wfcore.Delta{FinishReason: reason, Usage: mapUsage(ch.Usage)}
 			return d, true, nil
 		case provider.ChunkError:
-			s.done = true
-			return wfcore.Delta{}, false, mapProviderError(ch.Error)
+			return wfcore.Delta{}, false, ch.Error
 		default:
 			// skip control chunks (tool-call deltas, step boundaries)
 			continue
 		}
 	}
 	s.done = true
-	if err := s.stream.Err(); err != nil {
-		return wfcore.Delta{}, false, mapProviderError(err)
+	if err := s.cur.Err(); err != nil {
+		return wfcore.Delta{}, false, err
+	}
+	// goai closes the chunk channel without an error when the caller's context
+	// is cancelled, so an aborted stream would otherwise look like a clean end.
+	if err := s.ctx.Err(); err != nil {
+		return wfcore.Delta{}, false, err
 	}
 	return wfcore.Delta{}, false, nil
 }
@@ -247,6 +329,9 @@ func mapProviderError(err error) *wfcore.WFError {
 	if err == nil {
 		return nil
 	}
+	if isQuotaError(err) {
+		return &wfcore.WFError{Code: wfcore.WF2001, Op: "provider_quota_fail_fast", Msg: err.Error(), Hint: "quota/billing: do not retry"}
+	}
 	var api *goai.APIError
 	if errors.As(err, &api) {
 		lower := strings.ToLower(api.Message)
@@ -271,5 +356,80 @@ func mapProviderError(err error) *wfcore.WFError {
 		return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: err.Error(), Hint: "retries exhausted"}
 	default:
 		return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: err.Error(), Hint: "retries exhausted"}
+	}
+}
+
+// retryableError reports whether the typed policy retries err. Quota and
+// billing failures never retry; transport, 5xx, 429 rate limits and truncated
+// streams do.
+func retryableError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if isQuotaError(err) {
+		return false
+	}
+	var api *goai.APIError
+	if errors.As(err, &api) {
+		return api.IsRetryable || api.StatusCode >= 500 || api.StatusCode == 429
+	}
+	lower := strings.ToLower(err.Error())
+	for _, s := range []string{"timeout", "connection", "unreachable", "unexpected eof", "stream", "broken pipe", "reset by peer"} {
+		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// isQuotaError is the single quota/billing classifier shared by the retry
+// policy and the error mapper.
+func isQuotaError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	var api *goai.APIError
+	if errors.As(err, &api) {
+		if api.StatusCode == 429 {
+			lower := strings.ToLower(api.Message)
+			return strings.Contains(lower, "quota") || strings.Contains(lower, "billing") ||
+				strings.Contains(lower, "free_campaign_global_limit")
+		}
+		return false
+	}
+	lower := strings.ToLower(msg)
+	return strings.Contains(lower, "quota") || strings.Contains(lower, "billing")
+}
+
+// backoff sleeps before attempt n (1-based): exponential growth capped at 8s,
+// overridden by a Retry-After header when the provider sends one.
+func backoff(ctx context.Context, err error, attempt int) error {
+	d := 500 * time.Millisecond << min(attempt-1, 4)
+	if d > 8*time.Second {
+		d = 8 * time.Second
+	}
+	var api *goai.APIError
+	if errors.As(err, &api) {
+		for k, v := range api.ResponseHeaders {
+			if !strings.EqualFold(k, "Retry-After") {
+				continue
+			}
+			if secs, perr := strconv.Atoi(strings.TrimSpace(v)); perr == nil && secs >= 0 {
+				d = time.Duration(secs) * time.Second
+			}
+			break
+		}
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
 	}
 }

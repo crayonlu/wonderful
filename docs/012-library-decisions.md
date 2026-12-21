@@ -11,8 +11,11 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 - Default to an existing library; writing your own = write an ADR saying why no library exists.
 - Model layer uses existing SDKs: **Go has official OpenAI / Anthropic SDKs** —
   `github.com/openai/openai-go` and `github.com/anthropics/anthropic-sdk-go`. Which one is decided in
-  the 0103 implementation ADR; `Provider` is a <300-line thin adapter, no hand-written SSE / retry /
-  JSON repair / usage parsing.
+  the 0103 implementation ADR; `Provider` is a <300-line thin adapter, no hand-written SSE /
+  JSON repair / usage parsing. Retry is the exception: goai retries every 429 (including quota) and
+  never retries a stream that dies mid-frame, so `provider.goai` runs a ~50-line typed policy
+  (quota = fail fast, 429/5xx/transport = retry, no replay after emitted output) with goai's own
+  retry disabled. See `issues/0901-testkit.md` deltas.
 - Do not fork or rewrite a whole protocol because of a library bug; wrap first, file an issue.
 
 ## Selection table (domain → candidate before writing your own)
@@ -45,6 +48,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | fuzzy match | `github.com/sahilm/fuzzy` | `tool.search` degraded ranking |
 | bounded parallelism | `golang.org/x/sync/errgroup` (+`SetLimit`) | parallel tool batches, subagent fan-out |
 | process group/signal | stdlib `os/exec` + `golang.org/x/sys/unix` | |
+| PTY (test harness) | `github.com/creack/pty` | 0901 binary e2e; never hand-roll `openpty` |
 | tests | stdlib `testing`, `github.com/stretchr/testify`, `github.com/google/go-cmp`, `pgregory.net/rapid`, `github.com/gkampitakis/go-snaps`, `github.com/rogpeppe/go-internal/testscript`, `net/http/httptest` | fake provider via `httptest` |
 | benchmark | stdlib `testing.B` | |
 | regex | stdlib `regexp` | |

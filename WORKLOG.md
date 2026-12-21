@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Implement 0901 testkit; fault matrix exposed two provider bugs
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wftestkit, internal/wfprovider, tests/wftestkit
+- Did: `internal/wftestkit` — scripted fake provider serving OpenAI chat-completions and Anthropic
+  Messages SSE on one loopback port (`Step` queue, `cut_after_bytes`, `chunk_delay_ms`,
+  `repeat_last`, request recording), SSE builders for text/tool-call/usage on both wires, a strict
+  gateway (token budget, system prefix, tool pairing, message count → 400), a real-binary runner
+  with a PTY variant and a HOME/XDG/TMPDIR sandbox that drops proxy vars, and replay fixture
+  normalization (`E2E_UPDATE=1`). SSE fixtures + a replay golden under `tests/testdata/`.
+  The matrix found three real defects, all fixed: goai retried quota 429s like rate limits, a
+  `tool_use` turn was reported as `end_turn` because the finish reason lives on `ChunkStepFinish`,
+  and a ctx-cancelled stream looked like a clean end. Retry is now a typed policy in
+  `provider.goai` (quota fail-fast, 429/5xx/transport retry, no replay after emitted output,
+  Retry-After honored), with goai's own retry disabled.
+- Verified: `go test -race ./...` 293 green (27 in `tests/wftestkit`); live qiniu/conatus-free run
+  passed against the real endpoint after the retry change; check-issues/docs/file-size OK.
+  AC-0901-1..7 green; BF-D4.4 closed; 0103 gains AC-07.
+- Next: wire `wf run` to the provider graph to close BF-0701-BINARY, then 0202 compaction.
+
 ## 2026-12-21 — Grok — Audit issue/AC sync against the code
 
 - Where: /Users/crayonlu/Code/wdf · main · issues/, BACKFILL.md, docs/012, docs/scorecard-status.md, tests/wfweb

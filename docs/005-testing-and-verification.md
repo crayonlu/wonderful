@@ -34,7 +34,8 @@ stability) without a real model.
 
 This mirrors the approach proven in `~/Code/pi-go/docs/11-e2e-testing.md` (fake OpenAI SSE + strict
 400-on-over-budget gateway) and Grok Build's PTY/terminal test corpus
-(`refs/grok-build/crates/codegen/xai-*` test harnesses). See issue `0901` for the testkit spec.
+(`refs/grok-build/crates/codegen/xai-*` test harnesses). The testkit lives in `internal/wftestkit` (issue `0901`): scripted fake provider for both wire
+families, strict gateway, PTY binary runner, and replay fixtures under `tests/testdata/`.
 
 ## Headless contract verification (the primary surface)
 
