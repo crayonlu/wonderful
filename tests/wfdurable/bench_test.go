@@ -83,3 +83,32 @@ func BenchmarkParallelSessionsCommit(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkTwoConversationsOneSession(b *testing.B) {
+	st, err := wfdurable.OpenSQLite(filepath.Join(b.TempDir(), "two.db"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	s, err := wfdurable.Open(st)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer s.Close()
+	convs := []wfdurable.ConversationID{wfdurable.RootConversationID, 2}
+	var seq atomic.Int64
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			n := int(seq.Add(1))
+			msg := []message.Message{message.ItemUser{
+				Content: []message.Content{{Type: "text", Text: fmt.Sprintf("row-%d", n)}}, Gen: 1,
+			}}
+			if _, err := s.Commit(context.Background(), func(tx *wfdurable.Tx) error {
+				tx.Append(convs[n%2], wfdurable.KindUser, 1, msg, nil)
+				return nil
+			}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
