@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Implement 0701 interop.headless
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfheadless, wfcli, wfcore
+- Did: `internal/wfheadless`: OutputFormat (plain/json/stream-json), StopReason enum, RunResult, single `ExitCode` mapping (0/1/2/3/130), `Writer` (OnAgent + Result) with dense `seq` NDJSON `wf.event.v1` and terminal `run_result`; `wfcore.ExitMaxTurns`/`ExitBudgetExceeded`; engine returns max_turns after the loop; `wf run --prompt --output-format` CLI with injectable HeadlessRun. Added WF8001/WF8002.
+- Verified: `go test -race ./...` (headless format/seq/exit code tests, wfcli run tests). Lints.
+- Next: wire wf run to the real provider graph (preset sdk), 0901 kill/resume e2e.
+
 ## 2026-12-21 — Grok — Finish 0401: subagent tools, task records, depth, bench
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfsubagent

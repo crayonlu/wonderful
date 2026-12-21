@@ -282,7 +282,10 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 		maxTurns = 100
 	}
 
-	for turnNo := 0; turnNo < maxTurns; turnNo++ {
+	for turnNo := 0; ; turnNo++ {
+		if turnNo >= maxTurns {
+			return exit(chain, gen, wfcore.ExitMaxTurns), nil
+		}
 		endRecorded = false
 		r.transition(StateTurnStart)
 		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})

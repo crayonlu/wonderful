@@ -115,6 +115,9 @@ const (
 	WF5104 WFCode = "WF5104" // subagent: unknown id
 	WF5105 WFCode = "WF5105" // subagent: depth/kind not allowed
 	WF5106 WFCode = "WF5106" // subagent: external backend is not continuable
+
+	WF8001 WFCode = "WF8001" // interop: unknown output format
+	WF8002 WFCode = "WF8002" // interop: event serialization failed
 )
 
 // WFError is a typed, actionable error with a stable code.

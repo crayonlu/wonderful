@@ -21,6 +21,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdModels(args[1:], stdout)
 	case "config":
 		return runConfig(args[1:], stdout, stderr)
+	case "run":
+		return runRun(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -45,6 +47,7 @@ Usage:
   wf models [--json]
   wf config dump [--json] --config FILE
   wf config validate --config FILE
+  wf run --prompt TEXT [--output-format plain|json|stream-json]
   wf version
 
 `)

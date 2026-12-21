@@ -25,10 +25,12 @@ type Cause struct {
 type ExitKind string
 
 const (
-	ExitStop          ExitKind = "stop"
-	ExitInterrupted   ExitKind = "interrupted"
-	ExitPausedByGuard ExitKind = "paused_by_guard"
-	ExitError         ExitKind = "error"
+	ExitStop           ExitKind = "stop"
+	ExitInterrupted    ExitKind = "interrupted"
+	ExitPausedByGuard  ExitKind = "paused_by_guard"
+	ExitError          ExitKind = "error"
+	ExitMaxTurns       ExitKind = "max_turns"
+	ExitBudgetExceeded ExitKind = "budget_exceeded"
 )
 
 // ExitReason is the typed reason a turn ended.
