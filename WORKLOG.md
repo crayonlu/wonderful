@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Concurrency audit and race hardening
+
+- Where: /Users/crayonlu/Code/wdf · main · working tree
+- Did: made `Session.Recover` atomic inside the commit lock (concurrent recoveries close a turn once); deep-copied `Entries`/`Document` reads; guarded one running turn per chain with `WF9005` and reset per-run interrupt/guard state; moved parallel tool batches to `golang.org/x/sync/errgroup`; split `engine.go` control code to stay under the file budget. Added `tests/wfdurable/concurrency_test.go` (concurrent commits, SQLite reopen, single-close recovery, snapshot readers, close rejection) and `tests/wfengine/concurrency_test.go` (one run per chain + concurrent steer/follow-up).
+- Verified: `go test -race ./...` 229 green; gofmt/vet and all lint scripts pass; CI already runs `-race`.
+- Next: `wf.live` + task records, then migrate plan/todo/ask/subagent.
+
 ## 2026-12-21 — Grok — Durable core + storage-first engine (0105/0102)
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree

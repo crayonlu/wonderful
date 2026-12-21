@@ -49,6 +49,7 @@ const (
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed
 	WF9004 WFCode = "WF9004" // engine: unknown chain
+	WF9005 WFCode = "WF9005" // engine: chain already running
 
 	WF3001 WFCode = "WF3001" // tool: invalid schema/args
 	WF3002 WFCode = "WF3002" // tool: unknown name

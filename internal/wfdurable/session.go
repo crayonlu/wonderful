@@ -168,19 +168,33 @@ func (s *Session) Commit(ctx context.Context, fn func(*Tx) error) (Seq, error) {
 	return s.seq, nil
 }
 
-// Entries returns the committed entries of one conversation in Seq order.
+// Entries returns a deep copy of the committed entries of one conversation in
+// Seq order, so callers cannot mutate committed state.
 func (s *Session) Entries(conv ConversationID) []Entry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.orderedEntries(conv)
+	return cloneEntries(s.orderedEntries(conv))
 }
 
-// Document reads one typed document; ok is false when it was never written.
+// Document reads a copy of one typed document; ok is false when never written.
 func (s *Session) Document(conv ConversationID, kind string) (Document, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	d, ok := s.docs[docKey{conv, kind}]
+	if ok {
+		d.Value = append([]byte(nil), d.Value...)
+	}
 	return d, ok
+}
+
+func cloneEntries(in []Entry) []Entry {
+	out := make([]Entry, len(in))
+	for i, e := range in {
+		e.Model = append([]message.Message(nil), e.Model...)
+		e.Data = append([]byte(nil), e.Data...)
+		out[i] = e
+	}
+	return out
 }
 
 // Submissions returns a copy of every submission.
@@ -232,56 +246,52 @@ func (s *Session) AppendUser(ctx context.Context, conv ConversationID, text stri
 // result for every tool call without one and appends a turn_end marker. It is
 // idempotent and safe to call on every open.
 func (s *Session) Recover(ctx context.Context, conv ConversationID) (int, error) {
-	s.mu.Lock()
-	entries := s.orderedEntries(conv)
-	s.mu.Unlock()
-
-	open := false
-	lastEnd := -1
-	for i, e := range entries {
-		if e.Kind == KindTurnEnd {
-			lastEnd = i
-		}
-	}
-	if lastEnd < len(entries)-1 {
-		open = true
-	}
-	if !open {
-		return 0, nil
-	}
-	answered := map[message.ToolCallID]bool{}
-	var calls []message.ItemToolCall
-	for _, e := range entries[lastEnd+1:] {
-		for _, m := range e.Model {
-			switch v := m.(type) {
-			case message.ItemToolCall:
-				calls = append(calls, v)
-			case message.ItemToolResult:
-				answered[v.ID] = true
+	recovered := 0
+	_, err := s.Commit(ctx, func(tx *Tx) error {
+		// Commit holds the mutation lock, so this read and the appends it
+		// decides on are one atomic step: concurrent Recover calls cannot
+		// both close the same interrupted turn.
+		entries := tx.s.orderedEntries(conv)
+		lastEnd := -1
+		for i, e := range entries {
+			if e.Kind == KindTurnEnd {
+				lastEnd = i
 			}
 		}
-	}
-	var missing []message.ItemToolResult
-	for _, c := range calls {
-		if !answered[c.ID] {
-			missing = append(missing, message.ItemToolResult{
-				ID: c.ID, IsError: true, Gen: c.Gen,
-				Content: []message.Content{{Type: "text", Text: "tool call interrupted by process restart"}},
-			})
+		if lastEnd == len(entries)-1 {
+			return nil
 		}
-	}
-	// A lone user entry is the start of the next turn, not an interrupted one:
-	// leave it for the engine to answer.
-	hasProgress := false
-	for _, e := range entries[lastEnd+1:] {
-		if e.Kind == KindAssistant || e.Kind == KindToolResult {
-			hasProgress = true
+		// A lone user entry is the start of the next turn, not an interrupted one.
+		hasProgress := false
+		for _, e := range entries[lastEnd+1:] {
+			if e.Kind == KindAssistant || e.Kind == KindToolResult {
+				hasProgress = true
+			}
 		}
-	}
-	if !hasProgress {
-		return 0, nil
-	}
-	_, err := s.Commit(ctx, func(tx *Tx) error {
+		if !hasProgress {
+			return nil
+		}
+		answered := map[message.ToolCallID]bool{}
+		var calls []message.ItemToolCall
+		for _, e := range entries[lastEnd+1:] {
+			for _, m := range e.Model {
+				switch v := m.(type) {
+				case message.ItemToolCall:
+					calls = append(calls, v)
+				case message.ItemToolResult:
+					answered[v.ID] = true
+				}
+			}
+		}
+		var missing []message.ItemToolResult
+		for _, c := range calls {
+			if !answered[c.ID] {
+				missing = append(missing, message.ItemToolResult{
+					ID: c.ID, IsError: true, Gen: c.Gen,
+					Content: []message.Content{{Type: "text", Text: "tool call interrupted by process restart"}},
+				})
+			}
+		}
 		gen := message.Generation(1)
 		if len(entries) > 0 {
 			gen = entries[len(entries)-1].Gen
@@ -296,10 +306,11 @@ func (s *Session) Recover(ctx context.Context, conv ConversationID) (int, error)
 		tx.Append(conv, KindTurnEnd, gen, nil, map[string]any{
 			"reason": string(wfcore.ExitInterrupted), "recovered": true,
 		})
+		recovered = len(missing)
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	return len(missing), nil
+	return recovered, nil
 }

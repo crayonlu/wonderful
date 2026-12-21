@@ -120,7 +120,22 @@ future export backend.
 | AC-DUR-06 agent model/effort persist and reach the provider | `TestEngineCommitBeforeContinue` |
 | AC-DUR-07 reset clears the active context | `TestContextSynthesizesMissingResultAndReset` |
 
-## 9. Next increments
+## 9. Concurrency and race policy
+
+- **One writer per Session.** `Commit` holds the mutation lock from ID
+  assignment through storage acceptance; a failed commit applies nothing.
+- **Recovery is a commit.** `Recover` inspects entries and appends the closing
+  records inside the same lock, so N concurrent recoveries close a turn once.
+- **Readers get snapshots.** `Context`, `Entries`, and `Document` copy what they
+  return; no caller can mutate committed state.
+- **One run per chain.** `engine.default` rejects a second concurrent `RunTurn`
+  on the same chain with `WF9005`; `Steer`/`FollowUp`/`Interrupt` mutate only
+  the per-chain state under its mutex.
+- **Parallel tools** use `golang.org/x/sync/errgroup` with a bounded limit; each
+  goroutine writes a distinct result slot, and results are read in call order.
+- **CI runs `go test -race ./...`** (`.github/workflows/ci.yml`).
+
+## 10. Next increments
 
 1. `wf.live` document: run, generation partial, tool slots, failure reason.
 2. Task records: tool/generation/compaction state machines, ownership, sleeps.

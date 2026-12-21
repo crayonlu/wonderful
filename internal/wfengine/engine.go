@@ -115,6 +115,7 @@ type Engine struct {
 
 type runState struct {
 	mu          sync.Mutex
+	running     bool
 	state       State
 	steer       []message.Message
 	follow      []message.Message
@@ -229,8 +230,23 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	r.mu.Lock()
+	if r.running {
+		r.mu.Unlock()
+		return nil, &wfcore.WFError{Code: wfcore.WF9005, Op: "chain_already_running",
+			Msg: "chain " + string(chain) + " already has a running turn"}
+	}
+	r.running = true
 	r.cancel = cancel
+	r.interrupted = false
+	r.cause = wfcore.Cause{}
+	r.guard = map[string]int{}
 	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.running = false
+		r.cancel = nil
+		r.mu.Unlock()
+	}()
 
 	msgs := cloneMessages(cx.Messages)
 	gen := message.Generation(1)
@@ -509,88 +525,4 @@ func setGeneration(items []message.Message, gen message.Generation) []message.Me
 		}
 	}
 	return out
-}
-
-func (r *runState) transition(to State) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.state = to
-}
-
-func (r *runState) wasInterrupted() bool {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.interrupted
-}
-
-func (r *runState) takeSteer(mode QueueMode) []message.Message {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.steer) == 0 {
-		return nil
-	}
-	n := len(r.steer)
-	if mode == ModeOneAtATime {
-		n = 1
-	}
-	out := append([]message.Message{}, r.steer[:n]...)
-	r.steer = r.steer[n:]
-	return out
-}
-
-func (r *runState) takeFollowUp(mode QueueMode) []message.Message {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.follow) == 0 {
-		return nil
-	}
-	n := len(r.follow)
-	if mode == ModeOneAtATime {
-		n = 1
-	}
-	out := append([]message.Message{}, r.follow[:n]...)
-	r.follow = r.follow[n:]
-	return out
-}
-
-// Steer queues items for injection after the current tool batch.
-func (e *Engine) Steer(_ context.Context, chain wfcore.ChainID, items []message.Message) error {
-	r := e.lookupRun(chain)
-	if r == nil {
-		return &wfcore.WFError{Code: wfcore.WF9004, Op: "unknown_chain", Msg: "unknown chain " + string(chain)}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.steer = append(r.steer, items...)
-	return nil
-}
-
-// FollowUp queues items for after the current turn's final answer.
-func (e *Engine) FollowUp(_ context.Context, chain wfcore.ChainID, items []message.Message) error {
-	r := e.lookupRun(chain)
-	if r == nil {
-		return &wfcore.WFError{Code: wfcore.WF9004, Op: "unknown_chain", Msg: "unknown chain " + string(chain)}
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.follow = append(r.follow, items...)
-	return nil
-}
-
-// Interrupt cancels the in-flight provider/tool work and closes the run.
-func (e *Engine) Interrupt(_ context.Context, chain wfcore.ChainID, cause wfcore.Cause) error {
-	r := e.lookupRun(chain)
-	if r == nil {
-		return &wfcore.WFError{Code: wfcore.WF9004, Op: "unknown_chain", Msg: "unknown chain " + string(chain)}
-	}
-	r.mu.Lock()
-	r.interrupted = true
-	r.state = StateInterrupted
-	r.cause = cause
-	cancel := r.cancel
-	r.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	return nil
 }

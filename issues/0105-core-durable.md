@@ -107,6 +107,7 @@ L2 conformance：Memory/SQLite 的 commit/load/reopen/migration；L3 引擎 fake
 | AC-0105-07 | reset 清空活动上下文，历史 entry 保留 | `TestContextSynthesizesMissingResultAndReset` | ✅ |
 | AC-0105-08 | `wf.live` 运行状态与 task 记录 | 下一增量 | ⬜ |
 | AC-0105-09 | 迁移链 v0→vN 与旧代不可变 | 下一增量 | ⬜ |
+| AC-0105-10 | 并发 commit 串行、并发 Recover 只关闭一次、Context 读快照无竞态 | `TestConcurrentCommitsSerializeMemory`、`TestConcurrentCommitsSerializeSQLite`、`TestConcurrentRecoverClosesTurnOnce`、`TestConcurrentContextReadsSeeCommittedSnapshots` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

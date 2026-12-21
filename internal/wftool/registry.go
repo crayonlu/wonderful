@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/errgroup"
+
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -165,20 +167,17 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			}
 			j++
 		}
-		var wg sync.WaitGroup
-		sem := make(chan struct{}, r.opts.MaxParallel)
+		g, gctx := errgroup.WithContext(ctx)
+		g.SetLimit(r.opts.MaxParallel)
 		for k := i; k < j; k++ {
 			k := k
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
+			g.Go(func() error {
 				t, _, _ := r.lookup(calls[k].Name)
-				results[k] = r.invokeOne(ctx, calls[k], t, args[k])
-			}()
+				results[k] = r.invokeOne(gctx, calls[k], t, args[k])
+				return nil
+			})
 		}
-		wg.Wait()
+		_ = g.Wait()
 		i = j
 	}
 	return results, nil
