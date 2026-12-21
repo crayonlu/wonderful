@@ -76,6 +76,22 @@ const (
 // MaxMigrations bounds the number of schema upgrade steps applied on open.
 const MaxMigrations = 64
 
+// PersistKind controls whether a commit is stored now or held for a later flush.
+type PersistKind int
+
+const (
+	// PersistImmediate is the default: durable and visible before returning.
+	PersistImmediate PersistKind = iota
+	// PersistDeferred publishes to memory immediately and stores on flush.
+	PersistDeferred
+)
+
+// CommitOptions is the optional per-commit policy.
+type CommitOptions struct {
+	Persist  PersistKind
+	WithinMS int // deferred only: store by this deadline
+}
+
 // Commit is one atomic batch. Seq is assigned by the Session.
 type Commit struct {
 	Seq         Seq          `json:"seq"`

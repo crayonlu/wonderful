@@ -22,22 +22,30 @@ type Session struct {
 	coord *Coordinator
 	prio  Priority
 
-	seq       Seq
-	nextEnt   EntryID
-	nextSub   SubmissionID
-	entries   []Entry
-	index     map[ConversationID][]Entry
-	cache     map[ConversationID][]message.Message
-	docs      map[docKey]Document
-	subs      []Submission
-	byReq     map[reqKey]SubmissionID
-	pending   map[reqKey]SubmissionID
-	truncated map[ConversationID]bool
-	tail      int
-	page      IncrementalStorage
-	closed    bool
-	inflight  sync.WaitGroup
-	lastUsed  atomic.Int64
+	seq         Seq
+	nextEnt     EntryID
+	nextSub     SubmissionID
+	entries     []Entry
+	index       map[ConversationID][]Entry
+	cache       map[ConversationID][]message.Message
+	docs        map[docKey]Document
+	subs        []Submission
+	byReq       map[reqKey]SubmissionID
+	pending     map[reqKey]SubmissionID
+	truncated   map[ConversationID]bool
+	tail        int
+	page        IncrementalStorage
+	closed      bool
+	inflight    sync.WaitGroup
+	lastUsed    atomic.Int64
+	deferredMu  sync.Mutex
+	deferred    []deferredCommit
+	deferredSeq Seq
+}
+
+type deferredCommit struct {
+	commit *Commit
+	timer  *time.Timer
 }
 
 type docKey struct {
@@ -122,6 +130,7 @@ func (s *Session) Close() error {
 	}
 	s.closed = true
 	s.line.Unlock()
+	_ = s.Flush(context.Background())
 	s.inflight.Wait()
 	return s.store.Close()
 }
@@ -202,17 +211,22 @@ func (tx *Tx) Admit(conv ConversationID, requestID, kind, content string) (Submi
 // Commit admits fn under the line, releases the line, then waits off the line
 // for durability and publication.
 func (s *Session) Commit(ctx context.Context, fn func(*Tx) error) (Seq, error) {
-	return s.commit(ctx, fn, false)
+	return s.CommitWith(ctx, fn, CommitOptions{})
+}
+
+// CommitWith is Commit with per-commit options (deferred persistence).
+func (s *Session) CommitWith(ctx context.Context, fn func(*Tx) error, opts CommitOptions) (Seq, error) {
+	return s.commit(ctx, fn, false, opts)
 }
 
 // CommitSync is the line-held variant used by Recover. It waits with the line
 // held so a later Recover observes its closing records, and it waits
 // unconditionally so cancellation cannot release the line before publication.
 func (s *Session) CommitSync(ctx context.Context, fn func(*Tx) error) (Seq, error) {
-	return s.commit(ctx, fn, true)
+	return s.commit(ctx, fn, true, CommitOptions{})
 }
 
-func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool) (Seq, error) {
+func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool, opts CommitOptions) (Seq, error) {
 	if err := s.coord.Acquire(ctx, s.prio); err != nil {
 		return 0, err
 	}
@@ -240,6 +254,12 @@ func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool)
 		s.coord.Release()
 		return s.seq, nil
 	}
+	if opts.Persist == PersistDeferred && s.deferrable(tx) {
+		s.line.Unlock()
+		s.coord.Release()
+		s.recordDeferred(tx, opts.WithinMS)
+		return s.seq, nil
+	}
 
 	s.lastUsed.Store(time.Now().UnixNano())
 	s.seq = seq
@@ -261,6 +281,98 @@ func (s *Session) commit(ctx context.Context, fn func(*Tx) error, syncWait bool)
 	err := s.coord.Wait(ctx, job)
 	s.inflight.Done()
 	return seq, err
+}
+
+// Flush stores every deferred commit in order.
+func (s *Session) Flush(ctx context.Context) error {
+	s.deferredMu.Lock()
+	pending := s.deferred
+	s.deferred = nil
+	s.deferredMu.Unlock()
+	for _, d := range pending {
+		if d.timer != nil {
+			d.timer.Stop()
+		}
+		if err := s.enqueueStored(ctx, d.commit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// enqueueStored stores one docs-only deferred commit through the coordinator.
+func (s *Session) enqueueStored(ctx context.Context, cm *Commit) error {
+	if err := s.coord.Acquire(ctx, s.prio); err != nil {
+		return err
+	}
+	s.line.Lock()
+	defer s.line.Unlock()
+	if s.closed {
+		s.coord.Release()
+		return &wfcore.WFError{Code: wfcore.WF7000, Op: "session_closed", Msg: "session is closed"}
+	}
+	s.lastUsed.Store(time.Now().UnixNano())
+	cm.Seq = s.nextDeferredSeq()
+	cm.TimeUnixMS = TimeNow().UnixMilli()
+	job := s.coord.Enqueue(s.batch, cm, func() error { return s.publishDocs(cm) }, s.prio)
+	s.coord.Release()
+	return s.coord.Wait(ctx, job)
+}
+
+// deferrable reports whether a deferred commit may hold its writes for a
+// flush: documents only, all already existing (latest-history).
+func (s *Session) deferrable(tx *Tx) bool {
+	if len(tx.docs) == 0 || len(tx.entries) != 0 || len(tx.subs) != 0 {
+		return false
+	}
+	for _, d := range tx.docs {
+		s.view.RLock()
+		_, ok := s.docs[docKey{d.Conversation, d.Kind}]
+		s.view.RUnlock()
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Session) recordDeferred(tx *Tx, withinMS int) {
+	s.view.Lock()
+	for _, d := range tx.docs {
+		s.docs[docKey{d.Conversation, d.Kind}] = d
+	}
+	s.view.Unlock()
+	s.deferredMu.Lock()
+	s.deferred = append(s.deferred, deferredCommit{
+		commit: &Commit{Seq: s.seq, TimeUnixMS: TimeNow().UnixMilli(), Documents: tx.docs},
+	})
+	s.deferredMu.Unlock()
+	if withinMS > 0 {
+		dc := &s.deferred[len(s.deferred)-1]
+		dc.timer = time.AfterFunc(time.Duration(withinMS)*time.Millisecond, func() {
+			_ = s.Flush(context.Background())
+		})
+	}
+}
+
+func (s *Session) nextDeferredSeq() Seq {
+	s.deferredMu.Lock()
+	defer s.deferredMu.Unlock()
+	if s.deferredSeq == 0 {
+		s.deferredSeq = s.seq
+	}
+	s.deferredSeq++
+	return s.deferredSeq
+}
+
+// publishDocs applies a docs-only commit to the published view.
+func (s *Session) publishDocs(cm *Commit) error {
+	s.view.Lock()
+	defer s.view.Unlock()
+	for _, d := range cm.Documents {
+		s.docs[docKey{d.Conversation, d.Kind}] = d
+	}
+	return nil
 }
 
 // recordReservedReqs moves reserved request IDs into pendingReq under view

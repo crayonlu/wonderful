@@ -140,8 +140,13 @@ Done (2026-12-21):
   recoveries close a turn once.
 - `WF7007 commit_outcome_unknown`, `WF7012 commit_queue_full`; `Close` waits for in-flight
   commits.
+- Deferred commits (`CommitWith` + `PersistDeferred`, `Flush`, `WithinMS`) for `wf.live`
+  streaming progress; non-document commits fall back to immediate (PR 5).
+- `internal/wftask`: durable task records (`generation`/`tool`/`compaction`/`subagent`,
+  phase/checkpoint/status, owner abort cascade) and the `wf.live` document (run, generation
+  partial, tool slots, compactions, failure). Engine wiring is the next increment.
 
-Not yet: deferred commits (PR 5), metrics exporter, catalog, `flock` ownership,
+Not yet: engine wiring of `wf.live`/tasks, metrics exporter, catalog, `flock` ownership,
 checksums/compression, prune/backup, fork, CLI.
 
 ## 10. Confidence

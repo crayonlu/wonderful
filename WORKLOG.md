@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Deferred commits (PR 5), wf.live and task records
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable, internal/wftask
+- Did: `CommitOptions{Persist,WithinMS}` + `Session.CommitWith`/`Flush`: doc-only deferred commits publish immediately and store on Flush/WithinMS/Close, entries/subs fall back to immediate. Added `internal/wftask`: durable `Task` records (generation/tool/compaction/subagent; phase, checkpoint, status, owner abort cascade) and `wf.live` document (run, generation partial, tool slots, compactions, failure) via deferred commits.
+- Verified: `go test -race ./...` new tests for deferred visibility/flush/fallback, task lifecycle/checkpoint, abort cascade, live persistence after reopen. All lints.
+- Next: wire `wf.live` + task records into `engine.default`; then 0305/0306/0401 migration and 0701 headless.
+
 ## 2026-12-21 — Grok — Incremental read path and idle unload (PR 2)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfdurable

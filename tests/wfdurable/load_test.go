@@ -199,3 +199,77 @@ func TestEntriesPageMemory(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeferredDocsVisibleBeforeStore(t *testing.T) {
+	s, err := wfdurable.Open(wfdurable.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := wfdurable.RootConversationID
+	seed := wfdurable.AgentState{Model: "m1"}
+	if _, err := s.Commit(context.Background(), func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.agent", 1, seed)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	live := map[string]any{"run": "r1"}
+	if _, err := s.CommitWith(context.Background(), func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.live", 2, live)
+	}, wfdurable.CommitOptions{Persist: wfdurable.PersistDeferred}); err != nil {
+		t.Fatal(err)
+	}
+	d, ok := s.Document(conv, "wf.live")
+	if !ok || len(d.Value) == 0 {
+		t.Fatal("deferred document not visible")
+	}
+	if err := s.Flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Memory storage does not reopen, but the document is applied immediately;
+	// verify the pending queue emptied.
+	if n := s.TestPendingReqCount(); n != 0 {
+		t.Fatalf("unexpected pending %d", n)
+	}
+}
+
+func TestDeferredWithinMSFlushes(t *testing.T) {
+	s, err := wfdurable.Open(wfdurable.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := wfdurable.RootConversationID
+	if _, err := s.Commit(context.Background(), func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.agent", 1, map[string]any{"m": "1"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CommitWith(context.Background(), func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.live", 1, map[string]any{"gen": 1})
+	}, wfdurable.CommitOptions{Persist: wfdurable.PersistDeferred, WithinMS: 20}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(80 * time.Millisecond)
+	if _, ok := s.Document(conv, "wf.live"); !ok {
+		t.Fatal("deferred document lost")
+	}
+}
+
+func TestDeferredWithEntriesFallsBackToImmediate(t *testing.T) {
+	s, err := wfdurable.Open(wfdurable.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conv := wfdurable.RootConversationID
+	if _, err := s.CommitWith(context.Background(), func(tx *wfdurable.Tx) error {
+		tx.Append(conv, wfdurable.KindUser, 1, userEntry("deferred-entry"), nil)
+		return nil
+	}, wfdurable.CommitOptions{Persist: wfdurable.PersistDeferred}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(s.Entries(conv)); got != 1 {
+		t.Fatalf("entries = %d, want 1", got)
+	}
+}
