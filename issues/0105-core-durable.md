@@ -16,7 +16,7 @@
 
 会话内核是“上下文正确性”的 ground truth。旧设计（message 事件 + `StateLeaf`）只能重放消息，plan/todo/subagent/model/effort 仍在内存里，进程一死就丢。本 issue 改为 `pi-durable` 的 mutation-line 模型：**一次 commit 跨 entry/document/submission 原子提交，先落盘再展示，engine 每一步都从已提交状态继续**。
 
-目标：SQLite 主后端；不可变 entry；可变 document；持久 submission；崩溃后确定性恢复；`Replay == Sent`。覆盖 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。设计决策见 `docs/013-durable-engine.md`。
+目标：SQLite 主后端；不可变 entry；可变 document；持久 submission；崩溃后确定性恢复；`Replay == Sent`。覆盖 D1.1（`docs/006-sota-scorecard.md:18`）与 D4.2（`:59`）。设计决策见 `docs/013-durable-engine.md`；多 session 吞吐与并发架构见 `docs/014-durable-multisession.md` 与 `docs/design/durable-multisession-full.md`。
 
 ## 2. 参考实现剖析
 

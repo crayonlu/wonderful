@@ -86,7 +86,7 @@ SQLite schema (v1):
 
 | table | purpose |
 |---|---|
-| `wf_commits` | append-only commit log (JSON payload), the source of truth |
+| `wf_commits` | ordered audit index (record IDs); materialized tables are the source of truth |
 | `wf_entries` | materialized entries, indexed by `(conv, seq, id)` |
 | `wf_documents` | materialized documents, primary key `(conv, kind)` |
 | `wf_submissions` | materialized submissions, indexed by `(conv, request_id)` |
@@ -165,6 +165,9 @@ burst throughput; it requires per-key publication gates (the pi-durable model).
 - **CI runs `go test -race ./...`** (`.github/workflows/ci.yml`).
 
 ## 11. Next increments
+
+The full multi-session throughput design (coordinator, group commit, incremental read path,
+ownership, lifecycle, 13-PR plan) is in [`014-durable-multisession.md`](014-durable-multisession.md).
 
 1. Group commit within one session (batch logical commits into one storage
    transaction) once a single conversation's burst rate matters.

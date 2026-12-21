@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Reviewed multi-session design (design skill loop)
+
+- Where: /Users/crayonlu/Code/wdf · main · docs
+- Did: ran the built-in `design` skill (writer → reviewer → revise) on durable multi-session execution. The loop converged to 0 open issues after 7 review rounds (25 → 7 → 2 → 2 → 1 → 2 → 0). Final design covers capacity/SLOs, admission/publication split, reservation view + `CommitSync`, incremental read path, ownership/`flock`, durability levels, lifecycle, observability, security, alternatives, and a 13-PR plan. Landed a 300-line decision record at `docs/014-durable-multisession.md` and the full reviewed document at `docs/design/durable-multisession-full.md`.
+- Verified: `go test -race ./...` 230 green; docs/file-size/issue lints pass. Key correction: materialized tables are the source of truth; `wf_commits` is an audit index (docs/013 drift fixed).
+- Next: implement PR 1 (read-path index + context cache), then PR 2–5 (incremental load, coordinator, off-line commit, deferred commits).
+
 ## 2026-12-21 — Grok — Multi-session throughput (one SQLite DB per session)
 
 - Where: /Users/crayonlu/Code/wdf · main · working tree
