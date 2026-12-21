@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wftask"
 )
 
@@ -77,6 +78,7 @@ type SpawnReq struct {
 	MaxTokens int
 	Timeout   time.Duration
 	Backend   Backend
+	Depth     int
 }
 
 // Event is a SubagentStart or SubagentStop lifecycle event.
@@ -98,6 +100,7 @@ type Info struct {
 	Backend  Backend
 	Name     string
 	Worktree string
+	Depth    int
 	Done     bool
 	Result   Result
 }
@@ -107,15 +110,18 @@ type activation struct {
 	cancel context.CancelFunc
 	done   chan struct{}
 	result Result
+	taskID string
 }
 
 // Options bounds the runtime.
 type Options struct {
 	GlobalMax    int
 	PerParentMax int
+	MaxDepth     int
 	Runner       Runner
 	Sink         func(Event)
 	Tasks        *wftask.Manager
+	Conversation wfdurable.ConversationID
 }
 
 // Runtime is the in-process subagent runtime.
@@ -156,6 +162,12 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnReq) (string, error) {
 	if req.Kind == "" {
 		req.Kind = KindGeneral
 	}
+	if req.Depth > r.opts.MaxDepth {
+		return "", wfErr(wfcore.WF5105, "depth_exceeded", fmt.Sprintf("depth %d > max %d", req.Depth, r.opts.MaxDepth))
+	}
+	if r.opts.Conversation == 0 {
+		r.opts.Conversation = wfdurable.RootConversationID
+	}
 	if req.Name != "" {
 		if !nameRe.MatchString(req.Name) || req.Name == "lead" {
 			return "", wfErr(wfcore.WF5101, "invalid_name", req.Name)
@@ -177,7 +189,10 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnReq) (string, error) {
 		r.names[key] = true
 	}
 	id := newID()
-	act := &activation{info: Info{ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name}, done: make(chan struct{})}
+	act := &activation{info: Info{ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, Depth: req.Depth}, done: make(chan struct{})}
+	if r.opts.Tasks != nil {
+		act.taskID, _ = r.opts.Tasks.Create(r.opts.Conversation, req.Parent, r.opts.Conversation, wftask.KindSubagent, "spawn")
+	}
 	if req.Worktree {
 		dir, err := os.MkdirTemp("", "wf-subagent-*")
 		if err != nil {
@@ -241,11 +256,11 @@ func (r *Runtime) run(ctx context.Context, act *activation, req SpawnReq) {
 	if r.opts.Sink != nil {
 		r.opts.Sink(Event{Type: "stop", ID: act.info.ID, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, StopReason: res.StopReason})
 	}
-	if r.opts.Tasks != nil {
+	if r.opts.Tasks != nil && act.taskID != "" {
 		if res.StopReason == StopCompleted || res.StopReason == StopMaxTokens {
-			_ = r.opts.Tasks.Complete(act.info.ID)
+			_ = r.opts.Tasks.Complete(act.taskID)
 		} else {
-			_ = r.opts.Tasks.Fail(act.info.ID, string(res.StopReason))
+			_ = r.opts.Tasks.Fail(act.taskID, string(res.StopReason))
 		}
 	}
 }

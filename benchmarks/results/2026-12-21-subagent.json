@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-21",
+  "benchmark": "subagent_spawn_wait",
+  "host": {"os": "darwin", "arch": "arm64", "cpu": "Apple M5", "num_cpu": 10, "go_version": "go1.27.5"},
+  "targets": {
+    "wf": {
+      "subagent_spawn_wait_ns_per_batch_1": 2489,
+      "subagent_spawn_wait_ns_per_batch_8": 15767,
+      "subagent_per_subagent_ns_1": 2489,
+      "subagent_per_subagent_ns_8": 1971
+    }
+  },
+  "notes": "BenchmarkSubagentSpawnWait1/8 (200 iterations). Per-subagent cost does not degrade at 8 concurrent."
+}

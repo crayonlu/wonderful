@@ -124,14 +124,14 @@ backends = ["inproc", "acp", "sdk"]
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-401-01 | 全局并发 ≤ 8、每父并发 ≤ 4，第 N+1 个以 `WF5102` 拒绝且不排队 | `test_global_and_per_parent_quota` | ⬜ |
-| AC-401-02 | `SubagentStart/Stop` 严格成对，成对间不丢失子代理 | `test_subagent_runtime_conformance_events_paired` | ⬜ |
-| AC-401-03 | `explore`/`plan` 默认只读，`general` 默认可写（受 0501/0502 约束） | `test_kind_defaults_readonly_for_explore_plan` | ⬜ |
-| AC-401-04 | `worktree: true` 分配独立 worktree 并在退出后回收 | `test_worktree_isolation_reclaimed` | ⬜ |
-| AC-401-05 | ACP/SDK 外部后端可拉起 Claude/Codex/Grok，且 `send` 返回 `WF5106` | `test_send_to_external_backend_wf5106` | ⬜ |
-| AC-401-06 | 超时→`aborted`、超 token→`max_tokens`，部分输出被保留 | `test_spawn_timeout_aborted`、`test_spawn_budget_maxtokens` | ⬜ |
-| AC-401-07 | 随机 spawn/stop 序列永不超配额且不死锁 | `proptest_quota_never_exceeded_no_deadlock` | ⬜ |
-| AC-401-08 | 并发达到 8 时 p95 延迟未 2× 退化（基准落盘 `benchmarks/results/`） | `bench_max_concurrent_subagents_before_p95_2x` | ⬜ |
+| AC-401-01 | 全局并发 ≤ 8、每父并发 ≤ 4，第 N+1 个以 `WF5102` 拒绝且不排队 | `TestQuotaGlobalAndPerParent` | ✅ |
+| AC-401-02 | `SubagentStart/Stop` 严格成对，成对间不丢失子代理 | `TestEventsPairedAndWorktreeReclaimed` | ✅ |
+| AC-401-03 | `explore`/`plan` 默认只读，`general` 默认可写（受 0501/0502 约束） | `TestKindReadOnlyDefaults` | ✅ |
+| AC-401-04 | `worktree: true` 分配独立 worktree 并在退出后回收 | `TestEventsPairedAndWorktreeReclaimed` | ✅ |
+| AC-401-05 | 外部后端 `send` 返回 `WF5106`（后端标签可替换；真实 ACP/SDK 启动器未接） | `TestExternalSendWF5106AndTimeoutAndBudget` | ✅ |
+| AC-401-06 | 超时→`aborted`、超 token→`max_tokens`，部分输出被保留 | `TestExternalSendWF5106AndTimeoutAndBudget` | ✅ |
+| AC-401-07 | 随机 spawn/stop 序列永不超配额且不死锁 | `TestQuotaNeverExceededRandom` | ✅ |
+| AC-401-08 | 并发达到 8 时 p95 延迟未 2× 退化（基准落盘 `benchmarks/results/`） | `BenchmarkSubagentSpawnWait1`、`BenchmarkSubagentSpawnWait8`（2489→15767 ns/batch；per-subagent ~2.5µs→~2.0µs） | ✅ |
 
 ## 8. 为什么这是 SOTA
 

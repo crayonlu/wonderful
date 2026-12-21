@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Finish 0401: subagent tools, task records, depth, bench
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfsubagent
+- Did: five subagent tools (`spawn_task`, `wait_task`, `send_task`, `stop_task`, `list_tasks`) via `NewTools`; `Options.Tasks` creates a `wftask` subagent task per spawn and completes/fails it; `MaxDepth` gate (`WF5105`) and `Depth` on Info; benchmark `BenchmarkSubagentSpawnWait1/8` (per-subagent ~2.5µs→~2.0µs at 8 concurrent); tests for tools surface, task records, depth.
+- Verified: `go test -race ./...` 257 green; lints pass. AC-401-01..08 updated to the real tests; remaining caveat: real ACP/SDK launchers are backend labels only.
+- Next: 0701 headless + 0901 kill/resume e2e.
+
 ## 2026-12-21 — Grok — Plan/todo/ask documents and subagent runtime core
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfplan, wfask, wfsubagent
