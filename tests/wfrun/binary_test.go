@@ -175,3 +175,90 @@ func TestBinaryRunMissingPrompt(t *testing.T) {
 		t.Fatalf("stderr = %q, want WF8003", res.Stderr)
 	}
 }
+
+// AC-305-03: the real binary stops at the plan gate with exit 0 and an explicit
+// plan_approved flag.
+func TestBinaryRunPlanAwaitingApproval(t *testing.T) {
+	sb := wftestkit.NewSandbox(t)
+	ws := filepath.Join(sb.Tmp, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	blocked := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c1", "write",
+		`{"path":`+quotePath(filepath.Join(ws, "notes.txt"))+`,"content":"nope"}`))
+	planWrite := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c2", "write",
+		`{"path":`+quotePath(filepath.Join(ws, "plan.md"))+`,"content":"# Plan\n\nGoal: test\n"}`))
+	submit := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c3", "exit_plan_mode", `{}`))
+	p := wftestkit.StartFakeProvider(t, blocked, planWrite, submit)
+
+	res := runBinaryAt(t, p.BaseURL(), sb, ws,
+		"run", "--prompt", "plan it", "--plan", "--output-format", "json", "--session-id", "bp1")
+	if res.ExitCode != 0 {
+		t.Fatalf("exit = %d, stderr = %s", res.ExitCode, res.Stderr)
+	}
+	var rr wfheadless.RunResult
+	if err := json.Unmarshal([]byte(res.Stdout), &rr); err != nil {
+		t.Fatalf("stdout: %v\n%s", err, res.Stdout)
+	}
+	if rr.StopReason != wfheadless.StopReasonPlanAwaiting {
+		t.Fatalf("stop = %s", rr.StopReason)
+	}
+	if rr.PlanApproved == nil || *rr.PlanApproved {
+		t.Fatalf("plan_approved = %v, want false", rr.PlanApproved)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "notes.txt")); !os.IsNotExist(err) {
+		t.Fatal("plan mode must block writes outside the plan file")
+	}
+}
+
+func TestBinaryRunPlanApproved(t *testing.T) {
+	sb := wftestkit.NewSandbox(t)
+	ws := filepath.Join(sb.Tmp, "ws")
+	if err := os.MkdirAll(ws, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	planWrite := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c1", "write",
+		`{"path":`+quotePath(filepath.Join(ws, "plan.md"))+`,"content":"# Plan\n\nGoal: test\n"}`))
+	submit := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c2", "exit_plan_mode", `{}`))
+	implement := wftestkit.TextStep(wftestkit.SSEOpenAIToolCall("c3", "write",
+		`{"path":`+quotePath(filepath.Join(ws, "notes.txt"))+`,"content":"implemented"}`))
+	done := wftestkit.TextStep(wftestkit.SSEOpenAIText("done", "stop", nil))
+	p := wftestkit.StartFakeProvider(t, planWrite, submit, implement, done)
+
+	res := runBinaryAt(t, p.BaseURL(), sb, ws,
+		"run", "--prompt", "plan it", "--plan", "--approve", "--output-format", "json", "--session-id", "bp2")
+	if res.ExitCode != 0 {
+		t.Fatalf("exit = %d, stderr = %s", res.ExitCode, res.Stderr)
+	}
+	var rr wfheadless.RunResult
+	if err := json.Unmarshal([]byte(res.Stdout), &rr); err != nil {
+		t.Fatal(err)
+	}
+	if rr.StopReason != wfheadless.StopReasonStop || rr.PlanApproved == nil || !*rr.PlanApproved {
+		t.Fatalf("result = %+v", rr)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "notes.txt")); err != nil {
+		t.Fatalf("approved run did not write: %v", err)
+	}
+}
+
+// runBinaryAt is runBinary with an explicit workspace.
+func runBinaryAt(t *testing.T, baseURL string, sb *wftestkit.Sandbox, ws string, args ...string) *wftestkit.RunResult {
+	t.Helper()
+	cfg := writeConfig(t, baseURL)
+	extra := map[string]string{
+		"WF_CONFIG":              cfg,
+		"WF_FAKE_KEY":            "test-key",
+		"WF_SESSION_DIR":         filepath.Join(sb.Tmp, "sessions"),
+		"WF_CREDENTIALS_PATH":    filepath.Join(sb.Config, "credentials.toml"),
+		"WF_ASK_HEADLESS_POLICY": "no_response",
+		"WF_WORKSPACE":           ws,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	res, err := wftestkit.RunBinary(ctx, wfBinary(t), args, sb, extra)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}

@@ -31,6 +31,9 @@ const (
 	ExitError          ExitKind = "error"
 	ExitMaxTurns       ExitKind = "max_turns"
 	ExitBudgetExceeded ExitKind = "budget_exceeded"
+	// ExitPlanAwaitingApproval ends a headless run at the plan gate: the model
+	// submitted a plan and no approval source is available. Exit code is 0.
+	ExitPlanAwaitingApproval ExitKind = "plan_awaiting_approval"
 )
 
 // ExitReason is the typed reason a turn ended.
@@ -181,6 +184,9 @@ type ToolResult struct {
 	Name    string
 	Content string
 	IsError bool
+	// StopTurn asks the engine to end the turn with this reason after the tool
+	// batch is committed. It is how a tool can be terminal without aborting.
+	StopTurn ExitKind
 }
 
 // ToolRegistry executes a batch and returns results in call-index order.

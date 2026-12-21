@@ -3,7 +3,9 @@ package wfplan
 
 import (
 	"context"
+	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -38,6 +40,22 @@ type Gate struct {
 	planFile  string
 	approved  ApprovalSource
 	rejectWhy string
+	// autoApprove is set by the headless runner when --approve is passed.
+	autoApprove bool
+}
+
+// SetAutoApprove grants CLI approval for every submit (headless --approve).
+func (g *Gate) SetAutoApprove(v bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.autoApprove = v
+}
+
+// AutoApprove reports whether a submit should be approved automatically.
+func (g *Gate) AutoApprove() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.autoApprove
 }
 
 // NewGate starts in Off.
@@ -140,12 +158,33 @@ func (g *Gate) CheckWrite(tool string) error {
 	}
 }
 
-// CheckTool is the ToolGuardSetter hook: read-only tools pass, writes are gated.
+// CheckTool is the ToolGuardSetter hook: read-only tools pass, writes are
+// gated. Writing the plan file itself is the one allowed mutation, because the
+// plan artifact is what the gate is waiting for.
 func (g *Gate) CheckTool(_ context.Context, call wfcore.ToolCall, tool wfcore.Tool) error {
 	if tool != nil && tool.IsReadOnly() {
 		return nil
 	}
+	if call.Name == "write" || call.Name == "edit" {
+		var args struct {
+			Path string `json:"path"`
+		}
+		if err := json.Unmarshal(call.Args, &args); err == nil && args.Path != "" && sameFile(args.Path, g.planFile) {
+			return nil
+		}
+	}
 	return g.CheckWrite(call.Name)
+}
+
+// sameFile compares two paths after resolving them to absolute, cleaned form.
+func sameFile(a, b string) bool {
+	abs := func(p string) string {
+		if x, err := filepath.Abs(p); err == nil {
+			return x
+		}
+		return filepath.Clean(p)
+	}
+	return abs(a) == abs(b)
 }
 
 // ValidatePlanFile checks plan.md exists and starts with '#'.

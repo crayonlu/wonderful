@@ -66,6 +66,9 @@ func run(t *testing.T, req wfcli.HeadlessRequest, w *wfheadless.Writer) (wfcli.H
 	req.Sink = w
 	resp, err := wfrun.Run(ctx, req)
 	if err == nil {
+		if resp.PlanApproved != nil {
+			w.SetPlanApproved(*resp.PlanApproved)
+		}
 		_, _ = w.Result(wfheadless.StopReasonFromExit(resp.Exit), resp.Usage)
 	}
 	return resp, err

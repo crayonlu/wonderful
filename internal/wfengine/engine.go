@@ -234,7 +234,7 @@ func (e *Engine) emit(ev Event) {
 }
 
 // RunTurn executes the outer follow-up loop and inner steering loop.
-func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool) {
+func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool, wfcore.ExitKind) {
 	if cx != nil && cx.Live != nil {
 		for _, c := range calls {
 			cx.Live.ToolStarted(gen, c)
@@ -261,17 +261,22 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 		}
 		trs, err := e.registry.ExecuteBatch(ctx, tcalls)
 		out := make([]message.Message, len(calls))
+		stop := wfcore.ExitKind("")
 		for i, c := range calls {
 			if err == nil && i < len(trs) {
 				out[i] = message.ItemToolResult{ID: c.ID, Content: []message.Content{{Type: "text", Text: trs[i].Content}}, IsError: trs[i].IsError, Gen: gen}
+				if stop == "" && trs[i].StopTurn != "" {
+					stop = trs[i].StopTurn
+				}
 			} else {
 				out[i] = message.ErrorToolResult(c.ID, gen, "tool registry failure")
 			}
 		}
 		finishTools(out)
-		return out, ctx.Err() != nil
+		return out, ctx.Err() != nil, stop
 	}
 	results := make([]message.ItemToolResult, len(calls))
+	stops := make([]wfcore.ExitKind, len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {
 		i, call := i, call
@@ -291,6 +296,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 				return
 			}
 			results[i] = message.ItemToolResult{ID: call.ID, Content: []message.Content{{Type: "text", Text: res.Content}}, IsError: res.IsError, Gen: gen}
+			stops[i] = res.StopTurn
 		}()
 	}
 	wg.Wait()
@@ -304,7 +310,14 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 		out[i] = r
 	}
 	finishTools(out)
-	return out, interrupted
+	stop := wfcore.ExitKind("")
+	for _, k := range stops {
+		if k != "" {
+			stop = k
+			break
+		}
+	}
+	return out, interrupted, stop
 }
 
 func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []message.Message, gen message.Generation) (*wfcore.ExitReason, message.Message) {

@@ -50,7 +50,6 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
-| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` | implementation | CLI `--plan/--approve`（`wf run` 已接真实图） | CLI flags landed | AC-305-03 `TestBinaryRunPlanHeadlessRequiresApprove` |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
 
@@ -58,6 +57,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |
 | BF-0701-BINARY | 2026-12-21 | `internal/wfrun` 接真实图；`tests/wfrun` 覆盖真实二进制的 stop/error/max_turns 退出码、`usage` 非零、ask 非 TTY 事件对；live conatus 复测 `stop/exit 0/usage 76`。 |
 | BF-0306-BINARY | 2026-12-21 | `TestBinaryAskNonTTYDoesNotBlock`：真实二进制非 TTY 下 `question_asked`/`question_answered{no_response}` 成对，进程不挂起。 |
 | BF-D4.4 | 2026-12-21 | 0901 `wftestkit`: `TestFaultMatrix` 9 格（429 rate-limit/quota、5xx、流断、超时、非法 UTF-8、截断参数、工具 panic、落盘失败）+ strict gateway 三类拒绝；矩阵同时暴露并修掉 provider 的配额重试与 `tool_use` 终止原因丢失。 |

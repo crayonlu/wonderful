@@ -15,12 +15,19 @@ func TestStopReasonExitCodeExhaustive(t *testing.T) {
 	cases := map[wfheadless.StopReason]int{
 		wfheadless.StopReasonStop: 0, wfheadless.StopReasonError: 1,
 		wfheadless.StopReasonBudgetExceeded: 2, wfheadless.StopReasonMaxTurns: 3,
-		wfheadless.StopReasonInterrupted: 130,
+		wfheadless.StopReasonPlanAwaiting: 0, wfheadless.StopReasonInterrupted: 130,
 	}
-	for r, want := range cases {
+	for _, r := range wfheadless.StopReasons() {
+		want, ok := cases[r]
+		if !ok {
+			t.Fatalf("stop reason %q has no expected exit code; update the table", r)
+		}
 		if got := wfheadless.ExitCode(r); got != want {
 			t.Fatalf("%s -> %d, want %d", r, got, want)
 		}
+	}
+	if len(wfheadless.StopReasons()) != len(cases) {
+		t.Fatalf("table has %d reasons, protocol has %d", len(cases), len(wfheadless.StopReasons()))
 	}
 }
 

@@ -14,7 +14,7 @@ replayable session and a stable stream-json contract.
 
 - `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system · `0004` headless control interface
 - `0101` message model & invariants **DONE 2026-12-20** · `0102` turn engine **DONE 2026-12-20** · `0103` provider.goai (统一, goai) **DONE 2026-12-20** · `0104` event bus & streaming **DONE 2026-12-20** · `0105` durable core + SQLite **IN PROGRESS 2026-12-21** (entries/docs/submissions, recovery; wf.live/tasks next)
-- `0201` token meter · `0701` headless output formats & exit codes
+- `0201` token meter · `0701` headless output formats & exit codes **DONE 2026-12-21**
 
 ## M2 — Context & memory
 - `0202` 4-layer compaction · `0203` memory store (markdown+FTS) · `0204` session search
@@ -22,7 +22,7 @@ replayable session and a stable stream-json contract.
 
 ## M3 — Tools
 - `0301` tool registry & execution pipeline **DONE 2026-12-20** · `0302` fs tools & layered edit **DONE 2026-12-20** · `0303` shell & jobs **DONE 2026-12-20**
-- `0304` search (glob/grep/list_dir) **DONE 2026-12-20** · `0305` todo & plan **IN PROGRESS 2026-12-20** (headless/replay backfill) · `0306` ask_user **IN PROGRESS 2026-12-20** (transcript replay backfill) · `0307` web_fetch
+- `0304` search (glob/grep/list_dir) **DONE 2026-12-20** · `0305` todo & plan **DONE 2026-12-21** · `0306` ask_user **DONE 2026-12-21** · `0307` web_fetch **DONE 2026-12-21**
 - `0308` output shaping / spill+recall **DONE 2026-12-21** · `0309` web_search (generic provider, split from 0307) **DONE 2026-12-21**
 
 ## M4 — Multi-agent & orchestration

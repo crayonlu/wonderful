@@ -136,7 +136,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 
 			r.transition(StateToolBatch)
-			results, interrupted := e.runTools(runCtx, cx, gen, calls)
+			results, interrupted, stopTurn := e.runTools(runCtx, cx, gen, calls)
 			r.transition(StateTurnEnd)
 			if cx.Log != nil {
 				trs := make([]message.ItemToolResult, 0, len(results))
@@ -150,6 +150,13 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				}
 			}
 			msgs = append(msgs, results...)
+			if stopTurn != "" {
+				r.transition(StateTurnEnd)
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+					Reason: wfcore.ExitReason{Kind: stopTurn}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: stopTurn})
+				return exit(chain, gen, stopTurn, usage), nil
+			}
 			if interrupted {
 				r.transition(StateInterrupted)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,

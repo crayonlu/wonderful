@@ -17,6 +17,20 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Plan approval gate in headless runs (0305)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfplan, wfengine, wfheadless, wfcli, wfrun
+- Did: `wf run --plan` enters Planning and seeds `plan.md`; `--approve` sets `Gate.SetAutoApprove`
+  (replacing the `WF_PLAN_APPROVE` env hack). `plan.md` is the only writable target while the gate is
+  closed. An unapproved submit returns `WF3604` with `ToolResult.StopTurn=plan_awaiting_approval`; the
+  engine commits the tool batch and ends the turn with that reason, which maps to exit 0 and
+  `run_result.plan_approved=false`. `wf run` now also honours `[plugins]` preset/enable/disable from
+  WF_CONFIG. Added `ExitPlanAwaitingApproval`, `StopReasons()` (exhaustive exit-code test).
+- Verified: `go test -race ./...` 309 green; `tests/wfrun` covers blocked write, plan-file write,
+  awaiting-approval stop and approved continuation in-process and through the real binary.
+  AC-305-03 green; BF-0305-HEADLESS closed.
+- Next: 0202 compaction (D1.3/D1.4/D3.4/D4.3), or 0503 rewind.
+
 ## 2026-12-21 — Grok — Wire `wf run` to the real graph; close 0701 and 0306
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfrun, wfcli, wfengine, wfcore, wfask

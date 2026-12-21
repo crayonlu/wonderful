@@ -78,6 +78,7 @@ func ExitCode(reason StopReason) int
 | `error` | 1 | provider/tool/内部错误 |
 | `budget_exceeded` | 2 | 预算上限触发（见 #0103/#0402） |
 | `max_turns` | 3 | 撞 agentic turn 上限 |
+| `plan_awaiting_approval` | 0 | plan 已提交、等待审批（见 #0305） |
 | `interrupted` | 130 | 被 SIGINT / 用户中断 |
 
 ```text
@@ -112,7 +113,7 @@ jq -e 'select(.type=="run_result") | .stop_reason=="stop" and .exit_code==0' run
 | AC-0701-1 | `--output-format` 只接受 `plain/json/stream-json` 三值，其它值返回 `WF8001` 且退出码非 0 | `TestRunRejectsUnknownFormat`、`TestParseOutputFormatRejectsUnknown` | ✅ |
 | AC-0701-2 | `stream-json` 每行符合 `wf.event.v1`、`seq` 从 0 连续递增且无洞 | `TestStreamJSONSeqDenseAndRunResultLast` | ✅ |
 | AC-0701-3 | 任何格式的进程退出码 == 终态 `run_result.exit_code` | `TestRunMaxTurnsExitCode`、`TestFormatsAgreeOnTextAndUsage` | ✅ |
-| AC-0701-4 | 五种 `stop_reason` 各自映射到固定退出码 0/1/2/3/130 | `TestStopReasonExitCodeExhaustive` | ✅ |
+| AC-0701-4 | 六种 `stop_reason` 各自映射到固定退出码 0/1/2/3/130（`plan_awaiting_approval`→0） | `TestStopReasonExitCodeExhaustive`、`TestBinaryRunPlanAwaitingApproval` | ✅ |
 | AC-0701-5 | 同一场景三格式最终 `text` 与 `usage` 一致（usage 现由 `TurnOutcome.Usage` 汇总） | `TestFormatsAgreeOnTextAndUsage`、`TestRunExecutesOneTurn` | ✅ |
 | AC-0701-6 | `jq -e 'select(.type=="run_result")|.stop_reason=="stop"'` 在正常场景返回 0 | `TestStreamJSONSeqDenseAndRunResultLast`（run_result 字段断言） | ✅ |
 | AC-0701-7 | 真实 `wf` 二进制接真实 provider 后：进程退出码 == `run_result.exit_code`、`stream-json` 逐行合法、`usage` 非零 | `TestBinaryRunJSONUsage`、`TestBinaryRunQuotaExitCode`、`TestBinaryRunMaxTurnsExit3`、`TestBinaryAskNonTTYDoesNotBlock` | ✅ |

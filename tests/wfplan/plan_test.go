@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -123,10 +124,33 @@ func TestPlanFileValidationAndExitTool(t *testing.T) {
 	_ = g.Enter("goal")
 	tools := &wfplan.PlanTools{Gate: g, PlanFile: path, Todo: wfplan.NewTodoService()}
 	out, err := (wfplan.ExitPlanModeTool{P: tools}).Invoke(context.Background(), []byte(`{}`))
-	if err != nil || out.IsError {
-		t.Fatalf("exit plan: %v %+v", err, out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Without an approval source the submit is a typed stop, not a silent pass.
+	if !out.IsError || !strings.Contains(out.Content, string(wfcore.WF3604)) {
+		t.Fatalf("unapproved submit = %+v", out)
+	}
+	if out.StopTurn != wfcore.ExitPlanAwaitingApproval {
+		t.Fatalf("stop turn = %q", out.StopTurn)
 	}
 	if g.State() != wfplan.PlanAwaitingApproval {
 		t.Fatalf("state = %s", g.State())
+	}
+
+	// With --approve the gate opens and the tool reports success.
+	g2 := wfplan.NewGate(path)
+	g2.SetAutoApprove(true)
+	_ = g2.Enter("goal")
+	tools2 := &wfplan.PlanTools{Gate: g2, PlanFile: path, Todo: wfplan.NewTodoService()}
+	out2, err := (wfplan.ExitPlanModeTool{P: tools2}).Invoke(context.Background(), []byte(`{}`))
+	if err != nil || out2.IsError {
+		t.Fatalf("approved submit: %v %+v", err, out2)
+	}
+	if g2.State() != wfplan.PlanApproved {
+		t.Fatalf("state = %s, want approved", g2.State())
+	}
+	if out2.StopTurn != "" {
+		t.Fatalf("approved submit must not stop: %q", out2.StopTurn)
 	}
 }

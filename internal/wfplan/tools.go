@@ -108,11 +108,20 @@ func (t ExitPlanModeTool) Invoke(_ context.Context, _ json.RawMessage) (*wfcore.
 		return planResult(wfcore.CodeOf(err), err.Error()), nil
 	}
 	approved := false
-	if os.Getenv("WF_PLAN_APPROVE") == "1" {
+	if t.P.Gate.AutoApprove() {
 		if err := t.P.Gate.Approve(ApproveCLI); err != nil {
 			return planResult(wfcore.CodeOf(err), err.Error()), nil
 		}
 		approved = true
+	}
+	if !approved {
+		// No approval source is available, so the run ends here instead of
+		// letting the model pretend it was approved.
+		return &wfcore.ToolResult{
+			Content:  fmt.Sprintf("%s: plan submitted and awaiting approval (state=%s)", wfcore.WF3604, t.P.Gate.State()),
+			IsError:  true,
+			StopTurn: wfcore.ExitPlanAwaitingApproval,
+		}, nil
 	}
 	return &wfcore.ToolResult{Content: fmt.Sprintf("plan state=%s plan_approved=%v", t.P.Gate.State(), approved)}, nil
 }

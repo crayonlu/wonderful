@@ -218,7 +218,7 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 	if err != nil {
 		return r.errResult(call, wfcore.WF3004, err.Error())
 	}
-	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError}
+	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError, StopTurn: out.StopTurn}
 	// Redaction runs first: the shaper may persist the text to disk, so a
 	// secret must never reach the spill file.
 	if r.opts.Redact != nil {

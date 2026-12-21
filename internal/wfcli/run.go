@@ -18,13 +18,20 @@ type HeadlessRequest struct {
 	MaxTurns  int
 	Retries   int
 	SessionID string
-	Sink      wfcore.EventSink
+	// Plan starts the run inside plan mode; Approve grants the gate approval
+	// that headless runs cannot get from a human.
+	Plan    bool
+	Approve bool
+	Sink    wfcore.EventSink
 }
 
 // HeadlessResponse is the runner's terminal outcome.
 type HeadlessResponse struct {
 	Exit  wfcore.ExitKind
 	Usage wfheadless.Usage
+	// PlanApproved is set for plan runs: false means the run stopped at the
+	// approval gate.
+	PlanApproved *bool
 }
 
 // HeadlessRun is the injection point for the actual provider/engine wiring.
@@ -40,6 +47,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	var prompt, formatStr, sessionID, model string
 	maxTurns := 0
 	retries := 2
+	plan, approve := false, false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -58,6 +66,10 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		case a == "--max-turns" && i+1 < len(args):
 			fmt.Sscanf(args[i+1], "%d", &maxTurns)
 			i++
+		case a == "--plan":
+			plan = true
+		case a == "--approve":
+			approve = true
 		case a == "--retries" && i+1 < len(args):
 			fmt.Sscanf(args[i+1], "%d", &retries)
 			i++
@@ -85,12 +97,15 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	}
 	resp, err := HeadlessRun(context.Background(), HeadlessRequest{
 		Prompt: prompt, Model: model, MaxTurns: maxTurns, Retries: retries,
-		SessionID: sessionID, Sink: w,
+		SessionID: sessionID, Plan: plan, Approve: approve, Sink: w,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		_, _ = w.Result(wfheadless.StopReasonError, wfheadless.Usage{})
 		return wfheadless.ExitCode(wfheadless.StopReasonError)
+	}
+	if resp.PlanApproved != nil {
+		w.SetPlanApproved(*resp.PlanApproved)
 	}
 	res, _ := w.Result(wfheadless.StopReasonFromExit(resp.Exit), resp.Usage)
 	return res.ExitCode

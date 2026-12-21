@@ -31,6 +31,7 @@ const (
 	StopReasonError          StopReason = "error"
 	StopReasonBudgetExceeded StopReason = "budget_exceeded"
 	StopReasonMaxTurns       StopReason = "max_turns"
+	StopReasonPlanAwaiting   StopReason = "plan_awaiting_approval"
 )
 
 // Usage is the terminal token accounting.
@@ -49,6 +50,9 @@ type RunResult struct {
 	ExitCode   int        `json:"exit_code"`
 	Text       string     `json:"text"`
 	Usage      Usage      `json:"usage"`
+	// PlanApproved is present only for plan runs: false means the run stopped
+	// at the approval gate.
+	PlanApproved *bool `json:"plan_approved,omitempty"`
 }
 
 // ParseOutputFormat accepts exactly plain/json/stream-json.
@@ -59,6 +63,15 @@ func ParseOutputFormat(s string) (OutputFormat, error) {
 	default:
 		return "", &wfcore.WFError{Code: wfcore.WF8001, Op: "unknown_output_format",
 			Msg: fmt.Sprintf("unknown output format %q", s), Hint: "plain | json | stream-json"}
+	}
+}
+
+// StopReasons lists every protocol stop reason, so tests can prove the exit
+// code table is exhaustive.
+func StopReasons() []StopReason {
+	return []StopReason{
+		StopReasonStop, StopReasonError, StopReasonBudgetExceeded,
+		StopReasonMaxTurns, StopReasonPlanAwaiting, StopReasonInterrupted,
 	}
 }
 
@@ -73,6 +86,10 @@ func ExitCode(r StopReason) int {
 		return 2
 	case StopReasonMaxTurns:
 		return 3
+	case StopReasonPlanAwaiting:
+		// A submitted-but-unapproved plan is a successful, well-defined stop:
+		// the harness did what it was asked and is waiting for a human.
+		return 0
 	case StopReasonInterrupted:
 		return 130
 	default:
@@ -91,6 +108,8 @@ func StopReasonFromExit(k wfcore.ExitKind) StopReason {
 		return StopReasonMaxTurns
 	case wfcore.ExitBudgetExceeded:
 		return StopReasonBudgetExceeded
+	case wfcore.ExitPlanAwaitingApproval:
+		return StopReasonPlanAwaiting
 	case wfcore.ExitError, wfcore.ExitPausedByGuard, "":
 		return StopReasonError
 	default:
@@ -100,17 +119,21 @@ func StopReasonFromExit(k wfcore.ExitKind) StopReason {
 
 // Writer serializes one run's event stream according to OutputFormat.
 type Writer struct {
-	format    OutputFormat
-	w         io.Writer
-	seq       int
-	text      strings.Builder
-	sessionID string
+	format       OutputFormat
+	w            io.Writer
+	seq          int
+	text         strings.Builder
+	sessionID    string
+	planApproved *bool
 }
 
 // NewWriter creates a format writer.
 func NewWriter(format OutputFormat, w io.Writer, sessionID string) *Writer {
 	return &Writer{format: format, w: w, sessionID: sessionID}
 }
+
+// SetPlanApproved records the plan gate outcome for the terminal RunResult.
+func (w *Writer) SetPlanApproved(v bool) { w.planApproved = &v }
 
 // OnAgent implements wfcore.EventSink.
 func (w *Writer) OnAgent(_ context.Context, ev wfcore.AgentEvent) error {
@@ -143,6 +166,7 @@ func (w *Writer) Result(reason StopReason, usage Usage) (RunResult, error) {
 	r := RunResult{
 		Schema: wfcore.EventSchema, SessionID: w.sessionID, StopReason: reason,
 		ExitCode: ExitCode(reason), Text: w.text.String(), Usage: usage,
+		PlanApproved: w.planApproved,
 	}
 	switch w.format {
 	case FormatPlain:
@@ -160,6 +184,9 @@ func (w *Writer) Result(reason StopReason, usage Usage) (RunResult, error) {
 			"schema": wfcore.EventSchema, "seq": w.seq, "type": "run_result",
 			"stop_reason": r.StopReason, "exit_code": r.ExitCode,
 			"session_id": r.SessionID, "usage": r.Usage,
+		}
+		if r.PlanApproved != nil {
+			m["plan_approved"] = *r.PlanApproved
 		}
 		b, err := json.Marshal(m)
 		if err != nil {

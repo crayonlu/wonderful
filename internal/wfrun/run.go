@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfask"
@@ -14,6 +15,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
+	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
 )
 
@@ -22,6 +24,10 @@ const Preset = "headless"
 
 // DefaultSystemPrompt is the minimal system prompt until 0205 owns assembly.
 const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use the provided tools when they help. Answer concisely."
+
+// PlanSystemPrompt is appended for --plan runs: plan mode is enforced by the
+// write guard, this only tells the model how to make progress.
+const PlanSystemPrompt = " You are in plan mode: only read-only tools run. Write the plan to plan.md, then call exit_plan_mode."
 
 // Run implements the headless runner seam.
 func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
@@ -42,7 +48,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		os.Setenv("WF_SESSION_ID", req.SessionID)
 	}
 
-	g, err := wfcore.NewResolvedGraph(&wfcore.EnabledPlugins{Preset: Preset})
+	g, err := wfcore.NewResolvedGraph(enabledPlugins())
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
@@ -75,14 +81,33 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		}
 	}
 
+	var gate *wfplan.Gate
+	if req.Plan {
+		gate, err = planGate(running)
+		if err != nil {
+			return wfcli.HeadlessResponse{}, err
+		}
+		if err := gate.Enter(req.Prompt); err != nil {
+			return wfcli.HeadlessResponse{}, err
+		}
+		if err := seedPlanFile(gate.PlanFile(), req.Prompt); err != nil {
+			return wfcli.HeadlessResponse{}, err
+		}
+		gate.SetAutoApprove(req.Approve)
+	}
+
 	conv := wfdurable.RootConversationID
 	if _, err := sess.AppendUser(ctx, conv, req.Prompt); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
+	system := DefaultSystemPrompt
+	if req.Plan {
+		system += PlanSystemPrompt
+	}
 	out, err := engine.RunTurn(ctx, &wfcore.TurnCtx{
 		SessionID: req.SessionID,
 		Chain:     "run",
-		System:    []byte(DefaultSystemPrompt),
+		System:    []byte(system),
 		Model:     model,
 		MaxTurns:  req.MaxTurns,
 		Retries:   req.Retries,
@@ -91,7 +116,36 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
-	return wfcli.HeadlessResponse{Exit: out.Reason.Kind, Usage: toHeadless(out.Usage)}, nil
+	resp := wfcli.HeadlessResponse{Exit: out.Reason.Kind, Usage: toHeadless(out.Usage)}
+	if req.Plan {
+		approved := gate.State() == wfplan.PlanApproved
+		resp.PlanApproved = &approved
+	}
+	return resp, nil
+}
+
+// planGate returns the gate from the graph.
+func planGate(running *wfcore.Running) (*wfplan.Gate, error) {
+	cx := running.Ctx(wfplan.PluginID)
+	if cx == nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF1005, Op: "plugin_unavailable",
+			Msg: string(wfplan.PluginID) + " is not in the resolved graph", Hint: "enable tool.todo for --plan"}
+	}
+	g, ok := wfcore.Get[*wfplan.Gate](cx)
+	if !ok {
+		return nil, &wfcore.WFError{Code: wfcore.WF1005, Op: "service_missing",
+			Msg: "tool.todo did not provide its plan gate"}
+	}
+	return g, nil
+}
+
+// seedPlanFile creates the plan artifact the gate validates.
+func seedPlanFile(path, goal string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	body := "# Plan\n\nStatus: planning\nGoal: " + goal + "\n\n## Steps\n\n- [ ] ...\n\n## Files to change\n\n## Risks\n\n## Open questions\n"
+	return os.WriteFile(path, []byte(body), 0o644)
 }
 
 func service[T any](running *wfcore.Running, id wfcore.PluginID) (T, error) {
@@ -107,6 +161,25 @@ func service[T any](running *wfcore.Running, id wfcore.PluginID) (T, error) {
 			Msg: string(id) + " did not provide its service"}
 	}
 	return v, nil
+}
+
+// enabledPlugins honours [plugins] in WF_CONFIG, defaulting to the headless
+// preset so a provider-only config still runs.
+func enabledPlugins() *wfcore.EnabledPlugins {
+	ep := &wfcore.EnabledPlugins{Preset: Preset}
+	path := os.Getenv("WF_CONFIG")
+	if path == "" {
+		return ep
+	}
+	loaded, err := wfcli.LoadEnabledPlugins(path)
+	if err != nil {
+		return ep
+	}
+	if loaded.Preset != "" {
+		return loaded
+	}
+	loaded.Preset = Preset
+	return loaded
 }
 
 // resolveModel picks the model from the flag, then the provider config.

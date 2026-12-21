@@ -7,8 +7,8 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P1 |
-| 状态 | in-progress |
-| SOTA level | SOTA-design (AC-305-03 binary headless backfill: BF-0305-HEADLESS) |
+| 状态 | done |
+| SOTA level | SOTA-verified (AC-305-01..07 全绿，含真实二进制 plan 门禁) |
 | depends-on | #0301 |
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D2` |
@@ -110,11 +110,18 @@ L1 状态机全迁移表 + 非法迁移；L2 conformance 断言“plan 未批准
 |---|---|---|---|
 | AC-305-01 | plan 状态机 `Off→Planning→AwaitingApproval→Approved/Rejected→Planning/Off`，非法迁移返回 `WF3601` | `TestPlanStateMachineTransitions`、`TestPlanRejectRevise` | ✅ |
 | AC-305-02 | plan 未批准时写工具被 Guard 拦 `WF3602`，只读工具放行 | `TestPlanGuardInstalledOnRegistry` | ✅ |
-| AC-305-03 | headless 无 `--approve` 结束于 `plan_awaiting_approval`，`plan_approved=false`，不写工作区 | `test_binary_run_plan_headless_requires_approve` | ⬜ |
+| AC-305-03 | headless 无 `--approve` 结束于 `plan_awaiting_approval`，`plan_approved=false`，不写工作区 | `TestRunPlanAwaitingApproval`、`TestBinaryRunPlanAwaitingApproval`、`TestRunPlanApproved`、`TestBinaryRunPlanApproved` | ✅ |
 | AC-305-04 | `exit_plan_mode` 读磁盘 `plan.md` 且校验以 `#` 开头，无效返回 `WF3603` | `TestPlanFileValidationAndExitTool` | ✅ |
 | AC-305-05 | todo 支持整表替换与按 id 合并，重复 id 返回 `WF3501`，`in_progress` 多项给 warning | `TestTodoMergeReplaceDuplicateAndWarning` | ✅ |
 | AC-305-06 | replay 恢复 todo 与 plan 状态，任意历史无“跳过审批直达 approved” | `TestReplayRestoresTodoAndPlanState`、`TestProptestPlanGateNeverReachesApprovedWithoutSubmitAndApprove` | ✅ |
 | AC-305-07 | plan/todo 状态以 wf.plan / wf.todo document 持久化，重开可恢复 | `TestDurableGatePersistsTransitions`、`TestDurableTodosPersist` | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. `wf run --plan` 在启动时把 Gate 置为 `Planning` 并 seed `plan.md`；`--approve` 打开 `SetAutoApprove`，替代原先的 `WF_PLAN_APPROVE` 环境变量。
+2. **plan.md 是 plan 模式唯一可写的目标**：`CheckTool` 对 `write`/`edit` 的目标路径与 `plan.md` 相同时放行，其余写工具仍返回 `WF3602`。否则模型无法把方案写进被审批的文件。
+3. 未获批的提交是**终结性的**：`exit_plan_mode` 返回 `WF3604` 错误结果并带 `StopTurn=plan_awaiting_approval`，引擎在工具结果落盘后按该原因结束 turn；退出码为 0，`run_result.plan_approved=false`。
+4. `wf run` 现在遵循配置里的 `[plugins]`（preset/enable/disable），缺省仍是 `headless` preset。
 
 ## 8. 为什么这是 SOTA
 

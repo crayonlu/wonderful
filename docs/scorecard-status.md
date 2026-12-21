@@ -74,8 +74,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless` and 0306 `tool.ask` are complete, including the real binary path; 0305
-  AC-03 (`wf run --plan --approve`) is the remaining headless gap (BF-0305-HEADLESS).
+- 0701 `interop.headless`, 0306 `tool.ask` and 0305 `tool.todo` are complete, including the real
+  binary path and the plan approval gate; the next headless gaps are 0202 compaction and 0503 rewind.
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
   gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.
