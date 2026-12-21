@@ -9,8 +9,10 @@ import (
 
 	_ "github.com/crayonlu/wonderful/internal/plugins/all"
 	"github.com/crayonlu/wonderful/internal/wfcli"
+	"github.com/crayonlu/wonderful/internal/wfrun"
 )
 
 func main() {
+	wfcli.HeadlessRun = wfrun.Run
 	os.Exit(wfcli.Run(os.Args[1:], os.Stdout, os.Stderr))
 }

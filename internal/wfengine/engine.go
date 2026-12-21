@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"sync"
 	"time"
 
@@ -108,6 +107,9 @@ type Engine struct {
 	events    EventSink
 	agentSink wfcore.EventSink
 	cfg       Config
+	// ctx is retained so provider/registry can be resolved after the whole
+	// graph has initialised; optional dependencies are not ordered edges.
+	ctx *wfcore.PluginCtx
 
 	mu   sync.Mutex
 	runs map[wfcore.ChainID]*runState
@@ -154,18 +156,35 @@ func (e *Engine) Meta() wfcore.PluginMeta {
 
 // Init takes an injected Provider if the graph has one; options remain for tests.
 func (e *Engine) Init(cx *wfcore.PluginCtx) error {
+	e.ctx = cx
+	e.resolve()
+	wfcore.Provide[wfcore.TurnEngine](cx, e)
+	return nil
+}
+
+// resolve binds services that are published later than this plugin. The graph
+// orders optional dependencies after their dependents, so a provider or tool
+// registry may not exist yet at Init time.
+func (e *Engine) resolve() {
+	if e.ctx == nil {
+		return
+	}
 	if e.provider == nil {
-		if p, ok := wfcore.Get[wfcore.Provider](cx); ok {
+		if p, ok := wfcore.Get[wfcore.Provider](e.ctx); ok {
 			e.provider = p
 		}
 	}
 	if e.registry == nil {
-		if r, ok := wfcore.Get[wfcore.ToolRegistry](cx); ok {
+		if r, ok := wfcore.Get[wfcore.ToolRegistry](e.ctx); ok {
 			e.registry = r
 		}
 	}
-	return nil
 }
+
+// SetAgentSink attaches the agent-event sink (stream-json / UI consumers). It is
+// set by the headless runner after the graph is instantiated, because the sink
+// belongs to the invocation, not to the plugin.
+func (e *Engine) SetAgentSink(s wfcore.EventSink) { e.agentSink = s }
 
 func (e *Engine) Shutdown() {}
 
@@ -215,221 +234,6 @@ func (e *Engine) emit(ev Event) {
 }
 
 // RunTurn executes the outer follow-up loop and inner steering loop.
-func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
-	if cx == nil {
-		return nil, fmt.Errorf("engine: nil TurnCtx")
-	}
-	if e.provider == nil {
-		return nil, fmt.Errorf("engine: no Provider configured")
-	}
-	chain := cx.Chain
-	if chain == "" {
-		chain = "default"
-	}
-	r := e.runFor(chain)
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	r.mu.Lock()
-	if r.running {
-		r.mu.Unlock()
-		return nil, &wfcore.WFError{Code: wfcore.WF9005, Op: "chain_already_running",
-			Msg: "chain " + string(chain) + " already has a running turn"}
-	}
-	r.running = true
-	r.cancel = cancel
-	r.interrupted = false
-	r.cause = wfcore.Cause{}
-	r.guard = map[string]int{}
-	r.mu.Unlock()
-	defer func() {
-		r.mu.Lock()
-		r.running = false
-		r.cancel = nil
-		r.mu.Unlock()
-	}()
-
-	if cx.Live != nil {
-		cx.Live.RunStarted()
-	}
-	msgs := cloneMessages(cx.Messages)
-	gen := message.Generation(1)
-	if cx.Log != nil {
-		if err := cx.Log.Recover(); err != nil {
-			return nil, err
-		}
-		derived, err := cx.Log.Messages()
-		if err != nil {
-			return nil, err
-		}
-		msgs = derived
-		if g := cx.Log.NextGeneration(); g > 0 {
-			gen = g
-		}
-	}
-	endRecorded := false
-	recordEnd := func(reason wfcore.ExitReason) {
-		if cx.Log == nil || endRecorded {
-			return
-		}
-		_ = cx.Log.RecordTurnEnd(gen, reason)
-		if cx.Live != nil {
-			cx.Live.TurnEnded(gen, reason)
-		}
-		endRecorded = true
-	}
-	maxTurns := cx.MaxTurns
-	if maxTurns <= 0 {
-		maxTurns = 100
-	}
-
-	for turnNo := 0; ; turnNo++ {
-		if turnNo >= maxTurns {
-			return exit(chain, gen, wfcore.ExitMaxTurns), nil
-		}
-		endRecorded = false
-		r.transition(StateTurnStart)
-		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})
-		step := 0
-		follow := false
-		for {
-			step++
-			r.transition(StateRequest)
-			e.emit(Event{Type: EventStepStarted, Chain: chain, Generation: gen, Step: step})
-			assistant, calls, err := e.request(runCtx, cx, msgs, gen)
-			if err != nil {
-				if r.wasInterrupted() {
-					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
-						Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
-					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
-					return exit(chain, gen, wfcore.ExitInterrupted), nil
-				}
-				return nil, err
-			}
-			if cx.Log != nil {
-				if err := cx.Log.RecordAssistant(gen, assistant, calls); err != nil {
-					return nil, err
-				}
-			}
-			msgs = append(msgs, assistant)
-			for _, c := range calls {
-				msgs = append(msgs, c)
-			}
-			if len(calls) == 0 {
-				r.transition(StateTurnEnd)
-				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
-					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
-				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitStop})
-				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
-					r.transition(StateFollowUp)
-					msgs = append(msgs, setGeneration(fups, gen)...)
-					gen++
-					follow = true
-					break
-				}
-				r.transition(StateIdle)
-				return exit(chain, gen, wfcore.ExitStop), nil
-			}
-
-			r.transition(StateToolBatch)
-			results, interrupted := e.runTools(runCtx, cx, gen, calls)
-			r.transition(StateTurnEnd)
-			if cx.Log != nil {
-				trs := make([]message.ItemToolResult, 0, len(results))
-				for _, m := range results {
-					if tr, ok := m.(message.ItemToolResult); ok {
-						trs = append(trs, tr)
-					}
-				}
-				if err := cx.Log.RecordToolResults(gen, trs); err != nil {
-					return nil, err
-				}
-			}
-			msgs = append(msgs, results...)
-			if interrupted {
-				r.transition(StateInterrupted)
-				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
-					Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
-				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
-				return exit(chain, gen, wfcore.ExitInterrupted), nil
-			}
-			if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
-				r.transition(StatePaused)
-				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
-				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
-				recordEnd(*reason)
-				return exit(chain, gen, reason.Kind), nil
-			} else if reminder != nil {
-				msgs = append(msgs, reminder)
-				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: wfcore.ExitReason{Kind: wfcore.ExitError, Code: wfcore.WF9001}})
-			}
-
-			// Steer is injected exactly after the tool batch and before the next request.
-			if st := r.takeSteer(e.cfg.SteerMode); len(st) > 0 {
-				msgs = append(msgs, setGeneration(st, gen)...)
-			}
-		}
-		if !follow {
-			break
-		}
-	}
-	return exit(chain, gen, wfcore.ExitStop), nil
-}
-
-func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind) *wfcore.TurnOutcome {
-	return &wfcore.TurnOutcome{Chain: chain, Generation: gen, Reason: wfcore.ExitReason{Kind: kind}}
-}
-
-// request calls the Provider once and aggregates the assistant/tool stream.
-func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message, gen message.Generation) (message.ItemAssistant, []message.ItemToolCall, error) {
-	stream, err := e.provider.Stream(ctx, &wfcore.Request{
-		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: 0,
-		ReasoningEffort: cx.Effort,
-	})
-	if err != nil {
-		return message.ItemAssistant{}, nil, err
-	}
-	if cx.Live != nil {
-		cx.Live.GenerationStarted(gen)
-	}
-	var text, reasoning string
-	var calls []message.ItemToolCall
-	var finish message.StopReason
-	for {
-		d, ok, err := stream.Next()
-		if err != nil {
-			return message.ItemAssistant{}, nil, err
-		}
-		if !ok {
-			break
-		}
-		text += d.Text
-		reasoning += d.Reasoning
-		if cx.Live != nil && d.Text != "" {
-			cx.Live.AssistantDelta(gen, text)
-		}
-		if d.ToolCall != nil {
-			tc := *d.ToolCall
-			tc.Gen = gen
-			calls = append(calls, tc)
-		}
-		if d.FinishReason != "" {
-			finish = d.FinishReason
-		}
-	}
-	asst := message.ItemAssistant{Content: []message.AssistantBlock{}, Stop: finish, Gen: gen}
-	if text != "" {
-		asst.Content = append(asst.Content, message.AssistantBlock{Type: "text", Text: text})
-	}
-	if reasoning != "" {
-		asst.Content = append(asst.Content, message.AssistantBlock{Type: "reasoning", Text: reasoning})
-	}
-	if cx.Live != nil {
-		cx.Live.AssistantCommitted(gen, text)
-	}
-	return asst, calls, nil
-}
-
-// runTools executes all calls concurrently but returns results in call order.
 func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool) {
 	if cx != nil && cx.Live != nil {
 		for _, c := range calls {
@@ -503,10 +307,10 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 	return out, interrupted
 }
 
-func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []message.Message, gen message.Generation) (*wfcore.ExitReason, *message.ItemUser) {
+func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []message.Message, gen message.Generation) (*wfcore.ExitReason, message.Message) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var reminder *message.ItemUser
+	var reminder message.Message
 	for i, it := range results {
 		tr, ok := it.(message.ItemToolResult)
 		if !ok || !tr.IsError {
@@ -515,7 +319,7 @@ func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []mess
 		key := signature(calls[i], tr)
 		r.guard[key]++
 		if r.guard[key] == e.cfg.LoopGuardThreshold {
-			reminder = &message.ItemUser{ID: "guard", Gen: gen, Content: []message.Content{{Type: "text", Text: "A tool keeps failing with the same error. Change approach."}}}
+			reminder = message.ItemUser{ID: "guard", Gen: gen, Content: []message.Content{{Type: "text", Text: "A tool keeps failing with the same error. Change approach."}}}
 		}
 		if r.guard[key] >= 2*e.cfg.LoopGuardThreshold {
 			return &wfcore.ExitReason{Kind: wfcore.ExitPausedByGuard, Code: wfcore.WF9002}, nil

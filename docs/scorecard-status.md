@@ -30,10 +30,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 1 | 1 | 3 | BF-0701-BINARY (D1.1 e2e), 0202 (D1.3/1.4), 0503 (D1.5) |
+| D1 context correctness | 1 | 1 | 3 | BF-D1.1 (byte-level), 0202 (D1.3/1.4), 0503 (D1.5) |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 4 | 0 | 1 | 0202 (D3.4) |
-| D4 reliability | 1 | 2 | 1 | BF-0701-BINARY (D4.2 e2e), 0202 (D4.3) |
+| D4 reliability | 1 | 2 | 1 | BF-D4.2 (SIGKILL e2e), 0202 (D4.3) |
 | D5 performance | 2 | 1 | 2 | 0201/1002 (D5.3), 0102/0105/1002 (D5.4) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
@@ -49,7 +49,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.2 shell/jobs | `tests/wfshell`: auto-background, process-group kill, WaitDelay, timeout, head/tail spill, job table; |
 | D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; `tests/wfweb`: `TestWebFetchOutputIsShapedAndSpilled` |
 | D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
-| D8.1 headless formats | `tests/wfheadless` + `tests/wfcli`: three formats, dense `seq`, terminal `run_result`; `wf run` returns the mapped exit code |
+| D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
@@ -63,8 +63,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | Criterion | What is missing |
 |---|---|
 | D4.1 retry classification | goai does retry; our provider maps quota/5xx and tests them, but no jitter/latency budget assertion yet |
-| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently and SQLite reopens with identical context; process-kill e2e needs `wf run` wired to a provider (BF-0701-BINARY) |
-| D1.1 replay equals sent | each provider request equals the committed context in the engine test; byte-for-byte wire replay against a fake provider needs BF-0701-BINARY |
+| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently, SQLite reopens with identical context, and `wf run` is now killable as a real process; the SIGKILL-at-boundary case is still missing (BF-D4.2) |
+| D1.1 replay equals sent | `TestReplayEqualsRecordedRequest`: the recorded request body matches the reopened durable context (role/text/tool signatures), end to end through the real binary graph. Byte-level equality is goai's serialization (BF-D1.1) |
 | D5.5 8-way subagent concurrency | `benchmarks/results/2026-12-21-subagent.json`: per-subagent ~2.5µs→~2.0µs at 8 concurrent; p95 ratio not sampled yet |
 | D6.5 supply chain | compile-time registry + no dynamic loading; the audited built-in set still has only `core.registry` + `provider.goai` |
 
@@ -74,9 +74,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless`: AC-01..06 are green in-process; **AC-07 (real binary + non-zero usage)**
-  needs `wf run` wired to the provider graph (BF-0701-BINARY). 0305 AC-03 and 0306 AC-08 ride on
-  the same gap.
+- 0701 `interop.headless` and 0306 `tool.ask` are complete, including the real binary path; 0305
+  AC-03 (`wf run --plan --approve`) is the remaining headless gap (BF-0305-HEADLESS).
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
   gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.

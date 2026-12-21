@@ -7,8 +7,8 @@
 | 插件类型 (PluginKind) | Tool |
 | 里程碑 | M3 |
 | 优先级 | P2 |
-| 状态 | in-progress |
-| SOTA level | SOTA-design (AC-306-08 binary non-TTY backfill: BF-0306-BINARY) |
+| 状态 | done |
+| SOTA level | SOTA-verified (AC-306-01..08 全绿，含真实二进制非 TTY) |
 | depends-on | #0301, #0104 |
 | blocks | — |
 | labels | `area:tools`, `type:plugin`, `D8` |
@@ -122,7 +122,7 @@ L1 入参校验与四种 headless 策略；L2 conformance 断言 `RequiresUserIn
 | AC-306-05 | 答案结构化 `{id, selected, custom?}`，单选 `custom` 覆盖 `selected` | `TestStructuredAnswerAndEvents` | ✅ |
 | AC-306-06 | `QuestionAsked`/`QuestionAnswered` 事件成对发出并进入 transcript 可 replay | `TestReplayRestoresQAAndOutcome`、`TestProptestAskTranscriptReplay` | ✅ |
 | AC-306-07 | ask 的 questions/outcome 以 wf.ask document 持久化 | `TestDurableAskRecordsOutcome`、`TestDurableAskHeadlessNoResponse` | ✅ |
-| AC-306-08 | 真实二进制非 TTY 下 `wf run` 触发 ask 时事件成对且进程不挂起 | `TestBinaryNonTTYAskNeverBlocks`（依赖 `wf run` 接真实 provider：BF-0306-BINARY） | ⬜ |
+| AC-306-08 | 真实二进制非 TTY 下 `wf run` 触发 ask 时事件成对且进程不挂起 | `TestBinaryAskNonTTYDoesNotBlock`、`TestAskUnderHeadlessRun` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

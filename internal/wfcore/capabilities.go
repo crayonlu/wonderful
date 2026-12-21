@@ -58,6 +58,8 @@ type TurnCtx struct {
 	Model     string
 	Effort    string
 	MaxTurns  int
+	// Retries is the provider retry budget for this turn (0 = no retries).
+	Retries int
 	// Log is the durable transcript. When set, the engine reads messages from
 	// it and commits every assistant message, tool result and turn end before
 	// it continues, so a crash can always resume from committed state.
@@ -93,6 +95,8 @@ type TurnOutcome struct {
 	Chain      ChainID
 	Reason     ExitReason
 	Generation message.Generation
+	// Usage is the accumulated provider usage for the turn (all requests).
+	Usage Usage
 }
 
 // Provider is one model wire adapter.

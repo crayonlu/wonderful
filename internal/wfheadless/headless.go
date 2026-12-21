@@ -37,6 +37,7 @@ const (
 type Usage struct {
 	InputTokens  int `json:"input_tokens"`
 	OutputTokens int `json:"output_tokens"`
+	TotalTokens  int `json:"total_tokens,omitempty"`
 	CachedTokens int `json:"cached_tokens,omitempty"`
 }
 

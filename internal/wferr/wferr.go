@@ -118,6 +118,7 @@ const (
 
 	WF8001 WFCode = "WF8001" // interop: unknown output format
 	WF8002 WFCode = "WF8002" // interop: event serialization failed
+	WF8003 WFCode = "WF8003" // interop: missing prompt / bad invocation
 )
 
 // WFError is a typed, actionable error with a stable code.

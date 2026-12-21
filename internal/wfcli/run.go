@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
@@ -12,10 +13,12 @@ import (
 
 // HeadlessRequest is one `wf run` invocation handed to the injected runner.
 type HeadlessRequest struct {
-	Prompt   string
-	Model    string
-	MaxTurns int
-	Sink     wfcore.EventSink
+	Prompt    string
+	Model     string
+	MaxTurns  int
+	Retries   int
+	SessionID string
+	Sink      wfcore.EventSink
 }
 
 // HeadlessResponse is the runner's terminal outcome.
@@ -28,9 +31,15 @@ type HeadlessResponse struct {
 // A nil value makes `wf run` emit an error result.
 var HeadlessRun func(ctx context.Context, req HeadlessRequest) (HeadlessResponse, error)
 
+// newSessionID labels a run that did not pass --session-id.
+func newSessionID() string {
+	return fmt.Sprintf("sess-%d", time.Now().UTC().UnixNano())
+}
+
 func runRun(args []string, stdout, stderr io.Writer) int {
 	var prompt, formatStr, sessionID, model string
 	maxTurns := 0
+	retries := 2
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -49,6 +58,9 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		case a == "--max-turns" && i+1 < len(args):
 			fmt.Sscanf(args[i+1], "%d", &maxTurns)
 			i++
+		case a == "--retries" && i+1 < len(args):
+			fmt.Sscanf(args[i+1], "%d", &retries)
+			i++
 		case strings.HasPrefix(a, "--prompt="):
 			prompt = strings.TrimPrefix(a, "--prompt=")
 		case strings.HasPrefix(a, "--output-format="):
@@ -63,13 +75,17 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	if sessionID == "" {
+		sessionID = newSessionID()
+	}
 	w := wfheadless.NewWriter(format, stdout, sessionID)
 	if HeadlessRun == nil {
 		_, _ = w.Result(wfheadless.StopReasonError, wfheadless.Usage{})
 		return wfheadless.ExitCode(wfheadless.StopReasonError)
 	}
 	resp, err := HeadlessRun(context.Background(), HeadlessRequest{
-		Prompt: prompt, Model: model, MaxTurns: maxTurns, Sink: w,
+		Prompt: prompt, Model: model, MaxTurns: maxTurns, Retries: retries,
+		SessionID: sessionID, Sink: w,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)

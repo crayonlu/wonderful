@@ -1,0 +1,258 @@
+package wfengine
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
+)
+
+func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
+	if cx == nil {
+		return nil, fmt.Errorf("engine: nil TurnCtx")
+	}
+	e.resolve()
+	if e.provider == nil {
+		return nil, fmt.Errorf("engine: no Provider configured")
+	}
+	chain := cx.Chain
+	if chain == "" {
+		chain = "default"
+	}
+	r := e.runFor(chain)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	r.mu.Lock()
+	if r.running {
+		r.mu.Unlock()
+		return nil, &wfcore.WFError{Code: wfcore.WF9005, Op: "chain_already_running",
+			Msg: "chain " + string(chain) + " already has a running turn"}
+	}
+	r.running = true
+	r.cancel = cancel
+	r.interrupted = false
+	r.cause = wfcore.Cause{}
+	r.guard = map[string]int{}
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.running = false
+		r.cancel = nil
+		r.mu.Unlock()
+	}()
+
+	if cx.Live != nil {
+		cx.Live.RunStarted()
+	}
+	msgs := cloneMessages(cx.Messages)
+	gen := message.Generation(1)
+	if cx.Log != nil {
+		if err := cx.Log.Recover(); err != nil {
+			return nil, err
+		}
+		derived, err := cx.Log.Messages()
+		if err != nil {
+			return nil, err
+		}
+		msgs = derived
+		if g := cx.Log.NextGeneration(); g > 0 {
+			gen = g
+		}
+	}
+	endRecorded := false
+	recordEnd := func(reason wfcore.ExitReason) {
+		if cx.Log == nil || endRecorded {
+			return
+		}
+		_ = cx.Log.RecordTurnEnd(gen, reason)
+		if cx.Live != nil {
+			cx.Live.TurnEnded(gen, reason)
+		}
+		endRecorded = true
+	}
+	maxTurns := cx.MaxTurns
+	if maxTurns <= 0 {
+		maxTurns = 100
+	}
+	var usage wfcore.Usage
+
+	steps := 0
+	for turnNo := 0; ; turnNo++ {
+		if turnNo >= maxTurns {
+			return exit(chain, gen, wfcore.ExitMaxTurns, usage), nil
+		}
+		endRecorded = false
+		r.transition(StateTurnStart)
+		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})
+		step := 0
+		follow := false
+		for {
+			step++
+			steps++
+			if steps > maxTurns {
+				r.transition(StateTurnEnd)
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+					Reason: wfcore.ExitReason{Kind: wfcore.ExitMaxTurns}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitMaxTurns})
+				return exit(chain, gen, wfcore.ExitMaxTurns, usage), nil
+			}
+			r.transition(StateRequest)
+			e.emit(Event{Type: EventStepStarted, Chain: chain, Generation: gen, Step: step})
+			assistant, calls, reqUsage, err := e.request(runCtx, cx, msgs, gen)
+			usage = addUsage(usage, reqUsage)
+			if err != nil {
+				if r.wasInterrupted() {
+					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+						Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
+					return exit(chain, gen, wfcore.ExitInterrupted, usage), nil
+				}
+				return nil, err
+			}
+			if cx.Log != nil {
+				if err := cx.Log.RecordAssistant(gen, assistant, calls); err != nil {
+					return nil, err
+				}
+			}
+			msgs = append(msgs, assistant)
+			for _, c := range calls {
+				msgs = append(msgs, c)
+			}
+			if len(calls) == 0 {
+				r.transition(StateTurnEnd)
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitStop})
+				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
+					r.transition(StateFollowUp)
+					msgs = append(msgs, setGeneration(fups, gen)...)
+					gen++
+					follow = true
+					break
+				}
+				r.transition(StateIdle)
+				return exit(chain, gen, wfcore.ExitStop, usage), nil
+			}
+
+			r.transition(StateToolBatch)
+			results, interrupted := e.runTools(runCtx, cx, gen, calls)
+			r.transition(StateTurnEnd)
+			if cx.Log != nil {
+				trs := make([]message.ItemToolResult, 0, len(results))
+				for _, m := range results {
+					if tr, ok := m.(message.ItemToolResult); ok {
+						trs = append(trs, tr)
+					}
+				}
+				if err := cx.Log.RecordToolResults(gen, trs); err != nil {
+					return nil, err
+				}
+			}
+			msgs = append(msgs, results...)
+			if interrupted {
+				r.transition(StateInterrupted)
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+					Reason: wfcore.ExitReason{Kind: wfcore.ExitInterrupted}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
+				return exit(chain, gen, wfcore.ExitInterrupted, usage), nil
+			}
+			if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
+				r.transition(StatePaused)
+				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
+				recordEnd(*reason)
+				return exit(chain, gen, reason.Kind, usage), nil
+			} else if reminder != nil {
+				msgs = append(msgs, reminder)
+				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: wfcore.ExitReason{Kind: wfcore.ExitError, Code: wfcore.WF9001}})
+			}
+
+			// Steer is injected exactly after the tool batch and before the next request.
+			if st := r.takeSteer(e.cfg.SteerMode); len(st) > 0 {
+				msgs = append(msgs, setGeneration(st, gen)...)
+			}
+		}
+		if !follow {
+			break
+		}
+	}
+	return exit(chain, gen, wfcore.ExitStop, usage), nil
+}
+
+func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind, usage wfcore.Usage) *wfcore.TurnOutcome {
+	return &wfcore.TurnOutcome{Chain: chain, Generation: gen, Reason: wfcore.ExitReason{Kind: kind}, Usage: usage}
+}
+
+// request calls the Provider once and aggregates the assistant/tool stream.
+func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message, gen message.Generation) (message.ItemAssistant, []message.ItemToolCall, wfcore.Usage, error) {
+	stream, err := e.provider.Stream(ctx, &wfcore.Request{
+		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: cx.Retries,
+		ReasoningEffort: cx.Effort,
+	})
+	if err != nil {
+		return message.ItemAssistant{}, nil, wfcore.Usage{}, err
+	}
+	if cx.Live != nil {
+		cx.Live.GenerationStarted(gen)
+	}
+	var text, reasoning string
+	var calls []message.ItemToolCall
+	var finish message.StopReason
+	var usage wfcore.Usage
+	for {
+		d, ok, err := stream.Next()
+		if err != nil {
+			return message.ItemAssistant{}, nil, usage, err
+		}
+		if !ok {
+			break
+		}
+		if d.Usage != nil {
+			usage = addUsage(usage, *d.Usage)
+		}
+		text += d.Text
+		reasoning += d.Reasoning
+		if d.Text != "" && e.agentSink != nil {
+			// Streaming consumers need every delta; the turn-finished event only
+			// carries the aggregated message.
+			_ = e.agentSink.OnAgent(ctx, wfcore.TextDelta{Gen: gen, Text: d.Text})
+		}
+		if cx.Live != nil && d.Text != "" {
+			cx.Live.AssistantDelta(gen, text)
+		}
+		if d.ToolCall != nil {
+			tc := *d.ToolCall
+			tc.Gen = gen
+			calls = append(calls, tc)
+		}
+		if d.FinishReason != "" {
+			finish = d.FinishReason
+		}
+	}
+	asst := message.ItemAssistant{Content: []message.AssistantBlock{}, Stop: finish, Gen: gen}
+	if text != "" {
+		asst.Content = append(asst.Content, message.AssistantBlock{Type: "text", Text: text})
+	}
+	if reasoning != "" {
+		asst.Content = append(asst.Content, message.AssistantBlock{Type: "reasoning", Text: reasoning})
+	}
+	if cx.Live != nil {
+		cx.Live.AssistantCommitted(gen, text)
+	}
+	return asst, calls, usage, nil
+}
+
+// addUsage sums provider usage across the requests of one turn.
+func addUsage(a, b wfcore.Usage) wfcore.Usage {
+	return wfcore.Usage{
+		InputTokens:      a.InputTokens + b.InputTokens,
+		OutputTokens:     a.OutputTokens + b.OutputTokens,
+		TotalTokens:      a.TotalTokens + b.TotalTokens,
+		ReasoningTokens:  a.ReasoningTokens + b.ReasoningTokens,
+		CacheReadTokens:  a.CacheReadTokens + b.CacheReadTokens,
+		CacheWriteTokens: a.CacheWriteTokens + b.CacheWriteTokens,
+	}
+}
+
+// runTools executes all calls concurrently but returns results in call order.

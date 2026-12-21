@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Wire `wf run` to the real graph; close 0701 and 0306
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfrun, wfcli, wfengine, wfcore, wfask
+- Did: `internal/wfrun` boots the new `headless` preset (engine/provider/session/credentials/tools),
+  appends the prompt to the durable conversation, runs one turn and maps the outcome. Added
+  `TurnOutcome.Usage` (summed per request), `TurnCtx.Retries`, `--retries`, `WF8003`, session-id
+  propagation, and a text-delta agent-event path. Engine fixes the testkit exposed: `MaxTurns` now
+  bounds total requests (tool loops stopped only by the guard before), guard reminders are values
+  (a pointer broke the next request with WF2003), and the engine resolves provider/registry after
+  the whole graph initialises (optional deps are not ordered edges).
+- Verified: `go test -race ./...` 304 green (15 in `tests/wfrun`, 5 of them real-binary e2e:
+  stop/error/max_turns exit codes, non-zero usage, ask non-TTY event pair). Live qiniu/conatus-free
+  through the built binary: `{"stop_reason":"stop","exit_code":0,"text":"pong","usage":{"total_tokens":76}}`.
+  AC-0701-1..7 and AC-306-01..08 green; BF-0701-BINARY and BF-0306-BINARY closed.
+- Next: 0305 AC-03 (`wf run --plan/--approve`), then 0202 compaction.
+
 ## 2026-12-21 — Grok — Implement 0901 testkit; fault matrix exposed two provider bugs
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wftestkit, internal/wfprovider, tests/wftestkit

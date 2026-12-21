@@ -23,12 +23,12 @@ Rules:
 | BF-0103-RETRY | retry latency budget assertion (typed policy landed in `provider.goai`; jitter/distribution not measured) | verification | 1002 provider benchmark | 1002 D5.3/5.4 available | recorded latency distribution + retry-after behavior |
 | BF-1002-04 | 50-turn peak RSS and 1→N subagent concurrency degradation | verification | 0102/0105/0401 done; 缺 50 回合真实会话 | `wf run` 接 provider 图 | `TestPeakRSSAndConcurrency` on a real 50-turn session |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
-| BF-D1.1 | `replay(log).messages == recorded_requests` byte-for-byte end-to-end | verification | BF-0701-BINARY（`wf run` 接 provider 图） | BF-0701-BINARY closed | replay fixture against fake provider; exact request bytes |
+| BF-D1.1 | `replay(log).messages == recorded_requests` **byte-for-byte**（canonical 级等价已由 `TestReplayEqualsRecordedRequest` 证明；字节级由 goai 序列化，未断言） | verification | goai 序列化契约 | 需要 wire 级 codec | 录制请求字节与重建字节逐字节相等 |
 | BF-D1.3 | system prefix stable across real compaction | verification | 0202 | 0202 done | before/after SystemPrompt bytes in compaction fixture |
 | BF-D1.4 | compaction retained-fact recall ≥ reference | benchmark | 0202 | 0202 done | scripted probe-fact recall score vs window |
 | BF-D1.5 | rewind conversation+files with side-effect disclosure | implementation | 0503 | 0503 done | rewind e2e test; side-effect disclosure fixture |
 | BF-D4.1 | retry latency budget (classification itself is now covered by `TestFaultMatrix`) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | latency distribution result |
-| BF-D4.2 | crash-safe resume at arbitrary byte boundary (in-process `Recover` 已幂等；缺进程级 kill) | verification | BF-0701-BINARY | BF-0701-BINARY closed | 外部 SIGKILL 后重开，请求仍合法 |
+| BF-D4.2 | crash-safe resume at arbitrary byte boundary（`wf run` 已可被外部 kill；缺 SIGKILL 用例） | verification | 0105 + 0901 harness | 随时可做 | 外部 SIGKILL 后重开，请求仍合法 |
 | BF-D4.3 | compaction failure ladder (6 levels) | implementation | 0202 | 0202 done | fault-injection matrix |
 | BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
@@ -49,10 +49,8 @@ Rules:
 | BF-D9.2 | `wf-core` coverage ≥85% | verification | 0101/0105 | more core code lands | coverage report |
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
-| BF-0306-BINARY | non-TTY binary ask event pair/no-block | implementation | `wf run` 接真实 provider 图 | BF-0701-BINARY closed | AC-306-08 `TestBinaryNonTTYAskNeverBlocks` |
-| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` | implementation | `wf run` 接真实 provider 图 + CLI `--plan/--approve` | BF-0701-BINARY closed | AC-305-03 `TestBinaryRunPlanHeadlessRequiresApprove` |
-| BF-0701-BINARY | 真实二进制端到端：进程退出码 == `run_result.exit_code`、stream-json 逐行合法、`usage` 非零 | implementation | `wf run` 接 0103 provider 图（`HeadlessRun` 目前为注入 seam） | provider 图接进 `wf run` | AC-0701-7 `TestBinaryRunExitCodeMatrix`、`TestBinaryRunUsageNonZero` |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
+| BF-0305-HEADLESS | `wf run --plan` / `--approve` + structured `plan_awaiting_approval` | implementation | CLI `--plan/--approve`（`wf run` 已接真实图） | CLI flags landed | AC-305-03 `TestBinaryRunPlanHeadlessRequiresApprove` |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
 
@@ -60,8 +58,10 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0701-BINARY | 2026-12-21 | `internal/wfrun` 接真实图；`tests/wfrun` 覆盖真实二进制的 stop/error/max_turns 退出码、`usage` 非零、ask 非 TTY 事件对；live conatus 复测 `stop/exit 0/usage 76`。 |
+| BF-0306-BINARY | 2026-12-21 | `TestBinaryAskNonTTYDoesNotBlock`：真实二进制非 TTY 下 `question_asked`/`question_answered{no_response}` 成对，进程不挂起。 |
 | BF-D4.4 | 2026-12-21 | 0901 `wftestkit`: `TestFaultMatrix` 9 格（429 rate-limit/quota、5xx、流断、超时、非法 UTF-8、截断参数、工具 panic、落盘失败）+ strict gateway 三类拒绝；矩阵同时暴露并修掉 provider 的配额重试与 `tool_use` 终止原因丢失。 |
-| BF-D8.1/8.2 | 2026-12-21 | 0701 契约落地：三格式 + 五值 `stop_reason` + 单点退出码映射；`tests/wfheadless` + `tests/wfcli` 覆盖 seq/终态/退出码/格式一致性。二进制 e2e 见 BF-0701-BINARY。 |
+| BF-D8.1/8.2 | 2026-12-21 | 0701 契约落地：三格式 + 五值 `stop_reason` + 单点退出码映射；`tests/wfheadless` + `tests/wfcli` 覆盖 seq/终态/退出码/格式一致性；`tests/wfrun` 覆盖真实二进制（stop/error/max_turns、非零 usage）。 |
 | BF-D3 | 2026-12-21 | 0307 web_fetch + 0308 output shaping + 0309 web_search implemented; `tests/wfweb` + `tests/wfoutput` cover SSRF, spill/recall, generic provider. |
 | BF-0307-SHAPE | 2026-12-21 | oversized markdown now shaped/spilled by `tool.output`; AC-307-07 closed via `TestWebFetchOutputIsShapedAndSpilled`（fetch → registry shaping → 0600 spill）。 |
 | BF-0105-CORE | 2026-12-21 | `internal/wfdurable`: atomic SQLite commit log + materialized entries/documents/submissions, deterministic context derivation, idempotent interrupted-turn recovery, idempotent requestID, `wf.agent` model/effort; engine commits each step before continuing. Tests `tests/wfdurable` (6). |

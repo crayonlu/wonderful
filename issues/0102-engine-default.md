@@ -129,6 +129,7 @@ L3 用 fake provider 脚本驱动：先返回 tool call，测试在工具执行�
 | AC-0102-04 | 同签名同错误 N 次先产生一条提醒、再产生 `ExitPausedByGuard`，重放结果一致 | `TestGuardWarnThenPause` | ✅ |
 | AC-0102-05 | 并行工具乱序完成后，投影顺序等于调用顺序 | `TestParallelToolsResultsInCallOrder` | ✅ |
 | AC-0102-06 | 设置 `TurnCtx.Log` 时 assistant/tool result/turn end 先 commit 再继续；请求 == 已提交上下文；恢复幂等 | `TestEngineCommitBeforeContinue`、`TestRecoverClosesInterruptedTurnIdempotently` | ✅ |
+| AC-0102-08 | `TurnOutcome.Usage` 汇总整个 turn 的 provider usage；`MaxTurns` 约束总请求数（工具循环也停）；每个 text delta 进入 agent sink | `TestRunExecutesOneTurn`、`TestRunMaxTurns`、`TestAskUnderHeadlessRun`、`TestBinaryRunMaxTurnsExit3` | ✅ |
 | AC-0102-07 | 同一 chain 并发 `RunTurn` 返回 `WF9005`；并发 `Steer`/`FollowUp` 无数据竞争 | `TestOneRunPerChain` | ✅ |
 
 ## 8. 为什么这是 SOTA

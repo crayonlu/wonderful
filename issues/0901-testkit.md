@@ -102,7 +102,7 @@ testdata/
 1. **重试归属从 goai 移到 `provider.goai`。** 矩阵暴露两个真实缺陷：goai 对 429 一律重试（配额也会重试，浪费 3 次退避），且流中途断连（`unexpected EOF`）从不重试、却报 `WF2002 retries exhausted`。现在 provider 用 `WithMaxRetries(0)` 关掉 goai 的重试，自己执行类型化策略：配额不重试（`WF2001`）、429 限流/5xx/传输错误重试、已产出 delta 的断流不重放。错误码不变。
 2. **工具调用的 finish reason 之前会丢。** goai 在 `ChunkStepFinish` 上给终止原因，末尾 `ChunkFinish` 常为空；旧代码只看 `ChunkFinish`，于是 `tool_use` 被报成 `end_turn`。已改为记录 step finish 并在收尾时使用。
 3. **上下文取消要显式上报。** goai 在 ctx 取消时只是关闭 chunk 通道、不设 `Err()`，旧代码会把它当成正常结束；现在收尾检查 `ctx.Err()`。
-4. **二进制 e2e 当前用 `plugins list` / `run --output-format` 覆盖**：`wf run` 尚未接 provider 图，stream-json 的二进制端到端随 BF-0701-BINARY 一起补。
+4. **二进制 e2e 用 `plugins list` / `run --output-format` 覆盖**；`wf run` 接上 provider 图后，stream-json 的二进制端到端在 `tests/wfrun`（`TestBinaryAskNonTTYDoesNotBlock`）。
 5. **"无外网" 的判据**是：所有 fake 只绑 loopback、子进程不继承 `HTTP(S)_PROXY`、`HOME/XDG/TMPDIR` 指向沙箱且运行后 `$HOME` 无写入；进程级系统调用层面的出网拦截不在本 issue 范围（属 0502）。
 
 ## 8. 为什么这是 SOTA

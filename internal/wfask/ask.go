@@ -97,6 +97,9 @@ type Service struct {
 	seq     atomic.Uint64
 }
 
+// SetAgentSink attaches the event sink. Call it before the first Ask.
+func (s *Service) SetAgentSink(sink wfcore.EventSink) { s.cfg.Sink = sink }
+
 func New(cfg Config, handler Handler) *Service {
 	return &Service{cfg: cfg.withDefaults(), handler: handler}
 }

@@ -113,6 +113,13 @@ type EventSink interface {
 	OnAgent(ctx context.Context, ev AgentEvent) error
 }
 
+// EventSinkSetter is implemented by services that publish agent events. The
+// sink belongs to one invocation, so the runner attaches it after the graph is
+// instantiated and before the first turn.
+type EventSinkSetter interface {
+	SetAgentSink(EventSink)
+}
+
 // EventBus is a bounded, non-blocking fan-out. A full buffer increments Lagged
 // instead of blocking the engine; the frontend can request session replay.
 type EventBus struct {

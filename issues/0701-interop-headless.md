@@ -7,8 +7,8 @@
 | 插件类型 (PluginKind) | Interop (headless frontend) |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | in-progress |
-| SOTA level | SOTA-design (AC-0701-7 binary backfill: BF-0701-BINARY) |
+| 状态 | done |
+| SOTA level | SOTA-verified (AC-0701-1..7 全绿，含真实二进制 e2e) |
 | depends-on | #0104 |
 | blocks | #0702, #0801, #0802 |
 | labels | `area:interop`, `type:plugin`, `d8` |
@@ -113,9 +113,17 @@ jq -e 'select(.type=="run_result") | .stop_reason=="stop" and .exit_code==0' run
 | AC-0701-2 | `stream-json` 每行符合 `wf.event.v1`、`seq` 从 0 连续递增且无洞 | `TestStreamJSONSeqDenseAndRunResultLast` | ✅ |
 | AC-0701-3 | 任何格式的进程退出码 == 终态 `run_result.exit_code` | `TestRunMaxTurnsExitCode`、`TestFormatsAgreeOnTextAndUsage` | ✅ |
 | AC-0701-4 | 五种 `stop_reason` 各自映射到固定退出码 0/1/2/3/130 | `TestStopReasonExitCodeExhaustive` | ✅ |
-| AC-0701-5 | 同一场景三格式最终 `text` 与 `usage` 一致（当前 `usage` 恒为零值：engine 事件流尚未携带 usage，见 AC-0701-7） | `TestFormatsAgreeOnTextAndUsage` | ✅ |
+| AC-0701-5 | 同一场景三格式最终 `text` 与 `usage` 一致（usage 现由 `TurnOutcome.Usage` 汇总） | `TestFormatsAgreeOnTextAndUsage`、`TestRunExecutesOneTurn` | ✅ |
 | AC-0701-6 | `jq -e 'select(.type=="run_result")|.stop_reason=="stop"'` 在正常场景返回 0 | `TestStreamJSONSeqDenseAndRunResultLast`（run_result 字段断言） | ✅ |
-| AC-0701-7 | 真实 `wf` 二进制接真实 provider 后：进程退出码 == `run_result.exit_code`、`stream-json` 逐行合法、`usage` 非零 | `TestBinaryRunExitCodeMatrix`、`TestBinaryRunUsageNonZero`（依赖 `wf run` 接 provider 图：BF-0701-BINARY） | ⬜ |
+| AC-0701-7 | 真实 `wf` 二进制接真实 provider 后：进程退出码 == `run_result.exit_code`、`stream-json` 逐行合法、`usage` 非零 | `TestBinaryRunJSONUsage`、`TestBinaryRunQuotaExitCode`、`TestBinaryRunMaxTurnsExit3`、`TestBinaryAskNonTTYDoesNotBlock` | ✅ |
+
+### 实现差异（deltas from spec）
+
+1. `wf run` 已接真实图：`internal/wfrun` 启动 `headless` preset（engine/provider/session/credentials/工具），把 prompt 追加到 durable conversation，跑一个 turn，并把 `TurnOutcome.Usage` 写入 `run_result.usage`。
+2. 新增 `--retries`（默认 2），透传 `TurnCtx.Retries`；free 模型限流时可由调用方放大预算。
+3. `engine.default` 的 `MaxTurns` 现在同时约束总请求数（工具循环也受限），原先只约束外层 follow-up 轮次。
+4. 真实二进制测试覆盖 stop/error/max_turns 三种退出码；`interrupted`（130）由 `TestStopReasonExitCodeExhaustive` 的映射测试覆盖，进程级 SIGINT 未在此 issue 断言。
+5. `--session-id` 同时作为 durable session 根 id 与 `run_result.session_id`，同一 id 的多次运行会续跑同一对话。
 
 ## 8. 为什么这是 SOTA
 
