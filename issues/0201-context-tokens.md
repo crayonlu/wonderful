@@ -37,15 +37,15 @@
 
 `internal/wfcontext/tokens`，提供 `wfcore.TokenMeter`。三份数据，职责互斥：
 
-1. **`MeterState`（内存，每会话）**：`models: map[ModelKey]RatioModel`（最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`anchor{after, prompt, completion}`；`projected()` = 锚点有效时为 `anchor.prompt+completion + est(messages[after:])`，`Invalidate("compaction"|"model_switch"|"rewind")` 后整体重估并置 `Stale`。
+1. **`MeterState`（内存，每会话）**：`models: map[ModelKey]RatioModel`（最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`anchor{tokens, surface}` 记录 provider 实报总量与该次消息面价格；`projected()` = `anchor.tokens + (currentSurface - anchor.surface)`，压缩以负 delta 直接收缩，锚点保留；只有模型切换、rewind、reset 才 `Invalidate` 并置 `Stale`。
 2. **会话账（内存）**：只累加 `MainLoop` 调用；`Side`（压缩摘要等）写入 `usage_daily.side_*`，不污染会话口径。
 3. **`UsageLedger`（落 `~/.wonderful/usage.sqlite`）**：`usage_daily(day, model, main_input, main_output, cache_read, cache_write, reasoning, side_input, side_output, calls, cost_micros, cost_missing_calls)` + `cache_daily(day, model, calls, prompt_tokens, cached_tokens, misses, missed_tokens, cold, prefix_changed, compaction, model_switch, idle)`。`day` 由可注入时钟驱动；跨进程只追加/upsert。
 
 实现落点：`Observe` 在每次 provider 调用结束后由引擎调用；`Projected` 在请求前调用并记录加权字节数，供下一次 `Observe` 校准。`UsageEvent` 没有落 session 日志——会话日志只存不可变 transcript 事实，用量属于账本；这样重放 transcript 不会被账本行污染。
 
-错误码：`WF4110 BudgetExceeded`、`WF4111 MeterStale`（锚点位于压缩前；当前实现用 `Projection.Stale` 表达，保留码位给需要硬失败的调用方）、`WF4112 LedgerUnavailable`（账本读写失败，fail-closed）、`WF4113 InvalidConfig`。
+错误码：`WF4110 BudgetExceeded`、`WF4111 MeterStale`（无可用锚点，例如换模型后；当前实现用 `Projection.Stale` 表达，保留码位给需要硬失败的调用方）、`WF4112 LedgerUnavailable`（账本读写失败，fail-closed）、`WF4113 InvalidConfig`。
 
-**相对参考更严的点**：(a) `MissKind` 枚举 `{ColdStart, PrefixChanged, Compaction, ModelSwitch, Idle, Unknown}`，把 pi 的 `modelChanged/idleMs` 与“压缩后首轮”统一；(b) 账本 `partial` 语义与 grok 一致但**按 `(day, model)`** 粒度；(c) 面板百分比只读 `projected()`，计费只读 `UsageEvent`，类型上分离。
+**相对参考更严的点**：(a) `MissKind` 枚举 `{ColdStart, PrefixChanged, Compaction, ModelSwitch, Idle, Unknown}`，把 pi 的 `modelChanged/idleMs` 与“压缩后首轮”统一；(b) 账本 `partial` 语义与 grok 一致但**按 `(day, model)`** 粒度；(c) 面板百分比只读 `projected()`，计费只读账本，类型上分离；(d) 压缩用有符号 surface delta 收缩投影并保留 provider 锚点（deepseek 的模型，pi 在压缩后直接作废锚点），比“压缩后整体重估”少一次全量误差；(e) 结构 framing 与 JSON 密度单独计价（deepseek/Claude Code 的做法），校准只吸收剩余差异。
 
 ## 4. 接口与契约
 
@@ -56,16 +56,17 @@ type TokenMeter interface {
 	Projected(msgs []message.Message, model string) Projection
 	Warnings(p Projection) []UsageWarning // 70/90 水线，每次跨越只发一次
 	Observe(ctx context.Context, o UsageObservation) error
+	NoteCompaction()                  // 下一次 miss 归因 Compaction；锚点保留
 	Budget(ctx context.Context) error // WF4110
-	Invalidate(reason string)         // "compaction" | "model_switch" | "rewind"
+	Invalidate(reason string)         // "model_switch" | "rewind" | "reset"
 }
 
 type Projection struct {
-	Tokens      uint64 // anchor prompt+completion + est(tail)
-	UsageTokens uint64 // provider 实报的 anchor
-	TrailingEst uint64 // anchor 之后消息的估算
-	Stale       bool   // 锚点不可用（压缩/换模型/回退/消息变短）
-	Window      uint64
+	Tokens       uint64 // anchor.tokens + 有符号 surface delta
+	UsageTokens  uint64 // provider 实报的 anchor 总量（优先 totalTokens）
+	SurfaceDelta int64  // 当前消息面价格 - 锚点时的消息面价格；压缩后为负
+	Stale        bool   // 无可用锚点（换模型/rewind/reset）
+	Window       uint64
 }
 
 // internal/wfcontext/tokens
@@ -99,7 +100,7 @@ max_session_output = 0
 
 不变量：
 - **计费真值**：`Usage()` 与账本的每个分量只来自 `Observe`；估算器输出永不写入账本。
-- **锚点有效性**：`Invalidate("compaction")` 后 `Projected().Stale = true` 且走全估；`model_switch` / `rewind` 同义。
+- **锚点有效性**：`Invalidate("model_switch"|"rewind"|"reset")` 后 `Projected().Stale = true` 且走全估；压缩通过 `SurfaceDelta` 负值收缩投影，锚点保持有效。
 - **账本 fail-closed**：账本打开/读写失败返回 `WF4112`，CLI 输出 “usage unavailable”，不得显示 0。
 - **Prompt 口径**：各 wire 映射后 `prompt` 恒为完整提示，`cache_read ≤ prompt`，不得相减（对齐 grok `conversation.rs:771-777`）。Anthropic/Bedrock 的 `input_tokens` 不含 cache，映射时相加；OpenAI/Google 已包含，不相加。
 
@@ -116,7 +117,7 @@ max_session_output = 0
 | 层 | 测试名 |
 |---|---|
 | L1 | `TestUsageMapsAcrossWires`、`TestAnthropicSSECacheReachesCanonicalUsage`、`TestRatioEmaConvergesWithinFivePercent` |
-| L2 | `TestProjectedEqualsAnchorAfterObserve`、`TestStaleAfterCompactionForcesReestimate`、`TestUsageIsNeverEstimated` |
+| L2 | `TestProjectedEqualsAnchorAfterObserve`、`TestCompactionRepricesWithoutDroppingAnchor`、`TestUsageIsNeverEstimated` |
 | L3 | `TestBudgetRefusesNextRequest`、`TestBudgetStopsBeforeProviderCall`、`TestCacheMissClassification` |
 | L4 | `TestUsageDailyAccumulatesAcrossProcesses`、`TestBinaryUsageJSONMatchesLedger` |
 | L6 | `TestLedgerUnreadableReturnsWF4112`、`TestBinaryUsageUnavailableIsNotZero`、`TestLedgerDisabledIsNil` |
@@ -127,7 +128,7 @@ max_session_output = 0
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-1 | 三种 wire 的 usage JSON 映射为同一 `TokenUsage`；`prompt` 含 cache 读写子集且 `cache_read ≤ prompt` | `TestUsageMapsAcrossWires`、`TestAnthropicSSECacheReachesCanonicalUsage` | ✅ |
-| AC-2 | 一次 `observe(MainLoop)` 后 `projected()` 等于 `prompt+completion+est(tail)`；锚点早于最近 `CompactionApplied` 时 `stale=true` | `TestProjectedEqualsAnchorAfterObserve`、`TestStaleAfterCompactionForcesReestimate` | ✅ |
+| AC-2 | 一次 `observe(MainLoop)` 后 `projected()` 等于 `anchor + (currentSurface - anchor.surface)`；消息面不变时等于 provider 总量；压缩后锚点保留且投影收缩；换模型/rewind 时 `stale=true` | `TestProjectedEqualsAnchorAfterObserve`、`TestCompactionRepricesWithoutDroppingAnchor` | ✅ |
 | AC-3 | 估算器输出不进入 `usage()`：从未 `observe` 的会话 `usage()` 全零，`projected()>0` | `TestUsageIsNeverEstimated` | ✅ |
 | AC-4 | 达到 `max_spend_usd` 或 token cap 后下一次请求返回 `WF4110` 且不再调用 provider，账本仍记录已发生调用 | `TestBudgetRefusesNextRequest`、`TestBudgetStopsBeforeProviderCall` | ✅ |
 | AC-5 | cache miss 归因：idle ≥ TTL → `Idle`，模型切换 → `ModelSwitch`，压缩后首轮 → `Compaction`，无前置缓存信号 → 不计 | `TestCacheMissClassification` | ✅ |
@@ -138,7 +139,9 @@ max_session_output = 0
 ### 实现差异（2026-12-21）
 
 - **独立插件类型**：`context-engine` 已被 `context.compact` 占用且每种 kind 只能有一个实例，因此新增 `token-meter` kind（`context.tokens`）。`wfcore.TokenMeter` 是唯一契约。
-- **锚点不依赖 leaf id**：当前 transcript 没有 leaf id，锚点用“观察时的消息条数 + prompt/completion”；消息变短、压缩、换模型或 rewind 都会 `Invalidate` 并标记 `Stale`。
+- **锚点 = provider 总量 + 消息面价格**（借鉴 deepseek token-meter）：`Observe` 记录 `anchor{tokens, surface}`，之后 `Projected` 只按 `currentSurface - anchor.surface` 的有符号 delta 调整。压缩把 delta 变负，投影立刻收缩且不丢 provider 真值；换模型、rewind、reset 才 `Invalidate`。这比“锚点 + 尾部估算”更准，也避免了压缩后整体重估。
+- **provider total 优先**：`Observe` 优先使用 `Usage.TotalTokens`（pi 的做法），缺失时退回 `prompt+completion`，reasoning/框架开销不会被漏掉。
+- **结构开销与 JSON 密度**：每条消息 4 token role framing、每个 block 4 token 结构开销（deepseek 常量），tool call 的 JSON 参数按 2 bytes/token 计价（Claude Code 对 JSON 的取值）。校准比值仍吸收 provider 的实际框架差异。
 - **校准输入来自投影**：`Observe` 不携带消息，引擎在请求前调用 `Projected` 记录加权字节数，`Observe` 用它做 ratio/overhead 校准；跳过投影的调用不校准，但仍入账。
 - **成本缺失显式化**：goai 不返回成本，`CostMicros=nil`、`cost_missing_calls` 累加，`wf usage` 显示 `n/a` 与 `partial=yes`。设置 `max_spend_usd` 但没有成本来源时 `Budget` 返回 `WF4112`，避免把“未知”当“0 花费”。
 - **ColdStart 不计**：首轮没有前置缓存信号，无法区分“冷缓存”和“provider 不上报缓存”，因此按 AC-5 不计；`MissColdStart` 保留在枚举中供后续 provider 显式上报时使用。

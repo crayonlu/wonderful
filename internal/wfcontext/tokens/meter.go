@@ -31,16 +31,19 @@ type Meter struct {
 
 	warned map[int]bool
 
-	// lastUnits/lastCount describe the projection the engine used for the
+	// lastUnits/lastValid describe the projection the engine used for the
 	// request that is now being observed, so calibration compares like values.
 	lastUnits float64
-	lastCount int
+	lastValid bool
 }
 
+// anchor is the last provider sample plus the message-surface price it was
+// measured with. Later projections apply a signed surface delta instead of
+// re-estimating the whole context, so a compaction shrinks the projection
+// while the provider anchor stays valid (deepseek's surface model).
 type anchor struct {
-	after      int
-	prompt     uint64
-	completion uint64
+	tokens  uint64 // provider total (or prompt+completion when absent)
+	surface uint64 // message price sum at sample time
 }
 
 // New builds a meter. ledger may be nil (persistence disabled).
@@ -94,24 +97,29 @@ func (m *Meter) Projected(msgs []message.Message, model string) wfcore.Projectio
 	defer m.mu.Unlock()
 
 	m.lastUnits = units
-	m.lastCount = len(msgs)
+	m.lastValid = true
 
 	rm := m.modelLocked(model)
+	surface := uint64(maxFloat(units*rm.ratio, 0))
 	p := wfcore.Projection{Window: uint64(m.cfg.ContextWindow)}
-	if m.anchor != nil && !m.stale && m.anchor.after <= len(msgs) {
-		tail := messagesUnits(msgs[m.anchor.after:], m.cfg.ImageTokens)
-		p.UsageTokens = m.anchor.prompt + m.anchor.completion
-		p.TrailingEst = uint64(maxFloat(rm.forecast(tail), 0))
-		p.Tokens = p.UsageTokens + p.TrailingEst
+	if m.anchor != nil && !m.stale {
+		p.UsageTokens = m.anchor.tokens
+		p.SurfaceDelta = int64(surface) - int64(m.anchor.surface)
+		tokens := int64(m.anchor.tokens) + p.SurfaceDelta
+		if tokens < 0 {
+			tokens = 0
+		}
+		p.Tokens = uint64(tokens)
 		return p
 	}
 	p.Stale = true
-	p.TrailingEst = uint64(maxFloat(rm.forecast(units), 0))
-	p.Tokens = p.TrailingEst
+	p.SurfaceDelta = int64(surface)
+	p.Tokens = uint64(maxFloat(rm.forecast(units), 0))
 	return p
 }
 
-// Warnings returns the waterlines newly crossed by p.
+// Warnings returns the waterlines newly crossed by p. A waterline becomes
+// eligible again after the projection drops below it.
 func (m *Meter) Warnings(p wfcore.Projection) []wfcore.UsageWarning {
 	if p.Window == 0 || p.Tokens == 0 {
 		return nil
@@ -121,7 +129,10 @@ func (m *Meter) Warnings(p wfcore.Projection) []wfcore.UsageWarning {
 	pct := int(p.Tokens * 100 / p.Window)
 	var out []wfcore.UsageWarning
 	for _, w := range m.cfg.WarnPct {
-		if pct >= w && !m.warned[w] {
+		switch {
+		case pct < w:
+			delete(m.warned, w)
+		case !m.warned[w]:
 			m.warned[w] = true
 			out = append(out, wfcore.UsageWarning{Percent: w, Tokens: p.Tokens, Window: p.Window})
 		}
@@ -165,13 +176,21 @@ func (m *Meter) Observe(ctx context.Context, o wfcore.UsageObservation) error {
 	})
 	m.cache, m.hasCache = next, true
 
-	if o.MainLoop {
-		m.anchor = &anchor{after: m.lastCount, prompt: u.Prompt, completion: u.Completion}
-		m.stale = false
+	if o.MainLoop && m.lastValid {
+		rm := m.modelLocked(o.Model)
 		if m.cfg.Calibrate && m.lastUnits > 0 && u.Prompt > 0 {
-			m.modelLocked(o.Model).observe(float64(u.Prompt), m.lastUnits, float64(m.cfg.ContextWindow))
+			rm.observe(float64(u.Prompt), m.lastUnits, float64(m.cfg.ContextWindow))
 		}
+		// Prefer the provider's own total when it reports one (pi does this);
+		// it covers reasoning and any framing the components omit.
+		total := u.Prompt + u.Completion
+		if o.Usage.TotalTokens > 0 {
+			total = uint64(o.Usage.TotalTokens)
+		}
+		m.anchor = &anchor{tokens: total, surface: uint64(maxFloat(m.lastUnits*rm.ratio, 0))}
+		m.stale = false
 	}
+	m.lastValid = false
 	day := DayKey(now)
 	model := o.Model
 	side := o.Side
@@ -223,7 +242,16 @@ func (m *Meter) Budget(context.Context) error {
 	return nil
 }
 
-// Invalidate drops the projection anchor.
+// NoteCompaction marks the next call as the first after a compaction, so a
+// cache rebuild is attributed to Compaction. The usage anchor stays valid: the
+// smaller surface is repriced on the next Projected.
+func (m *Meter) NoteCompaction() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.cache.afterCompaction = true
+}
+
+// Invalidate drops the projection anchor after a model switch, rewind or reset.
 func (m *Meter) Invalidate(reason string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

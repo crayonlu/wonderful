@@ -47,35 +47,57 @@ func TestProjectedEqualsAnchorAfterObserve(t *testing.T) {
 	if p.Stale {
 		t.Fatalf("projection stale after observe: %+v", p)
 	}
-	if p.UsageTokens != 120 || p.TrailingEst != 0 || p.Tokens != 120 {
-		t.Fatalf("projection = %+v, want 120 anchored with no tail", p)
+	if p.UsageTokens != 120 || p.SurfaceDelta != 0 || p.Tokens != 120 {
+		t.Fatalf("projection = %+v, want 120 anchored with no surface change", p)
 	}
 
-	// Messages after the anchor are estimated, not accounted.
+	// Messages after the anchor grow the surface as a signed delta.
 	msgs = append(msgs, asstMsg("a longer assistant reply that follows the anchor"))
 	p2 := m.Projected(msgs, "m")
-	if p2.UsageTokens != 120 || p2.TrailingEst == 0 || p2.Tokens != 120+p2.TrailingEst {
-		t.Fatalf("tail projection = %+v", p2)
+	if p2.UsageTokens != 120 || p2.SurfaceDelta <= 0 || int64(p2.Tokens) != 120+p2.SurfaceDelta {
+		t.Fatalf("surface projection = %+v", p2)
 	}
 	if p2.Stale {
-		t.Fatal("tail projection must keep the anchor")
+		t.Fatal("surface projection must keep the anchor")
 	}
 }
 
-// AC-2: a compaction invalidates the anchor, so the next projection re-estimates.
-func TestStaleAfterCompactionForcesReestimate(t *testing.T) {
+// AC-2: a compaction shrinks the surface and keeps the provider anchor, so the
+// projection drops without a full re-estimate (deepseek's signed surface delta).
+func TestCompactionRepricesWithoutDroppingAnchor(t *testing.T) {
 	m := tokens.New(testConfig(100_000), nil)
-	msgs := []message.Message{userMsg("hello")}
+	msgs := []message.Message{userMsg(strings.Repeat("x", 8000))}
+	for i := 0; i < 6; i++ {
+		msgs = append(msgs, asstMsg(strings.Repeat("y", 2000)))
+	}
 	m.Projected(msgs, "m")
 	if err := m.Observe(context.Background(), wfcore.UsageObservation{
-		Model: "m", Usage: wfcore.Usage{InputTokens: 100, OutputTokens: 10}, MainLoop: true,
+		Model: "m", Usage: wfcore.Usage{InputTokens: 5000, OutputTokens: 100}, MainLoop: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	m.Invalidate("compaction")
-	p := m.Projected(msgs, "m")
-	if !p.Stale || p.UsageTokens != 0 || p.Tokens == 0 {
-		t.Fatalf("projection after compaction = %+v, want stale full estimate", p)
+	full := m.Projected(msgs, "m")
+	if full.Stale || full.Tokens != 5100 {
+		t.Fatalf("anchored projection = %+v", full)
+	}
+
+	m.NoteCompaction()
+	compacted := []message.Message{userMsg("compacted summary"), msgs[len(msgs)-1]}
+	p := m.Projected(compacted, "m")
+	if p.Stale {
+		t.Fatal("compaction must keep the anchor")
+	}
+	if p.UsageTokens != 5100 || p.SurfaceDelta >= 0 {
+		t.Fatalf("compaction projection = %+v, want a negative delta", p)
+	}
+	if int64(p.Tokens) != 5100+p.SurfaceDelta || p.Tokens >= full.Tokens {
+		t.Fatalf("compaction did not shrink: before %d after %d", full.Tokens, p.Tokens)
+	}
+
+	// A model switch has no reusable anchor.
+	m.Invalidate("model_switch")
+	if q := m.Projected(compacted, "m2"); !q.Stale || q.UsageTokens != 0 {
+		t.Fatalf("model switch projection = %+v, want stale", q)
 	}
 }
 
@@ -147,10 +169,10 @@ func TestWarnThresholdsFireOncePerCrossing(t *testing.T) {
 	if got := warns(); len(got) != 1 || got[0] != 90 {
 		t.Fatalf("warnings = %v, want [90]", got)
 	}
-	m.Invalidate("compaction")
+	m.Invalidate("model_switch")
 	observe(750)
 	if got := warns(); len(got) != 1 || got[0] != 70 {
-		t.Fatalf("warnings after compaction = %v, want [70] again", got)
+		t.Fatalf("warnings after reset = %v, want [70] again", got)
 	}
 }
 

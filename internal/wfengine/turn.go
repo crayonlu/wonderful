@@ -218,10 +218,11 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 		if err := cx.Log.RecordCompaction(gen, *out.Event); err != nil {
 			return msgs, nil
 		}
-		// The anchor belonged to the pre-compaction prefix; the projection must
-		// re-estimate from scratch or it will under-count.
+		// The anchor stays usable: Projected reprices the smaller surface as a
+		// signed delta. The cache, however, is rebuilt, so attribute the next
+		// miss to the compaction.
 		if cx.Meter != nil {
-			cx.Meter.Invalidate("compaction")
+			cx.Meter.NoteCompaction()
 		}
 		if derived, derr := cx.Log.Messages(); derr == nil {
 			return derived, nil

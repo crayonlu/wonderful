@@ -17,6 +17,27 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Token surface reprice, structural density (0201 follow-up)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext/tokens, wfcore, wfengine, tests/wftokens
+- Did: borrowed the parts of the reference harnesses that improve token counting only (no pricing).
+  The anchor is now `{provider total, message-surface price}`: `Projected` applies a signed
+  `currentSurface - anchorSurface` delta, so a compaction shrinks the projection immediately while
+  the provider anchor stays valid; only a model switch, rewind or reset invalidates it. `Observe`
+  prefers the provider's `totalTokens` (pi), falling back to prompt+completion. Pricing adds 4-token
+  role framing and 4-token block framing per message (deepseek) and prices tool-call JSON at two
+  bytes per token (Claude Code). Cache attribution for the first post-compaction call uses the new
+  `NoteCompaction`, which no longer drops the anchor. Waterlines become eligible again after the
+  projection drops below them.
+- Verified: `go test -race ./...` 412 passed / 65 packages; `TestCompactionRepricesWithoutDroppingAnchor`
+  proves the anchor survives compaction with a negative delta and that a model switch is stale;
+  `TestProjectedEqualsAnchorAfterObserve` covers the signed delta path. `go vet`, `check-docs`,
+  `check-file-size`, `check-issues` pass.
+- Next: BF-D5.3 reference comparison; optional Anthropic `count_tokens` exact path (Claude Code's
+  approach) without BPE tables.
+
+---
+
 ## 2026-12-21 — Grok — Token meter and usage ledger (0201)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext/tokens, wfcore, wfprovider, wfengine, wfrun, wfcli

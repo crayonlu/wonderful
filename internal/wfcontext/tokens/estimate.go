@@ -13,6 +13,13 @@ import (
 const (
 	cjkWeight   = 2.4
 	otherWeight = 1.4
+	// JSON is denser than prose: punctuation and short keys put it near two
+	// bytes per token (Claude Code uses 2; deepseek prices per block).
+	jsonWeight = 2.0
+	// Structural framing. deepseek charges 4 tokens per block and 4 per role;
+	// expressed as weighted bytes at the default 0.25 tokens/unit.
+	blockUnits = 16.0
+	roleUnits  = 16.0
 )
 
 // textUnits returns weighted bytes: 1 per ASCII byte, cjkWeight per CJK rune
@@ -54,30 +61,30 @@ func isCJK(r rune) bool {
 	return false
 }
 
-// itemUnits estimates one canonical message in weighted bytes.
+// itemUnits estimates one canonical message in weighted bytes, including the
+// per-role and per-block framing every wire pays.
 func itemUnits(m message.Message, imageTokens int) float64 {
-	var u float64
+	u := roleUnits
 	switch v := m.(type) {
 	case message.ItemUser:
 		for _, c := range v.Content {
-			u += textUnits(c.Text)
+			u += blockUnits + textUnits(c.Text)
 		}
 		u += float64(len(v.Attachments)*imageTokens) / 0.25
 	case message.ItemAssistant:
 		for _, b := range v.Content {
-			u += textUnits(b.Text)
+			u += blockUnits + textUnits(b.Text)
 		}
 	case message.ItemToolCall:
-		u += textUnits(v.Name)
-		u += float64(len(v.Arguments))
+		u += blockUnits + textUnits(v.Name) + jsonWeight*float64(len(v.Arguments))
 	case message.ItemToolResult:
 		for _, c := range v.Content {
-			u += textUnits(c.Text)
+			u += blockUnits + textUnits(c.Text)
 		}
 	case message.ItemSummary:
-		u += textUnits(v.Text)
+		u += blockUnits + textUnits(v.Text)
 	case message.ItemUnknown:
-		u += float64(len(v.Raw))
+		u += blockUnits + float64(len(v.Raw))
 	}
 	return u
 }

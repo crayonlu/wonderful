@@ -278,24 +278,27 @@ type TokenMeter interface {
 	Warnings(p Projection) []UsageWarning
 	// Observe records one provider call's authoritative usage.
 	Observe(ctx context.Context, o UsageObservation) error
+	// NoteCompaction marks the cache as rebuilt. It keeps the usage anchor: the
+	// surface reprice already accounts for the smaller context.
+	NoteCompaction()
 	// Budget reports WF4110 when the next request would exceed a configured cap.
 	Budget(ctx context.Context) error
-	// Invalidate drops the projection anchor after a compaction, model switch
-	// or rewind, so the next Projected re-estimates from scratch.
+	// Invalidate drops the projection anchor after a model switch or rewind.
 	Invalidate(reason string)
 }
 
 // Projection is the predicted occupancy of the next request.
 type Projection struct {
-	// Tokens is the projection: anchor prompt+completion plus the estimate for
-	// everything after the anchor.
+	// Tokens is the projection: the provider anchor plus the signed reprice of
+	// the current surface relative to the surface that produced the anchor.
 	Tokens uint64
-	// UsageTokens is the anchor's provider-reported prompt+completion.
+	// UsageTokens is the anchor's provider-reported total.
 	UsageTokens uint64
-	// TrailingEst is the estimated cost of messages after the anchor.
-	TrailingEst uint64
-	// Stale means the anchor cannot be trusted (compaction, model switch,
-	// rewind, or the message list shrank).
+	// SurfaceDelta is the signed message-price change since the anchor. It is
+	// negative after a compaction shrinks the context.
+	SurfaceDelta int64
+	// Stale means no reusable anchor exists (fresh session, model switch,
+	// rewind, or reset).
 	Stale bool
 	// Window is the context window the projection is measured against.
 	Window uint64
