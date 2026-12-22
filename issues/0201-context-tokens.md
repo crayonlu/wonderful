@@ -4,15 +4,15 @@
 |---|---|
 | ID | 0201 |
 | 插件 id | `context.tokens` |
-| 插件类型 (PluginKind) | ContextEngine（`TokenMeter` 契约） |
+| 插件类型 (PluginKind) | TokenMeter（`token-meter`，与 `context-engine` 分开，见实现差异） |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | 0103 |
 | blocks | 0202 |
 | labels | `area:context`, `type:plugin`, `type:token-meter`, `sota:D1.4`, `sota:D5.3` |
 
-> **Reuse-first (2026-12-20)**: token 估算用 `github.com/tiktoken-go/tokenizer`，不手写。见 `docs/012-library-decisions.md`。
+> **Reuse-first 结论（2026-12-21 修订）**：没有引入 `tiktoken-go`。BPE 表按模型族划分，无法覆盖 Anthropic/Bedrock/Google 的分词器，且中文仍需 provider usage 校准；因此估算器用 CJK-aware 加权字节 + provider usage 在线校准（见 `docs/012-library-decisions.md`）。计费口径从不使用估算值。
 
 ## 1. 背景与目标
 
@@ -35,20 +35,40 @@
 
 ## 3. wonderful 的 SOTA 设计
 
-`internal/wfcontext/tokens`，实现 `ContextEngine` 契约的 `TokenMeter`。三份数据，职责互斥：
+`internal/wfcontext/tokens`，提供 `wfcore.TokenMeter`。三份数据，职责互斥：
 
-1. **`MeterState`（内存，每会话）**：`calibrated: RatioModel`（按 `ModelKey` 维护字节比与固定 overhead 的 EMA，参考 `~/Code/pi-go/docs/04-context-and-lifecycle-design.md` §2.1.1 的本地先验：最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`last_usage *UsageAnchor` 带 `leaf_id` 与 `anchor_seq`；`projected()` = 锚点有效时为 `anchor.prompt+output + est(messages[anchor:])`，锚点在最近一次 `CompactionApplied`/`ContextEdited`/`ModelSwitched` 之前则整体重估。
-2. **`UsageEvent`（落 session 日志，append-only）**：每次模型调用一条，`kind: MainLoop | Side(SideKind)`，`SideKind ∈ {Compact, BranchSummary, Title, ...}`；只有 `MainLoop` 进入 `session` 账本与 `day` 汇总的“主要用量”，`Side` 单列一桶（同 grok `usage.rs:117-130` 的分离，但显式入账）。
-3. **`UsageLedger`（落 `~/.wonderful/usage.sqlite`）**：`usage_daily(day, model, main_input, main_output, cache_read, cache_write, reasoning, side_input, side_output, calls, cost_micros, cost_missing_calls)` + `cache_daily(day, model, calls, prompt_tokens, cached_tokens)`。`day` 由 `clock` 驱动（可注入测试时钟）；跨进程只追加/upsert。
+1. **`MeterState`（内存，每会话）**：`models: map[ModelKey]RatioModel`（最近 8 样本中位数 + EMA、裁剪到 `[0.05,1.0]`，overhead 上限 `0.5×W`）；`anchor{after, prompt, completion}`；`projected()` = 锚点有效时为 `anchor.prompt+completion + est(messages[after:])`，`Invalidate("compaction"|"model_switch"|"rewind")` 后整体重估并置 `Stale`。
+2. **会话账（内存）**：只累加 `MainLoop` 调用；`Side`（压缩摘要等）写入 `usage_daily.side_*`，不污染会话口径。
+3. **`UsageLedger`（落 `~/.wonderful/usage.sqlite`）**：`usage_daily(day, model, main_input, main_output, cache_read, cache_write, reasoning, side_input, side_output, calls, cost_micros, cost_missing_calls)` + `cache_daily(day, model, calls, prompt_tokens, cached_tokens, misses, missed_tokens, cold, prefix_changed, compaction, model_switch, idle)`。`day` 由可注入时钟驱动；跨进程只追加/upsert。
 
-错误码：`WF41xx`（token 域）：`WF4101 BudgetExceeded`、`WF4102 MeterStale`（锚点位于压缩前）、`WF4103 LedgerUnavailable`（账本读写失败，fail-closed）。
+实现落点：`Observe` 在每次 provider 调用结束后由引擎调用；`Projected` 在请求前调用并记录加权字节数，供下一次 `Observe` 校准。`UsageEvent` 没有落 session 日志——会话日志只存不可变 transcript 事实，用量属于账本；这样重放 transcript 不会被账本行污染。
+
+错误码：`WF4110 BudgetExceeded`、`WF4111 MeterStale`（锚点位于压缩前；当前实现用 `Projection.Stale` 表达，保留码位给需要硬失败的调用方）、`WF4112 LedgerUnavailable`（账本读写失败，fail-closed）、`WF4113 InvalidConfig`。
 
 **相对参考更严的点**：(a) `MissKind` 枚举 `{ColdStart, PrefixChanged, Compaction, ModelSwitch, Idle, Unknown}`，把 pi 的 `modelChanged/idleMs` 与“压缩后首轮”统一；(b) 账本 `partial` 语义与 grok 一致但**按 `(day, model)`** 粒度；(c) 面板百分比只读 `projected()`，计费只读 `UsageEvent`，类型上分离。
 
 ## 4. 接口与契约
 
 ```go
-// wfcontext/tokens.go (sketch)
+// internal/wfcore/capabilities.go (implemented contract)
+type TokenMeter interface {
+	CountText(text string) int
+	Projected(msgs []message.Message, model string) Projection
+	Warnings(p Projection) []UsageWarning // 70/90 水线，每次跨越只发一次
+	Observe(ctx context.Context, o UsageObservation) error
+	Budget(ctx context.Context) error // WF4110
+	Invalidate(reason string)         // "compaction" | "model_switch" | "rewind"
+}
+
+type Projection struct {
+	Tokens      uint64 // anchor prompt+completion + est(tail)
+	UsageTokens uint64 // provider 实报的 anchor
+	TrailingEst uint64 // anchor 之后消息的估算
+	Stale       bool   // 锚点不可用（压缩/换模型/回退/消息变短）
+	Window      uint64
+}
+
+// internal/wfcontext/tokens
 type Usage struct {
 	Prompt     uint64
 	Completion uint64
@@ -58,43 +78,30 @@ type Usage struct {
 	CostMicros *uint64    // nil = missing
 	CostSource CostSource // Provider | Catalog | Missing
 }
-
-type CostSource string
-
-const (
-	CostSourceProvider CostSource = "provider"
-	CostSourceCatalog  CostSource = "catalog"
-	CostSourceMissing  CostSource = "missing"
-)
-
-// TokenMeter is goroutine-safe.
-type TokenMeter interface {
-	Observe(ctx context.Context, e UsageEvent) error                                    // 回填锚点 + 校准 ratio/overhead
-	Projected(ctx context.Context, conv *Conversation, window uint64) (Projection, error) // {Tokens, UsageTokens, TrailingEst, Stale}
-	Usage(ctx context.Context, scope Scope) (Usage, error)                              // ScopeSession | ScopeDay(LocalDate)
-	CacheStats(ctx context.Context, by CacheBy) (CacheStats, error)                     // by Model | Day
-	Budget(ctx context.Context, cap *BudgetCap) error                                   // WF4101
-}
 ```
 
 ```toml
-[context.tokens]
-calibrate = true                # 用 usage 校准 bytes/token 与 overhead
-default_ratio = 0.25            # tokens/byte，首个样本前
+[plugins.options.context.tokens]
+calibrate = true                # 用 usage 校准 ratio/overhead
+default_ratio = 0.25            # tokens/weighted-byte，首个样本前
 image_tokens = 765              # 与 grok 常量对齐
 warn_pct = [70, 90]             # 发出 ContextUsageWarn 事件
 cache_ttl_secs = 300            # miss 归因 Idle 的门限（pi CACHE_TTL_MS）
 miss_noise_floor = 1024
-[budget]
+context_window = 200000         # catalog 无条目时的窗口
+ledger = "~/.wonderful/usage.sqlite"   # "none" 关闭持久化
+
+[plugins.options.context.tokens.budget]
 max_spend_usd = 0.0             # 0 = 不设
 max_session_input = 0
+max_session_output = 0
 ```
 
 不变量：
-- **计费真值**：`usage(scope)` 的每个分量只来自 `UsageEvent`；估算器输出永不写入账本。
-- **锚点有效性**：`anchor.leaf_id` 不在当前分支或早于最近 `CompactionApplied` ⇒ `projected.stale = true` 且走全估。
-- **账本 fail-closed**：`UsageLedger` 读失败返回 `WF4103`，UI 显示 “usage unavailable”，不得显示 0。
-- **Prompt 口径**：各 provider 映射后 `prompt` 恒为完整提示，`cache_read ≤ prompt`，不得相减（对齐 grok `conversation.rs:771-777`）。
+- **计费真值**：`Usage()` 与账本的每个分量只来自 `Observe`；估算器输出永不写入账本。
+- **锚点有效性**：`Invalidate("compaction")` 后 `Projected().Stale = true` 且走全估；`model_switch` / `rewind` 同义。
+- **账本 fail-closed**：账本打开/读写失败返回 `WF4112`，CLI 输出 “usage unavailable”，不得显示 0。
+- **Prompt 口径**：各 wire 映射后 `prompt` 恒为完整提示，`cache_read ≤ prompt`，不得相减（对齐 grok `conversation.rs:771-777`）。Anthropic/Bedrock 的 `input_tokens` 不含 cache，映射时相加；OpenAI/Google 已包含，不相加。
 
 ## 5. 验证方法
 
@@ -108,25 +115,35 @@ max_session_input = 0
 
 | 层 | 测试名 |
 |---|---|
-| L1 | `tokens::map::openai_chat_usage_normalizes_cache_subset`、`tokens::map::anthropic_cache_read_write`、`tokens::calibrate::ratio_ema_converges_within_five_pct` |
-| L2 | `tokens::conformance::projected_equals_anchor_after_observe`、`tokens::conformance::stale_after_compaction_forces_reestimate`、`tokens::conformance::usage_monotonic_and_never_estimated` |
-| L3 | `tokens::it::budget_cap_stops_before_next_call_and_still_records`、`tokens::it::cache_miss_classified_by_idle_model_compaction` |
-| L4 | `tokens::e2e::usage_daily_accumulates_across_processes` |
-| L6 | `tokens::fault::ledger_unreadable_returns_wf4103_not_zero` |
-| L8 | `bench::tokens::observe_10k_messages_under_1ms`（计入 1002） |
+| L1 | `TestUsageMapsAcrossWires`、`TestAnthropicSSECacheReachesCanonicalUsage`、`TestRatioEmaConvergesWithinFivePercent` |
+| L2 | `TestProjectedEqualsAnchorAfterObserve`、`TestStaleAfterCompactionForcesReestimate`、`TestUsageIsNeverEstimated` |
+| L3 | `TestBudgetRefusesNextRequest`、`TestBudgetStopsBeforeProviderCall`、`TestCacheMissClassification` |
+| L4 | `TestUsageDailyAccumulatesAcrossProcesses`、`TestBinaryUsageJSONMatchesLedger` |
+| L6 | `TestLedgerUnreadableReturnsWF4112`、`TestBinaryUsageUnavailableIsNotZero`、`TestLedgerDisabledIsNil` |
+| L8 | `TestWarnThresholdsFireOncePerCrossing`（`observe_10k_messages_under_1ms` 计入 1002） |
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 三种 wire 的 usage JSON 映射为同一 `TokenUsage`；`prompt` 含 cache 读写子集且 `cache_read ≤ prompt` | `tokens::map::openai_chat_usage_normalizes_cache_subset` | ⬜ |
-| AC-2 | 一次 `observe(MainLoop)` 后 `projected()` 等于 `prompt+completion+est(tail)`；锚点早于最近 `CompactionApplied` 时 `stale=true` | `tokens::conformance::projected_equals_anchor_after_observe` | ⬜ |
-| AC-3 | 估算器输出不进入 `usage()`：从未 `observe` 的会话 `usage()` 全零，`projected()>0` | `tokens::conformance::usage_monotonic_and_never_estimated` | ⬜ |
-| AC-4 | 达到 `max_spend_usd` 或 token cap 后下一次请求返回 `WF4101` 且不再调用 provider，账本仍记录已发生调用 | `tokens::it::budget_cap_stops_before_next_call_and_still_records` | ⬜ |
-| AC-5 | cache miss 归因：idle ≥ TTL → `Idle`，模型切换 → `ModelSwitch`，压缩后首轮 → `Compaction`，无前置缓存信号 → 不计 | `tokens::it::cache_miss_classified_by_idle_model_compaction` | ⬜ |
-| AC-6 | `cache_daily`/`usage_daily` 跨进程累加且按 `(day, model)` 可查 | `tokens::e2e::usage_daily_accumulates_across_processes` | ⬜ |
-| AC-7 | 账本不可读时返回 `WF4103`，CLI 不显示 0 用量 | `tokens::fault::ledger_unreadable_returns_wf4103_not_zero` | ⬜ |
-| AC-8 | 70%/90% 水线各发一次 `ContextUsageWarn`（同回合不重复） | `tokens::it::warn_thresholds_fire_once_per_crossing` | ⬜ |
+| AC-1 | 三种 wire 的 usage JSON 映射为同一 `TokenUsage`；`prompt` 含 cache 读写子集且 `cache_read ≤ prompt` | `TestUsageMapsAcrossWires`、`TestAnthropicSSECacheReachesCanonicalUsage` | ✅ |
+| AC-2 | 一次 `observe(MainLoop)` 后 `projected()` 等于 `prompt+completion+est(tail)`；锚点早于最近 `CompactionApplied` 时 `stale=true` | `TestProjectedEqualsAnchorAfterObserve`、`TestStaleAfterCompactionForcesReestimate` | ✅ |
+| AC-3 | 估算器输出不进入 `usage()`：从未 `observe` 的会话 `usage()` 全零，`projected()>0` | `TestUsageIsNeverEstimated` | ✅ |
+| AC-4 | 达到 `max_spend_usd` 或 token cap 后下一次请求返回 `WF4110` 且不再调用 provider，账本仍记录已发生调用 | `TestBudgetRefusesNextRequest`、`TestBudgetStopsBeforeProviderCall` | ✅ |
+| AC-5 | cache miss 归因：idle ≥ TTL → `Idle`，模型切换 → `ModelSwitch`，压缩后首轮 → `Compaction`，无前置缓存信号 → 不计 | `TestCacheMissClassification` | ✅ |
+| AC-6 | `cache_daily`/`usage_daily` 跨进程累加且按 `(day, model)` 可查 | `TestUsageDailyAccumulatesAcrossProcesses`、`TestBinaryUsageJSONMatchesLedger` | ✅ |
+| AC-7 | 账本不可读时返回 `WF4112`，CLI 不显示 0 用量 | `TestLedgerUnreadableReturnsWF4112`、`TestBinaryUsageUnavailableIsNotZero` | ✅ |
+| AC-8 | 70%/90% 水线各发一次 `ContextUsageWarn`（同回合不重复） | `TestWarnThresholdsFireOncePerCrossing` | ✅ |
+
+### 实现差异（2026-12-21）
+
+- **独立插件类型**：`context-engine` 已被 `context.compact` 占用且每种 kind 只能有一个实例，因此新增 `token-meter` kind（`context.tokens`）。`wfcore.TokenMeter` 是唯一契约。
+- **锚点不依赖 leaf id**：当前 transcript 没有 leaf id，锚点用“观察时的消息条数 + prompt/completion”；消息变短、压缩、换模型或 rewind 都会 `Invalidate` 并标记 `Stale`。
+- **校准输入来自投影**：`Observe` 不携带消息，引擎在请求前调用 `Projected` 记录加权字节数，`Observe` 用它做 ratio/overhead 校准；跳过投影的调用不校准，但仍入账。
+- **成本缺失显式化**：goai 不返回成本，`CostMicros=nil`、`cost_missing_calls` 累加，`wf usage` 显示 `n/a` 与 `partial=yes`。设置 `max_spend_usd` 但没有成本来源时 `Budget` 返回 `WF4112`，避免把“未知”当“0 花费”。
+- **ColdStart 不计**：首轮没有前置缓存信号，无法区分“冷缓存”和“provider 不上报缓存”，因此按 AC-5 不计；`MissColdStart` 保留在枚举中供后续 provider 显式上报时使用。
+- **账本写入失败不丢响应**：引擎把 `Observe` 的错误转成 `ErrorEvent`，turn 继续；`wf usage` 仍 fail-closed。
+- **`wf usage`**：新增 `usage` 子命令（`--json`、`--day`、`--model`），与 sqlite 行一一对应。
 
 ## 8. 为什么这是 SOTA
 

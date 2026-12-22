@@ -13,6 +13,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcontext"
+	"github.com/crayonlu/wonderful/internal/wfcontext/tokens"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
@@ -132,6 +133,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		Retries:   req.Retries,
 		Log:       sess.ConversationLog(conv),
 		Compactor: compactor(running),
+		Meter:     meter(running),
 	})
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
@@ -152,6 +154,16 @@ func compactor(running *wfcore.Running) wfcore.Compactor {
 	}
 	c, _ := wfcore.Get[wfcore.Compactor](cx)
 	return c
+}
+
+// meter returns the context.tokens service, or nil when it is disabled.
+func meter(running *wfcore.Running) wfcore.TokenMeter {
+	cx := running.Ctx(tokens.PluginID)
+	if cx == nil {
+		return nil
+	}
+	m, _ := wfcore.Get[wfcore.TokenMeter](cx)
+	return m
 }
 
 // planGate returns the gate from the graph.

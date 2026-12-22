@@ -73,6 +73,9 @@ type TurnCtx struct {
 	// Compactor runs before every request. It returns nil when the context
 	// fits, so the engine keeps the fast path.
 	Compactor Compactor
+	// Meter, when set, gates every request on budget and records authoritative
+	// usage after it. It never receives estimates.
+	Meter TokenMeter
 }
 
 // TurnLog is the engine-facing durable transcript seam.
@@ -260,8 +263,61 @@ type CompactionEvent struct {
 	Usage        Usage          `json:"usage,omitempty"`
 }
 
-// TokenMeter estimates and accounts token usage.
-type TokenMeter interface{ Count(text string) int }
+// TokenMeter is the single source of truth for context occupancy (projection)
+// and provider usage (accounts), issue 0201. Implementations are goroutine-safe.
+//
+// The two readings never mix: Projected is an estimate used to trigger
+// compaction and budgets, while Observe carries provider-reported usage and is
+// the only input to Usage. An estimate is never written to an account.
+type TokenMeter interface {
+	// CountText estimates tokens for text without touching any account.
+	CountText(text string) int
+	// Projected returns the predicted occupancy of the next request for model.
+	Projected(msgs []message.Message, model string) Projection
+	// Warnings returns the waterlines newly crossed by p, each at most once.
+	Warnings(p Projection) []UsageWarning
+	// Observe records one provider call's authoritative usage.
+	Observe(ctx context.Context, o UsageObservation) error
+	// Budget reports WF4110 when the next request would exceed a configured cap.
+	Budget(ctx context.Context) error
+	// Invalidate drops the projection anchor after a compaction, model switch
+	// or rewind, so the next Projected re-estimates from scratch.
+	Invalidate(reason string)
+}
+
+// Projection is the predicted occupancy of the next request.
+type Projection struct {
+	// Tokens is the projection: anchor prompt+completion plus the estimate for
+	// everything after the anchor.
+	Tokens uint64
+	// UsageTokens is the anchor's provider-reported prompt+completion.
+	UsageTokens uint64
+	// TrailingEst is the estimated cost of messages after the anchor.
+	TrailingEst uint64
+	// Stale means the anchor cannot be trusted (compaction, model switch,
+	// rewind, or the message list shrank).
+	Stale bool
+	// Window is the context window the projection is measured against.
+	Window uint64
+}
+
+// UsageObservation is one provider call's authoritative usage.
+type UsageObservation struct {
+	Model string
+	Usage Usage
+	// MainLoop separates the primary loop from auxiliary calls (compaction,
+	// branch summaries, titles). Only MainLoop feeds the session account.
+	MainLoop bool
+	// Side names the auxiliary call kind when MainLoop is false.
+	Side string
+}
+
+// UsageWarning is one threshold crossing (70% / 90% by default).
+type UsageWarning struct {
+	Percent int
+	Tokens  uint64
+	Window  uint64
+}
 
 // MemoryStore stores notes across sessions.
 type MemoryStore interface {

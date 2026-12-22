@@ -74,6 +74,14 @@ type QuestionAnswered struct {
 	Outcome string
 }
 
+// ContextUsageWarn is one context waterline crossing (issue 0201). It is a live
+// event; the durable account lives in the usage ledger.
+type ContextUsageWarn struct {
+	Percent int
+	Tokens  uint64
+	Window  uint64
+}
+
 func (StepStarted) agentEvent()       {}
 func (AgentTurnStarted) agentEvent()  {}
 func (TextDelta) agentEvent()         {}
@@ -83,6 +91,7 @@ func (AgentTurnFinished) agentEvent() {}
 func (ErrorEvent) agentEvent()        {}
 func (QuestionAsked) agentEvent()     {}
 func (QuestionAnswered) agentEvent()  {}
+func (ContextUsageWarn) agentEvent()  {}
 
 // CapabilityEvent is a policy/adapter seam event; it must not import the engine.
 type CapabilityEvent interface{ capabilityEvent() }
@@ -219,6 +228,9 @@ type wireAgentEvent struct {
 	OK         *bool  `json:"ok,omitempty"`
 	Reason     string `json:"reason,omitempty"`
 	Code       string `json:"code,omitempty"`
+	Percent    int    `json:"percent,omitempty"`
+	Tokens     uint64 `json:"tokens,omitempty"`
+	Window     uint64 `json:"window,omitempty"`
 }
 
 // MarshalAgentEvent serialises a live event to the stable wf.event.v1 bytes.
@@ -244,6 +256,8 @@ func MarshalAgentEvent(ev AgentEvent) ([]byte, error) {
 		w.Type, w.CallID = "question_asked", v.CallID
 	case QuestionAnswered:
 		w.Type, w.CallID, w.Outcome = "question_answered", v.CallID, v.Outcome
+	case ContextUsageWarn:
+		w.Type, w.Percent, w.Tokens, w.Window = "context_usage_warn", v.Percent, v.Tokens, v.Window
 	default:
 		w.Type = "unknown"
 	}

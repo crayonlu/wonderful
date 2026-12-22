@@ -130,7 +130,7 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 	if req.MaxOutputTokens > 0 {
 		opts = append(opts, goai.WithMaxOutputTokens(req.MaxOutputTokens))
 	}
-	st := &goaiStream{ctx: ctx, lm: gm.lm, opts: opts, max: req.MaxRetries}
+	st := &goaiStream{ctx: ctx, lm: gm.lm, wire: wire, opts: opts, max: req.MaxRetries}
 	if err := st.ensure(); err != nil {
 		return nil, err
 	}
@@ -164,6 +164,7 @@ type goaiStream struct {
 	max  int
 
 	cur      *goai.TextStream
+	wire     message.WireFormat
 	attempts int
 	emitted  bool
 	done     bool
@@ -261,7 +262,7 @@ func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
 			if reason == "" {
 				reason = mapStop(ch.FinishReason)
 			}
-			d := wfcore.Delta{FinishReason: reason, Usage: mapUsage(ch.Usage)}
+			d := wfcore.Delta{FinishReason: reason, Usage: mapUsageForWire(ch.Usage, s.wire)}
 			return d, true, nil
 		case provider.ChunkError:
 			return wfcore.Delta{}, false, ch.Error
@@ -297,28 +298,38 @@ func mapStop(r provider.FinishReason) message.StopReason {
 
 // NormalizeUsage maps the goai unified Usage to wonderful's unified Usage.
 func NormalizeUsage(u provider.Usage) wfcore.Usage {
+	return NormalizeUsageForWire(u, "")
+}
+
+// NormalizeUsageForWire keeps the cross-wire invariant that InputTokens is the
+// full prompt. Anthropic (and Bedrock Converse) report cached tokens outside
+// input_tokens, so they must be added; OpenAI and Google already include them,
+// so adding there would double count.
+func NormalizeUsageForWire(u provider.Usage, wire message.WireFormat) wfcore.Usage {
+	in := u.InputTokens
+	if wire == message.WireAnthropicMessages || wire == message.WireBedrockConverse {
+		in += u.CacheReadTokens + u.CacheWriteTokens
+	}
+	total := u.TotalTokens
+	if total == 0 {
+		total = in + u.OutputTokens
+	}
 	return wfcore.Usage{
-		InputTokens:      u.InputTokens,
+		InputTokens:      in,
 		OutputTokens:     u.OutputTokens,
-		TotalTokens:      u.TotalTokens,
+		TotalTokens:      total,
 		ReasoningTokens:  u.ReasoningTokens,
 		CacheReadTokens:  u.CacheReadTokens,
 		CacheWriteTokens: u.CacheWriteTokens,
 	}
 }
 
-func mapUsage(u provider.Usage) *wfcore.Usage {
+func mapUsageForWire(u provider.Usage, wire message.WireFormat) *wfcore.Usage {
 	if u.TotalTokens == 0 && u.InputTokens == 0 && u.OutputTokens == 0 {
 		return nil
 	}
-	return &wfcore.Usage{
-		InputTokens:      u.InputTokens,
-		OutputTokens:     u.OutputTokens,
-		TotalTokens:      u.TotalTokens,
-		ReasoningTokens:  u.ReasoningTokens,
-		CacheReadTokens:  u.CacheReadTokens,
-		CacheWriteTokens: u.CacheWriteTokens,
-	}
+	v := NormalizeUsageForWire(u, wire)
+	return &v
 }
 
 func errProvider(code wfcore.WFCode, msg string) *wfcore.WFError {

@@ -27,7 +27,8 @@ Rules:
 | BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
 | BF-D4.1 | retry latency budget (classification itself is now covered by `TestFaultMatrix`) | verification | 1002 / 0103 retry | same as BF-0103-RETRY | latency distribution result |
 | BF-D4.2 | crash-safe resume at arbitrary byte boundary（`wf run` 已可被外部 kill；缺 SIGKILL 用例） | verification | 0105 + 0901 harness | 随时可做 | 外部 SIGKILL 后重开，请求仍合法 |
-| BF-D5.3 | token overhead (system + tool schema) ≤ reference | benchmark | 0201 + 1002 | token meter done | recorded token counts per scenario |
+| BF-D5.3 | token overhead (system + tool schema) ≤ reference（0201 校准 meter 与 `tests/wftokens` 已交付；缺与参考二进制同场景计数） | benchmark | BF-REF-BIN + 1002 | 参考二进制可用 | 每个场景的 token 计数与参考对比 |
+| BF-0201-COST | 成本账（`cost_micros`）恒为 missing：goai 不返回成本，`max_spend_usd` 无数据时 fail-closed 为 `WF4112` | data | provider 成本字段或本地价格表 | 需要按模型定价或 provider 上报 | `cost_micros` 非空、`partial=false`；spend cap 用例 |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D5.5 | ≥8 concurrent in-proc subagents before 2× p95（已有吞吐基准：`benchmarks/results/2026-12-21-subagent.json`，per-subagent ~2.5µs→~2.0µs；缺 p95 采样） | benchmark | 0401 done | p95 harness | 8 并发 p95 与 1 并发 p95 比值 < 2 |
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |

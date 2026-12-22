@@ -54,6 +54,7 @@ func sandboxEnv(t *testing.T, cfgPath string) {
 	t.Setenv("WF_FAKE_KEY", "test-key")
 	t.Setenv("WF_SESSION_DIR", filepath.Join(dir, "sessions"))
 	t.Setenv("WF_CREDENTIALS_PATH", filepath.Join(dir, "credentials.toml"))
+	t.Setenv("WF_USAGE_LEDGER", filepath.Join(dir, "usage.sqlite"))
 	t.Setenv("WF_ASK_HEADLESS_POLICY", "no_response")
 	// Isolate prompt discovery from the repository's own instruction files.
 	t.Setenv("WF_WORKSPACE", t.TempDir())

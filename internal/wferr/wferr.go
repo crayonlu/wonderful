@@ -46,6 +46,11 @@ const (
 	WF4105 WFCode = "WF4105" // skills: summary budget exceeded
 	WF4106 WFCode = "WF4106" // skills: summary template lost a required placeholder
 	WF4107 WFCode = "WF4107" // attach: PDF page range or renderer problem
+
+	WF4110 WFCode = "WF4110" // tokens: budget cap would be exceeded
+	WF4111 WFCode = "WF4111" // tokens: meter anchor is stale
+	WF4112 WFCode = "WF4112" // tokens: usage ledger unavailable (fail-closed)
+	WF4113 WFCode = "WF4113" // tokens: invalid meter configuration
 	WF4102 WFCode = "WF4102" // events: channel lag threshold
 	WF4103 WFCode = "WF4103" // events: stale generation delta (event gate)
 

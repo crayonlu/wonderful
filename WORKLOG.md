@@ -17,6 +17,32 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Token meter and usage ledger (0201)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext/tokens, wfcore, wfprovider, wfengine, wfrun, wfcli
+- Did: new `context.tokens` plugin (`token-meter` kind) with one calibrated estimator for two
+  separate readings: `Projected` (anchor prompt+completion + CJK-aware estimate for the tail; drives
+  waterlines and is never accounted) and `Observe` (provider truth; the only input to the session
+  account and ledger). Ratio/overhead calibration: median of 8 samples + EMA, ratio clipped to
+  [0.05,1.0], overhead ≤ 0.5×window. Persistent `~/.wonderful/usage.sqlite` with
+  `usage_daily`/`cache_daily` keyed by `(day, model)`, main-loop vs side buckets, `partial` cost
+  semantics, six cache-miss kinds. Budget caps (`max_session_input/output/spend`) gate the next
+  request with `WF4110`; unreadable ledger is `WF4112` and `wf usage` says "unavailable" instead of
+  printing zero. Engine calls budget/projection before each request and observes after it; a
+  committed compaction invalidates the anchor. Also fixed a cross-wire bug: Anthropic/Bedrock report
+  cached tokens outside `input_tokens`, so the canonical prompt now adds them (OpenAI/Google already
+  include them). New `wf usage --json|--day|--model` command.
+- Verified: `go test -race ./...` 412 passed / 65 packages; `tests/wftokens` covers ratio convergence
+  (±5%), projection equality, estimate-never-accounted, budget refusal before the provider call,
+  cache-miss attribution table, ledger accumulation across connections, `WF4112` unreadable ledger,
+  waterline once-per-crossing; `tests/wfrun` binary proves `usage --json` equals sqlite and an
+  unreadable ledger exits non-zero without a zero account. `go vet`, `check-docs`,
+  `check-file-size`, `check-issues` all pass.
+- Next: BF-D5.3 needs a reference binary for the ≤ comparison; cost account (BF-0201-COST) waits on
+  provider cost fields or a local price table. Otherwise 0204 memory search or 0002 config.
+
+---
+
 ## 2026-12-21 — Grok — Image attachments and shadow-git rewind (0207, 0503)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfattach, wfrewind, wfdurable, wfcore, wfrun, wfcli

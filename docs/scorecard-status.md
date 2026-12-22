@@ -18,6 +18,9 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   benchmark contract.
 - **0202 context.compact** — four-layer compaction with a pure plan/apply split, a 6-level
   failure ladder, precompute cache and a failure breaker; SOTA-D.
+- **0201 context.tokens** — one calibrated meter for both readings: `Projected` (estimate, drives
+  compaction and waterlines) and `Observe` (provider truth, drives the account), with a persistent
+  `(day, model)` ledger, per-kind cache-miss attribution and fail-closed reads; SOTA-D.
 - **0105 core.durable** — mutation-line core with atomic multi-record commits, SQLite materialized
   views, per-session files, admission/publication split, incremental reads, deferred commits,
   `wf.live` + task records; SOTA-D.
@@ -36,7 +39,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 2 | 2 | 0 | BF-D4.2 (SIGKILL e2e) |
-| D5 performance | 2 | 2 | 1 | BF-0205-REF (D5.3 comparison), 0102/0105/1002 (D5.4) |
+| D5 performance | 2 | 2 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, 0102/0105/1002 (D5.4) |
 | D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
 | D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
@@ -53,7 +56,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
 | D3.4 four-layer compaction | `tests/wfcontext`: L0 spill, L1 prune, L2 summary, L3 runtime-state; `tests/wfrun`: end-to-end compaction |
 | D1.3 prefix stable | `TestRunCompactsAndKeepsPrefix`, `TestPromptPrefixStableAcrossRuns`, `TestPrefixStableAcrossDynamicChanges`: `messages[0]` byte-identical across compaction, resume and per-turn dynamic changes |
-| D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; `2026-12-21-skills.json`: 18 skills = 849 summary tokens, bodies not injected. Reference comparison pending (BF-0205-REF, BF-0206-REF) |
+| D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; `2026-12-21-skills.json`: 18 skills = 849 summary tokens, bodies not injected. `0201` adds the calibrated meter (`tests/wftokens`, ratio converges within 5%) and the persistent ledger. Reference comparison pending (BF-D5.3, BF-0205-REF, BF-0206-REF) |
 | D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
@@ -78,13 +81,14 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 ## Why the current part is not SOTA
 
 - 0103 `provider.goai`: AC-01..05 are green; **AC-06 (config dump / credentials)** is blocked by
-  0002/0505. D5.3/D5.4 need token meter and a real 50-turn session. The testkit's fault matrix
+  0002/0505. D5.4 still needs a real 50-turn session. The testkit's fault matrix
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo`, 0202 `context.compact`, 0203 memory,
-  0205 prompt assembly, 0206 skills, 0207 attachments and 0503 rewind are complete at their AC bar.
+- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo`, 0202 `context.compact`, 0201 token
+  meter, 0203 memory, 0205 prompt assembly, 0206 skills, 0207 attachments and 0503 rewind are
+  complete at their AC bar.
   Remaining partials: D1.1 (byte-level wire equality), D1.4 (live recall probe), D4.1/D4.2
-  (SIGKILL e2e), D5.3/D5.5 (reference comparisons).
+  (SIGKILL e2e), D5.3/D5.5 (reference comparisons), D5.4 (50-turn session).
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
   gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.

@@ -5,9 +5,26 @@ import (
 	"strings"
 )
 
-// Usage is the token accounting a scripted response reports.
+// Usage is the token accounting a scripted response reports. Cache and
+// reasoning fields are omitted from the wire when zero, so existing fixtures
+// keep their bytes.
 type Usage struct {
-	Input, Output, Total int
+	Input, Output, Total  int
+	CacheRead, CacheWrite int
+	Reasoning             int
+}
+
+// openAIUsage renders an OpenAI usage object.
+func openAIUsage(u *Usage) string {
+	s := fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d`,
+		u.Input, u.Output, u.Total)
+	if u.CacheRead > 0 {
+		s += fmt.Sprintf(`,"prompt_tokens_details":{"cached_tokens":%d}`, u.CacheRead)
+	}
+	if u.Reasoning > 0 {
+		s += fmt.Sprintf(`,"completion_tokens_details":{"reasoning_tokens":%d}`, u.Reasoning)
+	}
+	return s + "}"
 }
 
 // SSEOpenAIText renders an OpenAI chat-completions SSE stream with one text
@@ -18,8 +35,7 @@ func SSEOpenAIText(text, finish string, u *Usage) string {
 	if finish != "" || u != nil {
 		usage := "null"
 		if u != nil {
-			usage = fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`,
-				u.Input, u.Output, u.Total)
+			usage = openAIUsage(u)
 		}
 		openAIChunk(&b, `"delta":{}`, quote(finish), usage)
 	}
@@ -36,8 +52,7 @@ func SSEOpenAITextChunks(chunks []string, finish string, u *Usage) string {
 	}
 	usage := "null"
 	if u != nil {
-		usage = fmt.Sprintf(`{"prompt_tokens":%d,"completion_tokens":%d,"total_tokens":%d}`,
-			u.Input, u.Output, u.Total)
+		usage = openAIUsage(u)
 	}
 	openAIChunk(&b, `"delta":{}`, quote(finish), usage)
 	b.WriteString("data: [DONE]\n\n")
@@ -61,11 +76,7 @@ func SSEOpenAIToolCall(id, name, args string) string {
 // SSEAnthropicText renders an Anthropic Messages SSE stream with one text block.
 func SSEAnthropicText(text string, u *Usage) string {
 	var b strings.Builder
-	in := 0
-	if u != nil {
-		in = u.Input
-	}
-	b.WriteString("data: " + fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_1","model":"m","usage":{"input_tokens":%d}}}`, in) + "\n\n")
+	b.WriteString("data: " + fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_1","model":"m","usage":%s}}`, anthropicStartUsage(u)) + "\n\n")
 	b.WriteString("data: " + `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}` + "\n\n")
 	b.WriteString("data: " + `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":` + quote(text) + `}}` + "\n\n")
 	b.WriteString("data: " + `{"type":"content_block_stop","index":0}` + "\n\n")
@@ -76,6 +87,23 @@ func SSEAnthropicText(text string, u *Usage) string {
 	b.WriteString("data: " + fmt.Sprintf(`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":%d}}`, out) + "\n\n")
 	b.WriteString("data: " + `{"type":"message_stop"}` + "\n\n")
 	return b.String()
+}
+
+// anthropicStartUsage renders the message_start usage. Anthropic reports input
+// tokens without the cache counters, so they are separate fields.
+func anthropicStartUsage(u *Usage) string {
+	in, cr, cw := 0, 0, 0
+	if u != nil {
+		in, cr, cw = u.Input, u.CacheRead, u.CacheWrite
+	}
+	s := fmt.Sprintf(`{"input_tokens":%d`, in)
+	if cr > 0 {
+		s += fmt.Sprintf(`,"cache_read_input_tokens":%d`, cr)
+	}
+	if cw > 0 {
+		s += fmt.Sprintf(`,"cache_creation_input_tokens":%d`, cw)
+	}
+	return s + "}"
 }
 
 // SSEAnthropicToolUse renders an Anthropic tool_use block with split JSON input.

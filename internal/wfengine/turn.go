@@ -104,6 +104,9 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				return nil, cerr
 			}
 			msgs = compacted
+			if err := e.meterGate(runCtx, cx, msgs); err != nil {
+				return nil, err
+			}
 			assistant, calls, reqUsage, err := e.request(runCtx, cx, msgs, gen)
 			usage = addUsage(usage, reqUsage)
 			if err != nil {
@@ -215,6 +218,11 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 		if err := cx.Log.RecordCompaction(gen, *out.Event); err != nil {
 			return msgs, nil
 		}
+		// The anchor belonged to the pre-compaction prefix; the projection must
+		// re-estimate from scratch or it will under-count.
+		if cx.Meter != nil {
+			cx.Meter.Invalidate("compaction")
+		}
 		if derived, derr := cx.Log.Messages(); derr == nil {
 			return derived, nil
 		}
@@ -227,6 +235,37 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 
 func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind, usage wfcore.Usage) *wfcore.TurnOutcome {
 	return &wfcore.TurnOutcome{Chain: chain, Generation: gen, Reason: wfcore.ExitReason{Kind: kind}, Usage: usage}
+}
+
+// meterGate enforces the budget and emits context waterline warnings before a
+// request. The projection is an estimate and never touches the account.
+func (e *Engine) meterGate(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message) error {
+	if cx.Meter == nil {
+		return nil
+	}
+	if err := cx.Meter.Budget(ctx); err != nil {
+		return err
+	}
+	p := cx.Meter.Projected(msgs, cx.Model)
+	for _, w := range cx.Meter.Warnings(p) {
+		if e.agentSink != nil {
+			_ = e.agentSink.OnAgent(ctx, wfcore.ContextUsageWarn{Percent: w.Percent, Tokens: w.Tokens, Window: w.Window})
+		}
+	}
+	return nil
+}
+
+// observeUsage records authoritative provider usage. Accounting failures must
+// not lose a completed model response, so they surface as an error event.
+func (e *Engine) observeUsage(ctx context.Context, cx *wfcore.TurnCtx, u wfcore.Usage) {
+	if cx.Meter == nil || u == (wfcore.Usage{}) {
+		return
+	}
+	if err := cx.Meter.Observe(ctx, wfcore.UsageObservation{Model: cx.Model, Usage: u, MainLoop: true}); err != nil {
+		if e.agentSink != nil {
+			_ = e.agentSink.OnAgent(ctx, wfcore.ErrorEvent{Code: wfcore.CodeOf(err)})
+		}
+	}
 }
 
 // request calls the Provider once and aggregates the assistant/tool stream.
@@ -248,6 +287,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	for {
 		d, ok, err := stream.Next()
 		if err != nil {
+			e.observeUsage(ctx, cx, usage)
 			return message.ItemAssistant{}, nil, usage, err
 		}
 		if !ok {
@@ -285,6 +325,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	if cx.Live != nil {
 		cx.Live.AssistantCommitted(gen, text)
 	}
+	e.observeUsage(ctx, cx, usage)
 	return asst, calls, usage, nil
 }
 
