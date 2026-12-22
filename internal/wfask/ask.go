@@ -153,6 +153,12 @@ func (s *Service) resolve(ctx context.Context, qs []Question, intent string) (As
 		select {
 		case r := <-ch:
 			if r.err != nil {
+				// A handler that aborts because the caller's context ended is
+				// a Cancelled outcome, not an error. The ctx.Done() branch and
+				// this branch race when the context is already cancelled.
+				if ctx.Err() != nil {
+					return Cancelled{Reason: ctx.Err().Error()}, nil
+				}
 				return nil, r.err
 			}
 			if r.out == nil {

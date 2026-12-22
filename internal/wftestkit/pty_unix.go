@@ -5,8 +5,10 @@ package wftestkit
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os/exec"
+	"syscall"
 	"time"
 
 	"github.com/creack/pty"
@@ -32,7 +34,9 @@ func runPTY(ctx context.Context, path string, args []string, sb *Sandbox, extra 
 	if waitErr != nil {
 		return res, waitErr
 	}
-	if readErr != nil && readErr != io.EOF {
+	// On Linux, reading the master after the slave closes returns EIO rather
+	// than EOF; both mean the child's output is complete.
+	if readErr != nil && readErr != io.EOF && !errors.Is(readErr, syscall.EIO) {
 		return res, readErr
 	}
 	return res, nil

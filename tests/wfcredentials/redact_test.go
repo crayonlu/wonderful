@@ -51,7 +51,9 @@ func startGraph(t *testing.T, credPath string) *wfcore.Running {
 
 type echoTool struct{ payload string }
 
-func (e echoTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object","properties":{}}`) }
+func (e echoTool) Schema() json.RawMessage {
+	return json.RawMessage(`{"type":"object","properties":{}}`)
+}
 func (e echoTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 	return wfcore.ParallelSafe
 }
