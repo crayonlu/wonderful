@@ -1,0 +1,5 @@
+ci|approval.ask,core.registry,credentials.file,engine.default,provider.goai,session.jsonl,tool.shell
+coding|approval.ask,context.four-layer,core.registry,credentials.file,engine.default,hooks.claude-compat,memory.markdown-fts,provider.goai,sandbox.seatbelt,session.jsonl,tool.fs,tool.shell
+headless|attach.image,context.compact,context.prompt,context.tokens,core.registry,credentials.file,engine.default,memory.markdown-fts,memory.search,provider.goai,redact.default,rewind.shadowgit,session.sqlite,skills.md,tool.ask,tool.fs,tool.output,tool.registry,tool.search,tool.shell,tool.todo,tool.web
+minimal|core.registry
+sdk|core.registry,credentials.file,engine.default,interop.acp-sdk,interop.headless,provider.goai,session.jsonl

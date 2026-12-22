@@ -1,21 +1,36 @@
 package wfcli
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/crayonlu/wonderful/internal/wfconfig"
-	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
 // runCoreConfig implements the 0002 config surface: validate, dump, get and
 // catalog over the four merged layers.
 func runConfigCommand(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 && args[0] == "layers" {
-		return runCoreConfig(args[1:], stdout, stderr)
+	if len(args) == 0 {
+		return runConfig(args, stdout, stderr)
 	}
-	return runConfig(args, stdout, stderr)
+	switch args[0] {
+	case "layers":
+		return runCoreConfig(args[1:], stdout, stderr)
+	case "catalog", "get":
+		return runCoreConfig(args, stdout, stderr)
+	case "validate", "dump":
+		// Keep the provider-config form when a file is named explicitly.
+		for _, a := range args[1:] {
+			if a == "--config" || a == "--file" {
+				return runConfig(args, stdout, stderr)
+			}
+		}
+		return runCoreConfig(args, stdout, stderr)
+	default:
+		return runConfig(args, stdout, stderr)
+	}
 }
 
 func runCoreConfig(args []string, stdout, stderr io.Writer) int {
@@ -23,7 +38,7 @@ func runCoreConfig(args []string, stdout, stderr io.Writer) int {
 		return coreCfgErr(stderr, "usage: wf config validate|dump|get|catalog")
 	}
 	cmd := args[0]
-	file, jsonOut := "", false
+	file, jsonOut, check, write := "", false, false, false
 	var words []string
 	for i := 1; i < len(args); i++ {
 		switch {
@@ -35,6 +50,10 @@ func runCoreConfig(args []string, stdout, stderr io.Writer) int {
 			i++
 		case args[i] == "--json":
 			jsonOut = true
+		case args[i] == "--check":
+			check = true
+		case args[i] == "--write":
+			write = true
 		default:
 			words = append(words, args[i])
 		}
@@ -101,22 +120,35 @@ func runCoreConfig(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	case "catalog":
-		type entry struct {
-			ID       string   `json:"id"`
-			Kind     string   `json:"kind"`
-			Features []string `json:"features,omitempty"`
-		}
-		var out []entry
-		for _, m := range wfcore.RegisteredMeta() {
-			out = append(out, entry{ID: string(m.ID), Kind: string(m.Kind), Features: m.Features.Names()})
-		}
-		enc := json.NewEncoder(stdout)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{"plugins": out}); err != nil {
+		b, err := wfconfig.CatalogJSON()
+		if err != nil {
 			fmt.Fprintf(stderr, "wf: config: %v\n", err)
 			return 1
 		}
-		return 0
+		const path = "docs/config-catalog.json"
+		switch {
+		case write:
+			if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+				fmt.Fprintf(stderr, "wf: config: %v\n", err)
+				return 1
+			}
+			return 0
+		case check:
+			want, err := os.ReadFile(path)
+			if err != nil {
+				fmt.Fprintf(stderr, "wf: config: read %s: %v\n", path, err)
+				return 1
+			}
+			if strings.TrimSpace(string(want)) != string(b) {
+				fmt.Fprintf(stderr, "wf: config: %s is stale; run wf config catalog --write\n", path)
+				return 1
+			}
+			fmt.Fprintln(stdout, "config catalog ok")
+			return 0
+		default:
+			fmt.Fprintln(stdout, string(b))
+			return 0
+		}
 	default:
 		return coreCfgErr(stderr, "unknown config command "+cmd)
 	}

@@ -87,7 +87,7 @@ func Validate(cfg *Config) error {
 				suggest(pid, keys(registered)), "")
 		}
 	}
-	return nil
+	return validateOptions(options)
 }
 
 func sortedKeys(m map[string]any) []string {

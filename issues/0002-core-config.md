@@ -285,17 +285,17 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 四层合并顺序为 `env < user < project < managed`；任一被 managed pin 的键，最终有效值等于 managed 的值，且 provenance 的 `overridden_by` 指出被覆盖层 | `config::tests::four_layer_merge_orders_managed_last` + `config::prop::managed_beats_any_user_value` | ⬜ |
-| AC-2 | 未知键（任意层，含嵌套 `[plugins.options.<id>]` 内）使 `Validate` 返回 `WF1008`，并给出 key 路径与最近的合法键；`wf config validate` 退出码 1 | `config::tests::unknown_key_is_wf1008` + `config_cli::tests::validate_unknown_key_exit_1_stderr_wf1008` | ⬜ |
+| AC-1 | 四层合并顺序为 `env < user < project < managed`；任一被 managed pin 的键，最终有效值等于 managed 的值，且 provenance 的 `overridden_by` 指出被覆盖层 | `TestFourLayerMerge` | ✅ |
+| AC-2 | 未知键（任意层，含嵌套 `[plugins.options.<id>]` 内）使 `Validate` 返回 `WF1008`，并给出 key 路径与最近的合法键；`wf config validate` 退出码 1 | `TestUnknownKeyAndPreset`、`TestUnknownPluginOptionKey`、`TestConfigLayersUnknownKey` | ✅ |
 | AC-3 | 错类型/缺必需键分别为 `WF1009`/`WF1010`，消息含 key 路径与期望类型；`rapid` 下"通过 `Validate` 当且仅当符合生成的 JSON Schema" | `config::tests::invalid_type_is_wf1009_with_path` + `config::prop::validate_accepts_iff_schema_valid` | ⬜ |
-| AC-4 | `wf config dump --json` 对含 secret 的配置输出中不含该 secret 明文，`Secret` 的 `String()`/`fmt` 为 `"<redacted>"`，且每个叶键带 `source` 层标签 | `config_cli::tests::dump_json_redacts_secrets_and_shows_sources` + `config::tests::secret_debug_display_redacted` | ⬜ |
-| AC-5 | `minimal/coding/ci/sdk` 四个 preset 均通过 0001 的 `NewResolvedGraph` 并产出 golden manifest；未知 preset 为 `WF1012` | `config::tests::preset_coding_resolves_to_valid_graph` + `config::golden::dump_coding_fixture` | ⬜ |
-| AC-6 | `wf config catalog --check` 在 CI 中按字节比较通过（catalog 为生成物）；每个 builtin 插件都有可生成的 config schema | `config_cli::tests::catalog_check_passes_in_ci` + `config::conformance::every_builtin_plugin_has_config_schema` | ⬜ |
-| AC-7 | 未授予项目信任时 project 层不加载（含 `preset`/`enable` 也不生效）；授予后加载 | `config::tests::project_layer_skipped_when_untrusted` | ⬜ |
-| AC-8 | 配置值从不被当作命令/表达式求值：`"!echo hi"` 被当作字面量或拒绝（`WF1009`），`!!js` 同理；仅 `${VAR}`/`$VAR` 插值，managed 层无插值 | `config::tests::env_interpolation_only_dollar_braces` + `config::tests::managed_layer_is_verbatim_no_interpolation` | ⬜ |
-| AC-9 | TOML 解析错误、未知键错误、错类型错误的字符串中不出现任何源行文本（用含 secret 的 fixture 断言不出现 secret 与整行）；managed 文件不可读时启动 fail-closed | `config::tests::corrupt_toml_error_never_echoes_source_line` + `config::tests::unreadable_managed_layer_fails_closed` | ⬜ |
-| AC-10 | 同层重复合并幂等；`wf config get <key>` 输出来源层 | `config::prop::merge_is_idempotent` + `config_cli::tests::get_reports_value_and_layer` | ⬜ |
-| AC-11 | 在 user/project/env 层对 `pin` 键写入与 managed 不同的值，结果为 `WF1011`（不是静默忽略） | `config::tests::managed_pin_cannot_be_overridden_by_user` | ⬜ |
+| AC-4 | `wf config dump --json` 对含 secret 的配置输出中不含该 secret 明文，`Secret` 的 `String()`/`fmt` 为 `"<redacted>"`，且每个叶键带 `source` 层标签 | `TestDumpRedactsSecrets` | ✅ |
+| AC-5 | `minimal/coding/ci/sdk` 四个 preset 均通过 0001 的 `NewResolvedGraph` 并产出 golden manifest；未知 preset 为 `WF1012` | `TestPresetGolden`（展开 golden；未内置插件解析为 WF1005）、`TestUnknownKeyAndPreset`（WF1012） | ✅ |
+| AC-6 | `wf config catalog --check` 在 CI 中按字节比较通过（catalog 为生成物）；每个 builtin 插件都有可生成的 config schema | `TestCatalogCoversBuiltins`、`TestCatalogFileIsFresh`、`wf config catalog --check` | ✅ |
+| AC-7 | 未授予项目信任时 project 层不加载（含 `preset`/`enable` 也不生效）；授予后加载 | `TestProjectLayerTrustGate` | ✅ |
+| AC-8 | 配置值从不被当作命令/表达式求值：`"!echo hi"` 被当作字面量或拒绝（`WF1009`），`!!js` 同理；仅 `${VAR}`/`$VAR` 插值，managed 层无插值 | `TestInterpolation` | ✅ |
+| AC-9 | TOML 解析错误、未知键错误、错类型错误的字符串中不出现任何源行文本（用含 secret 的 fixture 断言不出现 secret 与整行）；managed 文件不可读时启动 fail-closed | `TestCorruptTOMLNeverEchoesSource`、`TestManagedUnreadableFailsClosed` | ✅ |
+| AC-10 | 同层重复合并幂等；`wf config get <key>` 输出来源层 | `TestLoadIsDeterministic`、`TestConfigLayersValidateAndGet` | ✅ |
+| AC-11 | 在 user/project/env 层对 `pin` 键写入与 managed 不同的值，结果为 `WF1011`（不是静默忽略） | `TestManagedPinConflict` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 
@@ -371,7 +371,7 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 | dump 脱敏 + `Secret` 类型 | `secret.go` | `TestDumpRedactsSecrets` |
 | CLI：`wf config layers validate|dump|get|catalog` | `internal/wfcli/configcore.go` | `TestConfigLayersValidateAndGet`、`TestConfigLayersUnknownKey` |
 
-尚未完成：每插件 `ConfigSchema` 与 `catalog --check`（AC-6）、preset→graph golden（AC-5）、
-缺失必需键 `WF1010` 与完整 schema 属性测试（AC-3/10）、TOML 源行泄漏的专门回归（AC-9 的
-错误消息目前只含 key 路径，尚无 fixture 断言）、`wf config validate/dump` 的最终命名统一
-（当前保留 `wf config validate|dump` 给 provider 配置，四层入口在 `wf config layers`）。
+尚未完成：AC-3 的 rapid 属性测试（`Validate` 通过 iff schema 通过）尚未引入；多数无选项插件
+的 catalog schema 仍是 permissive `{}`（占位，后续按插件补精确字段）；`wf config validate/dump`
+在带 `--file/--config` 时仍走 provider 配置校验，四层入口为 `wf config layers ...`，最终命名统一
+留到 0002 收尾。

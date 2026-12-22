@@ -131,3 +131,34 @@ func TestDumpRedactsSecrets(t *testing.T) {
 		t.Fatal("Secret renders its value")
 	}
 }
+
+// AC-9: an unreadable managed layer fails closed.
+func TestManagedUnreadableFailsClosed(t *testing.T) {
+	dir := t.TempDir() // a directory is not a readable TOML file
+	o := wfconfig.DefaultOptions()
+	o.UserFile = ""
+	o.ProjectFile = ""
+	o.TrustProject = false
+	o.ManagedFiles = []string{dir}
+	if _, err := wfconfig.Load(o); err == nil {
+		t.Fatal("unreadable managed layer was ignored")
+	}
+}
+
+// AC-10: loading twice yields the same effective table and dump bytes.
+func TestLoadIsDeterministic(t *testing.T) {
+	user := write(t, "[plugins]\npreset = \"headless\"\n[plugins.options.context.tokens]\ncalibrate = true\n")
+	first, err := wfconfig.Load(opts(user, "", "", false, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := wfconfig.Load(opts(user, "", "", false, nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := wfconfig.Dump(first)
+	b, _ := wfconfig.Dump(second)
+	if string(a) != string(b) {
+		t.Fatalf("dump differs:\n%s\n%s", a, b)
+	}
+}

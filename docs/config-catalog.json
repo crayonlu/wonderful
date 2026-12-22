@@ -1,0 +1,181 @@
+{
+  "plugins": [
+    {
+      "id": "attach.image",
+      "kind": "attachment-source",
+      "features": [
+        "fs_read"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "context.compact",
+      "kind": "context-engine",
+      "schema": "{}"
+    },
+    {
+      "id": "context.prompt",
+      "kind": "prompt-assembler",
+      "features": [
+        "fs_read"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "context.tokens",
+      "kind": "token-meter",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"calibrate\":{\"type\":\"boolean\"},\"default_ratio\":{\"type\":\"number\"},\"image_tokens\":{\"type\":\"integer\"},\"warn_pct\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"cache_ttl_secs\":{\"type\":\"integer\"},\"miss_noise_floor\":{\"type\":\"integer\"},\"context_window\":{\"type\":\"integer\"},\"count_tokens\":{\"type\":\"string\"},\"count_tokens_threshold_pct\":{\"type\":\"integer\"},\"ledger\":{\"type\":\"string\"},\"budget\":{\"type\":\"object\"}}}"
+    },
+    {
+      "id": "continue",
+      "kind": "skill-source",
+      "schema": "{}"
+    },
+    {
+      "id": "core.registry",
+      "kind": "kernel",
+      "schema": "{}"
+    },
+    {
+      "id": "credentials.file",
+      "kind": "credential-store",
+      "features": [
+        "secrets"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "engine.default",
+      "kind": "turn-engine",
+      "schema": "{}"
+    },
+    {
+      "id": "memory.markdown-fts",
+      "kind": "memory-store",
+      "features": [
+        "fs_read",
+        "fs_write"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "memory.search",
+      "kind": "memory-search",
+      "schema": "{}"
+    },
+    {
+      "id": "provider.goai",
+      "kind": "provider",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"default_wire\":{\"type\":\"string\"},\"default_model\":{\"type\":\"string\"},\"providers\":{\"type\":\"object\",\"additionalProperties\":{\"type\":\"object\"}}}}"
+    },
+    {
+      "id": "redact.default",
+      "kind": "secret-redactor",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"enabled\":{\"type\":\"boolean\"},\"extra_env\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"vault_path\":{\"type\":\"string\"}}}"
+    },
+    {
+      "id": "rewind.shadowgit",
+      "kind": "rewind-store",
+      "features": [
+        "fs_read",
+        "fs_write"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "schedule.cron",
+      "kind": "scheduler",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"state_path\":{\"type\":\"string\"},\"default_ttl_days\":{\"type\":\"integer\"},\"goal_default_max_rounds\":{\"type\":\"integer\"},\"blocked_after_rounds\":{\"type\":\"integer\"}}}"
+    },
+    {
+      "id": "session.sqlite",
+      "kind": "session-store",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"dir\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"session_id\":{\"type\":\"string\"}}}"
+    },
+    {
+      "id": "skills.md",
+      "kind": "skill-source",
+      "features": [
+        "fs_read"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "subagent.inproc",
+      "kind": "subagent-runtime",
+      "schema": "{}"
+    },
+    {
+      "id": "team.taskboard",
+      "kind": "team-board",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"max_tasks\":{\"type\":\"integer\"},\"members\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}"
+    },
+    {
+      "id": "tool.ask",
+      "kind": "tool",
+      "schema": "{}"
+    },
+    {
+      "id": "tool.fs",
+      "kind": "tool",
+      "features": [
+        "fs_read",
+        "fs_write"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "tool.output",
+      "kind": "tool",
+      "features": [
+        "fs_read"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "tool.registry",
+      "kind": "tool",
+      "schema": "{}"
+    },
+    {
+      "id": "tool.search",
+      "kind": "tool",
+      "features": [
+        "fs_read"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "tool.shell",
+      "kind": "tool",
+      "features": [
+        "fs_write",
+        "proc_spawn"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "tool.todo",
+      "kind": "tool",
+      "features": [
+        "fs_read",
+        "fs_write"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "tool.web",
+      "kind": "tool",
+      "features": [
+        "net_egress",
+        "secrets"
+      ],
+      "schema": "{}"
+    },
+    {
+      "id": "workflow.dag",
+      "kind": "workflow-engine",
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"max_layer_width\":{\"type\":\"integer\"},\"state_dir\":{\"type\":\"string\"}}}"
+    }
+  ]
+}

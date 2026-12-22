@@ -3,6 +3,7 @@
 package wfcore
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"sync"
@@ -118,6 +119,9 @@ type PluginMeta struct {
 	Features         CapabilityMask
 	ABI              uint32
 	Default          bool // marks the default implementation for its kind (see conflict rule)
+	// ConfigSchema, when set, is the JSON Schema of
+	// [plugins.options.<id>]. It must not contain secrets.
+	ConfigSchema func() json.RawMessage
 }
 
 // Plugin is the one interface every capability implementation satisfies.

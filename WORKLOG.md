@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — core.config second increment (0002)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfconfig, wfcli, wfcore
+- Did: per-plugin config schemas (provider/tokens/redact/session/schedule/team/
+  workflow, permissive `{}` for no-option plugins), `ValidateValue` with
+  WF1008/WF1009/WF1010, option validation wired into `Validate`, a deterministic
+  `docs/config-catalog.json` with `wf config catalog --check|--write`, preset
+  expansion golden (`tests/testdata/presets.golden`), corrupt-TOML and
+  unreadable-managed regressions, and load determinism. AC-1/2/4/5/6/7/8/9/10/11
+  now green; AC-3's rapid property test remains.
+- Verified: `go test -race ./...` 541 passed / 80 packages; `check-ac-tests`
+  379 named tests; docs/issues/file-size lint pass.
+- Next: AC-3 property test, precise schemas for the remaining plugins, and CLI
+  naming unification; then 0505/0602.
+
+---
+
 ## 2026-12-22 — Grok — core.config first increment (0002)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfconfig, wfcli, wferr

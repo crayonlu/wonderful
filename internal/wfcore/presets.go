@@ -42,6 +42,15 @@ func PresetNames() []string {
 	return names
 }
 
+// PresetPlugins returns a defensive copy of one preset's plugin ids.
+func PresetPlugins(name string) ([]PluginID, bool) {
+	ids, ok := presetPlugins(name)
+	if !ok {
+		return nil, false
+	}
+	return append([]PluginID(nil), ids...), true
+}
+
 // presetPlugins returns the ids for a preset (nil if it does not exist).
 func presetPlugins(name string) ([]PluginID, bool) {
 	ids, ok := presetTable[name]
