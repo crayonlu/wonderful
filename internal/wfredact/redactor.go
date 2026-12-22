@@ -52,6 +52,7 @@ type Redactor struct {
 	bySecret      map[string]string
 	origins       map[string]string // placeholder -> "env:NAME" (no secret text)
 	envOrigins    map[string]string // exact value -> origin
+	resolvers     map[string]func(ref string) (string, bool)
 	counters      map[string]int
 	counts        map[string]int
 }
@@ -75,6 +76,7 @@ func NewWithOrigins(enabled bool, values map[string]string) *Redactor {
 		bySecret:      map[string]string{},
 		origins:       map[string]string{},
 		envOrigins:    map[string]string{},
+		resolvers:     map[string]func(ref string) (string, bool){},
 		counters:      map[string]int{},
 		counts:        map[string]int{},
 	}
@@ -110,7 +112,7 @@ func (r *Redactor) Redact(s string) string {
 		if len(v) < 8 || !strings.Contains(s, v) {
 			continue
 		}
-		s = strings.ReplaceAll(s, v, r.placeholderLocked("env", v))
+		s = strings.ReplaceAll(s, v, r.placeholderLocked(r.kindForLocked(v), v))
 	}
 	s = entropyRE.ReplaceAllStringFunc(s, func(m string) string {
 		if isPlaceholder(m) || shannon(m) < 4.5 {
@@ -146,6 +148,15 @@ func shannon(s string) float64 {
 	return h
 }
 
+// kindForLocked labels an exact value by its origin, so a placeholder tells the
+// operator which store holds the real value.
+func (r *Redactor) kindForLocked(value string) string {
+	if strings.HasPrefix(r.envOrigins[value], "credential:") {
+		return "credential"
+	}
+	return "env"
+}
+
 func (r *Redactor) placeholderLocked(kind, secret string) string {
 	sum := sha256.Sum256([]byte(kind + "\x00" + secret))
 	fp := hex.EncodeToString(sum[:8])
@@ -167,31 +178,89 @@ func (r *Redactor) placeholderLocked(kind, secret string) string {
 
 // Restore replaces placeholders with their original values. Unknown
 // placeholders are an error so a write-back never silently keeps a marker.
+// Resolvers run outside the lock: a store lookup must not deadlock the redactor.
 func (r *Redactor) Restore(s string) (string, error) {
 	if r.disabled || s == "" {
 		return s, nil
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	pending := map[string]string{}
 	var unknown string
 	out := placeholderRE.ReplaceAllStringFunc(s, func(m string) string {
 		if v, ok := r.byPlaceholder[m]; ok {
 			return v
 		}
-		if origin, ok := r.origins[m]; ok && strings.HasPrefix(origin, "env:") {
-			if v := os.Getenv(strings.TrimPrefix(origin, "env:")); v != "" {
-				return v
-			}
+		if origin, ok := r.origins[m]; ok {
+			pending[m] = origin
+			return m
 		}
 		unknown = m
 		return m
 	})
+	r.mu.Unlock()
+	for m, origin := range pending {
+		if v := r.resolveOrigin(origin); v != "" {
+			out = strings.ReplaceAll(out, m, v)
+			continue
+		}
+		unknown = m
+	}
 	if unknown != "" {
 		return "", &wfcore.WFError{Code: wfcore.WF6202, Op: "restore_collision",
 			Msg:  "unknown redaction placeholder " + unknown,
 			Hint: "redact and restore in the same process/vault"}
 	}
 	return out, nil
+}
+
+// RegisterSecret adds an exact value (for example a credential-store entry) so
+// an accidental echo is redacted. origin is a non-secret label.
+func (r *Redactor) RegisterSecret(value, origin string) {
+	if r.disabled || len(value) < 8 {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, v := range r.extra {
+		if v == value {
+			return
+		}
+	}
+	r.extra = append(r.extra, value)
+	if origin != "" {
+		r.envOrigins[value] = origin
+	}
+}
+
+// RegisterOriginResolver lets the owning store restore its own placeholders, so
+// the persisted vault holds labels rather than values.
+func (r *Redactor) RegisterOriginResolver(prefix string, fn func(ref string) (string, bool)) {
+	if prefix == "" || fn == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.resolvers[prefix] = fn
+}
+
+func (r *Redactor) resolveOrigin(origin string) string {
+	if v, ok := strings.CutPrefix(origin, "env:"); ok {
+		return os.Getenv(v)
+	}
+	r.mu.Lock()
+	resolvers := make(map[string]func(string) (string, bool), len(r.resolvers))
+	for k, v := range r.resolvers {
+		resolvers[k] = v
+	}
+	r.mu.Unlock()
+	for prefix, fn := range resolvers {
+		if ref, ok := strings.CutPrefix(origin, prefix); ok {
+			if v, found := fn(ref); found {
+				return v
+			}
+		}
+	}
+	return ""
 }
 
 // Counts returns hits per kind; it never contains matched text.

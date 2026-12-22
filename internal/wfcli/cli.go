@@ -4,9 +4,14 @@ package wfcli
 import (
 	"fmt"
 	"io"
+	"os"
 
 	"github.com/crayonlu/wonderful/internal/wf"
 )
+
+// Stdin is the secret input for `wf credentials add`. It defaults to the process
+// stdin; the entry point and tests may replace it.
+var Stdin io.Reader = os.Stdin
 
 // Run is the whole CLI. It returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
@@ -21,6 +26,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdModels(args[1:], stdout)
 	case "config":
 		return runConfigCommand(args[1:], stdout, stderr)
+	case "credentials":
+		return runCredentials(args[1:], Stdin, stdout, stderr)
 	case "run":
 		return runRun(args[1:], stdout, stderr)
 	case "memory":
@@ -69,6 +76,7 @@ Usage:
   wf models [--json]
   wf config dump [--json] --config FILE
   wf config validate --config FILE
+  wf credentials add|list|remove|check
   wf run --prompt TEXT [--output-format plain|json|stream-json]
   wf version
 

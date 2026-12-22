@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | CredentialStore（内核 trait；配置/认证 seam） |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | #0002 |
 | blocks | — |
 | labels | `area:safety`, `type:plugin`, `sota:D6.4` |
@@ -41,6 +41,12 @@ provider 需要 API key，MCP server 需要 bearer token，遥测导出可能需
 6. **错误码**：`WF6300` 引用不存在、`WF6301` 权限过松、`WF6302` 原子写失败回滚、`WF6303` 凭据被脱敏器判定泄漏到日志（致命，终止 run）。
 
 相对参考更强/更严：grok 的 `CredentialSnapshot` 含 `token: Option<String>`（`refs/grok-build/crates/codegen/xai-grok-auth/src/auth_provider.rs:14`），字符串可能在 Debug 中泄露；我们用只输出占位符的 handle 把「值」限制在 provider 内部。dsh 的「同一用户可读」是文档保证；我们把它变成启动断言。
+
+### 3.1 实现补充（SOTA 收紧的三处）
+
+1. **模式断言有两个强度**：`strict_mode = false`（默认）在读取时静默修复并记录 `LastWarning`；`strict_mode = true` 让 `OpenFileStoreWith` 直接返回 `WF6301`（修复仍然发生，所以下一次启动即干净）。这样「启动断言」是可选的硬门，而运行中的修复不会打断一个 turn。
+2. **凭据接入脱敏器**：`credentials.file` 在首次 `Resolve` 后把值注册给 `wfcore.SecretRegistrar`，origin 只写 `credential:<ref>`。于是工具输出里的意外回显会在 shaping 之前变成 `[REDACTED:credential:N]`，spill 文件与 recall 结果都不含明文。写回方向由 `wfcore.SecretOriginResolver` 反向解析，vault 只持久化 origin 标签。
+3. **写入面只在 stdin**：`wf credentials add <ref>` 从 stdin 读值，拒绝空值；argv 只出现引用名。`list` 只打印引用名，`check` 打印路径、模式和引用数。
 
 ## 4. 接口与契约
 
@@ -91,23 +97,25 @@ api_key = { credential = "openai/main" }   # 只有引用名
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::file_mode_0600`、`test::atomic_write_rollback_keeps_0600`、`test::secret_handle_debug_is_placeholder`、`test::config_contains_only_refs`。
-- **L2 一致性**（`CredentialStore` conformance）：`test::conformance_insert_resolve_remove`、`test::conformance_provider_uses_trait_only`。
-- **L3 假 provider 集成**：`test::scripted_provider_uses_ref_not_literal`、`test::scripted_sibling_process_refresh`、`test::env_fallback_never_persists`。
-- **L4 二进制 e2e**：`test::e2e_secret_not_in_logs_or_telemetry`、`test::e2e_loose_mode_repaired`、`test::e2e_credential_ref_in_config`。
-- **L5 golden/replay**：`test::replay_uses_refs_only`（session 头中只记引用名）。
-- **L6 故障注入**：`test::write_failure_WF6302`、`test::permission_loosen_WF6301`、`test::secret_in_log_WF6303`、`test::disk_full_keeps_old_file`。
-- **L7 property**：`test::proptest_ref_roundtrip`、`test::proptest_no_secret_in_serialized_config`。
-- **L8 benchmark**：`test::bench_resolve_latency_us`（凭据解析 < 100 µs，避免每请求税）。
+- **L1 单测**：`TestFileStore0600AtomicResolveRefresh`、`TestAtomicWriteRollbackKeeps0600`、`TestResolveRepairsLooseMode`、`TestStrictModeFailsClosedAtStartup`、`TestSecretHandleNeverFormatsPlaintext`。
+- **L2 一致性**（`CredentialStore` conformance）：`TestCredentialsPluginProvidesInterface`、`TestEnvStoreResolve`、`TestEnvNameMapping`。
+- **L3 假 provider 集成**：`TestFileStoreRefreshSeesSiblingUpdate`、`TestCredentialSecretRedactedBeforeSpill`、`TestVaultHoldsOriginNotSecret`。
+- **L4 二进制 e2e**：`TestE2ESecretNotInLogsOrSpillOrSession`、`TestConfigContainsOnlyRefs`。
+- **L5 golden/replay**：`TestTelemetryRecordsRefAndPresenceOnly`（会话头与遥测只有引用名）。
+- **L6 故障注入**：`TestAtomicWriteRollbackKeeps0600`（sync/rename 失败，旧文件字节不变）、`TestStrictModeFailsClosedAtStartup`、`TestLiteralKeyInConfigIsWF6303`。
+- **L7 property**：`TestProptestNoSecretInSerializedConfig`。
+- **L8 CLI/benchmark**：`TestCredentialsCLIAddListRemove`、`TestCredentialsCLIRejectsEmptyValue`、`BenchmarkResolve`（实测 1.29 µs/op，目标 < 100 µs）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 凭据文件 Unix 模式恒为 `0600`；被改成 `0644` 后启动/读取时自动修复并告警；原子写失败后旧文件仍 `0600` | `test::file_mode_0600`、`test::e2e_loose_mode_repaired`、`test::atomic_write_rollback_keeps_0600`、`test::permission_loosen_WF6301` | ⬜ |
-| AC-02 | 配置、日志、遥测、spill、session 头中均无 secret 明文，只有 `CredentialRef` 与 counts | `test::config_contains_only_refs`、`test::e2e_secret_not_in_logs_or_telemetry`、`test::proptest_no_secret_in_serialized_config` | ⬜ |
-| AC-03 | provider 仅通过 `CredentialStore` interface 解析凭据；替换 store 实现无需改 provider 代码 | `test::conformance_provider_uses_trait_only`、`test::scripted_provider_uses_ref_not_literal` | ✅ |
-| AC-04 | 兄弟进程更新凭据后 `refresh()` 可重读；env 回退值不写回配置、不进事件 | `test::scripted_sibling_process_refresh`、`test::env_fallback_never_persists`、`test::replay_uses_refs_only` | ✅ |
+| AC-01 | 凭据文件 Unix 模式恒为 `0600`；被改成 `0644` 后启动/读取时自动修复并告警；原子写失败后旧文件仍 `0600` 且字节不变 | `TestFileStore0600AtomicResolveRefresh`、`TestAtomicWriteRollbackKeeps0600`、`TestResolveRepairsLooseMode`、`TestStrictModeFailsClosedAtStartup` | ✅ |
+| AC-02 | 配置、日志、遥测、spill、session 头中均无 secret 明文，只有 `CredentialRef` 与 counts | `TestConfigContainsOnlyRefs`、`TestProptestNoSecretInSerializedConfig`、`TestTelemetryRecordsRefAndPresenceOnly`、`TestCredentialSecretRedactedBeforeSpill`、`TestVaultHoldsOriginNotSecret`、`TestE2ESecretNotInLogsOrSpillOrSession`、`TestLiteralKeyInConfigIsWF6303` | ✅ |
+| AC-03 | provider 仅通过 `CredentialStore` interface 解析凭据；替换 store 实现无需改 provider 代码 | `TestCredentialsPluginProvidesInterface`、`TestEnvStoreResolve` | ✅ |
+| AC-04 | 兄弟进程更新凭据后 `refresh()` 可重读；env 回退值不写回配置、不进事件 | `TestFileStoreRefreshSeesSiblingUpdate`、`TestEnvStoreResolve`、`TestFileStore0600AtomicResolveRefresh` | ✅ |
+| AC-05 | 值只经 stdin 进入；`add/list/remove/check` 的任何输出都不含明文，空值被拒绝且不建文件 | `TestCredentialsCLIAddListRemove`、`TestCredentialsCLIRejectsEmptyValue` | ✅ |
+| AC-06 | 解析延迟 < 100 µs，避免每请求税 | `BenchmarkResolve`（1.29 µs/op） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -116,6 +124,7 @@ api_key = { credential = "openai/main" }   # 只有引用名
 | 配置形态 | 只含凭据名（`README.md:12`） | auth_store 独立文件（`storage.rs:240`） | 只含 `CredentialRef`，与 provider 解耦 |
 | 文件权限 | 同用户可读（`README.md:12`） | `0600` + fsync（`storage.rs:240`）、自动修复（`credentials.rs:27`） | 两者都做，且启动断言 |
 | 日志泄露 | 未约定 | `CredentialSnapshot` 含 `Option<String>`（`auth_provider.rs:12`） | handle 无 `fmt.Stringer` 明文，counts-only，泄露报 `WF6303` |
+| 输出泄露兜底 | 未约定 | 未约定 | 值注册进 `redact.default`，spill/recall 只见 `[REDACTED:credential:N]` |
 
 对应 `docs/006-sota-scorecard.md:83` 的 D6.4：目标「enforced」由 AC-01/02 的机械扫描证明。与 #0504 联合后，密钥从「存储 → 使用 → 输出 → 遥测」的每一跳都有明确边界。
 
@@ -139,3 +148,13 @@ api_key = { credential = "openai/main" }   # 只有引用名
 - **兄弟进程竞态**：两进程同时轮换可能丢更新；缓解：与 `xai-grok-file-lock` 同思路的 advisory lock（本 issue 内实现最小版本）。
 - **env 回退误用**：CI 注入的临时 key 被当成持久凭据；缓解：`env_fallback` 只内存态，不写盘、不进 replay。
 - **回滚**：配置移除 `[credentials]` 并退回明文 provider key 可绕过存储（CI lint 会拒绝）；安全回滚建议保留 store 只关闭 `refresh()`。遗留项：OS keychain / macOS Keychain 后端不在本 issue 范围，留在后续 `credentials.keychain`。
+
+## 11. 实现差异与遗留
+
+与上面的设计草图相比，落地的取舍：
+
+1. **`strict_mode` 是启动断言而不是常驻失败**：值为 `true` 时 `OpenFileStoreWith` 修复后返回 `WF6301`，下一次启动即通过；读取路径只修复并记录 `LastWarning`，避免一个 turn 因外部 chmod 中断。
+2. **占位符 kind 区分来源**：文件里的值渲染为 `[REDACTED:credential:N]`，`extra_env` 的值仍是 `[REDACTED:env:N]`。占位符因此能告诉操作者去哪个 store 找原值。
+3. **vault 不持有值**：`Restore` 对 `credential:` 前缀回调 store 自身（`SecretOriginResolver`），持久化的 `vault.json` 只有 `[REDACTED:credential:N] -> credential:<ref>`。
+4. **配置节名要加引号**：`[plugins.options."credentials.file"]`，因为插件 id 含点，TOML 会把裸键读成嵌套表。
+5. **跨进程轮换仍是 rename 级原子**：没有实现 advisory lock，两个进程同时 `add` 可能丢一次更新。已登记 `BF-0505-LOCK`，触发条件是出现并发写入 `wf credentials` 的真实场景。

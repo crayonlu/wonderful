@@ -17,6 +17,31 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — 0505 credentials.file closed (D6.4 green)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: finished the two open 0505 ACs and closed BF-D6.4.
+  - AC-01: mode is asserted on open, on every read and after every write; a
+    `sync`/`rename` failure rolls back both the file and the in-memory map, and
+    the old 0600 file stays byte-identical (`FailWriteForTest` seam). Added
+    `[plugins.options."credentials.file"]` settings plus `strict_mode`, which
+    turns the startup repair into a hard `WF6301` while the next start is clean.
+  - AC-02: resolved values are registered with `redact.default` under the
+    non-secret origin `credential:<ref>`, so an accidental echo becomes
+    `[REDACTED:credential:N]` before shaping; the vault persists only origin
+    labels and `Restore` calls back into the store (`SecretOriginResolver`).
+  - New `wf credentials add|list|remove|check`; values enter through stdin only.
+  - New kernel types: `CredentialResolved` capability event,
+    `SecretRegistrar`, `SecretOriginResolver`; placeholder kind now follows the
+    origin (`credential` vs `env`).
+- Verified: `go test -race ./...` all pass; 10 new tests in `tests/wfcredentials`
+  plus 2 CLI tests (16 in that package total); `BenchmarkResolve` 1.29 µs/op;
+  lint gates (file size, AC names, issues, docs) pass. Scorecard 32 green /
+  2 partial / 10 red.
+- Next: `0602 core.policy` (closes BF-D7.3), then `0501`/`0502`.
+
+---
+
 ## 2026-12-22 — Grok — 0002 closed
 
 - Did: added the schema-vs-validator property test; all 0002 ACs are green.

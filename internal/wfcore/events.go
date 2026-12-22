@@ -100,9 +100,18 @@ type FsRead struct{ Path string }
 type ToolsPre struct{ Name string }
 type TelemetrySpan struct{ Name string }
 
-func (FsRead) capabilityEvent()        {}
-func (ToolsPre) capabilityEvent()      {}
-func (TelemetrySpan) capabilityEvent() {}
+// CredentialResolved is the only credential fact that may leave a store: the
+// non-secret reference and whether a value was found (0505 AC-02). No value,
+// length or digest may be added to this struct.
+type CredentialResolved struct {
+	Ref     CredentialRef
+	Present bool
+}
+
+func (FsRead) capabilityEvent()             {}
+func (ToolsPre) capabilityEvent()           {}
+func (TelemetrySpan) capabilityEvent()      {}
+func (CredentialResolved) capabilityEvent() {}
 
 // --- envelopes and bus -------------------------------------------------------
 

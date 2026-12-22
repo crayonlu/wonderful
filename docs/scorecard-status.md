@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **31 green, 3 partial, 10 red; 2/9 dimensions green (D2, D3).**
+blocker for each red row. Counts: **32 green, 2 partial, 10 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -42,7 +42,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 4 | 0 | 0 | — |
 | D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
-| D6 safety | 2 | 1 | 2 | 0501 (D6.2), 0502 (D6.1), 0505 (D6.4) |
+| D6 safety | 3 | 0 | 2 | 0501 (D6.2), 0502 (D6.1) |
 | D7 extensibility | 3 | 0 | 1 | 0601 (D7.4) |
 | D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
 | D9 engineering | 3 | 0 | 2 | 1001 (D9.4), 1002 full (D9.5) |
@@ -65,11 +65,12 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D6.3 secret redaction | `tests/wfredact`: 11 tests — kind detection, stable/idempotent placeholders, restore roundtrip + WF6202, counts without text, disabled WF6201; `TestRegistryRedactsResultAndError` proves results, error strings and the shaper see redacted text. |
+| D6.4 credential store | `tests/wfcredentials`: 0600 on open/read/write, sync+rename rollback keeps old bytes, strict-mode startup assertion, ref-only config and telemetry, property test over 200 secrets, spill/vault/e2e scans find no plaintext; `BenchmarkResolve` 1.29 µs/op. |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
 | D7.2 graph before first token | `tests/wfcore` deterministic manifest/golden; `wf plugins graph --json` |
-| D9.1 AC lint | `scripts/check-ac-tests.py`: 363 green AC names resolve to Go tests, wired into `check-issues.sh`. |
+| D9.1 AC lint | `scripts/check-ac-tests.py`: 400 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
 | D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
 | D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |
@@ -79,11 +80,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Criterion | What is missing |
 |---|---|
-| D4.1 retry classification | goai does retry; our provider maps quota/5xx and tests them, but no jitter/latency budget assertion yet |
-| D4.2 crash-safe resume | durable core recovers an interrupted turn idempotently, SQLite reopens with identical context, and `wf run` is now killable as a real process; the SIGKILL-at-boundary case is still missing (BF-D4.2) |
 | D1.1 replay equals sent | `TestReplayEqualsRecordedRequest`: the recorded request body matches the reopened durable context (role/text/tool signatures), end to end through the real binary graph. Byte-level equality is goai's serialization (BF-D1.1) |
 | D5.5 8-way subagent concurrency | `benchmarks/results/2026-12-21-subagent.json`: per-subagent ~2.5µs→~2.0µs at 8 concurrent; p95 ratio not sampled yet |
-| D6.5 supply chain | compile-time registry + no dynamic loading; the audited built-in set still has only `core.registry` + `provider.goai` |
 
 ## Why the current part is not SOTA
 

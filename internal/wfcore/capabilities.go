@@ -454,6 +454,20 @@ type SecretRedactor interface {
 	Counts() map[string]int
 }
 
+// SecretRegistrar teaches a redactor an exact value it did not derive from its
+// own detectors (for example a credential-store entry). origin must be a
+// non-secret label such as "credential:openai/main"; the value is never logged.
+type SecretRegistrar interface {
+	RegisterSecret(value, origin string)
+}
+
+// SecretOriginResolver lets a store restore placeholders that belong to it. The
+// redactor only persists the origin label, so Restore asks the owning store for
+// the value instead of keeping secrets in the vault.
+type SecretOriginResolver interface {
+	RegisterOriginResolver(prefix string, fn func(ref string) (string, bool))
+}
+
 // SkillSource discovers SKILL.md definitions.
 type SkillSource interface {
 	Discover(ctx context.Context) ([]Skill, error)
