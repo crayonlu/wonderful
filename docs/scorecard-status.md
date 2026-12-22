@@ -70,7 +70,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
 | D7.2 graph before first token | `tests/wfcore` deterministic manifest/golden; `wf plugins graph --json` |
-| D9.1 AC lint | `scripts/check-ac-tests.py`: 400 green AC names resolve to Go tests, wired into `check-issues.sh`. |
+| D7.3 config layering | `tests/wfpolicy` (16, incl. a 200-case property test), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`: four-layer precedence, strict `WF6501` on any lower-layer write to a locked key, project trust gate with read-only enforcement, remote risk seam, provenance in the `wf.policy` document; `BenchmarkMerge` 60.7 µs. The merged table is what plugins read (`BF-0002-PLUGINCFG` closed). |
+| D9.1 AC lint | `scripts/check-ac-tests.py`: 419 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
 | D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
 | D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |

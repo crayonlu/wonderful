@@ -8,7 +8,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
-var topLevelKeys = map[string]bool{"plugins": true, "policy": true, "redact": true}
+var topLevelKeys = map[string]bool{"plugins": true, "policy": true, "redact": true, "requirements": true}
 
 var pluginKeys = map[string]bool{"preset": true, "enable": true, "disable": true, "options": true}
 

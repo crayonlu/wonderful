@@ -108,10 +108,19 @@ type CredentialResolved struct {
 	Present bool
 }
 
+// ConfigSource reports one applied configuration source (0602). Label is a
+// synthetic name for managed/remote sources, never a secret or a raw path.
+type ConfigSource struct {
+	Kind  string
+	Label string
+	Risk  string
+}
+
 func (FsRead) capabilityEvent()             {}
 func (ToolsPre) capabilityEvent()           {}
 func (TelemetrySpan) capabilityEvent()      {}
 func (CredentialResolved) capabilityEvent() {}
+func (ConfigSource) capabilityEvent()       {}
 
 // --- envelopes and bus -------------------------------------------------------
 

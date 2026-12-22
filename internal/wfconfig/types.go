@@ -20,6 +20,9 @@ const (
 	LayerUser    Layer = "user"
 	LayerProject Layer = "project"
 	LayerManaged Layer = "managed"
+	// LayerRemote is a value fetched from a control plane. It never wins over
+	// managed and may not touch a locked key (0602).
+	LayerRemote Layer = "remote"
 )
 
 // Provenance records where one leaf value came from.
@@ -48,9 +51,13 @@ type Options struct {
 	ProjectFile  string
 	ManagedFiles []string
 	SkipManaged  bool
+	// Locked lists dotted keys that the policy layer owns. They are exempt from
+	// the pin check (WF1011) so the policy stage reports its own WF6501.
+	Locked []string
 }
 
-// DefaultOptions resolves the conventional paths.
+// DefaultOptions resolves the conventional paths. WF_MANAGED (a path list)
+// replaces the managed set, which keeps tests and golden images hermetic.
 func DefaultOptions() Options {
 	home, _ := os.UserHomeDir()
 	base := os.Getenv("WF_HOME")
@@ -64,6 +71,15 @@ func DefaultOptions() Options {
 			env[k] = v
 		}
 	}
+	managed := []string{
+		"/etc/wf/managed.toml",
+		"/etc/wonderful/requirements.toml",
+		filepath.Join(base, "managed.toml"),
+		filepath.Join(base, "requirements.toml"),
+	}
+	if list := env["WF_MANAGED"]; list != "" {
+		managed = filepath.SplitList(list)
+	}
 	return Options{
 		Home:         home,
 		Cwd:          cwd,
@@ -71,7 +87,7 @@ func DefaultOptions() Options {
 		TrustProject: env["WF_TRUST_PROJECT"] == "1",
 		UserFile:     filepath.Join(base, "config.toml"),
 		ProjectFile:  filepath.Join(cwd, ".wf", "config.toml"),
-		ManagedFiles: []string{"/etc/wf/managed.toml", filepath.Join(base, "managed.toml")},
+		ManagedFiles: managed,
 	}
 }
 

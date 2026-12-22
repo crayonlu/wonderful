@@ -27,9 +27,7 @@ Rules:
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |
 | BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
-| BF-D7.3 | managed policy semantics on top of the four layers | implementation | 0602 | 0602 done | policy pin/trust tests |
 | BF-0505-LOCK | `wf credentials` 两进程同时 `add` 可能丢一次更新（rename 原子，但无 advisory lock） | implementation | 无 | 出现并发写凭据的真实场景 | flock/租约 + 并发 add 测试 |
-| BF-0002-PLUGINCFG | 四层合并（env<user<project<managed）只有 `wf config` 使用；插件仍直接读 `WF_CONFIG` 单个 TOML，所以 `~/.wonderful/config.toml` 的 `[plugins.options.*]` 对 `wf run` 无效 | implementation | 0602 core.policy（托管策略必须到达插件） | 0602 落地 | `wfrun` 把合并结果以 0600 临时文件喂给插件图（或提供 `ConfigView` 服务）；测试：只写 user 层时 plugin option 生效、managed pin 覆盖项目层 |
 | BF-D7.4 | Claude-compatible hooks | implementation | 0601 | 0102/0301 done | hook parity tests |
 | BF-D8.3 | MCP client | implementation | 0603 | 0301 done | MCP stdio/http tests |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
@@ -50,6 +48,8 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D7.3 | 2026-12-22 | `0602 core.policy`: managed `[requirements]` lock + forced values, strict WF6501 for any lower-layer write, project trust gate (read-only + WF6503), remote risk seam. 20 tests: `tests/wfpolicy` (incl. 200-case property), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`; `BenchmarkMerge` 60.7 µs. |
+| BF-0002-PLUGINCFG | 2026-12-22 | `wfrun.applyPolicy` writes the merged four-layer table to a 0600 temp file and points `WF_CONFIG` at it for the graph, so every plugin reads user/project/managed options. `TestE2EMdmForcedValueWins` proves a model that exists only in the managed layer is used. |
 | BF-D6.4 | 2026-12-21 | `0505 credentials.file`: 0600 恒等（读/写/启动三处断言）、sync/rename 失败回滚保持旧字节、`credential:` 值注册进 `redact.default` 后 spill 只含占位符、vault 只存 origin、`wf credentials` 仅从 stdin 收值。测试：`TestAtomicWriteRollbackKeeps0600`、`TestResolveRepairsLooseMode`、`TestStrictModeFailsClosedAtStartup`、`TestConfigContainsOnlyRefs`、`TestProptestNoSecretInSerializedConfig`、`TestTelemetryRecordsRefAndPresenceOnly`、`TestCredentialSecretRedactedBeforeSpill`、`TestVaultHoldsOriginNotSecret`、`TestE2ESecretNotInLogsOrSpillOrSession`、`TestCredentialsCLIAddListRemove`；`BenchmarkResolve` 1.29 µs/op。 |
 | BF-0405-DURABLE | 2026-12-21 | `Durable` 将每次变更追加为 `team` entry；`LoadDurable` 从日志重放；`team_task_create/list/update` 工具经同一 Durable 写入。测试：`TestDurableBoardReplays`、`TestTeamToolsThroughRegistry`（含 WF5502 透传）。 |
 | BF-D6.3 | 2026-12-21 | `0504 redact.default`: single choke point in `tool.registry`, stable `[REDACTED:kind:n]` placeholders, restore, counts-only telemetry; `tests/wfredact` 11 tests. |

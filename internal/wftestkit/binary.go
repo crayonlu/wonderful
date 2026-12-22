@@ -20,7 +20,10 @@ type Sandbox struct {
 	State  string
 	Cache  string
 	Tmp    string
-	Env    map[string]string
+	// Work, when set, is the child's working directory. It is also the project
+	// root for policy checks (0602), so tests can place .wf/ under it.
+	Work string
+	Env  map[string]string
 }
 
 // NewSandbox creates the isolated directories under the test temp dir.
@@ -77,6 +80,9 @@ func (r *RunResult) HasEnv(key string) bool {
 func RunBinary(ctx context.Context, path string, args []string, sb *Sandbox, extra map[string]string) (*RunResult, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = childEnv(sb, extra)
+	if sb != nil && sb.Work != "" {
+		cmd.Dir = sb.Work
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb

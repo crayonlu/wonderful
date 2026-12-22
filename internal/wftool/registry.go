@@ -24,7 +24,6 @@ type Options struct {
 	Shape       func(context.Context, *wfcore.ToolResult) *wfcore.ToolResult
 	Redact      func(string) string
 	PreExecute  func(context.Context, wfcore.ToolCall) error
-	Guard       func(context.Context, wfcore.ToolCall, wfcore.Tool) error
 	Telemetry   func(name string, d time.Duration, isError bool)
 }
 
@@ -34,6 +33,7 @@ type Registry struct {
 	tools   map[string]wfcore.Tool
 	schemas map[string]*jsonschema.Schema
 	opts    Options
+	guards  []func(context.Context, wfcore.ToolCall, wfcore.Tool) error
 }
 
 // New returns an empty registry.
@@ -117,11 +117,33 @@ func (r *Registry) KnownNames() []string {
 	return out
 }
 
-// SetWriteGuard installs the plan/write guard (called during plugin Init).
+// SetWriteGuard installs the plan/write guard, replacing any previous guard.
+// Use AddWriteGuard when independent guards must all hold (for example the plan
+// gate plus a policy trust gate).
 func (r *Registry) SetWriteGuard(fn func(context.Context, wfcore.ToolCall, wfcore.Tool) error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.opts.Guard = fn
+	if fn == nil {
+		r.guards = nil
+		return
+	}
+	r.guards = []func(context.Context, wfcore.ToolCall, wfcore.Tool) error{fn}
+}
+
+// AddWriteGuard appends a guard; every installed guard must pass, in order.
+func (r *Registry) AddWriteGuard(fn func(context.Context, wfcore.ToolCall, wfcore.Tool) error) {
+	if fn == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.guards = append(r.guards, fn)
+}
+
+func (r *Registry) guardList() []func(context.Context, wfcore.ToolCall, wfcore.Tool) error {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]func(context.Context, wfcore.ToolCall, wfcore.Tool) error(nil), r.guards...)
 }
 
 // SetShaper installs the post-execution output shaper (called during plugin Init).
@@ -151,11 +173,15 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			results[i] = r.errResult(call, wfcore.WF3002, unknownMessage(call.Name, r.KnownNames()))
 			continue
 		}
-		if r.opts.Guard != nil {
-			if err := r.opts.Guard(ctx, call, tool); err != nil {
-				results[i] = r.errResult(call, wfcore.CodeOf(err), err.Error())
-				continue
+		var guardErr error
+		for _, guard := range r.guardList() {
+			if guardErr = guard(ctx, call, tool); guardErr != nil {
+				break
 			}
+		}
+		if guardErr != nil {
+			results[i] = r.errResult(call, wfcore.CodeOf(guardErr), guardErr.Error())
+			continue
 		}
 		if r.opts.PreExecute != nil {
 			if err := r.opts.PreExecute(ctx, call); err != nil {

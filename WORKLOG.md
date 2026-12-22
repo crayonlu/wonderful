@@ -17,6 +17,32 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — 0602 core.policy done; merged config reaches plugins
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented the pre-graph policy stage and closed `BF-D7.3` + `BF-0002-PLUGINCFG`.
+  - `internal/wfpolicy`: parses managed `[requirements]` (`plugin_abi`, `lock`,
+    `values` with quoted dotted keys), injects forced values as the last managed
+    rank, rejects any lower-layer write to a locked key with `WF6501`, and pins
+    the project trust gate (`WF6503` when `.wf/` exists untrusted).
+  - `wfconfig`: exported `Layers`, `ApplyLayer`, `SetPath`/`GetPath`; added
+    `LayerRemote` and `Options.Locked` so policy owns the lock error instead of
+    colliding with 0002's `WF1011` pins. Managed files are now optional (a
+    missing `/etc/wf/managed.toml` no longer fails every run) but still fail
+    closed when present-and-broken.
+  - `wfrun`: policy runs before the graph, writes the merged table to a 0600
+    temp file and points `WF_CONFIG` at it, so every plugin reads all four
+    layers; installs a read-only guard via the new `AddWriteGuard` (composes with
+    the 0305 plan gate) and records `wf.policy` provenance in the session.
+  - `wf run --trust-project`; `wf policy show|locks [--json]`; `WF6500`–`WF6503`.
+- Verified: `go test ./...` green; race on the six touched packages green;
+  `BenchmarkMerge` 60.7 µs (target < 5 ms); `TestE2EProjectOverrideExitsWF6501`
+  proves no provider request is sent; `TestReplayConfigProvenanceInSessionHeader`
+  proves the audit record survives a reopen.
+- Next: `0601` hooks (the last red D7 criterion), then `0603` MCP client.
+
+---
+
 ## 2026-12-22 — Grok — 0505 credentials.file closed (D6.4 green)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

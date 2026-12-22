@@ -20,9 +20,17 @@ type source struct {
 	interp bool
 }
 
-// Load reads and merges the four layers. managed always wins; pin conflicts in
-// lower layers are WF1011 instead of being silently ignored.
-func Load(opts Options) (*Config, error) {
+// LayerView is one raw configuration layer with its source path.
+type LayerView struct {
+	Layer Layer
+	Path  string
+	Table map[string]any
+}
+
+// Layers reads every layer in merge order (env, user, project, managed) and
+// interpolates the non-managed ones. Load builds on it, and policy checks read
+// the managed table directly instead of the merge.
+func Layers(opts Options) ([]LayerView, error) {
 	var layers []source
 	if p := opts.Env["WF_PRESET"]; p != "" {
 		layers = append(layers, source{layer: LayerEnv, table: map[string]any{
@@ -47,50 +55,80 @@ func Load(opts Options) (*Config, error) {
 			layers = append(layers, source{LayerProject, opts.ProjectFile, t, true})
 		}
 	}
-	var managed []source
 	if !opts.SkipManaged {
 		for _, path := range opts.ManagedFiles {
-			t, ok, err := readTOML(path, false)
+			// Managed files are usually absent; a present but unreadable or
+			// malformed one still fails closed.
+			t, ok, err := readTOML(path, true)
 			if err != nil {
 				return nil, err
 			}
 			if ok {
-				managed = append(managed, source{LayerManaged, path, t, false})
+				layers = append(layers, source{LayerManaged, path, t, false})
 			}
 		}
 	}
+	out := make([]LayerView, 0, len(layers))
+	for _, l := range layers {
+		if l.interp {
+			if err := interpolate(l.table, opts.Env); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, LayerView{Layer: l.layer, Path: l.path, Table: l.table})
+	}
+	return out, nil
+}
+
+// Load reads and merges the four layers. managed always wins; pin conflicts in
+// lower layers are WF1011 instead of being silently ignored.
+func Load(opts Options) (*Config, error) {
+	views, err := Layers(opts)
+	if err != nil {
+		return nil, err
+	}
 	pins := map[string]any{}
-	for _, m := range managed {
-		collectPins(m.table, "", pins)
+	for _, v := range views {
+		if v.Layer == LayerManaged {
+			collectPins(v.Table, "", pins)
+		}
+	}
+	// A locked key is the policy layer's business: it reports WF6501 for any
+	// lower-layer write, so the generic pin check must not pre-empt it.
+	for _, key := range opts.Locked {
+		delete(pins, key)
 	}
 	cfg := &Config{Table: map[string]any{}, Provenance: map[string]Provenance{}}
 	for k := range pins {
 		cfg.Pins = append(cfg.Pins, k)
 	}
 	sort.Strings(cfg.Pins)
-
-	for _, l := range layers {
-		if !l.interp {
-			continue
+	for _, v := range views {
+		if v.Layer != LayerManaged {
+			if err := checkPins(source{v.Layer, v.Path, v.Table, false}, pins); err != nil {
+				return nil, err
+			}
 		}
-		if err := interpolate(l.table, opts.Env); err != nil {
-			return nil, err
-		}
-		if err := checkPins(l, pins); err != nil {
-			return nil, err
-		}
-		merge(cfg, l.table, l.layer, l.path, "")
-		cfg.Sources = append(cfg.Sources, l.path)
-	}
-	for _, m := range managed {
-		merge(cfg, m.table, LayerManaged, m.path, "")
-		cfg.Sources = append(cfg.Sources, m.path)
+		merge(cfg, v.Table, v.Layer, v.Path, "")
+		cfg.Sources = append(cfg.Sources, v.Path)
 	}
 	if p, ok := leaf(cfg.Table, "plugins.preset").(string); ok {
 		cfg.Preset = p
 	}
 	return cfg, nil
 }
+
+// ApplyLayer merges one extra table into cfg at the given layer rank. Policy
+// uses it to inject managed forced values after the file layers.
+func ApplyLayer(cfg *Config, table map[string]any, layer Layer, label string) {
+	merge(cfg, table, layer, label, "")
+}
+
+// SetPath writes a value at a dotted key.
+func SetPath(table map[string]any, dotted string, v any) { set(table, dotted, v) }
+
+// GetPath reads a dotted key.
+func GetPath(table map[string]any, dotted string) (any, bool) { return getPath(table, dotted) }
 
 func readTOML(path string, optional bool) (map[string]any, bool, error) {
 	b, err := os.ReadFile(path)

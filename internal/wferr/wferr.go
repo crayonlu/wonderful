@@ -86,6 +86,11 @@ const (
 	WF6201 WFCode = "WF6201" // redact: disabled (warning)
 	WF6202 WFCode = "WF6202" // redact: restore collision or unknown placeholder
 
+	WF6500 WFCode = "WF6500" // policy: malformed requirements file
+	WF6501 WFCode = "WF6501" // policy: locked key not owned by the managed layer
+	WF6502 WFCode = "WF6502" // policy: managed layer failed validation
+	WF6503 WFCode = "WF6503" // policy: project resources requested without trust
+
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed

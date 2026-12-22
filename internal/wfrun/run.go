@@ -39,6 +39,14 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 			Hint: "pass --prompt \"...\"",
 		}
 	}
+	pol, cleanupPolicy, err := applyPolicy(req.TrustProject)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	defer cleanupPolicy()
+	if err := checkManagedModel(pol, req.Model); err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
 	model, err := resolveModel(req.Model)
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
@@ -61,6 +69,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		return wfcli.HeadlessResponse{}, err
 	}
 	defer running.Shutdown()
+	installPolicyGuard(running, pol)
 
 	if running.Ctx(wfprovider.PluginID) == nil {
 		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF1005, Op: "plugin_unavailable",
@@ -72,6 +81,9 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 	sess, err := service[*wfdurable.Session](running, "session.sqlite")
 	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	if err := recordPolicy(ctx, sess, pol); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
 	if s, ok := engine.(wfcore.EventSinkSetter); ok {

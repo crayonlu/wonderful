@@ -4,10 +4,10 @@
 |---|---|
 | ID | 0602 |
 | 插件 id | `core.policy` |
-| 插件类型 (PluginKind) | Policy / Config 约束（内核 seam） |
+| 插件类型 (PluginKind) | Pre-graph kernel stage（不是图节点：合并结果决定图里有哪些插件） |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0002 |
 | blocks | — |
 | labels | `area:governance`, `type:plugin`, `sota:D7.3` |
@@ -72,13 +72,22 @@ type Policy interface {
 # requirements.toml（系统/MDM 层，项目层不得覆盖）
 [requirements]
 plugin_abi = 1
-lock = ["approval.mode", "sandbox.profile", "redact.enabled", "credentials.strict_mode"]
-approval_mode = "ask"
-sandbox_profile = "workspace"
+lock = [
+  "policy.approval_mode",
+  "plugins.options.approval.mode",
+  "plugins.options.sandbox.profile",
+  "plugins.options.redact.enabled",
+  "plugins.options.credentials.file.strict_mode",
+]
 
-# user / project 层只能设置非 lock 键
-[project]
-enable_hooks = true    # 须先 trust 才生效
+# 被 lock 的键必须在这里给出托管值：键就是配置里的点路径，
+# 加引号是为了让 TOML 把它当成一个字面键而不是嵌套表。
+[requirements.values]
+"policy.approval_mode" = "ask"
+"plugins.options.approval.mode" = "ask"
+"plugins.options.sandbox.profile" = "workspace"
+"plugins.options.redact.enabled" = true
+"plugins.options.credentials.file.strict_mode" = true
 ```
 
 不变量：
@@ -93,23 +102,25 @@ enable_hooks = true    # 须先 trust 才生效
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::merge_precedence_env_user_project_managed`、`test::project_cannot_override_locked_key`、`test::mdm_label_has_no_path`。
-- **L2 一致性**（`Policy` conformance）：`test::conformance_merge_is_deterministic`、`test::conformance_untrusted_loads_no_resources`、`test::conformance_remote_cannot_write_lock`。
-- **L3 假 provider 集成**：`test::scripted_untrusted_project_only_readonly_tools`、`test::scripted_remote_setting_marked_high_risk`。
-- **L4 二进制 e2e**：`test::e2e_project_override_exits_WF6501`、`test::e2e_first_run_trust_prompt`、`test::e2e_mdm_forced_value_wins`。
-- **L5 golden/replay**：`test::replay_config_provenance_in_session_header`。
-- **L6 故障注入**：`test::mdm_invalid_value_fail_closed`、`test::malformed_requirements_WF6500`、`test::cli_flag_cannot_defeat_managed`。
-- **L7 property**：`test::proptest_merge_monotone_in_layer_rank`、`test::proptest_locked_keys_only_managed`。
-- **L8 benchmark**：`test::bench_config_merge_ms`（启动合流 < 5 ms，保持冷启动目标 `docs/006-sota-scorecard.md:67`）。
+- **L1 单测**：`TestMergePrecedenceEnvUserProjectManaged`、`TestProjectCannotOverrideLockedKey`、`TestAuditableManagedHasNoPath`、`TestLockWithoutValueIsWF6500`、`TestMalformedRequirementsIsWF6500`。
+- **L2 一致性**（`Policy` conformance）：`TestConformanceMergeIsDeterministic`（两次合并字节一致、临时文件 0600）、`TestConformanceUntrustedLoadsNoResources`、`TestConformanceRemoteCannotWriteLock`。
+- **L3 假 provider 集成**：`TestPolicyWriteGuardBlocksWriters`（只读放行、写入 WF6503、trust 后无 guard）、`TestTrustingProjectLoadsResources`、`TestTrustedForceOverridesUntrusted`。
+- **L4 二进制 e2e**：`TestE2EProjectOverrideExitsWF6501`（exit≠0、stderr 含 WF6501、provider 请求数为 0）、`TestE2EUntrustedProjectIsReadOnly`、`TestE2EMdmForcedValueWins`、`TestCLIFlagCannotDefeatManaged`。
+- **L5 golden/replay**：`TestReplayConfigProvenanceInSessionHeader`（`wf.policy` 文档记录 locked 键与 managed provenance）。
+- **L6 故障注入**：`TestMalformedRequirementsIsWF6500`（9 种坏形状）、`TestCLIFlagCannotDefeatManaged`、`TestPolicyCLIRejectsProjectOverride`。
+- **L7 property**：`TestProptestLockedKeysOnlyManaged`（200 组随机层组合：要么 WF6501，要么 locked 键值来自 managed）。
+- **L8 benchmark**：`BenchmarkMerge` 60.7 µs（目标 < 5 ms）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 四层合流对任意键满足后者胜；`lock` 键来源非 managed 即 `WF6501` 且无请求发出 | `test::merge_precedence_env_user_project_managed`、`test::e2e_project_override_exits_WF6501`、`test::proptest_locked_keys_only_managed` | ⬜ |
-| AC-02 | 未 trust 的项目目录不加载 hooks/extensions/settings，仅只读工具可用；首次 trust 后加载 | `test::conformance_untrusted_loads_no_resources`、`test::e2e_first_run_trust_prompt`、`test::scripted_untrusted_project_only_readonly_tools` | ⬜ |
-| AC-03 | MDM/系统强制值压过 env、CLI 与 project；校验失败以稳定退出码退出，无 token | `test::e2e_mdm_forced_value_wins`、`test::cli_flag_cannot_defeat_managed`、`test::mdm_invalid_value_fail_closed` | ⬜ |
-| AC-04 | 远程 settings 的键带 source/risk 标注，不能覆盖安全键；来源写入 session 头且 replay 一致 | `test::scripted_remote_setting_marked_high_risk`、`test::conformance_remote_cannot_write_lock`、`test::replay_config_provenance_in_session_header` | ⬜ |
+| AC-01 | 四层合流对任意键满足后者胜；`lock` 键来源非 managed 即 `WF6501` 且无请求发出 | `TestMergePrecedenceEnvUserProjectManaged`、`TestProjectCannotOverrideLockedKey`、`TestE2EProjectOverrideExitsWF6501`、`TestProptestLockedKeysOnlyManaged` | ✅ |
+| AC-02 | 未 trust 的项目目录不加载 hooks/extensions/settings，仅只读工具可用；首次 trust 后加载 | `TestConformanceUntrustedLoadsNoResources`、`TestE2EUntrustedProjectIsReadOnly`、`TestPolicyWriteGuardBlocksWriters`、`TestTrustingProjectLoadsResources` | ✅ |
+| AC-03 | MDM/系统强制值压过 env、CLI 与 project；校验失败以稳定退出码退出，无 token | `TestE2EMdmForcedValueWins`、`TestCLIFlagCannotDefeatManaged`、`TestTrustedForceOverridesUntrusted`、`TestMalformedRequirementsIsWF6500` | ✅ |
+| AC-04 | 远程 settings 的键带 source/risk 标注，不能覆盖安全键；来源写入 session 头且 replay 一致 | `TestConformanceRemoteCannotWriteLock`、`TestReplayConfigProvenanceInSessionHeader`、`TestPolicyShowJSON` | ✅ |
+| AC-05 | 启动合流 < 5 ms，临时生效文件为 0600，相同输入两次字节一致 | `BenchmarkMerge`（60.7 µs）、`TestConformanceMergeIsDeterministic` | ✅ |
+| AC-06 | 合并结果真正到达插件图：未在 `WF_CONFIG` 里设置的选项经 user/managed 层生效 | `TestE2EMdmForcedValueWins`（模型只由 managed 提供）、`TestPolicyShowJSON` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -141,5 +152,18 @@ enable_hooks = true    # 须先 trust 才生效
 
 - **首次运行摩擦**：未 trust 目录会限制工具，可能被误认为 bug；缓解：`WF6503` 事件明确提示如何 trust，headless 可用 `--trust-project`（受 managed 约束）。
 - **托管误配**：`lock` 集合过大会让用户无法调参；缓解：lock 只含安全键，变更需版本化 requirements 文件与 review。
-- **远程标注缺失**：新配置源未带 risk 会绕过标注；缓解：`ConfigSource` 是枚举而非字符串，新增变体必改 schema 与 conformance。
+- **远程标注缺失**：新配置源未带 risk 会绕过标注；缓解：`MergeRemote` 对缺失或非法的 risk 返回 `WF6500`，且 `Risk` 只有 low/high 两个值。
 - **回滚**：删除项目层覆盖即可恢复；禁用插件会使注册表无法跑安全预设，属于破坏性回滚，需同时切换 preset。遗留项：Windows 托管层、签名策略具体实现留给后续 issue；当前以 OS 保护目录为边界。
+
+## 11. 实现差异与遗留
+
+1. **不是图节点，而是图之前的阶段**：合并结果决定图里有哪些插件，所以策略不可能是同一个图里的节点。`wfrun` 在 `NewResolvedGraph` 之前调用 `wfpolicy.Load`，`wf policy` 复用同一入口；这比依赖 `init()` 顺序更可证。
+2. **合并结果真正到达插件**（关闭 `BF-0002-PLUGINCFG`）：`Policy.WriteEffective` 把合并表写成 0600 临时文件并把 `WF_CONFIG` 指向它，退出时恢复并删除。所有插件因此看到同一份四层结果，插件代码无需改动。
+3. **requirements schema 用点路径**：`[requirements.values]` 的键是加引号的配置点路径（`"plugins.options.approval.mode"`），不做下划线到点的猜测；`plugin_abi` 只接受 1。
+4. **lock 是严格语义**：任一非 managed 层写 locked 键即 `WF6501`，即使值相同。locked 键同时从 0002 的 pin 检查中排除，避免同一个失败出现两个错误码（`WF1011` 仍用于非 lock 的 `policy.*` 钉死值）。
+5. **顺带修掉 0002 的一个缺陷**：managed 文件此前按「必须存在」读取，`/etc/wf/managed.toml` 缺失会让 `wf run` 直接 WF1009；现在缺失视为没有该层，存在但不可读/格式错仍 fail-closed。
+6. **托管文件集合可覆盖**：`WF_MANAGED`（路径列表）替换默认集合，默认包含 `/etc/wf/managed.toml`、`/etc/wonderful/requirements.toml`、`<WF_HOME>/managed.toml`、`<WF_HOME>/requirements.toml`。
+7. **trust 的范围**：`.wf/config.toml`、`.wf/hooks`、`.wf/skills`。指令文件（AGENTS.md 等）是数据不是可执行资源，未 trust 时仍可读——否则连“告诉我这个仓库在做什么”都做不到。
+8. **`--trust-project` 同时做两件事**：读项目层、解除只读门。门用 `AddWriteGuard` 追加，因此与 `0305` 的 plan gate 共存；`SetWriteGuard` 会替换，runner 不再用它。
+9. **远程源只是接缝**：`MergeRemote` 拒绝写 locked 键、记录 label+risk、发 `ConfigSource` 事件；目前没有远程拉取器。`ConfigSource.Kind` 是字符串字段而非枚举，实际约束在 `Risk` 只有 low/high 两个值。
+10. **未做**：Windows 托管层与签名策略；这些在风险节里已标注为后续 issue。

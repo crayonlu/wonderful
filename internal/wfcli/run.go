@@ -29,6 +29,9 @@ type HeadlessRequest struct {
 	Sink     wfcore.EventSink
 	// Resend redelivers the stored last request instead of starting a turn.
 	Resend bool
+	// TrustProject lets this run load project-owned resources (0602). Without
+	// it the run degrades to read-only tools when .wf/ is present.
+	TrustProject bool
 }
 
 // HeadlessResponse is the runner's terminal outcome.
@@ -57,6 +60,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 	maxTurns := 0
 	retries := 2
 	plan, approve := false, false
+	trustProject := false
 	var attachments []string
 	pdfPages := ""
 	for i := 0; i < len(args); i++ {
@@ -87,6 +91,8 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 			plan = true
 		case a == "--approve":
 			approve = true
+		case a == "--trust-project":
+			trustProject = true
 		case a == "--retries" && i+1 < len(args):
 			fmt.Sscanf(args[i+1], "%d", &retries)
 			i++
@@ -116,6 +122,7 @@ func runRun(args []string, stdout, stderr io.Writer) int {
 		Prompt: prompt, Model: model, MaxTurns: maxTurns, Retries: retries,
 		SessionID: sessionID, Plan: plan, Approve: approve,
 		Attachments: attachments, PdfPages: pdfPages, Sink: w,
+		TrustProject: trustProject,
 	})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
