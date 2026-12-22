@@ -49,6 +49,9 @@ Rules:
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
+| BF-0504-ENTROPY | high-entropy 检测器（当前为正则 + env 精确值；漏检无固定前缀的随机密钥） | implementation | 熵阈值与误报评测 | 出现无前缀密钥泄漏案例 | 熵检测器 + 误报率 + 幂等仍成立 |
+| BF-0504-CROSSPROC | 跨进程 Restore（占位符映射当前在进程内，未知占位符 fail-closed WF6202） | implementation | 持久 vault 映射 | 需要跨进程写回 | 占位符持久化 + 冲突检测 |
+| BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0204-PUSH | 事件驱动的会话索引更新（当前 `wf search` 先做增量 reconcile：一次 stat/会话；push 钩子可省掉扫描） | implementation | 0105 事件钩子 | 会话数量大到扫描成为瓶颈 | 事件触发单会话更新 + 与 reconcile 等价 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |

@@ -77,6 +77,10 @@ const (
 	WF6302 WFCode = "WF6302" // credentials: atomic write failed
 	WF6303 WFCode = "WF6303" // credentials: secret would leak into config/log
 
+	WF6200 WFCode = "WF6200" // redact: invalid detector configuration
+	WF6201 WFCode = "WF6201" // redact: disabled (warning)
+	WF6202 WFCode = "WF6202" // redact: restore collision or unknown placeholder
+
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed

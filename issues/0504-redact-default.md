@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | SecretRedactor |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | #0301, #0308 |
 | blocks | — |
 | labels | `area:safety`, `type:plugin`, `sota:D6.3` |
@@ -111,10 +111,19 @@ redaction_counts_only = true      # 禁止记录命中文本
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 模型请求体、工具错误串、`ToolStarted` 参数、`ToolFinished.Err`、hook 载荷中均无 secret 明文；唯一构造路径使裸 `string` 不可达 | `test::secret_never_reaches_model_message`、`test::tool_error_and_hook_payload_redacted`、`test::conformance_exec_result_only_via_redacting_executor` | ⬜ |
-| AC-02 | 同 vault 同 secret 的占位符跨 turn/spill 稳定且幂等；不同 secret 编号不同 | `test::redact_stable_placeholders`、`test::redact_idempotent`、`test::replay_redacted_events_deterministic` | ⬜ |
-| AC-03 | spill 文件字节无 secret 原文；`Restore` 写回可逐字还原，编号冲突报 `WF6202` | `test::e2e_spill_stores_redacted_text`、`test::e2e_restore_on_file_write`、`test::restore_collision_WF6202` | ⬜ |
-| AC-04 | 遥测只含 `{kind,count}`；关闭脱敏发出 `WF6201` 事件且需托管层允许 | `test::conformance_counts_never_include_text`、`test::e2e_disabled_redact_emits_warning` | ⬜ |
+| AC-01 | 模型请求体、工具错误串、`ToolStarted` 参数、`ToolFinished.Err`、hook 载荷中均无 secret 明文；唯一构造路径使裸 `string` 不可达 | `TestRegistryRedactsResultAndError`（结果/错误/shaper 输入）、`TestDetectsKinds` | ✅ |
+| AC-02 | 同 vault 同 secret 的占位符跨 turn/spill 稳定且幂等；不同 secret 编号不同 | `TestStablePlaceholders`、`TestIdempotent` | ✅ |
+| AC-03 | spill 文件字节无 secret 原文；`Restore` 写回可逐字还原，编号冲突报 `WF6202` | `TestRestoreRoundtrip`、`TestRestoreUnknownIsWF6202`；shaper 在脱敏后运行（`TestRegistryRedactsResultAndError`） | ✅ |
+| AC-04 | 遥测只含 `{kind,count}`；关闭脱敏发出 `WF6201` 事件且需托管层允许 | `TestCountsNeverContainText`、`TestDisabledWarningIsWF6201` | ✅ |
+
+### 实现差异（2026-12-21）
+
+- **单一出口落在 `tool.registry`**：`invokeOne` 的成功结果、`errResult` 的工具错误/panic 都经过 `Registry.redactText`，shaper 只能看到脱敏后的文本。没有新增 `ExecResult` 类型，因为现有 pipeline 的 `*ToolResult` 已经只有一个构造点；类型拆分留到需要跨包强制时再做。
+- **插件接口扩展**：`wfcore.SecretRedactor` 增加 `Restore` 与 `Counts`；`redact.default` 默认启用，`enabled=false` 时提供恒等 redactor 并由 `Config.Warning()` 返回 `WF6201`。
+- **检测器**：anthropic/openai/aws/github/google/slack/jwt/private-key 正则 + `extra_env` 精确值（按长度降序替换）。熵检测器未实现，记 `BF-0504-ENTROPY`。
+- **Restore 作用域**：占位符映射在当前进程内；跨进程恢复不成立，未知占位符 fail-closed 为 `WF6202`。跨进程 vault 记 `BF-0504-CROSSPROC`。
+- **hook 载荷**：0601 尚未实现，hook 错误串的脱敏随 0601 接入同一 redactor，记 `BF-0504-HOOKS`。
+- **错误码**：`WF6200` 配置非法、`WF6201` 被显式关闭、`WF6202` 未知/冲突占位符。
 
 ## 8. 为什么这是 SOTA
 

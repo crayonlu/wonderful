@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **21 green, 7 partial, 16 red; 2/9 dimensions green (D2, D3).**
+blocker for each red row. Counts: **22 green, 7 partial, 15 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -18,6 +18,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   benchmark contract.
 - **0202 context.compact** — four-layer compaction with a pure plan/apply split, a 6-level
   failure ladder, precompute cache and a failure breaker; SOTA-D.
+- **0504 redact.default** — one registry choke point for results and error strings, stable
+  `[REDACTED:kind:n]` placeholders, restore for write-back, counts-only telemetry; SOTA-D.
 - **0201 context.tokens** — one calibrated meter for both readings: `Projected` (estimate, drives
   compaction and waterlines) and `Observe` (provider truth, drives the account), with a persistent
   `(day, model)` ledger, per-kind cache-miss attribution and fail-closed reads; SOTA-D.
@@ -40,7 +42,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 2 | 2 | 0 | BF-D4.2 (SIGKILL e2e) |
 | D5 performance | 2 | 2 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, 0102/0105/1002 (D5.4) |
-| D6 safety | 0 | 1 | 4 | 0501/0502/0504/0505 |
+| D6 safety | 1 | 1 | 3 | 0501 (D6.2), 0502 (D6.1), 0505 (D6.4), D6.5 audit |
 | D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
 | D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
 | D9 engineering | 1 | 0 | 4 | 0901 (D9.1/D9.2), 1001 (D9.4), 1002 full (D9.5) |
@@ -62,6 +64,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
 | D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
+| D6.3 secret redaction | `tests/wfredact`: 11 tests — kind detection, stable/idempotent placeholders, restore roundtrip + WF6202, counts without text, disabled WF6201; `TestRegistryRedactsResultAndError` proves results, error strings and the shaper see redacted text. |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |

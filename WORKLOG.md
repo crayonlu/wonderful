@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Secret redaction at the tool choke point (0504)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfredact, wftool, wfcore, wferr, tests/wfredact
+- Did: `redact.default` (secret-redactor kind, enabled by default) replaces Anthropic/OpenAI/AWS/
+  GitHub/Google/Slack/JWT/PEM secrets plus configured env values with stable
+  `[REDACTED:kind:n]` placeholders. `Registry.invokeOne` and `errResult` both pass through the
+  redactor, so success output, tool errors and panics are covered and the shaper/spill only ever see
+  redacted text. `Restore` round-trips on the write-back path and fails closed with WF6202 for an
+  unknown placeholder; counts carry kinds only. `enabled=false` yields an identity redactor and
+  `Config.Warning()` returns WF6201.
+- Verified: `tests/wfredact` 11 tests (kinds, stability, idempotence, restore, counts, disabled,
+  env values, registry result/error/shaper); `go test -race ./...` 444 passed / 69 packages; lint
+  gates pass. Scorecard D6.3 green (22 green / 7 partial / 15 red).
+- Next: 0402 workflow DAG, 0403 scheduler, 0405 team task board.
+
+---
+
 ## 2026-12-21 — Grok — Incremental session index reconcile (0204 AC-9)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfsessearch, wfcli, wfcore, tests/wfsessearch

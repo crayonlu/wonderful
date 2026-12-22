@@ -21,6 +21,14 @@ func (p *registryPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *registryPlugin) Init(cx *wfcore.PluginCtx) error {
+	// redact.default may initialise after tool.registry, so resolve it lazily.
+	// Every result and every error string passes through this one choke point.
+	p.reg.SetRedactor(func(s string) string {
+		if r, ok := wfcore.Get[wfcore.SecretRedactor](cx); ok {
+			return r.Redact(s)
+		}
+		return s
+	})
 	wfcore.Provide[wfcore.ToolRegistry](cx, p.reg)
 	wfcore.Provide[wfcore.ToolRegistrar](cx, p.reg)
 	return nil

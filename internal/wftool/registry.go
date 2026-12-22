@@ -44,6 +44,24 @@ func New(opts Options) *Registry {
 	return &Registry{tools: map[string]wfcore.Tool{}, schemas: map[string]*jsonschema.Schema{}, opts: opts}
 }
 
+// SetRedactor installs the redaction choke point. The plugin wires it during
+// Init, before any tool executes.
+func (r *Registry) SetRedactor(f func(string) string) {
+	r.mu.Lock()
+	r.opts.Redact = f
+	r.mu.Unlock()
+}
+
+func (r *Registry) redactText(s string) string {
+	r.mu.RLock()
+	f := r.opts.Redact
+	r.mu.RUnlock()
+	if f == nil {
+		return s
+	}
+	return f(s)
+}
+
 // Register validates and stores a tool. Invalid schema returns WF3001.
 func (r *Registry) Register(name string, tool wfcore.Tool) error {
 	s, err := compileSchema(name, tool.Schema())
@@ -237,9 +255,7 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError, StopTurn: out.StopTurn}
 	// Redaction runs first: the shaper may persist the text to disk, so a
 	// secret must never reach the spill file.
-	if r.opts.Redact != nil {
-		res.Content = r.opts.Redact(res.Content)
-	}
+	res.Content = r.redactText(res.Content)
 	if r.opts.Shape != nil {
 		shaped := r.opts.Shape(ctx, &res)
 		if shaped != nil {
@@ -251,7 +267,7 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 
 func (r *Registry) errResult(call wfcore.ToolCall, code wfcore.WFCode, msg string) wfcore.ToolResult {
 	return wfcore.ToolResult{ID: call.ID, Name: call.Name, IsError: true,
-		Content: string(code) + ": " + msg}
+		Content: r.redactText(string(code) + ": " + msg)}
 }
 
 func unknownMessage(name string, known []string) string {

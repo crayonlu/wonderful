@@ -442,8 +442,14 @@ type TelemetrySink interface {
 // Span is a telemetry span.
 type Span struct{ Name string }
 
-// SecretRedactor redacts secrets from text.
-type SecretRedactor interface{ Redact(s string) string }
+// SecretRedactor replaces secrets with stable placeholders. Redact is the
+// model-facing direction; Restore is only for writing back to the user.
+type SecretRedactor interface {
+	Redact(s string) string
+	Restore(s string) (string, error)
+	// Counts returns hits per kind. It never contains the matched text.
+	Counts() map[string]int
+}
 
 // SkillSource discovers SKILL.md definitions.
 type SkillSource interface {

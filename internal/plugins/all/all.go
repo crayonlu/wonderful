@@ -16,6 +16,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfplan"
 	_ "github.com/crayonlu/wonderful/internal/wfprompt"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
+	_ "github.com/crayonlu/wonderful/internal/wfredact"
 	_ "github.com/crayonlu/wonderful/internal/wfrewind"
 	_ "github.com/crayonlu/wonderful/internal/wfsearch"
 	_ "github.com/crayonlu/wonderful/internal/wfsessearch"
