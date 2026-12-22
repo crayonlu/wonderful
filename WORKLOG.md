@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Live Conatus run, CI YAML, continue bug fixes
+
+- Where: /Users/crayonlu/Code/wdf · main · .github/workflows, internal/wfrewind, wfcontinue, wfrun, wfcli, tests
+- Did: fixed the CI workflow YAML (an unquoted step name contained a colon). Ran the live Conatus free
+  provider test (end_turn, 53 tokens) and a real `wf run` (stop, 1916 tokens). Live testing exposed
+  three defects: the shadow-git tree sorted plain names instead of git's `dir/` order (WF7202 on any
+  workspace with `a/` and `a.txt`), continue treated the injected `<runtime-context>` as the user's
+  request, and `wf continue --auto` injected the message twice while its prefix hash was empty.
+  Also fixed: `wf run` leaked `WF_SESSION_ID` across in-process runs; auto now stops when
+  `ask_user` ran; redelivery executes tool batches instead of falling back.
+- Verified: `go test -race ./...` 502 passed / 77 packages; live `wf run` stop/exit 0/usage 1916,
+  live `wf continue --dry-run` shows the real objective with a stable 64-char prefix hash, live
+  `--auto --max-turns 1` produced a real assistant turn; `TestTreeOrderingWithDirPrefix`,
+  `TestResendExecutesToolBatch`, `TestAskUnderHeadlessRun` (AskedUser), `TestViewFromDurableSession`
+  (dynamic context skipped). Lint gates pass.
+- Next: BF-0402-CLI (workflow CLI), BF-0403-DAEMON (cron tick), BF-0405-DURABLE.
+
+---
+
 ## 2026-12-21 — Grok — Continue wiring: durable view, snapshot, CLI (0404)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcontinue, wfcli, wfrun, wfengine, wfcore

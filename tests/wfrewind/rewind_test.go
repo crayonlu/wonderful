@@ -333,3 +333,34 @@ func BenchmarkCheckpoint(b *testing.B) {
 		}
 	}
 }
+
+// Regression: git tree order treats a directory as "name/", so a directory "a"
+// sorts after "a.txt". A plain name sort produced an undecodable tree.
+func TestTreeOrderingWithDirPrefix(t *testing.T) {
+	ws := t.TempDir()
+	write(t, ws, "a.txt", "alpha")
+	write(t, ws, "a/one.txt", "one")
+	write(t, ws, "a-b.txt", "dash")
+	write(t, ws, "b/two.txt", "two")
+
+	st, sess, _ := newStore(t, ws, nil)
+	id, err := sess.AppendUser(context.Background(), wfdurable.RootConversationID, "first")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Checkpoint(context.Background(), uint64(id)); err != nil {
+		t.Fatal(err)
+	}
+	write(t, ws, "a.txt", "changed")
+	if _, err := st.Restore(context.Background(), wfrewind.RestoreRequest{
+		To: uint64(id), Scope: wfrewind.ScopeFiles, Force: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, ws, "a.txt"); got != "alpha" {
+		t.Fatalf("a.txt = %q", got)
+	}
+	if got := read(t, ws, "a/one.txt"); got != "one" {
+		t.Fatalf("a/one.txt = %q", got)
+	}
+}

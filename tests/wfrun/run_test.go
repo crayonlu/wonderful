@@ -168,6 +168,9 @@ func TestAskUnderHeadlessRun(t *testing.T) {
 	if resp.Exit != wfcore.ExitStop {
 		t.Fatalf("exit = %s", resp.Exit)
 	}
+	if !resp.AskedUser {
+		t.Fatal("AskedUser is false after ask_user ran")
+	}
 	stream := out.String()
 	for _, want := range []string{`"type":"question_asked"`, `"type":"question_answered"`, `"outcome":"no_response"`, `"type":"run_result"`} {
 		if !strings.Contains(stream, want) {

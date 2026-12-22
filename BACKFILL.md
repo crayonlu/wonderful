@@ -52,8 +52,6 @@ Rules:
 | BF-0504-ENTROPY | high-entropy 检测器（当前为正则 + env 精确值；漏检无固定前缀的随机密钥） | implementation | 熵阈值与误报评测 | 出现无前缀密钥泄漏案例 | 熵检测器 + 误报率 + 幂等仍成立 |
 | BF-0504-CROSSPROC | 跨进程 Restore（占位符映射当前在进程内，未知占位符 fail-closed WF6202） | implementation | 持久 vault 映射 | 需要跨进程写回 | 占位符持久化 + 冲突检测 |
 | BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
-| BF-0404-ASK | `--auto` 目前无法从 headless 响应区分 `ask_user`（引擎内 ask 返回 no_response，CLI 只拿到 exit/usage） | implementation | 0701 暴露 ask 事件 | 需要精确停止条件 | auto 在 ask 时立即停止 |
-| BF-0404-RESEND-TOOLS | 重发产生 tool call 时回退 `WF5407`（tool 循环未在重发路径执行） | implementation | 引擎 tool 批次抽取 | 需要重发工具调用 | 重发执行工具并提交结果 |
 | BF-0402-CLI | 工作流真实 `subagent.inproc` 适配器与 `wf workflow run` 二进制入口（当前通过 `Agent` 函数注入，测试用假 agent） | implementation | 0401 runtime 接线 | 需要 CLI 跑 workflow | 真二进制 + 假 provider 的分层运行 |
 | BF-0403-DAEMON | cron 常驻 tick 循环与后台作业执行（当前 `DeliverDue` 由调用方驱动） | implementation | 0102/0303 接线 | 需要进程内调度 | 常驻 tick + 作业 kill + 重启恢复 |
 | BF-0405-DURABLE | 任务板接入 0105 durable 日志与 `team_task_*` 工具面（当前 `Replay` 从内存事件重建） | implementation | 0105 事件钩子 + wftool | 团队模式启用 | 日志回放重建 + 工具 e2e |
@@ -71,6 +69,8 @@ Rules:
 |---|---|---|
 | BF-D1.5 | 2026-12-21 | 0503 `rewind.shadowgit`：shadow-git 快照/还原/undo、四类副作用结构化披露、追加式会话截断；`tests/wfrewind` + `tests/wfrun` e2e（rewind 后下一请求不含被放弃回合）。 |
 | BF-0203-INJECT | 2026-12-21 | 0205 的 dynamic 段落把 `Store.Entrypoints` 注入为第二条 user 消息；`TestPromptPrefixStableAcrossRuns` 断言它不进入冻结前缀。 |
+| BF-0404-ASK | 2026-12-21 | `HeadlessResponse.AskedUser` 由会话中 `ask_user` 工具调用推导，`wf continue --auto` 据此停止；`TestAskUnderHeadlessRun` 断言。 |
+| BF-0404-RESEND-TOOLS | 2026-12-21 | 重发产生 tool call 时执行工具批次并提交 assistant/tool_result（`TestResendExecutesToolBatch`），不再回退 WF5407。 |
 | BF-0204-INCR | 2026-12-21 | `Reindex` 改为增量 reconcile：`mtime+size` 过滤、内容哈希确认、单会话 upsert、消失文件删行、`Rebuild` 全量路径；`tests/wfsessearch` 四个用例覆盖跳过/单会话/删除/重建等价。 |
 | BF-0202-RECALL | 2026-12-21 | 0202 四层压缩落地：`tests/wfcontext` 覆盖切点/apply/6 级阶梯/预计算/熔断/取消/确定性/L0 spill，`tests/wfrun` 端到端证明压缩后请求 `messages[0]` 逐字节不变、摘要进入请求、被裁前缀不泄漏。live 探针在 conatus free 模型上被 `length` 截断与限流阻塞，记 BF-D1.4。 |
 | BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |

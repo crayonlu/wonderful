@@ -17,6 +17,8 @@ type AgentState struct {
 	MaxTurns int    `json:"max_turns,omitempty"`
 	// Cwd is the workspace the session ran in; session search filters by it.
 	Cwd string `json:"cwd,omitempty"`
+	// PrefixHash is the frozen system+tools digest, used by continue dry-run.
+	PrefixHash string `json:"prefix_hash,omitempty"`
 }
 
 // Agent reads wf.agent, returning zero values when absent.

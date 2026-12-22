@@ -16,10 +16,12 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcontext/tokens"
 	"github.com/crayonlu/wonderful/internal/wfcontinue"
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
 	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
+	"github.com/crayonlu/wonderful/internal/wftool"
 )
 
 // Preset is the plugin set `wf run` boots.
@@ -112,8 +114,12 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 	// Persist the model and workspace so a restarted session and session search
 	// can see what this run actually used.
+	prefixHash := ""
+	if asm != nil {
+		prefixHash = asm.Digest
+	}
 	if err := sess.SetAgent(ctx, conv, wfdurable.AgentState{
-		Model: model, Cwd: workspace(), MaxTurns: req.MaxTurns,
+		Model: model, Cwd: workspace(), MaxTurns: req.MaxTurns, PrefixHash: prefixHash,
 	}); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
@@ -132,7 +138,11 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	// touching messages[0] (the frozen prefix).
 	if asm != nil {
 		if dyn := asm.DynamicText(); dyn != "" {
-			if _, err := sess.AppendUser(ctx, conv, dyn); err != nil {
+			// Tag the injected context so continue does not mistake it for the
+			// user's request.
+			if _, err := sess.AppendUserMessage(ctx, conv, message.ItemUser{
+				ID: "runtime-context", Content: []message.Content{{Type: "text", Text: dyn}},
+			}); err != nil {
 				return wfcli.HeadlessResponse{}, err
 			}
 		}
@@ -161,7 +171,10 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	// The turn committed durable entries, so the snapshot is no longer
 	// resendable.
 	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
-	resp := wfcli.HeadlessResponse{Exit: out.Reason.Kind, Usage: toHeadless(out.Usage)}
+	resp := wfcli.HeadlessResponse{
+		Exit: out.Reason.Kind, Usage: toHeadless(out.Usage),
+		AskedUser: askedSince(sess, conv, userEntry),
+	}
 	if req.Plan {
 		approved := gate.State() == wfplan.PlanApproved
 		resp.PlanApproved = &approved
@@ -309,6 +322,64 @@ func NewSessionID() string {
 	return fmt.Sprintf("sess-%d", time.Now().UTC().UnixNano())
 }
 
+// commitResendToolBatch records the assistant tool-call message and executes
+// the batch, so a redelivered turn behaves like a normal one.
+func commitResendToolBatch(ctx context.Context, running *wfcore.Running, sess *wfdurable.Session,
+	conv wfdurable.ConversationID, text string, calls []message.ItemToolCall) error {
+	model := make([]message.Message, 0, len(calls)+1)
+	model = append(model, message.ItemAssistant{
+		Content: []message.AssistantBlock{{Type: "text", Text: text}}, Stop: message.StopToolUse, Gen: 1,
+	})
+	for _, c := range calls {
+		model = append(model, c)
+	}
+	if _, err := sess.Commit(ctx, func(tx *wfdurable.Tx) error {
+		tx.Append(conv, wfdurable.KindAssistant, 1, model, nil)
+		return nil
+	}); err != nil {
+		return err
+	}
+	cx := running.Ctx(wftool.PluginID)
+	reg, ok := wfcore.Get[wfcore.ToolRegistry](cx)
+	if !ok {
+		return &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
+			Msg: "tool registry is unavailable for a redelivered tool batch"}
+	}
+	tcalls := make([]wfcore.ToolCall, len(calls))
+	for i, c := range calls {
+		tcalls[i] = wfcore.ToolCall{ID: c.ID, Name: c.Name, Args: c.Arguments, Index: i}
+	}
+	trs, err := reg.ExecuteBatch(ctx, tcalls)
+	if err != nil {
+		return err
+	}
+	out := make([]message.Message, len(trs))
+	for i, tr := range trs {
+		out[i] = message.ItemToolResult{ID: calls[i].ID, IsError: tr.IsError,
+			Content: []message.Content{{Type: "text", Text: tr.Content}}, Gen: 1}
+	}
+	_, err = sess.Commit(ctx, func(tx *wfdurable.Tx) error {
+		tx.Append(conv, wfdurable.KindToolResult, 1, out, nil)
+		return nil
+	})
+	return err
+}
+
+// askedSince reports whether a tool named ask_user ran after entry.
+func askedSince(sess *wfdurable.Session, conv wfdurable.ConversationID, entry wfdurable.EntryID) bool {
+	for _, e := range sess.Entries(conv) {
+		if e.ID <= entry {
+			continue
+		}
+		for _, m := range e.Model {
+			if c, ok := m.(message.ItemToolCall); ok && c.Name == "ask_user" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func addUsageLocal(a, b wfcore.Usage) wfcore.Usage {
 	return wfcore.Usage{
 		InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens,
@@ -346,6 +417,8 @@ func resendLast(ctx context.Context, running *wfcore.Running, sess *wfdurable.Se
 		return wfcli.HeadlessResponse{}, err
 	}
 	var usage wfcore.Usage
+	var text string
+	var calls []message.ItemToolCall
 	for {
 		d, more, nerr := stream.Next()
 		if nerr != nil {
@@ -357,9 +430,14 @@ func resendLast(ctx context.Context, running *wfcore.Running, sess *wfdurable.Se
 		if d.Usage != nil {
 			usage = addUsageLocal(usage, *d.Usage)
 		}
+		text += d.Text
 		if d.ToolCall != nil {
-			return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
-				Msg: "redelivered request produced tool calls; use the normal turn path"}
+			calls = append(calls, *d.ToolCall)
+		}
+	}
+	if len(calls) > 0 {
+		if err := commitResendToolBatch(ctx, running, sess, conv, text, calls); err != nil {
+			return wfcli.HeadlessResponse{}, err
 		}
 	}
 	_ = wfcontinue.MarkCommitted(ctx, sess, conv)

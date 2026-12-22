@@ -50,7 +50,11 @@ func (b *treeBuilder) buildDir(dir, rel string) (plumbing.Hash, error) {
 	if err != nil {
 		return plumbing.ZeroHash, err
 	}
-	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
+	// Git orders a tree by name with directories treated as "name/", so a
+	// directory "foo" sorts after "foo.txt" and before "foo2".
+	sort.Slice(entries, func(i, j int) bool {
+		return treeSortKey(entries[i]) < treeSortKey(entries[j])
+	})
 	var out []object.TreeEntry
 	for _, e := range entries {
 		name := e.Name()
@@ -95,6 +99,14 @@ func (b *treeBuilder) buildDir(dir, rel string) (plumbing.Hash, error) {
 		out = append(out, object.TreeEntry{Name: name, Mode: filemode.Regular, Hash: h})
 	}
 	return b.writeTree(out)
+}
+
+// treeSortKey is the git tree ordering key: directories compare as "name/".
+func treeSortKey(e os.DirEntry) string {
+	if e.IsDir() {
+		return e.Name() + "/"
+	}
+	return e.Name()
 }
 
 func (b *treeBuilder) skipPath(rel, name string, isDir bool) bool {

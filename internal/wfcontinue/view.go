@@ -39,7 +39,12 @@ func ViewFromSession(sess *wfdurable.Session, conv wfdurable.ConversationID, ses
 		for _, m := range e.Model {
 			switch it := m.(type) {
 			case message.ItemUser:
-				if text := itemText(it.Content); text != "" {
+				text := itemText(it.Content)
+				// Harness-injected context is not the user's request.
+				if it.ID == "runtime-context" || strings.HasPrefix(text, "<runtime-context>") {
+					continue
+				}
+				if text != "" {
 					v.LastUser = text
 				}
 			case message.ItemAssistant:

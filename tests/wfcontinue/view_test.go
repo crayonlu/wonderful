@@ -56,6 +56,11 @@ func TestViewFromDurableSession(t *testing.T) {
 				Content: []message.Content{{Type: "text", Text: "compile failed"}}},
 		}, nil)
 		tx.Append(conv, wfdurable.KindCompaction, 2, nil, map[string]any{"summary": "handoff: two files left"})
+		tx.Append(conv, wfdurable.KindUser, 1, []message.Message{
+			message.ItemUser{ID: "runtime-context", Content: []message.Content{
+				{Type: "text", Text: "<runtime-context>model: m</runtime-context>"},
+			}},
+		}, nil)
 		return nil
 	}); err != nil {
 		t.Fatal(err)

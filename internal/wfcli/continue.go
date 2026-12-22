@@ -155,7 +155,7 @@ func runContinue(args []string, stdout, stderr io.Writer) int {
 	}
 	if dryRun {
 		agent := sess.Agent(conv)
-		p, perr := wfcontinue.DryRun(view, time.Now(), []byte(agent.System), nil)
+		p, perr := wfcontinue.DryRun(view, time.Now(), []byte(agent.PrefixHash), nil)
 		if perr != nil {
 			fmt.Fprintf(stderr, "wf: continue: %v\n", perr)
 			return 1
@@ -171,11 +171,11 @@ func runContinue(args []string, stdout, stderr io.Writer) int {
 		}
 		return 0
 	}
-	if err := wfcontinue.Inject(ctx, sess, conv, msg); err != nil {
-		fmt.Fprintf(stderr, "wf: continue: %v\n", err)
-		return 1
-	}
 	if !auto {
+		if err := wfcontinue.Inject(ctx, sess, conv, msg); err != nil {
+			fmt.Fprintf(stderr, "wf: continue: %v\n", err)
+			return 1
+		}
 		if jsonOut {
 			writeJSON(stdout, map[string]any{"session_id": id, "injected": true, "message": msg})
 		} else {
@@ -184,7 +184,7 @@ func runContinue(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	if HeadlessRun == nil {
-		fmt.Fprintln(stderr, "wf: continue: no headless runner configured; injected only")
+		fmt.Fprintln(stderr, "wf: continue: no headless runner configured")
 		return 1
 	}
 	out, aerr := continueAuto(ctx, mgr, id, msg, maxTurns)
@@ -221,13 +221,15 @@ func continueAuto(ctx context.Context, mgr *wfdurable.Manager, id, first string,
 			}
 			res, err := wfcontinue.Resolve(view, time.Now())
 			if err != nil {
-				return wfcontinue.StepResult{}, nil // no candidate means nothing to continue
+				// No candidate means the work is finished.
+				return wfcontinue.StepResult{Done: true}, nil
 			}
 			entries := sess.Entries(wfdurable.RootConversationID)
 			hash := fmt.Sprintf("%d:%d:%d", len(entries), lastSeq(entries), doneTodos(view))
 			return wfcontinue.StepResult{
 				ProgressHash: hash,
 				Done:         res.Complete,
+				AskedUser:    resp.AskedUser,
 				Tokens:       resp.Usage.InputTokens + resp.Usage.OutputTokens,
 			}, nil
 		})

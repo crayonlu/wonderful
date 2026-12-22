@@ -38,6 +38,9 @@ type HeadlessResponse struct {
 	// PlanApproved is set for plan runs: false means the run stopped at the
 	// approval gate.
 	PlanApproved *bool
+	// AskedUser reports that the turn called ask_user (headless answered with
+	// the configured policy). Auto-continue stops on it.
+	AskedUser bool
 }
 
 // HeadlessRun is the injection point for the actual provider/engine wiring.
