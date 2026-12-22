@@ -27,6 +27,8 @@ type HeadlessRequest struct {
 	// PdfPages selects PDF pages, "N" or "N-M" (1-indexed).
 	PdfPages string
 	Sink     wfcore.EventSink
+	// Resend redelivers the stored last request instead of starting a turn.
+	Resend bool
 }
 
 // HeadlessResponse is the runner's terminal outcome.

@@ -126,11 +126,11 @@ L1 校验状态提取优先级、五因子评分边界、完成判定（assistan
 | AC-404-01 | 状态提取按 goal>todo>plan>最后请求>失败>handoff>leaf 的权威顺序，缺失层降级不 panic | `TestStateAuthorityOrder` | ✅ |
 | AC-404-02 | 候选打分确定性（0 次模型调用），`--explain` 输出五因子明细 | `TestCandidateScoringDeterministic`（包内无 provider 依赖） | ✅ |
 | AC-404-03 | `--auto --max-turns N` 有界，连续 2 轮无进展触发 `no_progress` 停止 | `TestAutoStopsOnNoProgress`、`TestAutoMaxTurnsCap` | ✅ |
-| AC-404-04 | `--dry-run` 不写会话、不调用模型，且 `prefix_hash_before==prefix_hash_after` | `TestDryRunLeavesPrefixStable` | ✅ |
-| AC-404-05 | 注入只追加一条 user 消息于 leaf 尾，system/tools/前缀字节不变 | `TestDryRunLeavesPrefixStable`（单条 `Message`，前缀哈希不变） | ✅ |
-| AC-404-06 | 跨会话按 cwd/git-root、7 天窗口、非 subagent、未完成筛选，唯一候选≥0.65 自动切换 | `TestSelectByCwdAndGitRoot` | ✅ |
+| AC-404-04 | `--dry-run` 不写会话、不调用模型，且 `prefix_hash_before==prefix_hash_after` | `TestDryRunLeavesPrefixStable`、`TestContinueDryRunJSON` | ✅ |
+| AC-404-05 | 注入只追加一条 user 消息于 leaf 尾，system/tools/前缀字节不变 | `TestContinueInjectsOneMessage`、`TestDryRunLeavesPrefixStable` | ✅ |
+| AC-404-06 | 跨会话按 cwd/git-root、7 天窗口、非 subagent、未完成筛选，唯一候选≥0.65 自动切换 | `TestSelectByCwdAndGitRoot`、`TestContinueListJSON` | ✅ |
 | AC-404-07 | 会话忙`WF5402`、状态源损坏`WF5405`、同会话重复`WF5404` 均不消耗模型调用 | `TestBusyAndCorruptSessions`、`TestSameSessionContinueLocks` | ✅ |
-| AC-404-08 | last turn 无提交进度 + 请求快照 digest 匹配 + 失败可重试时，`/continue` 原样重发最后一条 API 请求（不追加 user 消息，前缀缓存字节不变）；任一条件不满足则回退状态解析并报 `WF5407` | `TestResumeLastRequestRequiresNoProgress`、`TestResumeLastRequestRequiresMatchingDigest`、`TestResumeLastRequestRedeliversIdenticalBody`、`TestResumeLastRequestFallsBackOnWF5407` | ✅ |
+| AC-404-08 | last turn 无提交进度 + 请求快照 digest 匹配 + 失败可重试时，`/continue` 原样重发最后一条 API 请求（不追加 user 消息，前缀缓存字节不变）；任一条件不满足则回退状态解析并报 `WF5407` | `TestResumeLastRequest*`（4 个）、`TestSnapshotRoundtrip`、`TestResendSnapshot` | ✅ |
 | AC-404-09 | 随机历史下自动续跑永不无限循环（`proptest`），`--list` 解析 < 50ms | `TestAutoNeverInfinite`、`BenchmarkResolve`、`benchmarks/results/2026-12-21-continue.json`（206ns） | ✅ |
 
 ## 8. 为什么这是 SOTA
@@ -166,8 +166,8 @@ L1 校验状态提取优先级、五因子评分边界、完成判定（assistan
 
 ### 实现差异（2026-12-21）
 
-- `Resolver` 读取 host 提取的 `View`（goal/todo/plan/request/failure/handoff/leaf），不直接依赖 0105/0202 的存储形状；会话日志到 `View` 的接线记 `BF-0404-WIRE`。
+- `ViewFromSession` 从 0105 会话日志与 `wf.plan`/`wf.todo` 文档提取 View；plan 未勾选项读取 plan 文件；handoff 取最近 compaction；`Inject` 只追加一条 user 消息。
 - 评分五因子权重固定（0.35/0.25/0.20/0.15/0.05），recency 从 1h 线性衰减到 7d；`--explain` 由 `Candidate.Parts/Reasons` 提供。
 - `Auto` 通过 `run func(ctx) StepResult` 注入，停止条件覆盖完成、轮次、无进展、重复失败、压缩、预算、ask_user、错误；`MaxTurns` 硬上限 20。
-- `DryRun` 只渲染消息与计算前缀哈希，不写会话；实际 append 与 provider 重发由 host 执行（`BF-0404-RESEND`）。
-- `Locker` 提供同会话互斥（`WF5404`）；`continue` 插件以 `SkillSource` 注册内置 skill，slash 命令解析留给 host CLI（`BF-0404-CLI`）。
+- 请求快照落在会话的 `wf.continue` 文档：引擎在每次 provider 请求前调用 `OnRequest` 记录 canonical body，turn 成功后标记 committed。`--resend` 直接重发该 body，不追加消息；重发产生 tool call 时回退 `WF5407`（需要完整 tool 循环）。
+- `Locker` 提供同会话互斥（`WF5404`）；`continue` 插件注册内置 skill。`wf continue` 支持 `--list/--from/--pick/--auto/--resend/--max-turns/--dry-run/--explain/--json`；`--auto` 复用注入的 `HeadlessRun`，以会话条目数 + 最后 seq + done todo 数作为 progress hash。

@@ -278,10 +278,14 @@ func (e *Engine) observeUsage(ctx context.Context, cx *wfcore.TurnCtx, u wfcore.
 
 // request calls the Provider once and aggregates the assistant/tool stream.
 func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message.Message, gen message.Generation) (message.ItemAssistant, []message.ItemToolCall, wfcore.Usage, error) {
-	stream, err := e.provider.Stream(ctx, &wfcore.Request{
+	req := &wfcore.Request{
 		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: cx.Retries,
 		ReasoningEffort: cx.Effort,
-	})
+	}
+	if cx.OnRequest != nil {
+		cx.OnRequest(req)
+	}
+	stream, err := e.provider.Stream(ctx, req)
 	if err != nil {
 		return message.ItemAssistant{}, nil, wfcore.Usage{}, err
 	}

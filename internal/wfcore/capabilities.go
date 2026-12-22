@@ -81,6 +81,9 @@ type TurnCtx struct {
 	// request (Anthropic count_tokens). The engine uses it before a request
 	// only when the estimate is near the window, then primes the meter.
 	Counter TokenCounter
+	// OnRequest observes every provider request before it is sent; 0404 uses
+	// it to record the last canonical request for redelivery.
+	OnRequest func(*Request)
 }
 
 // TurnLog is the engine-facing durable transcript seam.

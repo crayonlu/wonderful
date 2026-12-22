@@ -254,18 +254,10 @@ func samePlace(v View, cwd, root string) bool {
 	return root != "" && filepath.Clean(v.GitRoot) == root
 }
 
-// RequestSnapshot is the last provider request plus why it may be resent.
-type RequestSnapshot struct {
-	Digest            string
-	Body              []byte
-	Retryable         bool
-	CommittedProgress bool
-}
-
 // ResumeLastRequest decides whether the last request can be redelivered
 // verbatim. It returns the exact snapshot body; the caller sends it without
 // appending any message.
-func ResumeLastRequest(snap *RequestSnapshot, rebuild func() (string, []byte, error)) (*RequestSnapshot, error) {
+func ResumeLastRequest(snap *Snapshot, rebuild func() (string, []byte, error)) (*Snapshot, error) {
 	if snap == nil || snap.CommittedProgress || !snap.Retryable {
 		return nil, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
 			Msg: "no resendable request: progress committed or the failure is not retryable"}
@@ -278,7 +270,7 @@ func ResumeLastRequest(snap *RequestSnapshot, rebuild func() (string, []byte, er
 		return nil, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
 			Msg: "rebuilt request does not match the recorded snapshot"}
 	}
-	return &RequestSnapshot{Digest: digest, Body: append([]byte(nil), body...), Retryable: true}, nil
+	return &Snapshot{Digest: digest, Body: append([]byte(nil), body...), Retryable: true}, nil
 }
 
 // Locker prevents two continuations from running on one session.

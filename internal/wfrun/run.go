@@ -14,6 +14,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcontext"
 	"github.com/crayonlu/wonderful/internal/wfcontext/tokens"
+	"github.com/crayonlu/wonderful/internal/wfcontinue"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfheadless"
@@ -29,7 +30,7 @@ const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use the
 
 // Run implements the headless runner seam.
 func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
-	if req.Prompt == "" {
+	if req.Prompt == "" && !req.Resend {
 		return wfcli.HeadlessResponse{}, &wfcore.WFError{
 			Code: wfcore.WF8003, Op: "missing_prompt", Msg: "--prompt is required",
 			Hint: "pass --prompt \"...\"",
@@ -42,7 +43,9 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	// session.sqlite reads its root id from the environment (0002 will replace
 	// this); honouring --session-id here makes repeated runs resume the same
 	// conversation.
-	if req.SessionID != "" && os.Getenv("WF_SESSION_ID") == "" {
+	if req.SessionID != "" {
+		// Override any value left by an earlier run in this process: each run
+		// builds a fresh graph, so the session root must follow the request.
 		os.Setenv("WF_SESSION_ID", req.SessionID)
 	}
 
@@ -104,6 +107,9 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 
 	conv := wfdurable.RootConversationID
+	if req.Resend {
+		return resendLast(ctx, running, sess, conv)
+	}
 	// Persist the model and workspace so a restarted session and session search
 	// can see what this run actually used.
 	if err := sess.SetAgent(ctx, conv, wfdurable.AgentState{
@@ -142,10 +148,19 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		Compactor: compactor(running),
 		Meter:     meter(running),
 		Counter:   counter(running),
+		OnRequest: func(r *wfcore.Request) {
+			snap, serr := wfcontinue.SnapshotOf(r)
+			if serr == nil {
+				_ = wfcontinue.SaveSnapshot(ctx, sess, conv, snap)
+			}
+		},
 	})
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
+	// The turn committed durable entries, so the snapshot is no longer
+	// resendable.
+	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
 	resp := wfcli.HeadlessResponse{Exit: out.Reason.Kind, Usage: toHeadless(out.Usage)}
 	if req.Plan {
 		approved := gate.State() == wfplan.PlanApproved
@@ -292,4 +307,61 @@ func workspace() string {
 // NewSessionID returns a sortable id for runs without --session-id.
 func NewSessionID() string {
 	return fmt.Sprintf("sess-%d", time.Now().UTC().UnixNano())
+}
+
+func addUsageLocal(a, b wfcore.Usage) wfcore.Usage {
+	return wfcore.Usage{
+		InputTokens: a.InputTokens + b.InputTokens, OutputTokens: a.OutputTokens + b.OutputTokens,
+		TotalTokens: a.TotalTokens + b.TotalTokens, ReasoningTokens: a.ReasoningTokens + b.ReasoningTokens,
+		CacheReadTokens:  a.CacheReadTokens + b.CacheReadTokens,
+		CacheWriteTokens: a.CacheWriteTokens + b.CacheWriteTokens,
+	}
+}
+
+// resendLast redelivers the recorded request without appending any message.
+// It is the tier-0 continue path: the snapshot must be uncommitted, retryable
+// and still present in the session.
+func resendLast(ctx context.Context, running *wfcore.Running, sess *wfdurable.Session, conv wfdurable.ConversationID) (wfcli.HeadlessResponse, error) {
+	snap, ok, err := wfcontinue.LoadSnapshot(sess, conv)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	if !ok || snap.CommittedProgress || !snap.Retryable {
+		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
+			Msg: "no resendable request snapshot"}
+	}
+	req, err := wfcontinue.RequestOf(snap)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
+			Msg: "snapshot body is unreadable"}
+	}
+	cx := running.Ctx(wfprovider.PluginID)
+	prov, ok := wfcore.Get[wfcore.Provider](cx)
+	if !ok {
+		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF1005, Op: "plugin_unavailable",
+			Msg: "provider is not available"}
+	}
+	stream, err := prov.Stream(ctx, req)
+	if err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
+	var usage wfcore.Usage
+	for {
+		d, more, nerr := stream.Next()
+		if nerr != nil {
+			return wfcli.HeadlessResponse{}, nerr
+		}
+		if !more {
+			break
+		}
+		if d.Usage != nil {
+			usage = addUsageLocal(usage, *d.Usage)
+		}
+		if d.ToolCall != nil {
+			return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF5407, Op: "no_resend",
+				Msg: "redelivered request produced tool calls; use the normal turn path"}
+		}
+	}
+	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
+	return wfcli.HeadlessResponse{Exit: wfcore.ExitStop, Usage: toHeadless(usage)}, nil
 }

@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Continue wiring: durable view, snapshot, CLI (0404)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcontinue, wfcli, wfrun, wfengine, wfcore
+- Did: `ViewFromSession` now extracts the resolver view from durable entries and the
+  `wf.plan`/`wf.todo` documents (plan checkboxes from the plan file, handoff from the last compaction,
+  last failure from tool results); `Inject` appends exactly one user message. Request snapshots are
+  stored in the session's `wf.continue` document via a new `TurnCtx.OnRequest` hook, and a successful
+  turn marks them committed. `--resend` redelivers the stored canonical body through the provider
+  without appending any message; a tool-call response falls back to `WF5407`. New `wf continue`
+  supports `--list/--from/--pick/--auto/--max-turns/--resend/--dry-run/--explain/--json`; `--auto`
+  reuses the injected headless runner and hashes session growth for no-progress detection. Also fixed
+  `wf run` leaking `WF_SESSION_ID` between in-process runs.
+- Verified: `go test -race ./...` 500 passed / 77 packages; new `TestViewFromDurableSession`,
+  `TestSnapshotRoundtrip`, `TestResendSnapshot`, and four `TestContinue*` CLI tests; lint gates pass.
+- Next: BF-0404-ASK (auto cannot see ask_user yet), BF-0404-RESEND-TOOLS (tool-call redelivery), or
+  0002 config.
+
+---
+
 ## 2026-12-21 — Grok — Continue resolver, bounded auto loop, request redelivery (0404)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcontinue, wfcore, wferr, tests/wfcontinue

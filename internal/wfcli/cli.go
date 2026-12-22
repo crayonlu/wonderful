@@ -33,6 +33,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runUsage(args[1:], stdout, stderr)
 	case "search":
 		return runSearch(args[1:], stdout, stderr)
+	case "continue":
+		return runContinue(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -58,6 +60,7 @@ Usage:
   wf rewind list|to|undo
   wf usage [--json] [--day YYYY-MM-DD] [--model NAME]
   wf search [--json] [--cwd DIR] [--rebuild|--no-refresh] QUERY
+  wf continue [--session-id ID] [--from ID] [--list] [--auto] [--resend] [--dry-run] [--explain]
   wf plugins diff FILE_A FILE_B
   wf models [--json]
   wf config dump [--json] --config FILE
