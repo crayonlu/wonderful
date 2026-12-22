@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Lint issue specs
         run: ./scripts/check-issues.sh
-      - name: Lint docs links (citations skipped: refs not cloned in CI)
+      - name: "Lint docs links (citations skipped: refs not cloned in CI)"
         run: ./scripts/check-docs.sh
       - name: Enforce file-size budget (docs/009)
         run: ./scripts/check-file-size.sh
