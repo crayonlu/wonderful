@@ -17,7 +17,7 @@ import (
 // runSearch implements `wf search`: session search over the rebuildable index.
 func runSearch(args []string, stdout, stderr io.Writer) int {
 	q := wfcore.SessionQuery{}
-	jsonOut, reindex := false, false
+	jsonOut, rebuild, noRefresh := false, false, false
 	configPath := os.Getenv("WF_CONFIG")
 	var cwd string
 	haveCwd := false
@@ -27,7 +27,11 @@ func runSearch(args []string, stdout, stderr io.Writer) int {
 		case "--json":
 			jsonOut = true
 		case "--reindex":
-			reindex = true
+			// Kept as an explicit request for the incremental reconcile.
+		case "--rebuild":
+			rebuild = true
+		case "--no-refresh":
+			noRefresh = true
 		case "--cwd":
 			if i+1 >= len(args) {
 				return searchErr(stderr, "--cwd needs a value")
@@ -61,7 +65,7 @@ func runSearch(args []string, stdout, stderr io.Writer) int {
 			i++
 			configPath = args[i]
 		case "help", "--help", "-h":
-			fmt.Fprintln(stdout, "usage: wf search [--json] [--cwd DIR] [--limit N] [--offset N] [--reindex] [--config FILE] QUERY")
+			fmt.Fprintln(stdout, "usage: wf search [--json] [--cwd DIR] [--limit N] [--offset N] [--rebuild|--no-refresh] [--config FILE] QUERY")
 			return 0
 		default:
 			if strings.HasPrefix(args[i], "-") {
@@ -91,13 +95,16 @@ func runSearch(args []string, stdout, stderr io.Writer) int {
 	defer idx.Close()
 
 	ctx := context.Background()
-	if reindex {
-		if _, err := idx.Reindex(ctx); err != nil {
-			fmt.Fprintf(stderr, "wf: search reindex: %v\n", err)
+	switch {
+	case rebuild:
+		if _, err := idx.Rebuild(ctx); err != nil {
+			fmt.Fprintf(stderr, "wf: search rebuild: %v\n", err)
 			return 1
 		}
-	} else if n, err := idx.Count(ctx); err == nil && n == 0 {
-		// First use builds the cache; the sessions remain the source of truth.
+	case noRefresh:
+		// Use the cache as-is (offline or latency-sensitive callers).
+	default:
+		// Incremental: one stat per session, extraction only for changed files.
 		if _, err := idx.Reindex(ctx); err != nil {
 			fmt.Fprintf(stderr, "wf: search reindex: %v\n", err)
 			return 1

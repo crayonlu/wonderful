@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Incremental session index reconcile (0204 AC-9)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfsessearch, wfcli, wfcore, tests/wfsessearch
+- Did: `Reindex` is now an incremental reconcile instead of delete-all/insert-all. It stats each
+  session file, skips unchanged `mtime+size`, extracts changed files, compares the content hash and
+  only upserts when the content differs; rows for removed files are deleted. `Rebuild` stays as the
+  explicit full path (recovery/diagnosis). `wf search` reconciles before every query by default, with
+  `--rebuild` for a full pass and `--no-refresh` to use the cache as-is. The schema adds
+  `source_mtime`/`source_size` and migrates existing cache DBs in place.
+- Verified: `tests/wfsessearch` adds `TestIncrementalReindexSkipsUnchanged`,
+  `TestIncrementalReindexUpdatesOneSession`, `TestIncrementalReindexDeletesRemovedSession`,
+  `TestRebuildMatchesIncremental`; `go test -race ./...` 432 passed / 67 packages; lint gates pass.
+- Next: BF-0204-VECTOR (vector adapter) and BF-0204-PUSH (event-driven updates once 0105 exposes
+  the hook).
+
+---
+
 ## 2026-12-21 — Grok — Anthropic exact count + session search (0201 AC-9, 0204)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfprovider, wfcontext/tokens, wfengine, wfsessearch, wfmemory, wfcli, wfrun

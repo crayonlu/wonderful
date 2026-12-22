@@ -57,7 +57,7 @@ Usage:
   wf skill list|show
   wf rewind list|to|undo
   wf usage [--json] [--day YYYY-MM-DD] [--model NAME]
-  wf search [--json] [--cwd DIR] [--reindex] QUERY
+  wf search [--json] [--cwd DIR] [--rebuild|--no-refresh] QUERY
   wf plugins diff FILE_A FILE_B
   wf models [--json]
   wf config dump [--json] --config FILE

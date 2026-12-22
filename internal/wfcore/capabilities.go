@@ -379,7 +379,17 @@ type SessionHit struct {
 
 // SessionReindexReport says what a session reindex covered.
 type SessionReindexReport struct {
-	Sessions int
+	// Scanned is the number of durable session files seen.
+	Scanned int
+	// Indexed is the number of rows now present.
+	Indexed int
+	// Updated is the number of rows whose content changed.
+	Updated int
+	// Unchanged is the number of rows skipped because mtime, size and hash
+	// still matched.
+	Unchanged int
+	// Deleted is the number of rows removed because the session file is gone.
+	Deleted  int
 	Duration time.Duration
 }
 

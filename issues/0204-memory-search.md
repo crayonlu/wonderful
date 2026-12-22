@@ -37,7 +37,7 @@
 
 - **memory 索引**：`memory_fts(path UNINDEXED, scope UNINDEXED, name UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')`，命中 `ORDER BY rank LIMIT ?`；查询词先转义双引号成短语。**CJK 回退**：查询含非 ASCII 且 FTS 零命中（或查询本身报错）时改用 `content LIKE '%q%' OR name LIKE '%q%'`。
 - **session 索引**：`session_docs(session_id, cwd, title, content, content_hash, updated_at)` + content-synced `session_docs_fts(title, content, content='session_docs', content_rowid='rowid')` + 三个触发器；`bm25(session_docs_fts, 10.0, 1.0)` 排序，并 `ORDER BY rank ASC, updated_at DESC, session_id ASC`；UUID/≥8 hex 前缀走 session_id 子串。
-- **重建**：`Reindex` 清空 `memory_fts` 并逐文件插入（单事务）；`SessionReindex` 同样清空后从日志重提取；结果集合与全量新建逐行相等（集合比较，不保证 rowid）。`reindex_claim` 租约防止多进程同时重建（带过期阈值）。`index.sqlite` 损坏时：移到 `index.sqlite.corrupt.<ts>`，新建空库并重建一次。
+- **重建**：`Reindex` 是**增量 reconcile**：先 stat 每个会话文件，`mtime+size` 未变的直接跳过；变化的文件解出内容哈希，哈希相同只刷新 source stamp，哈希不同才 upsert 一行；会话文件消失则删行。全部变更在单事务内完成。`Rebuild` 是显式全量路径（损坏恢复/诊断）。`reindex_claim` 租约防止多进程同时重建（300s 过期）。`index.sqlite` 损坏时：移到 `index.sqlite.corrupt.<ts>`，新建空库并重建一次。
 - **不建向量索引**：`VectorIndex` interface 留作可选适配器（`nil` 即纯 FTS）；默认关闭，配置 `vector.enabled=false`。
 
 错误码：`WF44xx`：`WF4401 EmptyQuery`、`WF4402 IndexCorrupt`（隔离失败）、`WF4403 ReindexInProgress`（租约被他人持有）。
@@ -131,6 +131,7 @@ type SearchIndex interface {
 | AC-6 | `index.sqlite` 损坏后自动隔离一次并从 Markdown/日志重建成功 | `TestCorruptIndexIsQuarantined`、`TestReindexLeaseBlocksSecondWriter` | ✅ |
 | AC-7 | 默认不建向量索引（`vector.enabled=false` 时 `chunks_vec` 不存在）；启用适配器才创建 | `TestNoVectorTableByDefault` | ✅ |
 | AC-8 | UUID/≥8 hex 前缀作为查询时按 `session_id` 子串命中，而非 FTS | `TestSessionIDPrefixMatches` | ✅ |
+| AC-9 | 增量重建：未变会话只做一次 stat、不重写；单会话追加只更新一行；删除会话移除行；全量重建与增量集合一致 | `TestIncrementalReindexSkipsUnchanged`、`TestIncrementalReindexUpdatesOneSession`、`TestIncrementalReindexDeletesRemovedSession`、`TestRebuildMatchesIncremental` | ✅ |
 
 ### 实现差异（2026-12-21）
 
@@ -141,13 +142,14 @@ type SearchIndex interface {
 - **错误码**：`WF4401-4403` 已被 prompt 占用，搜索域改用 `WF4410 EmptyQuery`、`WF4411 IndexQueryFailed`、`WF4412 ReindexInProgress`。
 - **租约**：`reindex_claim` 单行表，TTL 300 秒；持有者释放或过期后其他进程可接管。
 - **`updated_at`**：取会话数据库文件 mtime；同一 mtime 时按 `session_id ASC`。
+- **增量 reconcile**：`mtime+size` 先过滤，内容哈希再确认；未变会话零提取、零写入，单会话追加只 upsert 一行，删除文件移除一行。`Rebuild` 保留为显式全量路径。`wf search` 默认先做一次增量 reconcile，因此结果总是跟上最新会话。
 - **向量适配器**：默认关闭且未实现接口，已记 `BF-0204-VECTOR`，避免留下没有实现的空接口。
 
 ## 8. 为什么这是 SOTA
 
 | 维度（docs/006） | 参考基线 | 本 issue |
 |---|---|---|
-| D9（检索质量与可重建） | grok 有 BM25+向量混合但没有 CJK 回退、无重建等价测试 | FTS5 rank + CJK LIKE 回退 + 重建等价 AC |
+| D9（检索质量与可重建） | grok 有 BM25+向量混合但没有 CJK 回退、无重建等价测试 | FTS5 rank + CJK LIKE 回退 + 重建等价 AC + 增量 reconcile（mtime/size/hash 三级） |
 | 排序确定 | grok 有 `rank ASC, updated_at DESC, session_id ASC` | 同样式，且 tie-break 单测固化 |
 | 可恢复 | session-search 隔离重建但不覆盖 memory_fts | 两套索引都做隔离重建 |
 | 无向量负担 | grok 需要 `sqlite-vec` 可选 | 默认纯 FTS，向量留适配器 |
@@ -172,4 +174,4 @@ type SearchIndex interface {
 - **`rank` 符号误解**：FTS5 rank 越负越好（`search.rs:228`），接口 `score` 取 `-rank`，测试固化。
 - **并发重建**：`reindex_claim` 到期即抢占；被抢占后的旧写者以 `updated_at`/hash 检查让路。
 - **回滚**：`disable=["memory.search"]` 后 `memory`/`session` 检索工具返回不可用，0203 的存储与真源不受影响；索引文件可直接删除重建。
-- **后续**：向量适配器（embedding）另立 issue；会话检索的增量更新放在 0105 事件钩子，M2 先用全量重建。
+- **后续**：向量适配器（embedding）另立 issue；push 式索引更新（0105 事件钩子）可在增量 reconcile 之上进一步省掉 stat 扫描，留给 0105 的扩展点。

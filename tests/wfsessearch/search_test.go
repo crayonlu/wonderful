@@ -279,3 +279,108 @@ func TestNoVectorTableByDefault(t *testing.T) {
 		t.Fatalf("vector objects = %d, want 0", n)
 	}
 }
+
+// Incremental reconcile: an unchanged corpus does no extraction and no writes.
+func TestIncrementalReindexSkipsUnchanged(t *testing.T) {
+	dir := t.TempDir()
+	makeSession(t, dir, "aaaaaaaa-1111", "/w", "first")
+	makeSession(t, dir, "bbbbbbbb-2222", "/w", "second")
+	idx := openIndex(t, dir)
+	if _, err := idx.Reindex(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	report, err := idx.Reindex(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Updated != 0 || report.Unchanged != 2 || report.Indexed != 2 || report.Deleted != 0 {
+		t.Fatalf("second reconcile = %+v, want no updates", report)
+	}
+}
+
+// One appended session updates exactly one row.
+func TestIncrementalReindexUpdatesOneSession(t *testing.T) {
+	dir := t.TempDir()
+	makeSession(t, dir, "aaaaaaaa-1111", "/w", "first")
+	makeSession(t, dir, "bbbbbbbb-2222", "/w", "second")
+	idx := openIndex(t, dir)
+	if _, err := idx.Reindex(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := wfdurable.OpenManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := mgr.Open("bbbbbbbb-2222")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendUser(context.Background(), wfdurable.RootConversationID, "fresh keyword"); err != nil {
+		t.Fatal(err)
+	}
+	_ = mgr.Close()
+
+	report, err := idx.Reindex(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Updated != 1 || report.Unchanged != 1 || report.Deleted != 0 {
+		t.Fatalf("reconcile = %+v, want one update", report)
+	}
+	hits, err := idx.Search(context.Background(), wfcore.SessionQuery{Text: "fresh"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 || hits[0].SessionID != "bbbbbbbb-2222" {
+		t.Fatalf("fresh hits = %+v", hits)
+	}
+}
+
+// A removed session is dropped from the index.
+func TestIncrementalReindexDeletesRemovedSession(t *testing.T) {
+	dir := t.TempDir()
+	makeSession(t, dir, "aaaaaaaa-1111", "/w", "keep")
+	makeSession(t, dir, "bbbbbbbb-2222", "/w", "remove")
+	idx := openIndex(t, dir)
+	if _, err := idx.Reindex(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "bbbbbbbb-2222.db")); err != nil {
+		t.Fatal(err)
+	}
+	report, err := idx.Reindex(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Deleted != 1 || report.Indexed != 1 {
+		t.Fatalf("reconcile = %+v, want one deletion", report)
+	}
+	if n, _ := idx.Count(context.Background()); n != 1 {
+		t.Fatalf("count = %d, want 1", n)
+	}
+}
+
+// A full rebuild produces the same hit set as an incremental reconcile.
+func TestRebuildMatchesIncremental(t *testing.T) {
+	dir := t.TempDir()
+	makeSession(t, dir, "aaaaaaaa-1111", "/w", "alpha beta")
+	makeSession(t, dir, "bbbbbbbb-2222", "/w", "beta gamma")
+	idx := openIndex(t, dir)
+	if _, err := idx.Reindex(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	before, err := idx.Search(context.Background(), wfcore.SessionQuery{Text: "beta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := idx.Rebuild(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := idx.Search(context.Background(), wfcore.SessionQuery{Text: "beta"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalIDs(hitIDs(before), hitIDs(after)) {
+		t.Fatalf("rebuild changed hits: %v vs %v", hitIDs(before), hitIDs(after))
+	}
+}

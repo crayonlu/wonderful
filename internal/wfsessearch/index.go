@@ -5,14 +5,10 @@ package wfsessearch
 
 import (
 	"context"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -20,8 +16,6 @@ import (
 	_ "modernc.org/sqlite"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
-	"github.com/crayonlu/wonderful/internal/wfcore/message"
-	"github.com/crayonlu/wonderful/internal/wfdurable"
 )
 
 // Config controls the session index.
@@ -55,7 +49,9 @@ CREATE TABLE IF NOT EXISTS session_docs(
   title TEXT NOT NULL DEFAULT '',
   content TEXT NOT NULL DEFAULT '',
   content_hash TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  source_mtime INTEGER NOT NULL DEFAULT 0,
+  source_size INTEGER NOT NULL DEFAULT 0
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS session_docs_fts USING fts5(
   title, content, content='session_docs', content_rowid='rowid',
@@ -138,6 +134,24 @@ func open(path string) (*sql.DB, error) {
 	if _, err := db.Exec(schema); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	// The index is a cache, but adding a column in place avoids a full rebuild
+	// for every existing user.
+	for _, col := range []struct{ name, ddl string }{
+		{"source_mtime", "source_mtime INTEGER NOT NULL DEFAULT 0"},
+		{"source_size", "source_size INTEGER NOT NULL DEFAULT 0"},
+	} {
+		var n int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('session_docs') WHERE name=?`, col.name).Scan(&n); err != nil {
+			_ = db.Close()
+			return nil, err
+		}
+		if n == 0 {
+			if _, err := db.Exec(`ALTER TABLE session_docs ADD COLUMN ` + col.ddl); err != nil {
+				_ = db.Close()
+				return nil, err
+			}
+		}
 	}
 	return db, nil
 }
@@ -263,136 +277,132 @@ func (x *Index) scanHits(ctx context.Context, query string, args ...any) ([]wfco
 }
 
 // Reindex rebuilds every session document from the durable databases.
+// Reindex reconciles the index with the session directory. Sessions whose
+// mtime, size and content hash still match are skipped, so a search over a
+// large history costs one stat per session plus extraction of changed files.
 func (x *Index) Reindex(ctx context.Context) (wfcore.SessionReindexReport, error) {
+	return x.reindex(ctx, false)
+}
+
+// Rebuild drops every row and re-extracts all sessions. It is the recovery
+// path; Reindex is the normal path.
+func (x *Index) Rebuild(ctx context.Context) (wfcore.SessionReindexReport, error) {
+	return x.reindex(ctx, true)
+}
+
+func (x *Index) reindex(ctx context.Context, full bool) (wfcore.SessionReindexReport, error) {
 	start := time.Now()
-	owner := fmt.Sprintf("%d", os.Getpid())
+	owner := fmt.Sprintf("%d-%d", os.Getpid(), start.UnixNano())
 	if err := x.acquire(ctx, owner); err != nil {
 		return wfcore.SessionReindexReport{}, err
 	}
 	defer x.release(ctx, owner)
 
-	paths, err := filepath.Glob(filepath.Join(x.cfg.SessionsDir, "*.db"))
+	files, err := scanSessions(x.cfg.SessionsDir)
 	if err != nil {
 		return wfcore.SessionReindexReport{}, err
 	}
-	sort.Strings(paths)
-	docs := make([]sessionDoc, 0, len(paths))
-	for _, p := range paths {
-		doc, ok := readSession(p)
-		if !ok {
-			continue
+	report := wfcore.SessionReindexReport{Scanned: len(files)}
+	existing := map[string]existingDoc{}
+	if !full {
+		if existing, err = x.loadExisting(ctx); err != nil {
+			return report, err
 		}
-		docs = append(docs, doc)
 	}
 
 	tx, err := x.db.BeginTx(ctx, nil)
 	if err != nil {
-		return wfcore.SessionReindexReport{}, err
+		return report, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM session_docs`); err != nil {
-		return wfcore.SessionReindexReport{}, err
-	}
-	for _, d := range docs {
-		if _, err := tx.ExecContext(ctx, `
-INSERT INTO session_docs(session_id,cwd,title,content,content_hash,updated_at)
-VALUES (?,?,?,?,?,?)`, d.ID, d.Cwd, d.Title, d.Content, d.Hash, d.UpdatedAt); err != nil {
-			return wfcore.SessionReindexReport{}, err
+	if full {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session_docs`); err != nil {
+			return report, err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return wfcore.SessionReindexReport{}, err
-	}
-	return wfcore.SessionReindexReport{Sessions: len(docs), Duration: time.Since(start)}, nil
-}
-
-type sessionDoc struct {
-	ID        string
-	Cwd       string
-	Title     string
-	Content   string
-	Hash      string
-	UpdatedAt int64
-}
-
-// readSession extracts one session's title and user prompts from its durable
-// database. It never writes to the session file.
-func readSession(path string) (sessionDoc, bool) {
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		return sessionDoc{}, false
-	}
-	defer func() { _ = db.Close() }()
-	if _, err := db.Exec(`PRAGMA query_only=ON`); err != nil {
-		return sessionDoc{}, false
-	}
-	doc := sessionDoc{ID: strings.TrimSuffix(filepath.Base(path), ".db")}
-	if st, err := os.Stat(path); err == nil {
-		doc.UpdatedAt = st.ModTime().Unix()
-	}
-	if v, ok := readCwd(db); ok {
-		doc.Cwd = v
-	}
-
-	rows, err := db.Query(`SELECT model FROM wf_entries ORDER BY conv, seq, id`)
-	if err != nil {
-		return sessionDoc{}, false
-	}
-	defer rows.Close()
-	var prompts []string
-	for rows.Next() {
-		var raw []byte
-		if err := rows.Scan(&raw); err != nil {
-			return sessionDoc{}, false
-		}
-		prompts = append(prompts, userTexts(raw)...)
-	}
-	if err := rows.Err(); err != nil {
-		return sessionDoc{}, false
-	}
-	if len(prompts) == 0 {
-		return sessionDoc{}, false
-	}
-	doc.Title = firstLine(prompts[0], 120)
-	doc.Content = truncate(strings.Join(prompts, "\n"), 64<<10)
-	doc.Hash = sha256Hex(doc.Title + "\n" + doc.Content)
-	return doc, true
-}
-
-func readCwd(db *sql.DB) (string, bool) {
-	var raw []byte
-	if err := db.QueryRow(`SELECT value FROM wf_documents WHERE kind='wf.agent' LIMIT 1`).Scan(&raw); err != nil {
-		return "", false
-	}
-	var st struct {
-		Cwd string `json:"cwd"`
-	}
-	if err := json.Unmarshal(raw, &st); err != nil || st.Cwd == "" {
-		return "", false
-	}
-	return st.Cwd, true
-}
-
-// userTexts decodes one entry's tagged model array and returns user prompt
-// texts. It reuses the durable codec so the index cannot drift from storage.
-func userTexts(raw []byte) []string {
-	items, err := wfdurable.UnmarshalItems(raw)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, it := range items {
-		u, ok := it.(message.ItemUser)
-		if !ok {
+	seen := make(map[string]bool, len(files))
+	for _, f := range files {
+		seen[f.ID] = true
+		ex, have := existing[f.ID]
+		if have && ex.MTime == f.MTime && ex.Size == f.Size {
+			report.Unchanged++
 			continue
 		}
-		for _, c := range u.Content {
-			if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
-				out = append(out, c.Text)
+		doc, ok := readSession(f)
+		if !ok {
+			if have {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM session_docs WHERE session_id=?`, f.ID); err != nil {
+					return report, err
+				}
+				report.Deleted++
 			}
+			continue
 		}
+		if have && ex.Hash == doc.Hash {
+			// The content is identical; refresh the change stamps without
+			// rewriting the FTS row.
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE session_docs SET source_mtime=?, source_size=? WHERE session_id=?`,
+				doc.MTime, doc.Size, doc.ID); err != nil {
+				return report, err
+			}
+			report.Unchanged++
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO session_docs(session_id,cwd,title,content,content_hash,updated_at,source_mtime,source_size)
+VALUES (?,?,?,?,?,?,?,?)
+ON CONFLICT(session_id) DO UPDATE SET
+  cwd=excluded.cwd, title=excluded.title, content=excluded.content,
+  content_hash=excluded.content_hash, updated_at=excluded.updated_at,
+  source_mtime=excluded.source_mtime, source_size=excluded.source_size`,
+			doc.ID, doc.Cwd, doc.Title, doc.Content, doc.Hash, doc.UpdatedAt, doc.MTime, doc.Size); err != nil {
+			return report, err
+		}
+		report.Updated++
 	}
-	return out
+	for id := range existing {
+		if seen[id] {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM session_docs WHERE session_id=?`, id); err != nil {
+			return report, err
+		}
+		report.Deleted++
+	}
+	if err := tx.Commit(); err != nil {
+		return report, err
+	}
+	if n, err := x.Count(ctx); err == nil {
+		report.Indexed = n
+	}
+	report.Duration = time.Since(start)
+	return report, nil
+}
+
+type existingDoc struct {
+	Hash  string
+	MTime int64
+	Size  int64
+}
+
+func (x *Index) loadExisting(ctx context.Context) (map[string]existingDoc, error) {
+	rows, err := x.db.QueryContext(ctx,
+		`SELECT session_id, content_hash, source_mtime, source_size FROM session_docs`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]existingDoc{}
+	for rows.Next() {
+		var id string
+		var d existingDoc
+		if err := rows.Scan(&id, &d.Hash, &d.MTime, &d.Size); err != nil {
+			return nil, err
+		}
+		out[id] = d
+	}
+	return out, rows.Err()
 }
 
 // ftsQuery turns text into quoted prefix terms joined by op.
@@ -431,30 +441,6 @@ func hasNonASCII(s string) bool {
 	return false
 }
 
-func firstLine(s string, max int) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
-		s = s[:i]
-	}
-	return truncate(s, max)
-}
-
-func truncate(s string, max int) string {
-	if len(s) <= max {
-		return s
-	}
-	cut := max
-	for cut > 0 && (s[cut]&0xc0) == 0x80 { // do not split a UTF-8 rune
-		cut--
-	}
-	return s[:cut]
-}
-
-func snippet(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	return truncate(s, max)
-}
-
 func (x *Index) acquire(ctx context.Context, owner string) error {
 	now := time.Now().Unix()
 	res, err := x.db.ExecContext(ctx, `
@@ -474,9 +460,4 @@ WHERE reindex_claim.expires < ? OR reindex_claim.owner = ?`, owner, now+300, now
 
 func (x *Index) release(ctx context.Context, owner string) {
 	_, _ = x.db.ExecContext(ctx, `DELETE FROM reindex_claim WHERE id=1 AND owner=?`, owner)
-}
-
-func sha256Hex(s string) string {
-	sum := sha256.Sum256([]byte(s))
-	return hex.EncodeToString(sum[:])
 }

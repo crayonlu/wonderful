@@ -50,7 +50,7 @@ Rules:
 | BF-0105-MIGRATE | 迁移链 v0→vN 与旧代不可变 | implementation | 0105 迁移器 | 首个 schema 破坏性变更 | `TestMigrationChainV0ToVN` + 旧代字节不变 |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
-| BF-0204-INCR | 会话索引增量更新（当前每次 `Reindex` 全量重建；会话检索的增量钩子留给 0105 事件） | implementation | 0105 事件钩子 | 会话数量影响重建时间 | 单会话变更只更新一行 + 重建等价 |
+| BF-0204-PUSH | 事件驱动的会话索引更新（当前 `wf search` 先做增量 reconcile：一次 stat/会话；push 钩子可省掉扫描） | implementation | 0105 事件钩子 | 会话数量大到扫描成为瓶颈 | 事件触发单会话更新 + 与 reconcile 等价 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
 | BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
 | BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
@@ -63,6 +63,7 @@ Rules:
 |---|---|---|
 | BF-D1.5 | 2026-12-21 | 0503 `rewind.shadowgit`：shadow-git 快照/还原/undo、四类副作用结构化披露、追加式会话截断；`tests/wfrewind` + `tests/wfrun` e2e（rewind 后下一请求不含被放弃回合）。 |
 | BF-0203-INJECT | 2026-12-21 | 0205 的 dynamic 段落把 `Store.Entrypoints` 注入为第二条 user 消息；`TestPromptPrefixStableAcrossRuns` 断言它不进入冻结前缀。 |
+| BF-0204-INCR | 2026-12-21 | `Reindex` 改为增量 reconcile：`mtime+size` 过滤、内容哈希确认、单会话 upsert、消失文件删行、`Rebuild` 全量路径；`tests/wfsessearch` 四个用例覆盖跳过/单会话/删除/重建等价。 |
 | BF-0202-RECALL | 2026-12-21 | 0202 四层压缩落地：`tests/wfcontext` 覆盖切点/apply/6 级阶梯/预计算/熔断/取消/确定性/L0 spill，`tests/wfrun` 端到端证明压缩后请求 `messages[0]` 逐字节不变、摘要进入请求、被裁前缀不泄漏。live 探针在 conatus free 模型上被 `length` 截断与限流阻塞，记 BF-D1.4。 |
 | BF-0305-HEADLESS | 2026-12-21 | `wf run --plan`/`--approve`：未获批提交以 `plan_awaiting_approval` 结束（exit 0、`plan_approved=false`），获批后写操作放行；`TestBinaryRunPlanAwaitingApproval`、`TestBinaryRunPlanApproved`。 |
 | BF-0701-BINARY | 2026-12-21 | `internal/wfrun` 接真实图；`tests/wfrun` 覆盖真实二进制的 stop/error/max_turns 退出码、`usage` 非零、ask 非 TTY 事件对；live conatus 复测 `stop/exit 0/usage 76`。 |
