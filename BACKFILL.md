@@ -52,7 +52,13 @@ Rules:
 | BF-0504-ENTROPY | high-entropy 检测器（当前为正则 + env 精确值；漏检无固定前缀的随机密钥） | implementation | 熵阈值与误报评测 | 出现无前缀密钥泄漏案例 | 熵检测器 + 误报率 + 幂等仍成立 |
 | BF-0504-CROSSPROC | 跨进程 Restore（占位符映射当前在进程内，未知占位符 fail-closed WF6202） | implementation | 持久 vault 映射 | 需要跨进程写回 | 占位符持久化 + 冲突检测 |
 | BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
+| BF-0404-WIRE | 会话日志/文档到 `View` 的提取与真实 provider 注入（当前 resolver 读取 host 提供的 View） | implementation | 0105/0202 接线 | 需要端到端 `/continue` | 真会话 dry-run + 注入 e2e |
+| BF-0404-RESEND | tier-0 原样重发接上 provider（当前只做快照校验并返回 body） | implementation | provider 请求快照存储 | 需要无进展重发 | 真 provider 断言请求字节一致 |
+| BF-0404-CLI | `wf continue` / slash 命令解析（当前插件只注册 SkillSource） | implementation | wfcli | 需要 CLI 入口 | 二进制 dry-run/explain/exit codes |
 | BF-0402-CLI | `wf workflow validate/run/resume` 子命令（引擎与插件已可用；当前通过 Go API/测试驱动） | implementation | CLI 需求 | 需要脚本化工作流 | 子命令 + 退出码 + JSON 状态 |
+| BF-0404-WIRE | 会话日志/文档到 `View` 的提取与真实 provider 注入（当前 resolver 读取 host 提供的 View） | implementation | 0105/0202 接线 | 需要端到端 `/continue` | 真会话 dry-run + 注入 e2e |
+| BF-0404-RESEND | tier-0 原样重发接上 provider（当前只做快照校验并返回 body） | implementation | provider 请求快照存储 | 需要无进展重发 | 真 provider 断言请求字节一致 |
+| BF-0404-CLI | `wf continue` / slash 命令解析（当前插件只注册 SkillSource） | implementation | wfcli | 需要 CLI 入口 | 二进制 dry-run/explain/exit codes |
 | BF-0402-CLI | 工作流真实 `subagent.inproc` 适配器与 `wf workflow run` 二进制入口（当前通过 `Agent` 函数注入，测试用假 agent） | implementation | 0401 runtime 接线 | 需要 CLI 跑 workflow | 真二进制 + 假 provider 的分层运行 |
 | BF-0403-DAEMON | cron 常驻 tick 循环与后台作业执行（当前 `DeliverDue` 由调用方驱动） | implementation | 0102/0303 接线 | 需要进程内调度 | 常驻 tick + 作业 kill + 重启恢复 |
 | BF-0405-DURABLE | 任务板接入 0105 durable 日志与 `team_task_*` 工具面（当前 `Replay` 从内存事件重建） | implementation | 0105 事件钩子 + wftool | 团队模式启用 | 日志回放重建 + 工具 e2e |

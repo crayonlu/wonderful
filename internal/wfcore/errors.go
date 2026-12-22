@@ -138,6 +138,14 @@ const (
 	WF3903 = wferr.WF3903
 	WF3904 = wferr.WF3904
 
+	WF5401 = wferr.WF5401
+	WF5402 = wferr.WF5402
+	WF5403 = wferr.WF5403
+	WF5404 = wferr.WF5404
+	WF5405 = wferr.WF5405
+	WF5406 = wferr.WF5406
+	WF5407 = wferr.WF5407
+
 	WF5501 = wferr.WF5501
 	WF5502 = wferr.WF5502
 	WF5503 = wferr.WF5503

@@ -27,7 +27,7 @@ replayable session and a stable stream-json contract.
 
 ## M4 — Multi-agent & orchestration
 - `0401` subagent runtime **DONE 2026-12-21** · `0402` workflow DSL (restricted AST) **DONE 2026-12-21** · `0403` scheduler/jobs/goal
-- `0404` continue (cross-session resume scoring) · `0405` team task board **DONE 2026-12-21**
+- `0404` continue (cross-session resume scoring) **DONE 2026-12-21** · `0405` team task board **DONE 2026-12-21**
 
 ## M5 — Safety, recovery & interop
 - `0501` approvals · `0502` sandbox · `0503` rewind/checkpoint **DONE 2026-12-21** · `0504` secret redaction **DONE 2026-12-21** · `0505` credentials

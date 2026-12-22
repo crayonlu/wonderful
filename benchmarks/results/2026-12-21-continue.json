@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "e0b6d1e+",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "go_version": "go1.27.5",
+    "cpu": "Apple M5"
+  },
+  "metric": "continue_resolve",
+  "ns_per_resolve": 205.6,
+  "model_calls": 0,
+  "note": "Resolve one session view with goal/todo/plan/request sources; deterministic scoring, no provider call."
+}

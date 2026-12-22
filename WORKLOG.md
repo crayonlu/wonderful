@@ -17,6 +17,24 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Continue resolver, bounded auto loop, request redelivery (0404)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfcontinue, wfcore, wferr, tests/wfcontinue
+- Did: `continue` resolves unfinished work deterministically (goal > todo > plan > last request >
+  failure > handoff > assistant > rewind) and scores candidates with five fixed factors. Completion
+  needs structural evidence (goal/todo/plan), so an assistant saying "done" never counts. `Auto`
+  bounds the loop (default 5, cap 20) and stops on no progress, repeated failure, compaction, budget,
+  ask_user or error. `Select` filters by cwd/git-root, 7-day window, non-subagent/archived/dismissed,
+  with 0.65 single-candidate and 0.60+0.15 gap rules. `DryRun` renders the one user message and proves
+  the prefix hash is unchanged. `ResumeLastRequest` redelivers the exact snapshot body only when no
+  progress was committed, the digest matches and the failure is retryable (otherwise WF5407).
+  `Locker` rejects a second continuation of the same session (WF5404).
+- Verified: `tests/wfcontinue` 20 tests + `BenchmarkResolve` (206ns, no model calls); `go test -race
+  ./...` 493 passed / 77 packages; lint gates pass.
+- Next: BF-0404-WIRE / RESEND / CLI; the resolver reads a host-extracted View today.
+
+---
+
 ## 2026-12-21 — Grok — Workflow DAG, scheduler/goal, team task board (0402/0403/0405)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfworkflow, wfschedule, wfteam, wfcore, wferr, tests

@@ -143,6 +143,14 @@ const (
 	WF3903 WFCode = "WF3903" // output: recall offset out of range
 	WF3904 WFCode = "WF3904" // output: invalid grep pattern
 
+	WF5401 WFCode = "WF5401" // continue: no candidate session
+	WF5402 WFCode = "WF5402" // continue: session is busy
+	WF5403 WFCode = "WF5403" // continue: ambiguous candidates, use --pick
+	WF5404 WFCode = "WF5404" // continue: same session already continuing
+	WF5405 WFCode = "WF5405" // continue: state source is unreadable
+	WF5406 WFCode = "WF5406" // continue: cross-session cwd mismatch
+	WF5407 WFCode = "WF5407" // continue: no resendable request snapshot
+
 	WF5501 WFCode = "WF5501" // team: task not found
 	WF5502 WFCode = "WF5502" // team: stale revision
 	WF5503 WFCode = "WF5503" // team: unauthorized mutation
