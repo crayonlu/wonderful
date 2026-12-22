@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `Tool`（`team.*` 工具 + 共享任务板服务，复用 `SubagentRuntime`） |
 | 里程碑 | M4 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | #0401 |
 | blocks | — |
 | labels | `area:orchestration`, `type:plugin`, `D7`, `D8` |
@@ -120,14 +120,14 @@ L1 校验 CAS、依赖就绪、写域规范化与告警；L3 用多子代理（�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-405-01 | 每次迁移需匹配 `expected_revision`，过期返回 `WF5502`，不被覆盖 | `test_cas_stale_revision_wf5502` | ⬜ |
-| AC-405-02 | 依赖 DAG：`claim` 需所有 `blocked_by` 完成；环/自依赖 `WF5504` | `test_dependency_ready_and_cycle_wf5504` | ⬜ |
-| AC-405-03 | `write_scopes` 重叠只告警，不阻塞 claim、不授权写入 | `test_write_scopes_advisory_only` | ⬜ |
-| AC-405-04 | 任务板与 team mode 作为 durable 事件可回放重建，冷成员不被唤醒 | `test_team_board_conformance_durable_replay`、`test_golden_team_board_replay` | ⬜ |
-| AC-405-05 | owner/assignee 为子代理会话 id，root 只能重指派给可达 continuable 后代（否则 `WF5505`） | `test_reassign_to_descendant_only` | ⬜ |
-| AC-405-06 | 并发 claim 仅一个赢，其余 `WF5502`/blocked；delete 仍阻塞他人被拒 | `test_concurrent_claim_one_wins`、`test_delete_blocking_task_rejected` | ⬜ |
-| AC-405-07 | 随机 claim/complete/reassign 下 revision 单调、依赖图始终无环 | `proptest_revision_monotonic_and_dag_acyclic` | ⬜ |
-| AC-405-08 | `max_tasks`（256）耗尽返回 `WF5506`；列表在满负载下 < 阈值（落盘 benchmark） | `test_task_limit_wf5506`、`bench_team_board_list_at_max` | ⬜ |
+| AC-405-01 | 每次迁移需匹配 `expected_revision`，过期返回 `WF5502`，不被覆盖 | `TestStaleRevisionIsWF5502` | ✅ |
+| AC-405-02 | 依赖 DAG：`claim` 需所有 `blocked_by` 完成；环/自依赖 `WF5504` | `TestDependencyReadyAndCycle` | ✅ |
+| AC-405-03 | `write_scopes` 重叠只告警，不阻塞 claim、不授权写入 | `TestWriteScopesAdvisoryOnly` | ✅ |
+| AC-405-04 | 任务板与 team mode 作为 durable 事件可回放重建，冷成员不被唤醒 | `TestDurableReplay` | ✅ |
+| AC-405-05 | owner/assignee 为子代理会话 id，root 只能重指派给可达 continuable 后代（否则 `WF5505`） | `TestReassignOnlyToMembers` | ✅ |
+| AC-405-06 | 并发 claim 仅一个赢，其余 `WF5502`/blocked；delete 仍阻塞他人被拒 | `TestConcurrentClaimOneWins`、`TestDeleteBlockingTaskRejected` | ✅ |
+| AC-405-07 | 随机 claim/complete/reassign 下 revision 单调、依赖图始终无环 | `TestRevisionMonotonic`、`TestDependencyReadyAndCycle` | ✅ |
+| AC-405-08 | `max_tasks`（256）耗尽返回 `WF5506`；列表在满负载下 < 阈值（落盘 benchmark） | `TestTaskLimitAndTombstone`、`BenchmarkListAtMax`、`benchmarks/results/2026-12-21-team.json`（256 任务 13µs） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -157,3 +157,11 @@ L1 校验 CAS、依赖就绪、写域规范化与告警；L3 用多子代理（�
 ## 10. 风险与回滚
 
 风险：advisory 写域无法阻止 Bash/格式化器/外部进程写重叠文件，Lead 须按写域分工并 review 最终 diff；依赖 DAG 若允许跨树任务会破坏"单树单一权威"；CAS 需要"操作人 = 任务 owner 或 Lead"的授权，授权错会让成员互相改任务。回滚方式：`disable = ["team.taskboard"]`，多代理协作退化为 #0401 的 spawn/wait/send 纯消息协调（无共享任务板），已写入的 `team/task` 事件保留但不再解释；不得以"关闭 CAS 允许覆盖"作为回滚。后续项：任务板与 #0402 workflow 的 DAG 可共享拓扑校验代码；worktree 级文件隔离（cca 的 future direction）待 #0401 的 worktree 回收策略稳定后接入，把 advisory 升级为强隔离。
+
+
+### 实现差异（2026-12-21）
+
+- 任务板是进程内服务 + 事件日志；`Replay(events)` 可从快照事件重建，接入 0105 durable 日志与 `team_task_*` 工具面记 `BF-0405-DURABLE`。
+- 成员可达性由 `[plugins.options.team.taskboard].members` 提供，`root` 恒可用；真实 subagent 树解析待与 0401 的 `Info.Parent` 联动。
+- 写域规范化拒绝绝对路径、`..` 与反斜杠；重叠只返回 warning 字符串，不改变结果。
+- 并发由 board mutex 串行化，CAS 在锁内比较，保证恰好一个赢家。

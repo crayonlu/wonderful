@@ -138,6 +138,27 @@ const (
 	WF3903 = wferr.WF3903
 	WF3904 = wferr.WF3904
 
+	WF5501 = wferr.WF5501
+	WF5502 = wferr.WF5502
+	WF5503 = wferr.WF5503
+	WF5504 = wferr.WF5504
+	WF5505 = wferr.WF5505
+	WF5506 = wferr.WF5506
+
+	WF5301 = wferr.WF5301
+	WF5302 = wferr.WF5302
+	WF5303 = wferr.WF5303
+	WF5304 = wferr.WF5304
+	WF5305 = wferr.WF5305
+	WF5306 = wferr.WF5306
+
+	WF5201 = wferr.WF5201
+	WF5202 = wferr.WF5202
+	WF5203 = wferr.WF5203
+	WF5204 = wferr.WF5204
+	WF5205 = wferr.WF5205
+	WF5206 = wferr.WF5206
+
 	WF5101 = wferr.WF5101
 	WF5102 = wferr.WF5102
 	WF5103 = wferr.WF5103

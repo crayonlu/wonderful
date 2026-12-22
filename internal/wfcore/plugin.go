@@ -41,6 +41,7 @@ const (
 	KindRewindStore      PluginKind = "rewind-store"
 	KindSubagentRuntime  PluginKind = "subagent-runtime"
 	KindWorkflowEngine   PluginKind = "workflow-engine"
+	KindTeamBoard        PluginKind = "team-board"
 	KindScheduler        PluginKind = "scheduler"
 	KindInterop          PluginKind = "interop"
 	KindControlInterface PluginKind = "control-interface"
@@ -54,7 +55,7 @@ func AllPluginKinds() []PluginKind {
 		KindTurnEngine, KindProvider, KindSessionStore, KindTool, KindContextEngine, KindTokenMeter, KindPromptAssembler, KindAttachmentSource,
 		KindMemoryStore, KindMemorySearch, KindHook, KindSandbox, KindApprovalPolicy, KindMcpClient,
 		KindTelemetrySink, KindSecretRedactor, KindSkillSource, KindRewindStore,
-		KindSubagentRuntime, KindWorkflowEngine, KindScheduler, KindInterop,
+		KindSubagentRuntime, KindWorkflowEngine, KindTeamBoard, KindScheduler, KindInterop,
 		KindControlInterface, KindCredentialStore, KindKernel,
 	}
 }

@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "f21e273+",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "go_version": "go1.27.5",
+    "cpu": "Apple M5"
+  },
+  "metric": "workflow_layer_parallel",
+  "layer_width": 8,
+  "agent_sleep_ms": 1,
+  "ns_per_layer": 1159196,
+  "serial_estimate_ns": 8000000,
+  "speedup_estimate": 6.9,
+  "note": "8 independent agent nodes in one layer, each sleeping 1ms; MaxLayerWidth=8. Serial estimate is 8x1ms."
+}

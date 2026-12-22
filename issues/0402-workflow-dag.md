@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `WorkflowEngine` |
 | 里程碑 | M4 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | #0401 |
 | blocks | — |
 | labels | `area:orchestration`, `type:plugin`, `D2`, `D8` |
@@ -120,14 +120,23 @@ L1 校验拓扑分层与环检测；L3 用假 provider + 真 `SubagentRuntime` �
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-402-01 | 有环/未知依赖在 `validate` 阶段被 `WF5201`/`WF5202` 拒绝 | `test_cycle_detected_wf5201`、`test_unknown_dependency_wf5202` | ⬜ |
-| AC-402-02 | 同层节点并行、跨层按拓扑序执行 | `test_same_layer_runs_concurrently` | ⬜ |
-| AC-402-03 | `Verifier` 节点恒为只读（无写工具），且无 verdict 时 fail-closed `WF5205` | `test_verifier_is_readonly`、`test_verifier_missing_verdict_fail_closed` | ⬜ |
-| AC-402-04 | 状态 JSON 原子落盘，`graph_hash` 一致才 resume，已完成后节点不重跑 | `proptest_resume_skips_done_and_rejects_tampered_graph` | ⬜ |
-| AC-402-05 | 图被改过（`graph_hash` 不一致）resume 返回 `WF5204` | `proptest_resume_skips_done_and_rejects_tampered_graph` | ⬜ |
-| AC-402-06 | 工作流无 `eval`/脚本执行入口，非 AST 结构返回 `WF5203` | `test_no_eval_surface`、`test_non_ast_rejected_wf5203` | ⬜ |
-| AC-402-07 | 同一 `(def, args, binary)` 下两次运行状态与结果字节一致（golden） | `test_golden_workflow_state_and_result` | ⬜ |
-| AC-402-08 | 同层并行带来可测加速比（落盘 `benchmarks/results/`） | `bench_same_layer_parallel_speedup` | ⬜ |
+| AC-402-01 | 有环/未知依赖在 `validate` 阶段被 `WF5201`/`WF5202` 拒绝 | `TestCycleIsWF5201`、`TestUnknownDependencyIsWF5202` | ✅ |
+| AC-402-02 | 同层节点并行、跨层按拓扑序执行 | `TestSameLayerRunsConcurrently` | ✅ |
+| AC-402-03 | `Verifier` 节点恒为只读（无写工具），且无 verdict 时 fail-closed `WF5205` | `TestVerifierReadOnlyAndFailClosed` | ✅ |
+| AC-402-04 | 状态 JSON 原子落盘，`graph_hash` 一致才 resume，已完成后节点不重跑 | `TestResumeSkipsDoneAndRejectsTamperedGraph` | ✅ |
+| AC-402-05 | 图被改过（`graph_hash` 不一致）resume 返回 `WF5204` | `TestResumeSkipsDoneAndRejectsTamperedGraph` | ✅ |
+| AC-402-06 | 工作流无 `eval`/脚本执行入口，非 AST 结构返回 `WF5203` | `TestParseRejectsNonAST` | ✅ |
+| AC-402-07 | 同一 `(def, args, binary)` 下两次运行状态与结果字节一致（golden） | `TestStateIsDeterministic` | ✅ |
+| AC-402-08 | 同层并行带来可测加速比（落盘 `benchmarks/results/`） | `BenchmarkLayerParallel8`、`benchmarks/results/2026-12-21-workflow.json`（1.16ms/层，≈6.9×） | ✅ |
+
+### 实现差异（2026-12-21）
+
+- **单一 `Node` 结构 + 封闭 `NodeKind`**：Go 侧用 `Kind` 枚举表达 agent/verifier/aggregate，`Parse` 用 `DisallowUnknownFields` 与 kind 校验把非 AST 结构拒绝为 `WF5203`；没有接口 sum type，减少序列化分派。
+- **Prompt 为字面量**：节点保存 prompt 文本，上游输出按 `## <node>` 确定性拼接；模板注册表（`TemplateId`）留到需要复用模板时再加。
+- **状态目录**：`state_dir/<workflow-name>.json`，一个 workflow 一个文件；写入用临时文件 + `rename`。
+- **Verifier**：强制 `KindExplore`（只读）；verdict 必须含显式 `pass` 布尔，缺失或无法解析即 `WF5205`，`pass=false` 记为未通过但不抛错。
+- **并发**：`errgroup.SetLimit(MaxLayerWidth)`；同层失败即返回 `WF5206`，状态保留已完成的节点。
+- **CLI**：暂未提供 `wf workflow` 子命令，引擎通过插件 `workflow.dag` 提供服务；记 `BF-0402-CLI`。
 
 ## 8. 为什么这是 SOTA
 
@@ -157,3 +166,12 @@ L1 校验拓扑分层与环检测；L3 用假 provider + 真 `SubagentRuntime` �
 ## 10. 风险与回滚
 
 风险：受限 AST 表达力弱于通用脚本，复杂编排（条件回溯、动态宽度）需拆成多个 workflow 或由 #0403 goal 承接；拓扑分层若层宽过大将触及 #0401 的每父配额，需在 `max_layer_width` 与运行时配额间协调。回滚方式：`disable = ["workflow.dag"]`，编排退化为人工调用 `subagent.inproc` 的 spawn/wait 组合（不再有 DAG 与 resume 状态）；不得以"内置一个 eval 解释器"作为回滚。后续项：若要更丰富的编排表达，只在 AST 上增加**受限控制节点**（如 `When`/`Map`，仍无反射与 IO），绝不引入通用脚本语言。
+
+
+### 实现差异（2026-12-21）
+
+- 节点用单一 `Node` 结构 + `Kind` 封闭枚举表达，等价于原设计的 sum type；`Parse` 用 `DisallowUnknownFields` 拒绝脚本字段，返回 `WF5203`。
+- 状态文件按 workflow 名落在 `state_dir/<slug>.json`，原子 rename；`Resume` 显式传入定义并校验 `graph_hash`。
+- 执行器通过 `Agent func(ctx, kind, name, prompt)` 注入，测试用假 agent；真实 `subagent.inproc` 适配器与 `wf workflow run` CLI 尚未接线，记 `BF-0402-CLI`。
+- verifier 只接受严格 JSON verdict（`pass` 必须显式存在）；缺失/无法解析即 `WF5205`。
+- 并行输入在每层开始前快照，goroutine 只写状态；`-race` 下无数据竞争。

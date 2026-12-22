@@ -17,6 +17,27 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Workflow DAG, scheduler/goal, team task board (0402/0403/0405)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfworkflow, wfschedule, wfteam, wfcore, wferr, tests
+- Did: `workflow.dag` validates a restricted AST (cycle WF5201, unknown dep WF5202, non-AST WF5203),
+  layers the DAG and runs same-layer nodes concurrently with a width cap; verifier nodes are forced
+  to the read-only kind and a missing/invalid verdict fails closed (WF5205); state is written
+  atomically and resume skips done nodes only when the graph hash matches (WF5204).
+  `schedule.cron` persists rules and goals in one atomic JSON, supports at/every/cron/daily/weekly
+  with a 60s floor, delivers each fire once, and enforces the goal state machine (blocked needs a
+  reason WF5304, round cap becomes blocked/round-limit, infra pause disarms until resume WF5306).
+  `team.taskboard` is a CAS task board: stale revisions WF5502, dependency readiness/cycles WF5504,
+  advisory write-scope warnings, reassignment to configured members only (WF5505), tombstones and a
+  256-task limit (WF5506), with event replay.
+- Verified: `go test -race ./...` 470 passed / 75 packages. New suites: `tests/wfworkflow` (9 +
+  benchmark), `tests/wfschedule` (8 + benchmark), `tests/wfteam` (9 + benchmark); results in
+  `benchmarks/results/2026-12-21-{workflow,schedule,team}.json` (1.16ms per 8-wide layer ≈6.9×,
+  66µs per 256-rule tick, 13µs per 256-task list). Lint gates pass.
+- Next: BF-0402-CLI, BF-0403-DAEMON, BF-0405-DURABLE; 0404 continue.
+
+---
+
 ## 2026-12-21 — Grok — Secret redaction at the tool choke point (0504)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfredact, wftool, wfcore, wferr, tests/wfredact

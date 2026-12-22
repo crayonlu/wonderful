@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `Scheduler` |
 | 里程碑 | M4 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | #0105 |
 | blocks | — |
 | labels | `area:orchestration`, `type:plugin`, `D2` |
@@ -153,14 +153,14 @@ L1 校验规则解析、间隔下限、verdict 语义（continue/complete/blocke
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-403-01 | cron 规则持久化到 host，进程重启后仍按计划投递 | `test_scheduler_conformance_durable_across_restart` | ⬜ |
-| AC-403-02 | 到期投递到既有会话或新会话，最小间隔 60s，周期 TTL 生效 | `test_cron_delivers_once_to_target_session`、`test_cron_parse_and_min_interval` | ⬜ |
-| AC-403-03 | goal 状态机只允许 `active/user_paused/infra_paused/blocked/complete/cleared` 间合法迁移 | `proptest_goal_rounds_monotonic_and_legal_transitions` | ⬜ |
-| AC-403-04 | `blocked` 必须携带非空 `blocked_reason{code,message}`，否则 `WF5304` | `test_blocked_requires_reason_wf5304` | ⬜ |
-| AC-403-05 | 自查循环 verdict 语义：`continue` 需 next_steps、`complete` 需 evidence、`blocked` 需 blocker | `test_verdict_semantics_continue_complete_blocked` | ⬜ |
-| AC-403-06 | 达到 `max_goal_rounds` 时以 `blocked/round-limit` 结束，`rounds_started` 不越界 | `test_continue_at_cap_blocks_round_limit` | ⬜ |
-| AC-403-07 | provider/持久化失败进入 `infra_paused`，resume/fork 后保持 disarmed 直至人工 resume | `test_provider_failure_to_infra_paused` | ⬜ |
-| AC-403-08 | 调度 tick 的每回合固定开销 ≤ 阈值（落盘 `benchmarks/results/`） | `bench_scheduler_tick_overhead` | ⬜ |
+| AC-403-01 | cron 规则持久化到 host，进程重启后仍按计划投递 | `TestDurableAcrossRestart` | ✅ |
+| AC-403-02 | 到期投递到既有会话或新会话，最小间隔 60s，周期 TTL 生效 | `TestDeliversOnceAndAdvances`、`TestCronParseAndMinInterval` | ✅ |
+| AC-403-03 | goal 状态机只允许 `active/user_paused/infra_paused/blocked/complete/cleared` 间合法迁移 | `TestIllegalTransitionRejected` | ✅ |
+| AC-403-04 | `blocked` 必须携带非空 `blocked_reason{code,message}`，否则 `WF5304` | `TestBlockedRequiresReason` | ✅ |
+| AC-403-05 | 自查循环 verdict 语义：`continue` 需 next_steps、`complete` 需 evidence、`blocked` 需 blocker | `TestVerdictSemantics` | ✅ |
+| AC-403-06 | 达到 `max_goal_rounds` 时以 `blocked/round-limit` 结束，`rounds_started` 不越界 | `TestContinueAtCapBlocksRoundLimit` | ✅ |
+| AC-403-07 | provider/持久化失败进入 `infra_paused`，resume/fork 后保持 disarmed 直至人工 resume | `TestInfraPauseDisarmsUntilResume` | ✅ |
+| AC-403-08 | 调度 tick 的每回合固定开销 ≤ 阈值（落盘 `benchmarks/results/`） | `BenchmarkDueAtMax`、`benchmarks/results/2026-12-21-schedule.json`（256 规则 66µs） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -191,3 +191,11 @@ L1 校验规则解析、间隔下限、verdict 语义（continue/complete/blocke
 ## 10. 风险与回滚
 
 风险：持久化的 cron 若指向一个被删除/归档的会话，投递会失败——须在投递时重新校验目标并返回 `WF5302` 而非静默丢弃；goal 自查循环若无轮次/预算上限可能无限消耗 token；`infra_paused` 与 `user_paused` 的区分若判错会让用户在错误时机被迫手动 resume。回滚方式：`disable = ["schedule.cron"]`，定时/长跑退化为人工 `(re)run`，已持久化的规则保留在 host 但不再触发；不得以"后台守护进程偷偷续跑"作为回滚。后续项：goal 的 token/时长预算目前与轮次独立，待 #0201 TokenMeter 稳定后接线，使 `blocked/budget` 成为一等 code。
+
+
+### 实现差异（2026-12-21）
+
+- `Timing` 用单一结构 + `Kind` 表达；cron 支持 `*`、列表、区间、步长，最小间隔 60s。
+- 规则与 goal 同存一个 `schedule.json`，每次变更原子写；`Due` 清理过期规则，`DeliverDue` 成功投递后才推进 `NextAt`（至少一次语义）。
+- goal 轮次由调用方驱动 `Round(verdict)`；`blocked` 需连续 `blocked_after_rounds` 次同 code 才进入 blocked，`round-limit` 直接 blocked。
+- 后台作业只保留 `Job` 记录结构，未接 shell 作业；cron daemon tick 循环未内置，Http/CLI 触发器记 `BF-0403-DAEMON`。

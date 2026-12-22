@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "f21e273+",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "go_version": "go1.27.5",
+    "cpu": "Apple M5"
+  },
+  "metric": "schedule_tick_due",
+  "rules": 256,
+  "ns_per_tick": 66481,
+  "note": "Due() over 256 every-60s rules at one tick; no delivery callback."
+}

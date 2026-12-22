@@ -143,6 +143,27 @@ const (
 	WF3903 WFCode = "WF3903" // output: recall offset out of range
 	WF3904 WFCode = "WF3904" // output: invalid grep pattern
 
+	WF5501 WFCode = "WF5501" // team: task not found
+	WF5502 WFCode = "WF5502" // team: stale revision
+	WF5503 WFCode = "WF5503" // team: unauthorized mutation
+	WF5504 WFCode = "WF5504" // team: dependency cycle or not ready
+	WF5505 WFCode = "WF5505" // team: member is not in the tree
+	WF5506 WFCode = "WF5506" // team: task limit reached
+
+	WF5301 WFCode = "WF5301" // schedule: invalid timing or rule
+	WF5302 WFCode = "WF5302" // schedule: delivery target missing
+	WF5303 WFCode = "WF5303" // schedule: goal rounds exhausted
+	WF5304 WFCode = "WF5304" // schedule: blocked goal has no reason
+	WF5305 WFCode = "WF5305" // schedule: goal not found
+	WF5306 WFCode = "WF5306" // schedule: goal needs a manual resume
+
+	WF5201 WFCode = "WF5201" // workflow: cycle in the DAG
+	WF5202 WFCode = "WF5202" // workflow: unknown dependency or invalid definition
+	WF5203 WFCode = "WF5203" // workflow: input is not a restricted AST
+	WF5204 WFCode = "WF5204" // workflow: graph hash mismatch on resume
+	WF5205 WFCode = "WF5205" // workflow: verifier returned no valid verdict
+	WF5206 WFCode = "WF5206" // workflow: node or layer failed
+
 	WF5101 WFCode = "WF5101" // subagent: invalid spawn
 	WF5102 WFCode = "WF5102" // subagent: capacity exceeded
 	WF5103 WFCode = "WF5103" // subagent: duplicate name

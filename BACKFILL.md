@@ -52,6 +52,10 @@ Rules:
 | BF-0504-ENTROPY | high-entropy 检测器（当前为正则 + env 精确值；漏检无固定前缀的随机密钥） | implementation | 熵阈值与误报评测 | 出现无前缀密钥泄漏案例 | 熵检测器 + 误报率 + 幂等仍成立 |
 | BF-0504-CROSSPROC | 跨进程 Restore（占位符映射当前在进程内，未知占位符 fail-closed WF6202） | implementation | 持久 vault 映射 | 需要跨进程写回 | 占位符持久化 + 冲突检测 |
 | BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
+| BF-0402-CLI | `wf workflow validate/run/resume` 子命令（引擎与插件已可用；当前通过 Go API/测试驱动） | implementation | CLI 需求 | 需要脚本化工作流 | 子命令 + 退出码 + JSON 状态 |
+| BF-0402-CLI | 工作流真实 `subagent.inproc` 适配器与 `wf workflow run` 二进制入口（当前通过 `Agent` 函数注入，测试用假 agent） | implementation | 0401 runtime 接线 | 需要 CLI 跑 workflow | 真二进制 + 假 provider 的分层运行 |
+| BF-0403-DAEMON | cron 常驻 tick 循环与后台作业执行（当前 `DeliverDue` 由调用方驱动） | implementation | 0102/0303 接线 | 需要进程内调度 | 常驻 tick + 作业 kill + 重启恢复 |
+| BF-0405-DURABLE | 任务板接入 0105 durable 日志与 `team_task_*` 工具面（当前 `Replay` 从内存事件重建） | implementation | 0105 事件钩子 + wftool | 团队模式启用 | 日志回放重建 + 工具 e2e |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0204-PUSH | 事件驱动的会话索引更新（当前 `wf search` 先做增量 reconcile：一次 stat/会话；push 钩子可省掉扫描） | implementation | 0105 事件钩子 | 会话数量大到扫描成为瓶颈 | 事件触发单会话更新 + 与 reconcile 等价 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |

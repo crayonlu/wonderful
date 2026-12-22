@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "f21e273+",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "go_version": "go1.27.5",
+    "cpu": "Apple M5"
+  },
+  "metric": "team_board_list",
+  "tasks": 256,
+  "ns_per_list": 13151,
+  "note": "List() with 256 live tasks in creation order."
+}

@@ -35,7 +35,7 @@
 - `--dry-run`：打印解析摘要、五因子评分、将注入的完整消息文本、`prefix_hash_before/after`，**不写会话、不调用模型**。
 - 缓存安全：只以单条 user 消息追加到 leaf 尾部；`system`、tools、历史前缀字节不变（`prefix_hash_before == prefix_hash_after`）。
 - 跨会话：按 canonical cwd / git-root 匹配，7 天窗口，排除 subagent/archived/dismissed/busy 会话；`--from` 切换后立即续跑（区别于 `/resume` 只切换）。
-- 错误码：`WF5401` 无候选、`WF5402` 会话忙/被锁、`WF5403` 候选歧义需 `--pick`、`WF5404` 同一会话已在续跑、`WF5405` 状态源损坏、`WF5406` 跨会话 cwd 不匹配。
+- 错误码：`WF5401` 无候选、`WF5402` 会话忙/被锁、`WF5403` 候选歧义需 `--pick`、`WF5404` 同一会话已在续跑、`WF5405` 状态源损坏、`WF5406` 跨会话 cwd 不匹配、`WF5407` 无可重发的请求快照（回退到状态解析）。
 - **更强点**：参考把"恢复"与"推进"分裂成两套；wonderful 用一条命令 + 共享宿主解析把两者合并，且把"确定性评分（0 次模型调用）、缓存前缀字节不变、no_progress 有界停止"写成可测 AC，而不是靠模型自觉。
 
 ## 4. 接口与契约
@@ -80,6 +80,11 @@ type Resolution struct {
 type Resolver interface {
 	Resolve(ctx context.Context, session SessionID, leaf EntryID) (*Resolution, error) // WF5401/WF5405
 }
+
+// ResumeLastRequest re-issues the last provider request verbatim when the
+// turn has no committed progress and the request snapshot matches.
+// ok=false means the resolver should fall back to Resolve + continuation.
+ResumeLastRequest(ctx context.Context, session SessionID) (ok bool, res *wfcore.Stream, err error) // WF5407
 ```
 
 ```toml
@@ -97,7 +102,7 @@ score_gap = 0.15
 /continue [--list] [--from <session>] [--pick <n>] [--todo <id>] [--auto] [--max-turns N] [--force] [--dry-run] [--explain] [instructions]
 ```
 
-不变量：同一 session 同时只允许一个 continuation（否则 `WF5404`）；自动续跑在 `no_progress_turns` 内 `progressHash` 不变即停；`--dry-run` 的 `prefix_hash_before == prefix_hash_after`；注入只用 user 角色且追加在 leaf 尾部；跨会话只切换后写回目标会话。
+不变量：同一 session 同时只允许一个 continuation（否则 `WF5404`）；自动续跑在 `no_progress_turns` 内 `progressHash` 不变即停；`--dry-run` 的 `prefix_hash_before == prefix_hash_after`；注入只用 user 角色且追加在 leaf 尾部；跨会话只切换后写回目标会话；tier-0 重发不追加任何消息，tier-1 只追加 user 消息；tier-0 要求请求快照 digest 与当前重建一致，否则回退。
 
 ## 5. 验证方法
 
@@ -125,6 +130,7 @@ L1 校验状态提取优先级、五因子评分边界、完成判定（assistan
 | AC-404-05 | 注入只追加一条 user 消息于 leaf 尾，system/tools/前缀字节不变 | `test_golden_continue_message_and_prefix_hash` | ⬜ |
 | AC-404-06 | 跨会话按 cwd/git-root、7 天窗口、非 subagent、未完成筛选，唯一候选≥0.65 自动切换 | `test_cross_session_scan_and_switch` | ⬜ |
 | AC-404-07 | 会话忙`WF5402`、状态源损坏`WF5405`、同会话重复`WF5404` 均不消耗模型调用 | `test_session_busy_wf5402`、`test_state_unreadable_wf5405` | ⬜ |
+| AC-404-08 | last turn 无提交进度 + 请求快照 digest 匹配 + 失败可重试时，`/continue` 原样重发最后一条 API 请求（不追加 user 消息，前缀缓存字节不变）；任一条件不满足则回退状态解析并报 `WF5407` | `test_resume_last_request_requires_no_progress`、`test_resume_last_request_requires_matching_digest`、`test_resume_last_request_redelivers_identical_body`、`test_resume_last_request_falls_back_on_wf5407` | ⬜ |
 | AC-404-08 | 随机历史下自动续跑永不无限循环（`proptest`），`--list` 解析 < 50ms | `proptest_auto_loop_never_infinite`、`bench_continue_list_resolve_latency` | ⬜ |
 
 ## 8. 为什么这是 SOTA
