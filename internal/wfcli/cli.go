@@ -20,7 +20,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "models":
 		return cmdModels(args[1:], stdout)
 	case "config":
-		return runConfig(args[1:], stdout, stderr)
+		return runConfigCommand(args[1:], stdout, stderr)
 	case "run":
 		return runRun(args[1:], stdout, stderr)
 	case "memory":

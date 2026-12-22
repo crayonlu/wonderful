@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — core.config first increment (0002)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfconfig, wfcli, wferr
+- Did: four ordered TOML layers (env < user < project < managed) with per-leaf
+  provenance, managed pins (WF1011), only ${VAR}/$VAR interpolation (managed is
+  verbatim), project-trust gating, strict unknown-key/preset/plugin-id validation
+  (WF1008/WF1012), redacted dump and a `Secret` type. Added
+  `wf config layers validate|dump|get|catalog` while keeping the existing
+  provider-config `wf config validate|dump` behaviour.
+- Verified: `tests/wfconfig` 6 tests + two layers CLI tests; `go test -race ./...`
+  533 passed / 80 packages; lint gates pass.
+- Next (0002 remainder): per-plugin ConfigSchema + catalog --check, preset graph
+  golden, WF1010/type schema tests, and the final CLI naming.
+
+---
+
 ## 2026-12-22 — Grok — Open 0106, start config work
 
 - Where: /Users/crayonlu/Code/wdf · main · issues, docs

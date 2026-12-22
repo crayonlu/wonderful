@@ -18,6 +18,11 @@ const (
 	WF1005 WFCode = "WF1005" // unavailable plugin / ABI mismatch
 	WF1006 WFCode = "WF1006" // plugin init failed
 	WF1007 WFCode = "WF1007" // capability denied
+	WF1008 WFCode = "WF1008" // config: unknown key
+	WF1009 WFCode = "WF1009" // config: invalid value / missing interpolation variable
+	WF1010 WFCode = "WF1010" // config: missing required key
+	WF1011 WFCode = "WF1011" // config: managed pin conflict
+	WF1012 WFCode = "WF1012" // config: unknown preset
 
 	WF4001 WFCode = "WF4001" // message: unpaired tool call
 	WF4002 WFCode = "WF4002" // message: duplicate/orphan tool result id

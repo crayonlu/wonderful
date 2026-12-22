@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Kernel（`core.*`；提供 `Config` 服务，不属于能力 trait） |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | in-progress (2026-12-22) |
 | depends-on | 0001 |
 | blocks | 0003, 0102, 0103, 0301, 0401, 0501, 0502, 0505, 0602 |
 | labels | `area:kernel`, `type:plugin`, `priority:P0`, `status:proposed` |
@@ -355,3 +355,23 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 - **遗留/后续**：项目信任的判定与 UI 归 0602（managed policy & trust）；环境变量插值使用到的 provider key 归 0505；
   `[policy]` 段的语义（企业控制）主要在 0602 展开，本 issue 只定义 `pin` 机制与 managed 层加载；
   `wf config catalog` 文档生成与 0902 的 docs lint 对接。
+
+
+### 实现进度（2026-12-22，第一增量）
+
+已完成并对齐测试：
+
+| 能力 | 落点 | 测试 |
+|---|---|---|
+| 四层合并 `env < user < project < managed` + provenance/overridden_by | `internal/wfconfig/load.go` | `TestFourLayerMerge` |
+| managed pin 不可覆盖（`WF1011`） | `load.go` `collectPins/checkPins` | `TestManagedPinConflict` |
+| `${VAR}`/`$VAR` 插值、managed 逐字、缺失 `WF1009` | `load.go` `interpolate` | `TestInterpolation` |
+| 项目层信任门控 | `Load` `TrustProject` | `TestProjectLayerTrustGate` |
+| 未知键 `WF1008`、未知 preset `WF1012`、插件 id 命名空间校验 | `validate.go` | `TestUnknownKeyAndPreset` |
+| dump 脱敏 + `Secret` 类型 | `secret.go` | `TestDumpRedactsSecrets` |
+| CLI：`wf config layers validate|dump|get|catalog` | `internal/wfcli/configcore.go` | `TestConfigLayersValidateAndGet`、`TestConfigLayersUnknownKey` |
+
+尚未完成：每插件 `ConfigSchema` 与 `catalog --check`（AC-6）、preset→graph golden（AC-5）、
+缺失必需键 `WF1010` 与完整 schema 属性测试（AC-3/10）、TOML 源行泄漏的专门回归（AC-9 的
+错误消息目前只含 key 路径，尚无 fixture 断言）、`wf config validate/dump` 的最终命名统一
+（当前保留 `wf config validate|dump` 给 provider 配置，四层入口在 `wf config layers`）。
