@@ -1,0 +1,12 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "ae1c15d+",
+  "host": {"os": "darwin", "arch": "arm64", "go_version": "go1.27.5", "cpu": "Apple M5"},
+  "metric": "subagent_p95_concurrency",
+  "agent_sleep_ms": 3,
+  "samples": 40,
+  "p95_one_ms": 3.814,
+  "p95_eight_ms": 3.854,
+  "ratio": 1.01,
+  "limit": 2.0
+}

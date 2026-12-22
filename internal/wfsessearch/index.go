@@ -461,3 +461,43 @@ WHERE reindex_claim.expires < ? OR reindex_claim.owner = ?`, owner, now+300, now
 func (x *Index) release(ctx context.Context, owner string) {
 	_, _ = x.db.ExecContext(ctx, `DELETE FROM reindex_claim WHERE id=1 AND owner=?`, owner)
 }
+
+// ReindexSession updates one session row immediately (event-driven push). It is
+// the same change detection as Reindex, scoped to one file.
+func (x *Index) ReindexSession(ctx context.Context, id string) error {
+	path := filepath.Join(x.cfg.SessionsDir, id+".db")
+	st, err := os.Stat(path)
+	if err != nil {
+		_, derr := x.db.ExecContext(ctx, `DELETE FROM session_docs WHERE session_id=?`, id)
+		return derr
+	}
+	f := sessionFile{ID: id, Path: path, MTime: st.ModTime().UnixNano(), Size: st.Size()}
+	existing, err := x.loadExisting(ctx)
+	if err != nil {
+		return err
+	}
+	ex, have := existing[id]
+	if have && ex.MTime == f.MTime && ex.Size == f.Size {
+		return nil
+	}
+	doc, ok := readSession(f)
+	if !ok {
+		_, derr := x.db.ExecContext(ctx, `DELETE FROM session_docs WHERE session_id=?`, id)
+		return derr
+	}
+	if have && ex.Hash == doc.Hash {
+		_, err := x.db.ExecContext(ctx,
+			`UPDATE session_docs SET source_mtime=?, source_size=? WHERE session_id=?`,
+			doc.MTime, doc.Size, id)
+		return err
+	}
+	_, err = x.db.ExecContext(ctx, `
+INSERT INTO session_docs(session_id,cwd,title,content,content_hash,updated_at,source_mtime,source_size)
+VALUES (?,?,?,?,?,?,?,?)
+ON CONFLICT(session_id) DO UPDATE SET
+  cwd=excluded.cwd, title=excluded.title, content=excluded.content,
+  content_hash=excluded.content_hash, updated_at=excluded.updated_at,
+  source_mtime=excluded.source_mtime, source_size=excluded.source_size`,
+		doc.ID, doc.Cwd, doc.Title, doc.Content, doc.Hash, doc.UpdatedAt, doc.MTime, doc.Size)
+	return err
+}

@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-21",
+  "git_sha": "ae1c15d+",
+  "host": {"os": "darwin", "arch": "arm64", "go_version": "go1.27.5", "cpu": "Apple M5"},
+  "metric": "retry_latency",
+  "attempts": 3,
+  "retry_after_seconds": 1,
+  "elapsed_ms": 2010,
+  "budget_ms": 6000,
+  "note": "Two 429s with Retry-After: 1 then a text step; MaxRetries=3. Assertions require >=1.8s (honored) and <=6s."
+}

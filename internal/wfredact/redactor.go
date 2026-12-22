@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -34,7 +36,10 @@ var detectors = []detector{
 	{"private_key", regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z ]*PRIVATE KEY-----`)},
 }
 
-var placeholderRE = regexp.MustCompile(`\[REDACTED:([a-z0-9_]+):(\d+)\]`)
+var (
+	placeholderRE = regexp.MustCompile(`\[REDACTED:([a-z0-9_]+):(\d+)\]`)
+	entropyRE     = regexp.MustCompile(`[A-Za-z0-9+/=_-]{32,}`)
+)
 
 // Redactor is goroutine-safe.
 type Redactor struct {
@@ -45,6 +50,8 @@ type Redactor struct {
 
 	byPlaceholder map[string]string
 	bySecret      map[string]string
+	origins       map[string]string // placeholder -> "env:NAME" (no secret text)
+	envOrigins    map[string]string // exact value -> origin
 	counters      map[string]int
 	counts        map[string]int
 }
@@ -52,14 +59,32 @@ type Redactor struct {
 // New builds a redactor. enabled=false returns an identity redactor that still
 // reports Disabled so callers can emit WF6201.
 func New(enabled bool, extra []string) *Redactor {
-	return &Redactor{
+	values := make(map[string]string, len(extra))
+	for _, v := range extra {
+		values[v] = ""
+	}
+	return NewWithOrigins(enabled, values)
+}
+
+// NewWithOrigins adds the origin of each exact value (for example env:NAME), so
+// a later process can restore it without persisting the secret.
+func NewWithOrigins(enabled bool, values map[string]string) *Redactor {
+	r := &Redactor{
 		disabled:      !enabled,
-		extra:         append([]string(nil), extra...),
 		byPlaceholder: map[string]string{},
 		bySecret:      map[string]string{},
+		origins:       map[string]string{},
+		envOrigins:    map[string]string{},
 		counters:      map[string]int{},
 		counts:        map[string]int{},
 	}
+	for v, origin := range values {
+		r.extra = append(r.extra, v)
+		if origin != "" {
+			r.envOrigins[v] = origin
+		}
+	}
+	return r
 }
 
 // Disabled reports whether redaction was turned off.
@@ -87,7 +112,38 @@ func (r *Redactor) Redact(s string) string {
 		}
 		s = strings.ReplaceAll(s, v, r.placeholderLocked("env", v))
 	}
+	s = entropyRE.ReplaceAllStringFunc(s, func(m string) string {
+		if isPlaceholder(m) || shannon(m) < 4.5 {
+			return m
+		}
+		return r.placeholderLocked("high_entropy", m)
+	})
 	return s
+}
+
+func isPlaceholder(s string) bool {
+	return strings.HasPrefix(s, "REDACTED") || strings.Contains(s, "REDACTED:")
+}
+
+// shannon returns bits per character; random base64 lands near 5-6, a hex SHA
+// near 4, so 4.5 keeps hashes and words while catching key material.
+func shannon(s string) float64 {
+	if s == "" {
+		return 0
+	}
+	var counts [256]int
+	for i := 0; i < len(s); i++ {
+		counts[s[i]]++
+	}
+	var h float64
+	for _, c := range counts {
+		if c == 0 {
+			continue
+		}
+		p := float64(c) / float64(len(s))
+		h -= p * math.Log2(p)
+	}
+	return h
 }
 
 func (r *Redactor) placeholderLocked(kind, secret string) string {
@@ -102,6 +158,9 @@ func (r *Redactor) placeholderLocked(kind, secret string) string {
 	p := fmt.Sprintf("[REDACTED:%s:%d]", kind, n)
 	r.bySecret[fp] = p
 	r.byPlaceholder[p] = secret
+	if origin := r.envOrigins[secret]; origin != "" {
+		r.origins[p] = origin
+	}
 	r.counts[kind]++
 	return p
 }
@@ -118,6 +177,11 @@ func (r *Redactor) Restore(s string) (string, error) {
 	out := placeholderRE.ReplaceAllStringFunc(s, func(m string) string {
 		if v, ok := r.byPlaceholder[m]; ok {
 			return v
+		}
+		if origin, ok := r.origins[m]; ok && strings.HasPrefix(origin, "env:") {
+			if v := os.Getenv(strings.TrimPrefix(origin, "env:")); v != "" {
+				return v
+			}
 		}
 		unknown = m
 		return m

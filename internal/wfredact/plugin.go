@@ -9,7 +9,10 @@ import (
 // PluginID is the built-in redaction plugin id.
 const PluginID wfcore.PluginID = "redact.default"
 
-type redactPlugin struct{ r *Redactor }
+type redactPlugin struct {
+	r   *Redactor
+	cfg Config
+}
 
 func init() {
 	wfcore.Register(wfcore.PluginRegistration{
@@ -26,14 +29,30 @@ func (p *redactPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *redactPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, extra, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, _, err := LoadConfig(os.Getenv("WF_CONFIG"))
 	if err != nil {
 		return err
 	}
-	p.r = New(cfg.enabled(), extra)
+	values := make(map[string]string, len(cfg.ExtraEnv))
+	for _, name := range cfg.ExtraEnv {
+		if v := os.Getenv(name); len(v) >= 8 {
+			values[v] = "env:" + name
+		}
+	}
+	p.cfg = cfg
+	p.r = NewWithOrigins(cfg.enabled(), values)
+	if cfg.VaultPath != "" {
+		if err := p.r.LoadVault(cfg.VaultPath); err != nil {
+			return err
+		}
+	}
 	wfcore.Provide[wfcore.SecretRedactor](cx, p.r)
 	wfcore.Provide[*Redactor](cx, p.r)
 	return nil
 }
 
-func (p *redactPlugin) Shutdown() {}
+func (p *redactPlugin) Shutdown() {
+	if p.r != nil && p.cfg.VaultPath != "" {
+		_ = p.r.SaveVault(p.cfg.VaultPath)
+	}
+}

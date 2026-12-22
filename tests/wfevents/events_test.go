@@ -108,3 +108,32 @@ func TestSchemaVersionMismatchIsWF4101(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The durable and capability domains publish through the same bounded bus.
+func TestPublishSessionAndCapability(t *testing.T) {
+	b := wfcore.NewEventBus(4)
+	if !b.PublishSession(wfcore.UserTurnAdded{Gen: 1}) {
+		t.Fatal("session publish failed")
+	}
+	if !b.PublishCapability(wfcore.FsRead{Path: "x"}) {
+		t.Fatal("capability publish failed")
+	}
+	first := <-b.Events()
+	if _, ok := first.(wfcore.SessionEnvelope); !ok {
+		t.Fatalf("first envelope = %T", first)
+	}
+	second := <-b.Events()
+	if _, ok := second.(wfcore.CapabilityEnvelope); !ok {
+		t.Fatalf("second envelope = %T", second)
+	}
+	b.Close()
+	if _, open := <-b.Events(); open {
+		t.Fatal("channel still open after Close")
+	}
+}
+
+func TestIsStaleDelta(t *testing.T) {
+	if !wfcore.IsStaleDelta(3, 2) || wfcore.IsStaleDelta(3, 3) || wfcore.IsStaleDelta(3, 4) {
+		t.Fatal("generation comparison is wrong")
+	}
+}

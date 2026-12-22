@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -271,5 +272,36 @@ func TestDeferredWithEntriesFallsBackToImmediate(t *testing.T) {
 	}
 	if got := len(s.Entries(conv)); got != 1 {
 		t.Fatalf("entries = %d, want 1", got)
+	}
+}
+
+// Deferred commits apply to updates of an already-published document; Flush
+// stores them through the coordinator.
+func TestDeferredUpdateFlushStores(t *testing.T) {
+	s, err := wfdurable.Open(wfdurable.NewMemory())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	conv := wfdurable.RootConversationID
+	if _, err := s.Commit(ctx, func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.live", 1, map[string]any{"run": "r0"})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CommitWith(ctx, func(tx *wfdurable.Tx) error {
+		return tx.PutDocument(conv, "wf.live", 2, map[string]any{"run": "r1"})
+	}, wfdurable.CommitOptions{Persist: wfdurable.PersistDeferred}); err != nil {
+		t.Fatal(err)
+	}
+	d, ok := s.Document(conv, "wf.live")
+	if !ok || !strings.Contains(string(d.Value), "r1") {
+		t.Fatalf("deferred update not visible: %s", d.Value)
+	}
+	if err := s.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
 	}
 }

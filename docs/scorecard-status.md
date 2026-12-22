@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **22 green, 7 partial, 15 red; 2/9 dimensions green (D2, D3).**
+blocker for each red row. Counts: **30 green, 3 partial, 11 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -37,15 +37,15 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 3 | 2 | 0 | BF-D1.1 (byte-level), BF-D1.4 (live recall) |
+| D1 context correctness | 4 | 1 | 0 | BF-D1.4 (live recall) |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 5 | 0 | 0 | — |
-| D4 reliability | 2 | 2 | 0 | BF-D4.2 (SIGKILL e2e) |
-| D5 performance | 2 | 2 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, 0102/0105/1002 (D5.4) |
-| D6 safety | 1 | 1 | 3 | 0501 (D6.2), 0502 (D6.1), 0505 (D6.4), D6.5 audit |
-| D7 extensibility | 1 | 0 | 3 | 0002 (D7.3), 0601 (D7.4), remaining capability plugins (D7.1) |
+| D4 reliability | 4 | 0 | 0 | — |
+| D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
+| D6 safety | 2 | 1 | 2 | 0501 (D6.2), 0502 (D6.1), 0505 (D6.4) |
+| D7 extensibility | 2 | 0 | 2 | 0002 (D7.3), 0601 (D7.4) |
 | D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
-| D9 engineering | 1 | 0 | 4 | 0901 (D9.1/D9.2), 1001 (D9.4), 1002 full (D9.5) |
+| D9 engineering | 3 | 0 | 2 | 1001 (D9.4), 1002 full (D9.5) |
 
 ## Green evidence
 
@@ -69,6 +69,10 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
 | D7.2 graph before first token | `tests/wfcore` deterministic manifest/golden; `wf plugins graph --json` |
+| D9.1 AC lint | `scripts/check-ac-tests.py`: 363 green AC names resolve to Go tests, wired into `check-issues.sh`. |
+| D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
+| D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
+| D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |
 | D9.3 citations resolve | `scripts/check-docs.sh` 725 citations OK |
 
 ## Partial
@@ -93,7 +97,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   Remaining partials: D1.1 (byte-level wire equality), D1.4 (live recall probe), D4.1/D4.2
   (SIGKILL e2e), D5.3/D5.5 (reference comparisons), D5.4 (50-turn session).
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
-  gateway, PTY binary runner, replay fixtures. **D9.1 stays red** because there is still no CI lint
+  gateway, PTY binary runner, replay fixtures. **D9.1 is now green** via the AC lint
   that proves every AC row maps to a passing test; the mapping is now checkable by script.
 - 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs a real
   50-turn session; **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.

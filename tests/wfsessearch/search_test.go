@@ -384,3 +384,46 @@ func TestRebuildMatchesIncremental(t *testing.T) {
 		t.Fatalf("rebuild changed hits: %v vs %v", hitIDs(before), hitIDs(after))
 	}
 }
+
+// BF-0204-PUSH: one session can be updated without a full reconcile.
+func TestReindexSessionPush(t *testing.T) {
+	dir := t.TempDir()
+	makeSession(t, dir, "aaaaaaaa-1111", "/w", "first")
+	idx := openIndex(t, dir)
+	if _, err := idx.Reindex(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := wfdurable.OpenManager(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := mgr.Open("aaaaaaaa-1111")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AppendUser(context.Background(), wfdurable.RootConversationID, "pushed keyword"); err != nil {
+		t.Fatal(err)
+	}
+	_ = mgr.Close()
+
+	if err := idx.ReindexSession(context.Background(), "aaaaaaaa-1111"); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := idx.Search(context.Background(), wfcore.SessionQuery{Text: "pushed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) != 1 {
+		t.Fatalf("push did not update the row: %+v", hits)
+	}
+
+	if err := os.Remove(filepath.Join(dir, "aaaaaaaa-1111.db")); err != nil {
+		t.Fatal(err)
+	}
+	if err := idx.ReindexSession(context.Background(), "aaaaaaaa-1111"); err != nil {
+		t.Fatal(err)
+	}
+	if hits, _ := idx.Search(context.Background(), wfcore.SessionQuery{Text: "pushed"}); len(hits) != 0 {
+		t.Fatalf("removed session still indexed: %+v", hits)
+	}
+}

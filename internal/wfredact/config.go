@@ -15,6 +15,9 @@ type Config struct {
 	Enabled *bool `toml:"enabled"`
 	// ExtraEnv lists environment variables whose exact values are redacted.
 	ExtraEnv []string `toml:"extra_env"`
+	// VaultPath persists placeholder origins (never secrets) for cross-process
+	// restore.
+	VaultPath string `toml:"vault_path"`
 }
 
 type rawConfig struct {

@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Wave 0: close directly-buildable backfills
+
+- Where: /Users/crayonlu/Code/wdf · main · scripts, internal/{wfcore,wfdurable,wfredact,wfsubagent,wfsessearch,wfcli,wfrun}, tests
+- Did: closed 17 BACKFILL entries that needed no new issue. AC lint now resolves all 363 green AC
+  names to Go tests; core coverage rose to 85.3%; a 26-plugin inventory golden audits the built-in
+  set; every implemented kind is registered (subagent.inproc was missing); retry honors Retry-After
+  within budget; 8-way subagent p95 stays at 1.01x; replay requests are byte-identical; SIGKILL
+  mid-stream resumes; 50 turns stay at 24MB Sys; entropy secrets are redacted and env-origin
+  placeholders restore across processes without persisting values; durable v0→v1 migration keeps
+  entry bytes; `wf workflow` and `wf schedule` CLIs land; session search updates per run.
+- Verified: `go test -race ./...` 523 passed / 78 packages; `go vet`, docs/issues/file-size and the
+  new AC lint pass. Scorecard 30 green / 3 partial / 11 red.
+- Remaining directly-buildable: BF-0103-LIVE13 (12-13 SSE fixtures) and BF-0405-DURABLE
+  (team board → 0105 log + tool surface); both are full increments on their own.
+
+---
+
 ## 2026-12-21 — Grok — Live Conatus run, CI YAML, continue bug fixes
 
 - Where: /Users/crayonlu/Code/wdf · main · .github/workflows, internal/wfrewind, wfcontinue, wfrun, wfcli, tests

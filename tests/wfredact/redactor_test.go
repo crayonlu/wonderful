@@ -3,6 +3,8 @@ package wfredact_test
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -193,5 +195,64 @@ func TestDisabledWarningIsWF6201(t *testing.T) {
 	on := true
 	if err := (wfredact.Config{Enabled: &on}).Warning(); err != nil {
 		t.Fatalf("enabled config warned: %v", err)
+	}
+}
+
+// BF-0504-ENTROPY: random key material without a vendor prefix is caught,
+// while hex hashes and repeated words are not.
+func TestEntropyDetector(t *testing.T) {
+	secret := "Zx9Qm2Lp7Rt4Vb8Nw1Ks6Hd3Fj5Gc0Aa"
+	r := wfredact.New(true, nil)
+	out := r.Redact("token=" + secret)
+	if strings.Contains(out, secret) || !strings.Contains(out, "[REDACTED:high_entropy:0]") {
+		t.Fatalf("entropy secret survived: %s", out)
+	}
+	back, err := r.Restore(out)
+	if err != nil || !strings.Contains(back, secret) {
+		t.Fatalf("restore = %q, %v", back, err)
+	}
+
+	sha := strings.Repeat("ab12", 16) // 64 hex chars, entropy 4
+	if got := r.Redact(sha); got != sha {
+		t.Fatalf("hex hash was redacted: %s", got)
+	}
+	words := strings.Repeat("wonderful", 4)
+	if got := r.Redact(words); got != words {
+		t.Fatalf("low-entropy word was redacted: %s", got)
+	}
+	if twice := r.Redact(out); twice != out {
+		t.Fatalf("entropy redaction not idempotent: %s", twice)
+	}
+}
+
+// BF-0504-CROSSPROC: env-backed placeholders restore in a new process via the
+// origin vault; the vault holds no secret.
+func TestCrossProcessRestoreFromEnv(t *testing.T) {
+	const value = "cross-process-secret-value"
+	t.Setenv("WF_CROSS_SECRET", value)
+	path := filepath.Join(t.TempDir(), "vault.json")
+	r := wfredact.NewWithOrigins(true, map[string]string{value: "env:WF_CROSS_SECRET"})
+	red := r.Redact("token=" + value)
+	if err := r.SaveVault(path); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), value) {
+		t.Fatal("vault persisted the secret")
+	}
+	next := wfredact.New(true, nil)
+	if err := next.LoadVault(path); err != nil {
+		t.Fatal(err)
+	}
+	back, err := next.Restore(red)
+	if err != nil || !strings.Contains(back, value) {
+		t.Fatalf("cross-process restore = %q, %v", back, err)
+	}
+	// A regex-only placeholder has no origin and stays fail-closed.
+	if _, err := next.Restore("[REDACTED:openai_key:0]"); wfcore.CodeOf(err) != wfcore.WF6202 {
+		t.Fatalf("unknown placeholder = %v", err)
 	}
 }

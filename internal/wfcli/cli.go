@@ -35,6 +35,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSearch(args[1:], stdout, stderr)
 	case "continue":
 		return runContinue(args[1:], stdout, stderr)
+	case "workflow":
+		return runWorkflow(args[1:], stdout, stderr)
+	case "schedule":
+		return runSchedule(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0

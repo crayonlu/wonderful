@@ -19,6 +19,15 @@ type SQLiteStorage struct {
 
 const schemaVersion = 1
 
+// migrations[v] upgrades the store from v to v+1. Each step must be
+// idempotent only in the sense that it runs once inside a transaction.
+var migrations = []func(*sql.Tx) error{
+	func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT OR REPLACE INTO wf_meta(key,value) VALUES('schema_version',1)`)
+		return err
+	},
+}
+
 var schema = []string{
 	`CREATE TABLE IF NOT EXISTS wf_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS wf_commits (seq INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload BLOB NOT NULL)`,
@@ -33,6 +42,26 @@ var schema = []string{
 		id INTEGER PRIMARY KEY, conv INTEGER NOT NULL, request_id TEXT, kind TEXT NOT NULL,
 		content TEXT NOT NULL, status TEXT NOT NULL, seq INTEGER NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS wf_submissions_request ON wf_submissions(conv, request_id)`,
+}
+
+// migrate applies the v->schemaVersion chain in one transaction. Migration
+// touches only metadata, so already-stored entries stay byte-identical.
+func migrate(db *sql.DB, from int) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	for v := from; v < schemaVersion; v++ {
+		if v < 0 || v >= len(migrations) {
+			return &wfcore.WFError{Code: wfcore.WF7001, Op: "migration_missing",
+				Msg: fmt.Sprintf("no migration from schema %d", v)}
+		}
+		if err := migrations[v](tx); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 // OpenSQLite opens (or creates) a session database.
@@ -74,6 +103,11 @@ func OpenSQLite(path string) (*SQLiteStorage, error) {
 		db.Close()
 		return nil, &wfcore.WFError{Code: wfcore.WF7001, Op: "schema_ahead",
 			Msg: fmt.Sprintf("database schema %d is newer than this binary (%d)", v, schemaVersion)}
+	case v < schemaVersion:
+		if err := migrate(db, v); err != nil {
+			db.Close()
+			return nil, err
+		}
 	}
 	return &SQLiteStorage{db: db}, nil
 }

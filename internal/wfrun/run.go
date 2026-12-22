@@ -21,6 +21,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfheadless"
 	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
+	"github.com/crayonlu/wonderful/internal/wfsessearch"
 	"github.com/crayonlu/wonderful/internal/wftool"
 )
 
@@ -171,6 +172,11 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	// The turn committed durable entries, so the snapshot is no longer
 	// resendable.
 	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
+	// Push the session row into the search index now instead of waiting for the
+	// next `wf search` reconcile.
+	if idx, ok := wfcore.Get[*wfsessearch.Index](running.Ctx(wfsessearch.PluginID)); ok {
+		_ = idx.ReindexSession(ctx, req.SessionID)
+	}
 	resp := wfcli.HeadlessResponse{
 		Exit: out.Reason.Kind, Usage: toHeadless(out.Usage),
 		AskedUser: askedSince(sess, conv, userEntry),

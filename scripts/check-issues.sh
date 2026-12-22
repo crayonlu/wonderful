@@ -43,4 +43,5 @@ for f in "${files[@]}"; do
 done
 
 if [ $fail -ne 0 ]; then echo "check-issues: FAIL"; exit 1; fi
+python3 scripts/check-ac-tests.py
 echo "check-issues: OK (${#files[@]} issues)"
