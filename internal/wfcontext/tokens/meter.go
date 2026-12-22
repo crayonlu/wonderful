@@ -118,6 +118,32 @@ func (m *Meter) Projected(msgs []message.Message, model string) wfcore.Projectio
 	return p
 }
 
+// Prime sets the anchor from an exact provider count. The count is
+// authoritative but not billed, so it never enters Usage.
+func (m *Meter) Prime(tokens uint64, model string) wfcore.Projection {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if tokens == 0 {
+		return wfcore.Projection{Window: uint64(m.cfg.ContextWindow)}
+	}
+	rm := m.modelLocked(model)
+	surface := uint64(maxFloat(m.lastUnits*rm.ratio, 0))
+	m.anchor = &anchor{tokens: tokens, surface: surface}
+	m.stale = false
+	return wfcore.Projection{
+		Tokens: tokens, UsageTokens: tokens, SurfaceDelta: 0,
+		Window: uint64(m.cfg.ContextWindow),
+	}
+}
+
+// WantsExact reports whether an exact count is worth one extra request.
+func (m *Meter) WantsExact(p wfcore.Projection) bool {
+	if m.cfg.CountTokens != "auto" || p.Window == 0 {
+		return false
+	}
+	return p.Tokens*100 >= p.Window*uint64(m.cfg.CountTokensThresholdPct)
+}
+
 // Warnings returns the waterlines newly crossed by p. A waterline becomes
 // eligible again after the projection drops below it.
 func (m *Meter) Warnings(p wfcore.Projection) []wfcore.UsageWarning {

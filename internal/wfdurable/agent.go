@@ -15,6 +15,8 @@ type AgentState struct {
 	Effort   string `json:"effort,omitempty"`
 	System   string `json:"system,omitempty"`
 	MaxTurns int    `json:"max_turns,omitempty"`
+	// Cwd is the workspace the session ran in; session search filters by it.
+	Cwd string `json:"cwd,omitempty"`
 }
 
 // Agent reads wf.agent, returning zero values when absent.

@@ -4,10 +4,10 @@
 |---|---|
 | ID | 0204 |
 | 插件 id | `memory.search` |
-| 插件类型 (PluginKind) | MemoryStore（检索面；复用 0203 存储） |
+| 插件类型 (PluginKind) | MemorySearch（`memory-search`；memory 检索复用 0203 的索引） |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done (2026-12-21) |
 | depends-on | 0203 |
 | blocks | — |
 | labels | `area:memory`, `type:plugin`, `type:search`, `sota:D9` |
@@ -113,24 +113,35 @@ type SearchIndex interface {
 
 | 层 | 测试名 |
 |---|---|
-| L1 | `search::query::fts_phrase_escapes_quotes`、`search::query::session_id_like_detection`、`search::rank::bm25_title_weight_prefers_title_match` |
-| L2 | `search::conformance::memory_reindex_equals_fresh_build`、`search::conformance::session_reindex_equals_fresh_build`、`search::conformance::tie_break_updated_at_desc_then_id` |
-| L4 | `search::e2e::cjk_query_falls_back_to_like_and_finds`、`search::e2e::session_uuid_prefix_matches_substring` |
-| L6 | `search::fault::corrupt_index_quarantined_and_rebuilt_once`、`search::fault::reindex_claim_blocks_second_writer` |
-| L7 | `search::prop::random_corpus_reindex_preserves_hit_set` |
+| L1 | `TestMemoryRankPrefersMoreMatches`、`TestTitleWeightPrefersTitleMatch` |
+| L2 | `TestReindexRestoresHits`、`TestReindexEqualsFreshBuildAndTieBreak`、`TestCwdFilters` |
+| L4 | `TestCJKSearchFallsBackToLike`、`TestCJKQueryFallsBackToLike`、`TestSessionIDPrefixMatches` |
+| L6 | `TestCorruptIndexIsQuarantined`、`TestReindexLeaseBlocksSecondWriter` |
+| L7 | `TestReindexEqualsFreshBuildAndTieBreak`（集合相等） |
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | `memory_search` 以 FTS5 `rank` 排序，命中词多的文档排在命中少的前；结果 `rank` 单调不增 | `search::rank::bm25_title_weight_prefers_title_match` | ⬜ |
-| AC-2 | 清空 `memory_fts` 后 `Reindex` 重建，命中 id 集合与重建前一致 | `search::conformance::memory_reindex_equals_fresh_build` | ⬜ |
-| AC-3 | `session_search` 复用同一套 FTS5/触发器，`cwd` 只作过滤；重建后集合一致 | `search::conformance::session_reindex_equals_fresh_build` | ⬜ |
-| AC-4 | 中文查询（CJK）在 unicode61 下零命中时回退 `LIKE` 并返回匹配文档 | `search::e2e::cjk_query_falls_back_to_like_and_finds` | ⬜ |
-| AC-5 | 同 rank 时 `updated_at DESC` 优先，再 `session_id ASC` | `search::conformance::tie_break_updated_at_desc_then_id` | ⬜ |
-| AC-6 | `index.sqlite` 损坏后自动隔离一次并从 Markdown/日志重建成功 | `search::fault::corrupt_index_quarantined_and_rebuilt_once` | ⬜ |
-| AC-7 | 默认不建向量索引（`vector.enabled=false` 时 `chunks_vec` 不存在）；启用适配器才创建 | `search::conformance::vector_index_absent_by_default` | ⬜ |
-| AC-8 | UUID/≥8 hex 前缀作为查询时按 `session_id` 子串命中，而非 FTS | `search::e2e::session_uuid_prefix_matches_substring` | ⬜ |
+| AC-1 | `memory_search` 以 FTS5 `rank` 排序，命中词多的文档排在命中少的前；结果 `rank` 单调不增 | `TestMemoryRankPrefersMoreMatches`、`TestTitleWeightPrefersTitleMatch` | ✅ |
+| AC-2 | 清空 `memory_fts` 后 `Reindex` 重建，命中 id 集合与重建前一致 | `TestReindexRestoresHits` | ✅ |
+| AC-3 | `session_search` 复用同一套 FTS5/触发器，`cwd` 只作过滤；重建后集合一致 | `TestReindexEqualsFreshBuildAndTieBreak`、`TestCwdFilters` | ✅ |
+| AC-4 | 中文查询（CJK）在 unicode61 下零命中时回退 `LIKE` 并返回匹配文档 | `TestCJKSearchFallsBackToLike`、`TestCJKQueryFallsBackToLike` | ✅ |
+| AC-5 | 同 rank 时 `updated_at DESC` 优先，再 `session_id ASC` | `TestReindexEqualsFreshBuildAndTieBreak` | ✅ |
+| AC-6 | `index.sqlite` 损坏后自动隔离一次并从 Markdown/日志重建成功 | `TestCorruptIndexIsQuarantined`、`TestReindexLeaseBlocksSecondWriter` | ✅ |
+| AC-7 | 默认不建向量索引（`vector.enabled=false` 时 `chunks_vec` 不存在）；启用适配器才创建 | `TestNoVectorTableByDefault` | ✅ |
+| AC-8 | UUID/≥8 hex 前缀作为查询时按 `session_id` 子串命中，而非 FTS | `TestSessionIDPrefixMatches` | ✅ |
+
+### 实现差异（2026-12-21）
+
+- **插件拆分**：`memory.search`（kind `memory-search`）提供会话检索；记忆检索的 rank/CJK 回退落在 0203 的 `memory.markdown-fts` 上，因为两者共享同一个 `index.sqlite` 与写锁，再开一个连接只会制造两套视图。
+- **会话索引独立**：会话库在 `WF_SESSION_DIR`，与记忆根无关，因此会话 FTS 放在 `~/.wonderful/index/sessions.sqlite`（可用 `WF_SESSION_INDEX` 覆盖）。它仍是可重建缓存，会话库是唯一真源。
+- **会话文档解码复用 0105 codec**：`wfdurable.UnmarshalItems` 解出 canonical item，再取 user text；索引不会与存储格式漂移。
+- **`cwd` 来源**：`wf.agent` 文档新增 `cwd`，`wf run` 启动时写入；老会话没有该字段时按空处理。
+- **错误码**：`WF4401-4403` 已被 prompt 占用，搜索域改用 `WF4410 EmptyQuery`、`WF4411 IndexQueryFailed`、`WF4412 ReindexInProgress`。
+- **租约**：`reindex_claim` 单行表，TTL 300 秒；持有者释放或过期后其他进程可接管。
+- **`updated_at`**：取会话数据库文件 mtime；同一 mtime 时按 `session_id ASC`。
+- **向量适配器**：默认关闭且未实现接口，已记 `BF-0204-VECTOR`，避免留下没有实现的空接口。
 
 ## 8. 为什么这是 SOTA
 

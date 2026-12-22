@@ -248,6 +248,13 @@ func (e *Engine) meterGate(ctx context.Context, cx *wfcore.TurnCtx, msgs []messa
 		return err
 	}
 	p := cx.Meter.Projected(msgs, cx.Model)
+	// Near the window, ask the provider for an exact prompt count. A failed
+	// count is not fatal: the calibrated estimate remains the fallback.
+	if cx.Counter != nil && cx.Meter.WantsExact(p) {
+		if n, err := cx.Counter.CountTokens(ctx, cx.Model, cx.System, msgs); err == nil && n > 0 {
+			p = cx.Meter.Prime(n, cx.Model)
+		}
+	}
 	for _, w := range cx.Meter.Warnings(p) {
 		if e.agentSink != nil {
 			_ = e.agentSink.OnAgent(ctx, wfcore.ContextUsageWarn{Percent: w.Percent, Tokens: w.Tokens, Window: w.Window})

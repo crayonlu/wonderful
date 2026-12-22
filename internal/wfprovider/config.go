@@ -8,6 +8,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 	"github.com/zendev-sh/goai/provider"
+	"github.com/zendev-sh/goai/provider/anthropic"
 	"github.com/zendev-sh/goai/provider/openai"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -164,9 +165,6 @@ func Configure(ctx context.Context, cfg *ProviderConfig, store wfcore.Credential
 		return nil
 	}
 	for _, spec := range cfg.Providers {
-		if spec.Kind != "openai" {
-			return errProvider(wfcore.WF2006, "provider kind "+spec.Kind+" is not wired yet (BF-0103-LIVE13)")
-		}
 		ref := spec.Credential
 		if ref == "" && spec.APIKeyEnv != "" {
 			ref = wfcore.CredentialRef("env:" + spec.APIKeyEnv)
@@ -179,8 +177,22 @@ func Configure(ctx context.Context, cfg *ProviderConfig, store wfcore.Credential
 			}
 			key = h.Reveal()
 		}
-		lm := buildOpenAI(spec, key)
+		var lm provider.LanguageModel
+		switch spec.Kind {
+		case "", "openai":
+			lm = buildOpenAI(spec, key)
+		case "anthropic":
+			lm = buildAnthropic(spec, key)
+			if spec.Wire != "" && spec.Wire != message.WireAnthropicMessages {
+				return errProvider(wfcore.WF2006, "kind anthropic requires wire anthropic-messages")
+			}
+		default:
+			return errProvider(wfcore.WF2006, "provider kind "+spec.Kind+" is not wired yet (BF-0103-LIVE13)")
+		}
 		RegisterModel(spec.Model, lm, spec.Wire)
+		if spec.Kind == "anthropic" || spec.Wire == message.WireAnthropicMessages {
+			registerCountEndpoint(spec.Model, spec.BaseURL, key)
+		}
 	}
 	return nil
 }
@@ -194,4 +206,15 @@ func buildOpenAI(spec ProviderSpec, key string) provider.LanguageModel {
 		opts = append(opts, openai.WithBaseURL(spec.BaseURL))
 	}
 	return openai.Chat(spec.Model, opts...)
+}
+
+func buildAnthropic(spec ProviderSpec, key string) provider.LanguageModel {
+	opts := []anthropic.Option{}
+	if key != "" {
+		opts = append(opts, anthropic.WithAPIKey(key))
+	}
+	if spec.BaseURL != "" {
+		opts = append(opts, anthropic.WithBaseURL(spec.BaseURL))
+	}
+	return anthropic.Chat(spec.Model, opts...)
 }

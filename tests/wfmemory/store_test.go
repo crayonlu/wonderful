@@ -410,3 +410,44 @@ func TestCorruptIndexIsRebuilt(t *testing.T) {
 		t.Fatalf("hits after rebuild = %d (%v)", len(hits), err)
 	}
 }
+
+// AC-4 (0204): a CJK query that unicode61 cannot segment falls back to LIKE.
+func TestCJKSearchFallsBackToLike(t *testing.T) {
+	s, _ := newStore(t, nil)
+	ctx := context.Background()
+	if _, err := s.Remember(ctx, wfmemory.ScopeUser, "我们使用 PostgreSQL 数据库迁移"); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := s.Search(ctx, "数据库", nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) == 0 {
+		t.Fatal("CJK query returned no hits")
+	}
+	if !strings.Contains(hits[0].Body, "数据库") {
+		t.Fatalf("hit body = %q", hits[0].Body)
+	}
+}
+
+// AC-1 (0204): bm25 ranks the document with more matches first.
+func TestMemoryRankPrefersMoreMatches(t *testing.T) {
+	s, _ := newStore(t, nil)
+	ctx := context.Background()
+	if _, err := s.Remember(ctx, wfmemory.ScopeUser, "deploy deploy pipeline"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Remember(ctx, wfmemory.ScopeUser, "deploy notes"); err != nil {
+		t.Fatal(err)
+	}
+	hits, err := s.Search(ctx, "deploy", nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hits) < 2 {
+		t.Fatalf("hits = %d, want 2", len(hits))
+	}
+	if hits[0].Rank < hits[1].Rank {
+		t.Fatalf("rank order = %d then %d, want descending", hits[0].Rank, hits[1].Rank)
+	}
+}

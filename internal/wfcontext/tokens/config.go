@@ -27,6 +27,12 @@ type Config struct {
 	MissNoiseFloor int `toml:"miss_noise_floor"`
 	// ContextWindow is the window used when the model catalog has no entry.
 	ContextWindow int `toml:"context_window"`
+	// CountTokens enables the provider's exact count endpoint near the window:
+	// "auto" (default) or "off".
+	CountTokens string `toml:"count_tokens"`
+	// CountTokensThresholdPct is the projected occupancy (percent of window)
+	// above which an exact count is requested.
+	CountTokensThresholdPct int `toml:"count_tokens_threshold_pct"`
 	// LedgerPath is the usage ledger. Empty disables persistence.
 	LedgerPath string `toml:"ledger"`
 	// Budget caps how much a session may spend or consume.
@@ -43,14 +49,16 @@ type BudgetConfig struct {
 // DefaultConfig returns the issue defaults.
 func DefaultConfig() Config {
 	return Config{
-		Calibrate:      true,
-		DefaultRatio:   0.25,
-		ImageTokens:    765,
-		WarnPct:        []int{70, 90},
-		CacheTTLSecs:   300,
-		MissNoiseFloor: 1024,
-		ContextWindow:  200_000,
-		LedgerPath:     defaultLedgerPath(),
+		Calibrate:               true,
+		DefaultRatio:            0.25,
+		ImageTokens:             765,
+		WarnPct:                 []int{70, 90},
+		CacheTTLSecs:            300,
+		MissNoiseFloor:          1024,
+		ContextWindow:           200_000,
+		CountTokens:             "auto",
+		CountTokensThresholdPct: 60,
+		LedgerPath:              defaultLedgerPath(),
 	}
 }
 
@@ -74,6 +82,12 @@ func (c Config) withDefaults() Config {
 	if c.ContextWindow <= 0 {
 		c.ContextWindow = d.ContextWindow
 	}
+	if c.CountTokens == "" {
+		c.CountTokens = d.CountTokens
+	}
+	if c.CountTokensThresholdPct <= 0 {
+		c.CountTokensThresholdPct = d.CountTokensThresholdPct
+	}
 	if c.LedgerPath == "" {
 		c.LedgerPath = d.LedgerPath
 	}
@@ -95,6 +109,14 @@ func (c Config) Validate() error {
 	if c.Budget.MaxSpendUSD < 0 {
 		return &wfcore.WFError{Code: wfcore.WF4113, Op: "meter_config",
 			Msg: "budget.max_spend_usd must not be negative"}
+	}
+	if c.CountTokens != "auto" && c.CountTokens != "off" {
+		return &wfcore.WFError{Code: wfcore.WF4113, Op: "meter_config",
+			Msg: "count_tokens must be auto or off"}
+	}
+	if c.CountTokensThresholdPct <= 0 || c.CountTokensThresholdPct > 100 {
+		return &wfcore.WFError{Code: wfcore.WF4113, Op: "meter_config",
+			Msg: "count_tokens_threshold_pct must be in 1..100"}
 	}
 	return nil
 }

@@ -17,6 +17,28 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Anthropic exact count + session search (0201 AC-9, 0204)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfprovider, wfcontext/tokens, wfengine, wfsessearch, wfmemory, wfcli, wfrun
+- Did: `provider.goai` now supports `kind="anthropic"` and implements `wfcore.TokenCounter` via
+  `POST /v1/messages/count_tokens`; the engine asks for an exact count only when the projection
+  reaches `count_tokens_threshold_pct` (default 60), primes the meter with it, and falls back to the
+  estimate on failure. The count is authoritative but not billed, so the account stays untouched.
+  Added `wf search` and `memory.search`: a rebuildable session FTS index
+  (`~/.wonderful/index/sessions.sqlite`) with content-synced triggers, bm25 title weight 10, cwd
+  filter, UUID-prefix substring match, CJK LIKE fallback, tie-break `updated_at DESC, session_id
+  ASC`, corruption quarantine and a 300s reindex lease. Session docs decode through the 0105 codec;
+  `wf.agent` now persists `cwd` so the filter is real. Memory search gained the same CJK fallback.
+- Verified: `go test -race ./...` 426 passed / 67 packages. New tests: `TestAnthropicCountTokens`
+  (path/headers/body), `TestExactCountOnlyNearWindow`, `TestPrimeUsesExactCountWithoutBilling`,
+  `tests/wfsessearch` 8 tests (title rank, cwd, CJK, UUID, reindex equality/tie-break, corruption,
+  lease, no vector table), `TestMemoryRankPrefersMoreMatches`, `TestCJKSearchFallsBackToLike`,
+  `TestSearchJSON`. Lint gates pass.
+- Next: BF-0204-VECTOR (vector adapter) and BF-0201-COUNTTOKENS-LIVE (real Anthropic key); 0204's
+  incremental index waits on a 0105 event hook.
+
+---
+
 ## 2026-12-21 — Grok — Token surface reprice, structural density (0201 follow-up)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfcontext/tokens, wfcore, wfengine, tests/wftokens

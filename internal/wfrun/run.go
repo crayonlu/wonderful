@@ -104,6 +104,13 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 
 	conv := wfdurable.RootConversationID
+	// Persist the model and workspace so a restarted session and session search
+	// can see what this run actually used.
+	if err := sess.SetAgent(ctx, conv, wfdurable.AgentState{
+		Model: model, Cwd: workspace(), MaxTurns: req.MaxTurns,
+	}); err != nil {
+		return wfcli.HeadlessResponse{}, err
+	}
 	userMsg, err := userMessage(ctx, running, req)
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
@@ -134,6 +141,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		Log:       sess.ConversationLog(conv),
 		Compactor: compactor(running),
 		Meter:     meter(running),
+		Counter:   counter(running),
 	})
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
@@ -164,6 +172,17 @@ func meter(running *wfcore.Running) wfcore.TokenMeter {
 	}
 	m, _ := wfcore.Get[wfcore.TokenMeter](cx)
 	return m
+}
+
+// counter returns the exact prompt counter when the provider exposes one.
+func counter(running *wfcore.Running) wfcore.TokenCounter {
+	cx := running.Ctx(wfprovider.PluginID)
+	if cx == nil {
+		return nil
+	}
+	p, _ := wfcore.Get[wfcore.Provider](cx)
+	c, _ := p.(wfcore.TokenCounter)
+	return c
 }
 
 // planGate returns the gate from the graph.
@@ -259,6 +278,15 @@ func toHeadless(u wfcore.Usage) wfheadless.Usage {
 		TotalTokens:  u.TotalTokens,
 		CachedTokens: u.CacheReadTokens + u.CacheWriteTokens,
 	}
+}
+
+// workspace returns the sandbox override or the process working directory.
+func workspace() string {
+	if ws := os.Getenv("WF_WORKSPACE"); ws != "" {
+		return ws
+	}
+	ws, _ := os.Getwd()
+	return ws
 }
 
 // NewSessionID returns a sortable id for runs without --session-id.

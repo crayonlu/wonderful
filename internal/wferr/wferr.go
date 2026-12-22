@@ -42,6 +42,10 @@ const (
 	WF4402 WFCode = "WF4402" // prompt: import cycle or depth exceeded
 	WF4403 WFCode = "WF4403" // prompt: instruction file unreadable
 
+	WF4410 WFCode = "WF4410" // search: empty query
+	WF4411 WFCode = "WF4411" // search: index query failed
+	WF4412 WFCode = "WF4412" // search: reindex lease is held by another writer
+
 	WF4104 WFCode = "WF4104" // skills: invalid, unreadable or unknown skill
 	WF4105 WFCode = "WF4105" // skills: summary budget exceeded
 	WF4106 WFCode = "WF4106" // skills: summary template lost a required placeholder

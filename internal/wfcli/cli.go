@@ -31,6 +31,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runRewind(args[1:], stdout, stderr)
 	case "usage":
 		return runUsage(args[1:], stdout, stderr)
+	case "search":
+		return runSearch(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -55,6 +57,7 @@ Usage:
   wf skill list|show
   wf rewind list|to|undo
   wf usage [--json] [--day YYYY-MM-DD] [--model NAME]
+  wf search [--json] [--cwd DIR] [--reindex] QUERY
   wf plugins diff FILE_A FILE_B
   wf models [--json]
   wf config dump [--json] --config FILE

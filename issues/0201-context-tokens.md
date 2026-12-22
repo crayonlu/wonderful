@@ -90,6 +90,8 @@ warn_pct = [70, 90]             # 发出 ContextUsageWarn 事件
 cache_ttl_secs = 300            # miss 归因 Idle 的门限（pi CACHE_TTL_MS）
 miss_noise_floor = 1024
 context_window = 200000         # catalog 无条目时的窗口
+count_tokens = "auto"           # Anthropic count_tokens；"off" 关闭
+count_tokens_threshold_pct = 60 # 投影达到窗口百分比才请求精确计数
 ledger = "~/.wonderful/usage.sqlite"   # "none" 关闭持久化
 
 [plugins.options.context.tokens.budget]
@@ -135,12 +137,14 @@ max_session_output = 0
 | AC-6 | `cache_daily`/`usage_daily` 跨进程累加且按 `(day, model)` 可查 | `TestUsageDailyAccumulatesAcrossProcesses`、`TestBinaryUsageJSONMatchesLedger` | ✅ |
 | AC-7 | 账本不可读时返回 `WF4112`，CLI 不显示 0 用量 | `TestLedgerUnreadableReturnsWF4112`、`TestBinaryUsageUnavailableIsNotZero` | ✅ |
 | AC-8 | 70%/90% 水线各发一次 `ContextUsageWarn`（同回合不重复） | `TestWarnThresholdsFireOncePerCrossing` | ✅ |
+| AC-9 | Anthropic wire 在投影达到阈值时调用 `count_tokens` 得到精确 prompt；该计数只做锚点、不进账；调用失败回退估算 | `TestAnthropicCountTokens`、`TestExactCountOnlyNearWindow`、`TestPrimeUsesExactCountWithoutBilling` | ✅ |
 
 ### 实现差异（2026-12-21）
 
 - **独立插件类型**：`context-engine` 已被 `context.compact` 占用且每种 kind 只能有一个实例，因此新增 `token-meter` kind（`context.tokens`）。`wfcore.TokenMeter` 是唯一契约。
 - **锚点 = provider 总量 + 消息面价格**（借鉴 deepseek token-meter）：`Observe` 记录 `anchor{tokens, surface}`，之后 `Projected` 只按 `currentSurface - anchor.surface` 的有符号 delta 调整。压缩把 delta 变负，投影立刻收缩且不丢 provider 真值；换模型、rewind、reset 才 `Invalidate`。这比“锚点 + 尾部估算”更准，也避免了压缩后整体重估。
 - **provider total 优先**：`Observe` 优先使用 `Usage.TotalTokens`（pi 的做法），缺失时退回 `prompt+completion`，reasoning/框架开销不会被漏掉。
+- **Anthropic 精确计数**（借鉴 Claude Code）：`provider.goai` 对 `kind="anthropic"` 配置实现 `wfcore.TokenCounter`，调用 `POST /v1/messages/count_tokens`；引擎只在投影 ≥ `count_tokens_threshold_pct` 时请求一次，`Prime` 把它装成锚点。计数是权威但不计费，所以 `Usage()` 与账本保持为零；失败时静默回退估算。其他 wire 不暴露该端点。
 - **结构开销与 JSON 密度**：每条消息 4 token role framing、每个 block 4 token 结构开销（deepseek 常量），tool call 的 JSON 参数按 2 bytes/token 计价（Claude Code 对 JSON 的取值）。校准比值仍吸收 provider 的实际框架差异。
 - **校准输入来自投影**：`Observe` 不携带消息，引擎在请求前调用 `Projected` 记录加权字节数，`Observe` 用它做 ratio/overhead 校准；跳过投影的调用不校准，但仍入账。
 - **成本缺失显式化**：goai 不返回成本，`CostMicros=nil`、`cost_missing_calls` 累加，`wf usage` 显示 `n/a` 与 `partial=yes`。设置 `max_spend_usd` 但没有成本来源时 `Budget` 返回 `WF4112`，避免把“未知”当“0 花费”。

@@ -2,6 +2,7 @@ package wftokens_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/crayonlu/wonderful/internal/wfcontext/tokens"
@@ -65,5 +66,65 @@ func TestBudgetStopsBeforeProviderCall(t *testing.T) {
 	}
 	if u := m.Usage(); u.Prompt != 100 || u.Completion != 10 {
 		t.Fatalf("account = %+v, want the completed call", u)
+	}
+}
+
+type recordingCounter struct {
+	calls int
+	n     uint64
+}
+
+func (c *recordingCounter) CountTokens(context.Context, string, []byte, []message.Message) (uint64, error) {
+	c.calls++
+	return c.n, nil
+}
+
+// The engine asks for an exact count only once the estimate is near the window,
+// and primes the meter with it.
+func TestExactCountOnlyNearWindow(t *testing.T) {
+	cfg := testConfig(1000)
+	cfg.CountTokensThresholdPct = 60
+	m := tokens.New(cfg, nil)
+	counter := &recordingCounter{n: 900}
+	p := &usageProvider{}
+	eng := wfengine.New(wfengine.Options{Provider: p})
+
+	small := &wfcore.TurnCtx{
+		Chain: "small", Model: "m", MaxTurns: 1, Meter: m, Counter: counter,
+		Messages: []message.Message{userMsg("hi")},
+	}
+	if _, err := eng.RunTurn(context.Background(), small); err != nil {
+		t.Fatal(err)
+	}
+	if counter.calls != 0 {
+		t.Fatalf("exact count requested for a small context: %d", counter.calls)
+	}
+
+	big := &wfcore.TurnCtx{
+		Chain: "big", Model: "m", MaxTurns: 1, Meter: m, Counter: counter,
+		Messages: []message.Message{userMsg(strings.Repeat("x", 4000))},
+	}
+	if _, err := eng.RunTurn(context.Background(), big); err != nil {
+		t.Fatal(err)
+	}
+	if counter.calls != 1 {
+		t.Fatalf("exact count calls = %d, want 1", counter.calls)
+	}
+}
+
+// Prime installs an exact anchor without touching the account.
+func TestPrimeUsesExactCountWithoutBilling(t *testing.T) {
+	m := tokens.New(testConfig(1000), nil)
+	msgs := []message.Message{userMsg(strings.Repeat("x", 4000))}
+	m.Projected(msgs, "m")
+	q := m.Prime(777, "m")
+	if q.Stale || q.Tokens != 777 || q.UsageTokens != 777 {
+		t.Fatalf("primed projection = %+v", q)
+	}
+	if p := m.Projected(msgs, "m"); p.Tokens != 777 || p.SurfaceDelta != 0 {
+		t.Fatalf("projection after prime = %+v", p)
+	}
+	if u := m.Usage(); u != (tokens.Usage{}) {
+		t.Fatalf("prime entered the account: %+v", u)
 	}
 }

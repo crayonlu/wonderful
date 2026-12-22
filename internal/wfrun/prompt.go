@@ -2,7 +2,6 @@ package wfrun
 
 import (
 	"context"
-	"os"
 
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -30,10 +29,7 @@ func buildPrompt(ctx context.Context, running *wfcore.Running, req wfcli.Headles
 	if plan {
 		a.Add(wfprompt.NewStatic("plan_mode", wfprompt.KindPolicy, 30, PlanTemplate))
 	}
-	ws := os.Getenv("WF_WORKSPACE")
-	if ws == "" {
-		ws, _ = os.Getwd()
-	}
+	ws := workspace()
 	pc := &wfprompt.Context{
 		Workspace: ws,
 		GitRoot:   wfprompt.FindGitRoot(ws),

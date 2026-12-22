@@ -24,7 +24,7 @@ var presetTable = map[string][]PluginID{
 		"credentials.file", "context.compact", "context.tokens", "context.prompt", "skills.md", "attach.image",
 		"rewind.shadowgit", "tool.registry", "tool.fs",
 		"tool.search", "tool.shell", "tool.todo", "tool.ask", "tool.output", "tool.web",
-		"memory.markdown-fts",
+		"memory.markdown-fts", "memory.search",
 	},
 	"sdk": {
 		"core.registry", "engine.default", "provider.goai", "session.jsonl",

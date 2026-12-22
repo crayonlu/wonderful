@@ -3,6 +3,7 @@ package wfcore
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
@@ -76,6 +77,10 @@ type TurnCtx struct {
 	// Meter, when set, gates every request on budget and records authoritative
 	// usage after it. It never receives estimates.
 	Meter TokenMeter
+	// Counter, when set, returns the provider's exact prompt token count for a
+	// request (Anthropic count_tokens). The engine uses it before a request
+	// only when the estimate is near the window, then primes the meter.
+	Counter TokenCounter
 }
 
 // TurnLog is the engine-facing durable transcript seam.
@@ -278,6 +283,12 @@ type TokenMeter interface {
 	Warnings(p Projection) []UsageWarning
 	// Observe records one provider call's authoritative usage.
 	Observe(ctx context.Context, o UsageObservation) error
+	// Prime sets an anchor from an exact provider count (count_tokens). It is
+	// authoritative but not billed, so it never touches the account.
+	Prime(tokens uint64, model string) Projection
+	// WantsExact reports whether the estimate is close enough to the window
+	// that an exact provider count is worth the extra request.
+	WantsExact(p Projection) bool
 	// NoteCompaction marks the cache as rebuilt. It keeps the usage anchor: the
 	// surface reprice already accounts for the smaller context.
 	NoteCompaction()
@@ -322,6 +333,13 @@ type UsageWarning struct {
 	Window  uint64
 }
 
+// TokenCounter returns the provider's exact prompt token count for a request
+// without generating output (Anthropic POST /v1/messages/count_tokens). It is
+// optional: providers without such an endpoint leave it unimplemented.
+type TokenCounter interface {
+	CountTokens(ctx context.Context, model string, system []byte, msgs []message.Message) (uint64, error)
+}
+
 // MemoryStore stores notes across sessions.
 type MemoryStore interface {
 	Search(ctx context.Context, q MemoryQuery) ([]MemoryHit, error)
@@ -333,6 +351,37 @@ type MemoryQuery struct{ Text string }
 
 // MemoryHit is one memory search result.
 type MemoryHit struct{ Text string }
+
+// SessionSearch finds past sessions by title and prompt text (issue 0204).
+type SessionSearch interface {
+	SearchSessions(ctx context.Context, q SessionQuery) ([]SessionHit, error)
+	ReindexSessions(ctx context.Context) (SessionReindexReport, error)
+}
+
+// SessionQuery is a session search request.
+type SessionQuery struct {
+	Text   string
+	Cwd    *string
+	Limit  int
+	Offset int
+}
+
+// SessionHit is one session search result.
+type SessionHit struct {
+	SessionID string `json:"session_id"`
+	Cwd       string `json:"cwd,omitempty"`
+	Title     string `json:"title"`
+	UpdatedAt int64  `json:"updated_at"`
+	// Rank is -bm25: larger is better.
+	Rank    float64 `json:"rank"`
+	Snippet string  `json:"snippet,omitempty"`
+}
+
+// SessionReindexReport says what a session reindex covered.
+type SessionReindexReport struct {
+	Sessions int
+	Duration time.Duration
+}
 
 // MemoryWrite is a proposed memory write.
 type MemoryWrite struct{ Text string }

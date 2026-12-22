@@ -144,6 +144,18 @@ func (x *index) search(ctx context.Context, q string, scope *Scope, session stri
 	}
 	query += ` ORDER BY bm25(entries_fts) LIMIT ?`
 	args = append(args, limit)
+	hits, err := x.searchFTS(ctx, query, args)
+	if err != nil || len(hits) == 0 {
+		if hasNonASCII(q) {
+			if like, lerr := x.searchLike(ctx, q, scope, session, limit); lerr == nil && len(like) > 0 {
+				return like, nil
+			}
+		}
+	}
+	return hits, err
+}
+
+func (x *index) searchFTS(ctx context.Context, query string, args []any) ([]Hit, error) {
 	rows, err := x.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, &wfcore.WFError{Code: wfcore.WF4305, Op: "search", Msg: err.Error()}
@@ -160,6 +172,49 @@ func (x *index) search(ctx context.Context, q string, scope *Scope, session stri
 		out = append(out, h)
 	}
 	return out, rows.Err()
+}
+
+// searchLike is the CJK fallback: unicode61 keeps a whole CJK run as one
+// token, so a substring query that crosses a run boundary cannot match.
+func (x *index) searchLike(ctx context.Context, q string, scope *Scope, session string, limit int) ([]Hit, error) {
+	query := `SELECT scope, path, line, title, body, 0 FROM entries
+	          WHERE (title LIKE ? OR body LIKE ?)`
+	pat := "%" + q + "%"
+	args := []any{pat, pat}
+	if scope != nil {
+		query += ` AND scope = ?`
+		args = append(args, string(*scope))
+	}
+	if session != "" {
+		query += ` AND (session = '' OR session = ?)`
+		args = append(args, session)
+	}
+	query += ` ORDER BY updated_at DESC LIMIT ?`
+	args = append(args, limit)
+	rows, err := x.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF4305, Op: "search_like", Msg: err.Error()}
+	}
+	defer rows.Close()
+	var out []Hit
+	for rows.Next() {
+		var h Hit
+		var rank float64
+		if err := rows.Scan(&h.Scope, &h.Path, &h.Line, &h.Title, &h.Body, &rank); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
+func hasNonASCII(s string) bool {
+	for _, r := range s {
+		if r > 127 {
+			return true
+		}
+	}
+	return false
 }
 
 // ftsQuery quotes each term so punctuation cannot break the MATCH expression.

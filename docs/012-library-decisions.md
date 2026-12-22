@@ -40,7 +40,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | Logging/tracing | stdlib `log/slog`, `go.opentelemetry.io/otel` | |
 | Plugin registry | hand-rolled `wfcore` registry (`init()` register) | Go has no link-time inventory; explicit register |
 | SQLite + FTS5 | `modernc.org/sqlite` (pure Go, CGO-free, includes FTS5) | session store (0105) + memory/session FTS |
-| token estimation | calibrated weighted-byte estimator in `internal/wfcontext/tokens` (CJK-aware; provider usage calibrates ratio/overhead) | no tiktoken BPE tables: they are model-specific, cannot cover Anthropic/Bedrock/Google tokenizers, and would still need provider calibration. Estimates only drive `Projected`; billing reads provider usage (0201) |
+| token estimation | calibrated weighted-byte estimator in `internal/wfcontext/tokens` (CJK-aware; provider usage calibrates ratio/overhead); Anthropic exact counts use the provider `count_tokens` endpoint | no tiktoken BPE tables: they are model-specific, cannot cover Anthropic/Bedrock/Google tokenizers, and would still need provider calibration. Estimates only drive `Projected`; billing reads provider usage (0201) |
 | search | stdlib `path/filepath.WalkDir` + `github.com/bmatcuk/doublestar/v4` + `github.com/sabhiram/go-gitignore` | no hand-written glob |
 | diff | `github.com/sergi/go-diff` (diffmatchpatch), `github.com/pmezard/go-difflib` | |
 | git | `github.com/go-git/go-git/v5` | shadow-git rewind / worktree |

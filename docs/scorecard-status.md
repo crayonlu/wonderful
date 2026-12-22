@@ -85,8 +85,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
   exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
   `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
 - 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo`, 0202 `context.compact`, 0201 token
-  meter, 0203 memory, 0205 prompt assembly, 0206 skills, 0207 attachments and 0503 rewind are
-  complete at their AC bar.
+  meter, 0203 memory, 0204 session search, 0205 prompt assembly, 0206 skills, 0207 attachments and
+  0503 rewind are complete at their AC bar.
   Remaining partials: D1.1 (byte-level wire equality), D1.4 (live recall probe), D4.1/D4.2
   (SIGKILL e2e), D5.3/D5.5 (reference comparisons), D5.4 (50-turn session).
 - 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict

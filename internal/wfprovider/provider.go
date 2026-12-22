@@ -26,6 +26,14 @@ const PluginID wfcore.PluginID = "provider.goai"
 type goaiModel struct {
 	lm   provider.LanguageModel
 	wire message.WireFormat
+	// count is set for wires that expose a count_tokens endpoint. The key is
+	// held in memory only and never logged.
+	count *countEndpoint
+}
+
+type countEndpoint struct {
+	baseURL string
+	apiKey  string
 }
 
 var (
@@ -53,6 +61,19 @@ func lookupModel(id string) (goaiModel, bool) {
 	defer modelMu.RUnlock()
 	gm, ok := modelRegistry[id]
 	return gm, ok
+}
+
+// registerCountEndpoint attaches the exact-count endpoint to a registered model.
+// Configure calls it for Anthropic-wire specs. Tests call it directly.
+func registerCountEndpoint(id, baseURL, apiKey string) {
+	modelMu.Lock()
+	defer modelMu.Unlock()
+	gm, ok := modelRegistry[id]
+	if !ok {
+		return
+	}
+	gm.count = &countEndpoint{baseURL: baseURL, apiKey: apiKey}
+	modelRegistry[id] = gm
 }
 
 // goaiProvider is the one unified Provider plugin.
