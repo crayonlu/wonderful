@@ -17,6 +17,16 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — 0002 closed
+
+- Did: added the schema-vs-validator property test; all 0002 ACs are green.
+  `0002 core.config` is done (four layers, managed pins, interpolation, trust,
+  strict validation, catalog, preset golden, layers CLI). Scorecard D7.3 green
+  (31/3/10). Remaining non-blocking polish: precise schemas for no-option
+  plugins and the `wf config layers` naming convergence.
+- Verified: `go test -race ./...` 542 passed / 80 packages; all lint gates pass.
+---
+
 ## 2026-12-22 — Grok — core.config second increment (0002)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfconfig, wfcli, wfcore

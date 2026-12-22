@@ -12,7 +12,7 @@ Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is th
 Goal: `wf run --prompt` works end-to-end against a fake and a real provider, with a deterministic,
 replayable session and a stable stream-json contract.
 
-- `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system **IN PROGRESS 2026-12-22** · `0004` headless control interface
+- `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system **DONE 2026-12-22** · `0004` headless control interface
 - `0106` provider wire adapters & fixtures (follow-up to 0103)
 - `0101` message model & invariants **DONE 2026-12-20** · `0102` turn engine **DONE 2026-12-20** · `0103` provider.goai (统一, goai) **DONE 2026-12-20** · `0104` event bus & streaming **DONE 2026-12-20** · `0105` durable core + SQLite **IN PROGRESS 2026-12-21** (entries/docs/submissions, recovery; wf.live/tasks next)
 - `0201` token meter & usage accounting **DONE 2026-12-21** · `0701` headless output formats & exit codes **DONE 2026-12-21**

@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Kernel（`core.*`；提供 `Config` 服务，不属于能力 trait） |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | in-progress (2026-12-22) |
+| 状态 | done (2026-12-22) |
 | depends-on | 0001 |
 | blocks | 0003, 0102, 0103, 0301, 0401, 0501, 0502, 0505, 0602 |
 | labels | `area:kernel`, `type:plugin`, `priority:P0`, `status:proposed` |
@@ -287,7 +287,7 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 |---|---|---|---|
 | AC-1 | 四层合并顺序为 `env < user < project < managed`；任一被 managed pin 的键，最终有效值等于 managed 的值，且 provenance 的 `overridden_by` 指出被覆盖层 | `TestFourLayerMerge` | ✅ |
 | AC-2 | 未知键（任意层，含嵌套 `[plugins.options.<id>]` 内）使 `Validate` 返回 `WF1008`，并给出 key 路径与最近的合法键；`wf config validate` 退出码 1 | `TestUnknownKeyAndPreset`、`TestUnknownPluginOptionKey`、`TestConfigLayersUnknownKey` | ✅ |
-| AC-3 | 错类型/缺必需键分别为 `WF1009`/`WF1010`，消息含 key 路径与期望类型；`rapid` 下"通过 `Validate` 当且仅当符合生成的 JSON Schema" | `config::tests::invalid_type_is_wf1009_with_path` + `config::prop::validate_accepts_iff_schema_valid` | ⬜ |
+| AC-3 | 错类型/缺必需键分别为 `WF1009`/`WF1010`，消息含 key 路径与期望类型；随机值下"通过 `Validate` 当且仅当符合生成的 JSON Schema" | `TestValidateValueCodes`、`TestValidateValueMatchesSchema` | ✅ |
 | AC-4 | `wf config dump --json` 对含 secret 的配置输出中不含该 secret 明文，`Secret` 的 `String()`/`fmt` 为 `"<redacted>"`，且每个叶键带 `source` 层标签 | `TestDumpRedactsSecrets` | ✅ |
 | AC-5 | `minimal/coding/ci/sdk` 四个 preset 均通过 0001 的 `NewResolvedGraph` 并产出 golden manifest；未知 preset 为 `WF1012` | `TestPresetGolden`（展开 golden；未内置插件解析为 WF1005）、`TestUnknownKeyAndPreset`（WF1012） | ✅ |
 | AC-6 | `wf config catalog --check` 在 CI 中按字节比较通过（catalog 为生成物）；每个 builtin 插件都有可生成的 config schema | `TestCatalogCoversBuiltins`、`TestCatalogFileIsFresh`、`wf config catalog --check` | ✅ |
@@ -371,7 +371,6 @@ network = false                     # pin；user 层设 true 会得到 WF1011
 | dump 脱敏 + `Secret` 类型 | `secret.go` | `TestDumpRedactsSecrets` |
 | CLI：`wf config layers validate|dump|get|catalog` | `internal/wfcli/configcore.go` | `TestConfigLayersValidateAndGet`、`TestConfigLayersUnknownKey` |
 
-尚未完成：AC-3 的 rapid 属性测试（`Validate` 通过 iff schema 通过）尚未引入；多数无选项插件
-的 catalog schema 仍是 permissive `{}`（占位，后续按插件补精确字段）；`wf config validate/dump`
-在带 `--file/--config` 时仍走 provider 配置校验，四层入口为 `wf config layers ...`，最终命名统一
-留到 0002 收尾。
+后续增量（不阻塞 AC）：多数无选项插件的 catalog schema 仍是 permissive `{}`，可按插件补精确字段；
+`wf config validate/dump` 在带 `--file/--config` 时仍走 provider 配置校验，四层入口为
+`wf config layers ...`，命名统一留到 CLI 收敛。

@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **30 green, 3 partial, 11 red; 2/9 dimensions green (D2, D3).**
+blocker for each red row. Counts: **31 green, 3 partial, 10 red; 2/9 dimensions green (D2, D3).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -43,7 +43,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D4 reliability | 4 | 0 | 0 | — |
 | D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
 | D6 safety | 2 | 1 | 2 | 0501 (D6.2), 0502 (D6.1), 0505 (D6.4) |
-| D7 extensibility | 2 | 0 | 2 | 0002 (D7.3), 0601 (D7.4) |
+| D7 extensibility | 3 | 0 | 1 | 0601 (D7.4) |
 | D8 interop | 2 | 0 | 4 | 0701 binary e2e, 0702/0603/0401/0004 |
 | D9 engineering | 3 | 0 | 2 | 1001 (D9.4), 1002 full (D9.5) |
 

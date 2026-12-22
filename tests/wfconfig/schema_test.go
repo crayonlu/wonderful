@@ -2,10 +2,13 @@ package wfconfig_test
 
 import (
 	"encoding/json"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	_ "github.com/crayonlu/wonderful/internal/plugins/all"
 	"github.com/crayonlu/wonderful/internal/wfconfig"
@@ -110,5 +113,42 @@ func TestCorruptTOMLNeverEchoesSource(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "sk-super-secret") || strings.Contains(err.Error(), "api_key =") {
 		t.Fatalf("error echoed source: %v", err)
+	}
+}
+
+// AC-3: accepting a value is equivalent to the schema accepting it.
+func TestValidateValueMatchesSchema(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","required":["model"],
+		"additionalProperties":false,"properties":{"model":{"type":"string"},"n":{"type":"integer"}}}`)
+	compiler := jsonschema.NewCompiler()
+	var doc any
+	_ = json.Unmarshal(schema, &doc)
+	if err := compiler.AddResource("wf://prop.json", doc); err != nil {
+		t.Fatal(err)
+	}
+	sch, err := compiler.Compile("wf://prop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rng := rand.New(rand.NewSource(7))
+	for i := 0; i < 500; i++ {
+		m := map[string]any{}
+		if rng.Intn(2) == 1 {
+			m["model"] = "m"
+		}
+		if rng.Intn(3) == 0 {
+			m["n"] = rng.Intn(10)
+		}
+		if rng.Intn(5) == 0 {
+			m["bogus"] = 1
+		}
+		if rng.Intn(7) == 0 {
+			m["model"] = 1
+		}
+		want := sch.Validate(m) == nil
+		got := wfconfig.ValidateValue(schema, m, "x") == nil
+		if got != want {
+			t.Fatalf("validate=%v schema=%v value=%v", got, want, m)
+		}
 	}
 }

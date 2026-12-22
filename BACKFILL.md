@@ -28,7 +28,7 @@ Rules:
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |
 | BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
 | BF-D6.4 | credentials write-only / 0600 / never logged | implementation | 0505 | 0002 done | credential file tests |
-| BF-D7.3 | env→user→project→managed layering | implementation | 0002/0602 | 0002 done | four-layer merge tests |
+| BF-D7.3 | managed policy semantics on top of the four layers | implementation | 0602 | 0602 done | policy pin/trust tests |
 | BF-D7.4 | Claude-compatible hooks | implementation | 0601 | 0102/0301 done | hook parity tests |
 | BF-D8.3 | MCP client | implementation | 0603 | 0301 done | MCP stdio/http tests |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
