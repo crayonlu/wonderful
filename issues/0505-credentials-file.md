@@ -158,3 +158,4 @@ api_key = { credential = "openai/main" }   # 只有引用名
 3. **vault 不持有值**：`Restore` 对 `credential:` 前缀回调 store 自身（`SecretOriginResolver`），持久化的 `vault.json` 只有 `[REDACTED:credential:N] -> credential:<ref>`。
 4. **配置节名要加引号**：`[plugins.options."credentials.file"]`，因为插件 id 含点，TOML 会把裸键读成嵌套表。
 5. **跨进程轮换仍是 rename 级原子**：没有实现 advisory lock，两个进程同时 `add` 可能丢一次更新。已登记 `BF-0505-LOCK`，触发条件是出现并发写入 `wf credentials` 的真实场景。
+6. **设置只从 `WF_CONFIG` 读取**：`[plugins.options."credentials.file"]` 与其余插件一致地解析单个 TOML；0002 的四层合并目前只服务于 `wf config`，尚未喂给插件图。已登记 `BF-0002-PLUGINCFG`，与 `0602` 一起修（托管策略必须到达插件）。

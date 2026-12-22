@@ -29,6 +29,7 @@ Rules:
 | BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
 | BF-D7.3 | managed policy semantics on top of the four layers | implementation | 0602 | 0602 done | policy pin/trust tests |
 | BF-0505-LOCK | `wf credentials` 两进程同时 `add` 可能丢一次更新（rename 原子，但无 advisory lock） | implementation | 无 | 出现并发写凭据的真实场景 | flock/租约 + 并发 add 测试 |
+| BF-0002-PLUGINCFG | 四层合并（env<user<project<managed）只有 `wf config` 使用；插件仍直接读 `WF_CONFIG` 单个 TOML，所以 `~/.wonderful/config.toml` 的 `[plugins.options.*]` 对 `wf run` 无效 | implementation | 0602 core.policy（托管策略必须到达插件） | 0602 落地 | `wfrun` 把合并结果以 0600 临时文件喂给插件图（或提供 `ConfigView` 服务）；测试：只写 user 层时 plugin option 生效、managed pin 覆盖项目层 |
 | BF-D7.4 | Claude-compatible hooks | implementation | 0601 | 0102/0301 done | hook parity tests |
 | BF-D8.3 | MCP client | implementation | 0603 | 0301 done | MCP stdio/http tests |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
