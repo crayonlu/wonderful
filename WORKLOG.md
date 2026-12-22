@@ -17,6 +17,14 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-22 — Grok — Open 0106, start config work
+
+- Where: /Users/crayonlu/Code/wdf · main · issues, docs
+- Did: opened `0106 provider.wire-adapters` to track the 11 missing provider families
+  and their fixture matrix (the real blocker behind BF-0103-LIVE13); linked it from
+  the index, roadmap and BACKFILL. Next: 0002 core.config.
+---
+
 ## 2026-12-21 — Grok — Team board durable log and tools (BF-0405-DURABLE)
 
 - Where: /Users/crayonlu/Code/wdf · main · internal/wfteam, wfdurable, tests/wfteam

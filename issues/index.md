@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 44 active issues + 2 deferred (2026-12-21).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 45 active issues + 2 deferred (2026-12-21).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
@@ -104,3 +104,4 @@ keys (`kind.name`).
 | 0902 | `docs.lint` | Docs & citation lint; issue-spec lint | M1 | — | this repo's `scripts/` |
 | 1001 | `release` | Release engineering: pinned toolchain, static binary, signing | M6 | — | grok `rust-toolchain.toml`, release |
 | 1002 | `bench` | Benchmark & reference-comparison harness | M6 | 0901 | `docs/005`, `scripts/bench.sh` |
+| 0106 | `provider.goai` | 13 wire family adapters & fixtures (follow-up to 0103) | M2 | 0103, 0901 | goai `provider/*` |

@@ -18,7 +18,7 @@ Rules:
 
 | ID | Gap | Type | Blocked by | Callback trigger | Evidence to close |
 |---|---|---|---|---|---|
-| BF-0103-LIVE13 | live proof for all 13 wire families (only qiniu/conatus-free today) | external evidence | provider keys (Anthropic/Google/Bedrock/…) or per-family fake SSE fixtures | fixture work or keys available | one fake/live decode test per family; same canonical request assertion |
+| BF-0103-LIVE13 | live proof for all 13 wire families（11 家仅缺 adapter 接线与 fixture） | implementation | 0106（provider wire adapters） | 0106 done | 每 family 一条 fake fixture + canonical 请求断言 |
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
