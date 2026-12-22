@@ -38,7 +38,6 @@ Rules:
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
 | BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
-| BF-0405-DURABLE | 任务板接入 0105 durable 日志与 `team_task_*` 工具面（当前 `Replay` 从内存事件重建） | implementation | 0105 事件钩子 + wftool | 团队模式启用 | 日志回放重建 + 工具 e2e |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
 | BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
@@ -50,6 +49,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0405-DURABLE | 2026-12-21 | `Durable` 将每次变更追加为 `team` entry；`LoadDurable` 从日志重放；`team_task_create/list/update` 工具经同一 Durable 写入。测试：`TestDurableBoardReplays`、`TestTeamToolsThroughRegistry`（含 WF5502 透传）。 |
 | BF-D6.3 | 2026-12-21 | `0504 redact.default`: single choke point in `tool.registry`, stable `[REDACTED:kind:n]` placeholders, restore, counts-only telemetry; `tests/wfredact` 11 tests. |
 | BF-0204-PUSH | 2026-12-21 | `Index.ReindexSession` 在每次 `wf run` 成功后推送单会话索引；`TestReindexSessionPush` 覆盖更新与删除。 |
 | BF-0403-DAEMON | 2026-12-21 | `wf schedule add|list|tick [--interval N --max-ticks M]` + `TestScheduleAddListTick`（到期只投递一次）。 |

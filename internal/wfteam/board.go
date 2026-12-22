@@ -81,13 +81,14 @@ type Result struct {
 
 // Board is goroutine-safe.
 type Board struct {
-	mu     sync.Mutex
-	opts   Options
-	tasks  map[string]*Task
-	order  []string
-	next   int
-	events []Event
-	mode   bool
+	mu      sync.Mutex
+	opts    Options
+	tasks   map[string]*Task
+	order   []string
+	next    int
+	events  []Event
+	pending []Event
+	mode    bool
 }
 
 // New builds an empty board.
@@ -432,7 +433,19 @@ func normalizeScopes(in []string) ([]string, error) {
 	return out, nil
 }
 
-func (b *Board) append(ev Event) { b.events = append(b.events, ev) }
+func (b *Board) append(ev Event) {
+	b.events = append(b.events, ev)
+	b.pending = append(b.pending, ev)
+}
+
+// Drain returns events produced since the last drain (durable writers use it).
+func (b *Board) Drain() []Event {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := b.pending
+	b.pending = nil
+	return out
+}
 
 func invalid(msg string) error {
 	return &wfcore.WFError{Code: wfcore.WF5504, Op: "team", Msg: msg}

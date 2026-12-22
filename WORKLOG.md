@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-21 — Grok — Team board durable log and tools (BF-0405-DURABLE)
+
+- Where: /Users/crayonlu/Code/wdf · main · internal/wfteam, wfdurable, tests/wfteam
+- Did: `wfteam.Durable` appends every board mutation as a `team` entry and
+  `LoadDurable` replays the log into a board; the `team.taskboard` plugin now
+  requires `session.sqlite` + `tool.registry`, binds the durable board, and
+  registers `team_task_create/list/update` on the tool registry. A stale
+  revision surfaces as WF5502 through the tool surface.
+- Verified: `TestDurableBoardReplays` (revision/status survive replay) and
+  `TestTeamToolsThroughRegistry` (create/list/claim + stale rejection + two
+  durable entries); `go test -race ./...` 525 passed / 78 packages; audit golden
+  regenerated; lint gates pass.
+- Next: BF-0103-LIVE13 needs adapter wiring for 11 families (only openai/anthropic
+  constructors exist), so it is a separate increment; then 0002 config.
+
+---
+
 ## 2026-12-21 — Grok — Wave 0: close directly-buildable backfills
 
 - Where: /Users/crayonlu/Code/wdf · main · scripts, internal/{wfcore,wfdurable,wfredact,wfsubagent,wfsessearch,wfcli,wfrun}, tests

@@ -15,7 +15,7 @@ schedule.cron|scheduler|0.0.0|abi=1|features=|requires=
 session.sqlite|session-store|0.0.0|abi=1|features=|requires=
 skills.md|skill-source|0.0.0|abi=1|features=fs_read|requires=tool.registry
 subagent.inproc|subagent-runtime|0.0.0|abi=1|features=|requires=
-team.taskboard|team-board|0.0.0|abi=1|features=|requires=
+team.taskboard|team-board|0.0.0|abi=1|features=|requires=session.sqlite,tool.registry
 tool.ask|tool|0.0.0|abi=1|features=|requires=tool.registry
 tool.fs|tool|0.0.0|abi=1|features=fs_read,fs_write|requires=tool.registry
 tool.output|tool|0.0.0|abi=1|features=fs_read|requires=tool.registry

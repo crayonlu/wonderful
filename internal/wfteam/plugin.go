@@ -1,17 +1,22 @@
 package wfteam
 
 import (
+	"context"
 	"os"
 
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfdurable"
 )
 
 // PluginID is the built-in team task board plugin id.
 const PluginID wfcore.PluginID = "team.taskboard"
 
-type plugin struct{ b *Board }
+type plugin struct {
+	b *Board
+	d *Durable
+}
 
 func init() {
 	wfcore.Register(wfcore.PluginRegistration{
@@ -23,7 +28,8 @@ func init() {
 func (p *plugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindTeamBoard,
-		ABI: wfcore.PluginABI,
+		Requires: []wfcore.PluginID{"session.sqlite", "tool.registry"},
+		ABI:      wfcore.PluginABI,
 	}
 }
 
@@ -52,8 +58,19 @@ func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 			opts.Members = cfg.Plugins.Options.Team.Taskboard.Members
 		}
 	}
-	p.b = New(opts)
+	if sess, ok := wfcore.Get[*wfdurable.Session](cx); ok {
+		d, err := LoadDurable(context.Background(), sess, wfdurable.RootConversationID, opts)
+		if err != nil {
+			return err
+		}
+		p.d, p.b = d, d.b
+	} else {
+		p.b = New(opts)
+	}
 	wfcore.Provide[*Board](cx, p.b)
+	if reg, ok := wfcore.Get[wfcore.ToolRegistrar](cx); ok {
+		return registerTools(reg, p.b, p.d)
+	}
 	return nil
 }
 
