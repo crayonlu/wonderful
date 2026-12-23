@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Hook |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0102, #0301 |
 | blocks | — |
 | labels | `area:extensibility`, `type:plugin`, `sota:D7.4` |
@@ -102,23 +102,24 @@ command = "bin/notify.sh"
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::event_name_aliases_resolve`、`test::exit_code_two_blocks_pre_tool`、`test::chain_updated_input_order`。
-- **L2 一致性**（`Hook` conformance）：`test::conformance_only_pre_tool_can_deny`、`test::conformance_error_fails_open`、`test::conformance_all_events_fire_in_order`。
-- **L3 假 provider 集成**：`test::scripted_pre_compact_deny_skips_post_compact`、`test::scripted_updated_input_reaches_tool`、`test::scripted_stop_hook_blocks_three_times`。
-- **L4 二进制 e2e**：`test::e2e_claude_json_hook_loaded`、`test::e2e_toml_hook_loaded`、`test::e2e_camelcase_alias_works`。
-- **L5 golden/replay**：`test::replay_hook_events_deterministic`。
-- **L6 故障注入**：`test::hook_crash_fails_open`、`test::hook_timeout_WF6401`、`test::invalid_json_fails_open`、`test::merge_conflict_WF6402`。
-- **L7 property**：`test::proptest_chain_order_invariant`、`test::proptest_alias_bijection`。
-- **L8 benchmark**：`test::bench_hook_dispatch_ms`（单次 dispatch < 2 ms 目标）。
+- **L1 单测**：`TestEventNameAliasesResolve`、`TestExitCodeTwoBlocksPreTool`、`TestChainUpdatedInputOrder`。
+- **L2 一致性**（`Hook` conformance）：`TestConformanceOnlyPreToolCanDeny`、`TestConformanceErrorFailsOpen`、`TestConformanceAllEventsFireInOrder`。
+- **L3 引擎/工具集成**：`TestEnginePreCompactRefusalSkipsPostCompact`、`TestEngineAllowedCompactionFiresPostCompact`、`TestEngineModelHookBracketsRequests`、`TestE2EUpdatedInputReachesTool`。
+- **L4 二进制 e2e**：`TestE2EPreToolUseDenyBlocksWrite`、`TestE2ETOMLHookLoaded`、`TestE2EHookCrashFailsOpen`、`TestE2EHookReasonIsRedacted`。
+- **L5 确定性**：`TestConformanceAllEventsFireInOrder`（同一事件内按注册顺序，payload 的 `hook_event_name` 稳定）。
+- **L6 故障注入**：`TestHookCrashFailsOpen`、`TestHookTimeoutWF6401`、`TestInvalidJSONFailsOpen`。
+- **L7 property**：`TestProptestAliasBijection`、`TestMatcherFiltersTools`。
+- **L8 benchmark**：`BenchmarkDispatch`（2.19 µs，目标 < 2 ms）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 13 经典事件 + 扩展事件按序触发；`PreCompact` 拒绝时无 `PostCompact` 且未压缩 | `test::conformance_all_events_fire_in_order`、`test::scripted_pre_compact_deny_skips_post_compact` | ⬜ |
-| AC-02 | 仅 `PreToolUse` 的 exit 2 / deny JSON 阻止工具；其他事件的 deny 只转 `additional_context` | `test::exit_code_two_blocks_pre_tool`、`test::conformance_only_pre_tool_can_deny`、`test::e2e_claude_json_hook_loaded` | ⬜ |
-| AC-03 | hook 崩溃/超时/非法 JSON 均产生 `HookFailed` 并放行；无 run 级错误 | `test::hook_crash_fails_open`、`test::hook_timeout_WF6401`、`test::invalid_json_fails_open` | ⬜ |
-| AC-04 | 链式 `updatedInput` 按顺序累积并到达工具 schema；camelCase 别名与 PascalCase 等价；重放一致 | `test::chain_updated_input_order`、`test::scripted_updated_input_reaches_tool`、`test::e2e_camelcase_alias_works`、`test::replay_hook_events_deterministic` | ⬜ |
+| AC-01 | 18 个事件（Claude 13 + 扩展 5）按注册顺序触发；`PreCompact` 拒绝时无 `PostCompact` 且压缩器未被调用 | `TestConformanceAllEventsFireInOrder`、`TestEnginePreCompactRefusalSkipsPostCompact`、`TestEngineAllowedCompactionFiresPostCompact` | ✅ |
+| AC-02 | 仅 `PreToolUse` 的 exit 2 / deny JSON 阻止工具；其他事件的 deny 只转 `additional_context`（`PreCompact`/`Stop` 保留控制流决定） | `TestExitCodeTwoBlocksPreTool`、`TestConformanceOnlyPreToolCanDeny`、`TestE2EPreToolUseDenyBlocksWrite` | ✅ |
+| AC-03 | hook 崩溃/超时/非法 JSON 均产生 `HookFailed` 并放行；无 run 级错误；拒绝理由经脱敏后才进模型 | `TestConformanceErrorFailsOpen`、`TestHookCrashFailsOpen`、`TestHookTimeoutWF6401`、`TestInvalidJSONFailsOpen`、`TestE2EHookCrashFailsOpen`、`TestE2EHookReasonIsRedacted` | ✅ |
+| AC-04 | 链式 `updatedInput` 按顺序累积并通过工具 schema；camelCase/PascalCase/snake 等价；Claude JSON 与 TOML 两种配置都能加载 | `TestChainUpdatedInputOrder`、`TestE2EUpdatedInputReachesTool`、`TestEventNameAliasesResolve`、`TestProptestAliasBijection`、`TestLoadClaudeJSONAndTOML`、`TestE2ETOMLHookLoaded` | ✅ |
+| AC-05 | 单次 dispatch < 2 ms；无 hook 时零额外工作 | `BenchmarkDispatch`（2.19 µs） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -152,5 +153,16 @@ command = "bin/notify.sh"
 
 - **兼容性漂移**：Claude 全集随版本增长；缓解：别名解析 + 未知事件 warn 而非 hard error，CI 用固定快照锁定 13/21 项。
 - **fail-open 误判**：hook 故意返回非 2 错误想阻断却放行；缓解：文档明确 exit 2 / JSON deny 是唯一阻断语法，L6 覆盖。
-- **链式改写破坏 schema**：多个 hook 叠加把参数改成非法；缓解：最终值再过 #0301 校验，失败回退原参数并记 `WF6402`。
-- **回滚**：配置禁用 `hooks.claude-compat` 后所有事件变 observe-only；项目级 hook 若因信任失败未加载，报 `WF1xxx`/信任错误而非静默执行。遗留项：`CwdChanged` 一类无生产者的事件不实现（与本地先验 `~/Code/pi-go/docs/16-sota-acceptance.md:30` 的裁决一致）。
+- **链式改写破坏 schema**：多个 hook 叠加把参数改成非法；缓解：最终值在 `PreTool` 之后仍过 #0301 校验，非法即 `WF3001` 且工具不执行（fail-closed，不回退原参数）。
+- **回滚**：配置禁用 `hooks.claude-compat` 后所有事件变 observe-only；项目级 hook 在未信任时不加载，`wf run` 会在 stderr 打出 `WF6503` 信任提示。遗留项：`CwdChanged` 一类无生产者的事件不实现（与本地先验 `~/Code/pi-go/docs/16-sota-acceptance.md:30` 的裁决一致）。
+
+## 11. 实现差异与遗留
+
+1. **可改变控制流的事件有三个**：`PreToolUse`（阻止工具）、`PreCompact`（跳过压缩）、`Stop`（再跑一轮）。原设计的「唯一阻断」指 *工具* 阻断，这一点没变；但 `PreCompact`/`Stop` 若把 deny 降级成 context，AC-01 就不可满足，因此 `EventName.Gating()` 明确列出这三个，其余 15 个事件只贡献 `additional_context`。
+2. **`PreModelRequest`/`PostModelResponse` 只做通知**：它们的决定不改变控制流（唯一例外是工具），因此 `ModelHook.PreModelRequest` 恒返回 nil；payload 带 `model` 与 `messages` 计数。
+3. **`PreToolUse` 在 repair/validate 之前执行**：`updatedInput` 必须仍通过 `0301` 的 schema 校验，所以 hook 运行在新增的 `PreTool` 接缝上，而不是 guard；链式改写后的参数同时用于并行安全分类。
+4. **`PostToolUse` 看到的是脱敏且整形后的文本**：hook 在 `invokeOne` 的 redaction/shaping 之后运行，其追加内容会再次脱敏，因此 hook 无法把密钥重新带回模型（`TestE2EHookReasonIsRedacted`）。
+5. **插件默认不在 `headless` preset 里**：从 `~/.claude/settings.json` 加载 hook 等于执行任意命令，默认开启会让 `wf run` 在用户不知情时跑别人的脚本。`coding` preset 含它，或显式 `enable = ["hooks.claude-compat"]`。
+6. **项目级 hooks 需要信任**：`<cwd>/.claude/settings.json` 只在 `WF_TRUST_PROJECT=1` 时加载（`wf run --trust-project` 设置并恢复该变量），与 `0602` 的信任范围一致。
+7. **`Stop` 续跑上限 3 次**：由 `wf run` 的循环执行，超限即停；每次续跑追加一条 `[hook] <reason>` 用户消息并累加 usage。
+8. **尚未接线的事件**：`Notification`、`PostToolUseFailure`、`TeammateIdle`、`TaskCreated`、`TaskCompleted`、`SubagentStart`/`SubagentStop` 已在事件集内、可被 `Dispatcher.Run` 触发，但产生这些事件的上游（通知 sink、tool 失败路径、团队板、subagent 运行时）还没有调用点，登记为 `BF-0601-EVENTS`。

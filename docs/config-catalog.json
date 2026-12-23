@@ -50,6 +50,11 @@
       "schema": "{}"
     },
     {
+      "id": "hooks.claude-compat",
+      "kind": "hook",
+      "schema": "{}"
+    },
+    {
       "id": "memory.markdown-fts",
       "kind": "memory-store",
       "features": [

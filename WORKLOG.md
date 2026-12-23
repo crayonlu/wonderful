@@ -17,6 +17,31 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — 0601 hooks.claude-compat done (D7 green)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: added the Claude-compatible hook dispatcher and wired it into the tool
+  pipeline, the engine and `wf run`.
+  - `internal/wfhooks`: 18 events with Pascal/snake/camel + grok aliases, Claude
+    `settings.json` and TOML configs, serial chains with chained `updatedInput`,
+    fail-open on spawn error / timeout / bad JSON, `HookFired`/`HookFailed`
+    events, `sh -c` runner with exit 0 / 2 / other semantics.
+  - Gating is limited to `PreToolUse` (tools), `PreCompact` (skip compaction) and
+    `Stop` (another turn, capped at 3); the other 15 events only contribute
+    context.
+  - Tool pipeline: new `PreTool` seam (before repair/validate, so rewritten args
+    are schema-checked) and `AddPostTool` (after redaction/shaping, additions
+    re-redacted).
+  - Engine: `TurnCtx.ModelHook` and `TurnCtx.CompactHook`.
+  - Plugin is opt-in (`coding` preset or `enable = [...]`), project
+    `.claude/settings.json` needs `--trust-project`.
+- Verified: full suite green; race on seven packages; `BenchmarkDispatch`
+  2.19 µs; binary e2e proves deny, rewrite, fail-open and redaction of the deny
+  reason; audit golden and config catalog regenerated.
+- Next: `0603` MCP client, then `0501`/`0502` for D6.
+
+---
+
 ## 2026-12-22 — Grok — 0602 core.policy done; merged config reaches plugins
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

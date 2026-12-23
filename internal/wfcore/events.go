@@ -116,11 +116,29 @@ type ConfigSource struct {
 	Risk  string
 }
 
+// HookFired reports one hook that returned a decision (0601). It carries no
+// command output.
+type HookFired struct {
+	Event    string
+	Hook     string
+	Decision string
+}
+
+// HookFailed reports a hook that failed open (spawn, timeout, bad JSON, or a
+// non-2 non-zero exit).
+type HookFailed struct {
+	Event  string
+	Hook   string
+	Reason string
+}
+
 func (FsRead) capabilityEvent()             {}
 func (ToolsPre) capabilityEvent()           {}
 func (TelemetrySpan) capabilityEvent()      {}
 func (CredentialResolved) capabilityEvent() {}
 func (ConfigSource) capabilityEvent()       {}
+func (HookFired) capabilityEvent()          {}
+func (HookFailed) capabilityEvent()         {}
 
 // --- envelopes and bus -------------------------------------------------------
 

@@ -84,6 +84,31 @@ type TurnCtx struct {
 	// OnRequest observes every provider request before it is sent; 0404 uses
 	// it to record the last canonical request for redelivery.
 	OnRequest func(*Request)
+	// Model, when set, runs PreModelRequest before each provider call and
+	// PostModelResponse after it (0601). A non-nil PreModelRequest error fails
+	// the turn; only tool hooks can silently rewrite.
+	ModelHook ModelHook
+	// CompactHook, when set, gates compaction: PreCompact may refuse, and
+	// PostCompact fires only when a compaction actually happened (0601).
+	CompactHook CompactHook
+}
+
+// ModelHook runs around each provider request (0601).
+type ModelHook interface {
+	PreModelRequest(ctx context.Context, req *Request) error
+	PostModelResponse(ctx context.Context, req *Request)
+}
+
+// CompactHook gates compaction (0601).
+type CompactHook interface {
+	PreCompact(ctx context.Context) (allow bool, reason string)
+	PostCompact(ctx context.Context)
+}
+
+// ToolHookSetter installs the pre/post tool hooks (0601).
+type ToolHookSetter interface {
+	SetPreTool(func(context.Context, ToolCall) (json.RawMessage, error))
+	AddPostTool(func(context.Context, ToolCall, *ToolResult) *ToolResult)
 }
 
 // TurnLog is the engine-facing durable transcript seam.

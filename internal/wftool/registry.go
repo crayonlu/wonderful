@@ -34,6 +34,8 @@ type Registry struct {
 	schemas map[string]*jsonschema.Schema
 	opts    Options
 	guards  []func(context.Context, wfcore.ToolCall, wfcore.Tool) error
+	preTool func(context.Context, wfcore.ToolCall) (json.RawMessage, error)
+	post    []func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult
 }
 
 // New returns an empty registry.
@@ -146,6 +148,33 @@ func (r *Registry) guardList() []func(context.Context, wfcore.ToolCall, wfcore.T
 	return append([]func(context.Context, wfcore.ToolCall, wfcore.Tool) error(nil), r.guards...)
 }
 
+// SetPreTool installs the pre-tool hook (0601). It runs once per call, before
+// argument repair and validation, so a rewritten input is still schema-checked.
+func (r *Registry) SetPreTool(fn func(context.Context, wfcore.ToolCall) (json.RawMessage, error)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.preTool = fn
+}
+
+// AddPostTool appends a post-tool hook (0601). Hooks run in order after
+// redaction and shaping; a nil result leaves the result unchanged.
+func (r *Registry) AddPostTool(fn func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult) {
+	if fn == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.post = append(r.post, fn)
+}
+
+func (r *Registry) hooks() (func(context.Context, wfcore.ToolCall) (json.RawMessage, error),
+	[]func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	post := append([]func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult(nil), r.post...)
+	return r.preTool, post
+}
+
 // SetShaper installs the post-execution output shaper (called during plugin Init).
 func (r *Registry) SetShaper(fn func(context.Context, *wfcore.ToolResult) *wfcore.ToolResult) {
 	r.mu.Lock()
@@ -163,6 +192,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 	// Validate/resolve first; a bad call still gets a structured result.
 	valid := make([]bool, len(calls))
 	args := make([]json.RawMessage, len(calls))
+	preTool, _ := r.hooks()
 	for i, call := range calls {
 		if ctx.Err() != nil {
 			results[i] = r.errResult(call, wfcore.WF3005, "canceled before execution")
@@ -190,6 +220,16 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			}
 		}
 		callArgs := call.Args
+		if preTool != nil {
+			rewritten, herr := preTool(ctx, call)
+			if herr != nil {
+				results[i] = r.errResult(call, wfcore.CodeOf(herr), herr.Error())
+				continue
+			}
+			if len(rewritten) > 0 {
+				callArgs = rewritten
+			}
+		}
 		if r.opts.Repair != nil {
 			repaired, err := r.opts.Repair(call.Name, callArgs)
 			if err != nil {
@@ -214,7 +254,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			continue
 		}
 		tool, _, _ := r.lookup(calls[i].Name)
-		if tool.ParallelSafety(calls[i].Args) == wfcore.ParallelUnsafe || tool.RequiresUserInteraction() {
+		if tool.ParallelSafety(args[i]) == wfcore.ParallelUnsafe || tool.RequiresUserInteraction() {
 			results[i] = r.invokeOne(ctx, calls[i], tool, args[i])
 			i++
 			continue
@@ -222,7 +262,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 		j := i
 		for j < len(calls) && valid[j] {
 			t, _, _ := r.lookup(calls[j].Name)
-			if t.ParallelSafety(calls[j].Args) != wfcore.ParallelSafe || t.RequiresUserInteraction() {
+			if t.ParallelSafety(args[j]) != wfcore.ParallelSafe || t.RequiresUserInteraction() {
 				break
 			}
 			j++
@@ -260,6 +300,9 @@ func validate(s *jsonschema.Schema, args json.RawMessage) error {
 
 func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfcore.Tool, args json.RawMessage) (res wfcore.ToolResult) {
 	start := time.Now()
+	// Post hooks see the effective arguments (after any PreTool rewrite).
+	call.Args = args
+	_, postHooks := r.hooks()
 	defer func() {
 		if p := recover(); p != nil {
 			res = r.errResult(call, wfcore.WF3004, fmt.Sprintf("tool panic: %v", p))
@@ -286,6 +329,14 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 		shaped := r.opts.Shape(ctx, &res)
 		if shaped != nil {
 			res = *shaped
+		}
+	}
+	// Post hooks run on the model-visible text and their additions are redacted
+	// again, so a hook cannot reintroduce a secret.
+	for _, fn := range postHooks {
+		if out := fn(ctx, call, &res); out != nil {
+			res = *out
+			res.Content = r.redactText(res.Content)
 		}
 	}
 	return res

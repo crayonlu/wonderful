@@ -202,6 +202,13 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 	if cx.Compactor == nil {
 		return msgs, nil
 	}
+	// A PreCompact hook may refuse: the context is then sent as-is and no
+	// PostCompact fires (0601 invariant 2).
+	if cx.CompactHook != nil {
+		if allow, _ := cx.CompactHook.PreCompact(ctx); !allow {
+			return msgs, nil
+		}
+	}
 	out, err := cx.Compactor.Compact(ctx, msgs)
 	if err != nil {
 		// Only "cannot fit the window" is fatal; a missing cut point or a
@@ -213,6 +220,9 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 	}
 	if out == nil {
 		return msgs, nil
+	}
+	if cx.CompactHook != nil {
+		cx.CompactHook.PostCompact(ctx)
 	}
 	if out.Event != nil && cx.Log != nil {
 		if err := cx.Log.RecordCompaction(gen, *out.Event); err != nil {
@@ -282,6 +292,11 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: cx.Retries,
 		ReasoningEffort: cx.Effort,
 	}
+	if cx.ModelHook != nil {
+		if err := cx.ModelHook.PreModelRequest(ctx, req); err != nil {
+			return message.ItemAssistant{}, nil, wfcore.Usage{}, err
+		}
+	}
 	if cx.OnRequest != nil {
 		cx.OnRequest(req)
 	}
@@ -338,6 +353,9 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		cx.Live.AssistantCommitted(gen, text)
 	}
 	e.observeUsage(ctx, cx, usage)
+	if cx.ModelHook != nil {
+		cx.ModelHook.PostModelResponse(ctx, req)
+	}
 	return asst, calls, usage, nil
 }
 

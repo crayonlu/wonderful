@@ -91,6 +91,11 @@ const (
 	WF6502 WFCode = "WF6502" // policy: managed layer failed validation
 	WF6503 WFCode = "WF6503" // policy: project resources requested without trust
 
+	WF6400 WFCode = "WF6400" // hooks: invalid event name or hook config
+	WF6401 WFCode = "WF6401" // hooks: hook timed out (fail-open)
+	WF6402 WFCode = "WF6402" // hooks: chained input cannot be merged (fail-open)
+	WF6403 WFCode = "WF6403" // hooks: PreToolUse denied the call
+
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed

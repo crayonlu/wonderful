@@ -58,6 +58,13 @@ func sandboxEnv(t *testing.T, cfgPath string) {
 	t.Setenv("WF_ASK_HEADLESS_POLICY", "no_response")
 	// Isolate prompt discovery from the repository's own instruction files.
 	t.Setenv("WF_WORKSPACE", t.TempDir())
+	// A sandboxed HOME keeps ~/.claude/settings.json and ~/.wf out of tests.
+	home := filepath.Join(dir, "home")
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("WF_HOOKS_CONFIG", "")
 	wfprovider.ResetModelsForTest()
 	t.Cleanup(wfprovider.ResetModelsForTest)
 }

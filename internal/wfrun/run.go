@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfask"
@@ -70,6 +71,11 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 	defer running.Shutdown()
 	installPolicyGuard(running, pol)
+	hooksEngine := newHooksEngine(running, req.SessionID)
+	if hooksEngine != nil {
+		hooksEngine.SessionStart(ctx)
+		defer hooksEngine.SessionEnd(ctx)
+	}
 
 	if running.Ctx(wfprovider.PluginID) == nil {
 		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF1005, Op: "plugin_unavailable",
@@ -144,6 +150,15 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
+	if hooksEngine != nil {
+		// UserPromptSubmit may advise; only PreToolUse can block (0601).
+		if o := hooksEngine.UserPromptSubmit(ctx, req.Prompt); len(o.AdditionalContext) > 0 {
+			_, _ = sess.AppendUserMessage(ctx, conv, message.ItemUser{
+				ID:      "hook-context",
+				Content: []message.Content{{Type: "text", Text: strings.Join(o.AdditionalContext, "\n")}},
+			})
+		}
+	}
 	if err := checkpoint(ctx, running, uint64(userEntry)); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
@@ -160,7 +175,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 			}
 		}
 	}
-	out, err := engine.RunTurn(ctx, &wfcore.TurnCtx{
+	turnCtx := &wfcore.TurnCtx{
 		SessionID: req.SessionID,
 		Chain:     "run",
 		System:    []byte(system),
@@ -177,7 +192,10 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 				_ = wfcontinue.SaveSnapshot(ctx, sess, conv, snap)
 			}
 		},
-	})
+		ModelHook:   hooksModel(hooksEngine),
+		CompactHook: hooksCompact(hooksEngine),
+	}
+	out, err := runWithStopHooks(ctx, engine, sess, conv, turnCtx, hooksEngine)
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}

@@ -28,7 +28,6 @@ Rules:
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |
 | BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
 | BF-0505-LOCK | `wf credentials` 两进程同时 `add` 可能丢一次更新（rename 原子，但无 advisory lock） | implementation | 无 | 出现并发写凭据的真实场景 | flock/租约 + 并发 add 测试 |
-| BF-D7.4 | Claude-compatible hooks | implementation | 0601 | 0102/0301 done | hook parity tests |
 | BF-D8.3 | MCP client | implementation | 0603 | 0301 done | MCP stdio/http tests |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
 | BF-D8.5 | host Claude/Codex/Grok as subagents（`subagent.inproc` 已交付；真实 ACP/SDK 启动器未接） | implementation | 0702 + 0401 increment | 0702 done | heterogeneous e2e |
@@ -36,7 +35,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
-| BF-0504-HOOKS | hook 载荷/错误串脱敏（0601 未实现；接入时复用同一 redactor） | implementation | 0601 hooks | 0601 落地 | hook 错误与载荷不含明文 |
+| BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
 | BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
@@ -48,6 +47,8 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D7.4 | 2026-12-23 | `0601 hooks.claude-compat`: 18 事件 + 三种拼写别名，fail-open，链式 `updatedInput`，仅 `PreToolUse` 阻止工具（`PreCompact`/`Stop` 保留控制流），Claude JSON + TOML 配置。20 个测试覆盖 dispatcher/引擎/真二进制；`BenchmarkDispatch` 2.19 µs。 |
+| BF-0504-HOOKS | 2026-12-23 | hook 拒绝理由经 `errResult` 的 `redactText` 出口，模型侧只见占位符：`TestE2EHookReasonIsRedacted`。 |
 | BF-D7.3 | 2026-12-22 | `0602 core.policy`: managed `[requirements]` lock + forced values, strict WF6501 for any lower-layer write, project trust gate (read-only + WF6503), remote risk seam. 20 tests: `tests/wfpolicy` (incl. 200-case property), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`; `BenchmarkMerge` 60.7 µs. |
 | BF-0002-PLUGINCFG | 2026-12-22 | `wfrun.applyPolicy` writes the merged four-layer table to a 0600 temp file and points `WF_CONFIG` at it for the graph, so every plugin reads user/project/managed options. `TestE2EMdmForcedValueWins` proves a model that exists only in the managed layer is used. |
 | BF-D6.4 | 2026-12-21 | `0505 credentials.file`: 0600 恒等（读/写/启动三处断言）、sync/rename 失败回滚保持旧字节、`credential:` 值注册进 `redact.default` 后 spill 只含占位符、vault 只存 origin、`wf credentials` 仅从 stdin 收值。测试：`TestAtomicWriteRollbackKeeps0600`、`TestResolveRepairsLooseMode`、`TestStrictModeFailsClosedAtStartup`、`TestConfigContainsOnlyRefs`、`TestProptestNoSecretInSerializedConfig`、`TestTelemetryRecordsRefAndPresenceOnly`、`TestCredentialSecretRedactedBeforeSpill`、`TestVaultHoldsOriginNotSecret`、`TestE2ESecretNotInLogsOrSpillOrSession`、`TestCredentialsCLIAddListRemove`；`BenchmarkResolve` 1.29 µs/op。 |

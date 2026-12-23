@@ -31,11 +31,23 @@ func applyPolicy(trust bool) (*wfpolicy.Policy, func(), error) {
 		cleanup()
 		return nil, func() {}, err
 	}
+	// Project-scoped resources (hooks, skills) key off the same trust decision.
+	prevTrust, hadTrust := os.LookupEnv("WF_TRUST_PROJECT")
+	if pol.WritesAllowed() {
+		_ = os.Setenv("WF_TRUST_PROJECT", "1")
+	} else {
+		_ = os.Unsetenv("WF_TRUST_PROJECT")
+	}
 	restore := func() {
 		if had {
 			_ = os.Setenv("WF_CONFIG", prev)
 		} else {
 			_ = os.Unsetenv("WF_CONFIG")
+		}
+		if hadTrust {
+			_ = os.Setenv("WF_TRUST_PROJECT", prevTrust)
+		} else {
+			_ = os.Unsetenv("WF_TRUST_PROJECT")
 		}
 		cleanup()
 	}

@@ -1,0 +1,120 @@
+package wfhooks
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+)
+
+// PluginID is the built-in Claude-compatible hooks plugin.
+const PluginID wfcore.PluginID = "hooks.claude-compat"
+
+type hooksPlugin struct {
+	dispatcher *Dispatcher
+}
+
+func init() {
+	wfcore.Register(wfcore.PluginRegistration{
+		Meta: func() wfcore.PluginMeta { return (&hooksPlugin{}).Meta() },
+		New:  func() wfcore.Plugin { return &hooksPlugin{} },
+	})
+}
+
+func (p *hooksPlugin) Meta() wfcore.PluginMeta {
+	return wfcore.PluginMeta{
+		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindHook,
+		Requires: []wfcore.PluginID{"tool.registry"},
+		ABI:      wfcore.PluginABI,
+	}
+}
+
+// ConfigSources lists the files hooks are read from, in order. WF_HOOKS_CONFIG
+// (a path list) wins so tests and CI stay hermetic.
+func ConfigSources() []string {
+	if v := os.Getenv("WF_HOOKS_CONFIG"); v != "" {
+		return filepath.SplitList(v)
+	}
+	var out []string
+	if p := os.Getenv("WF_CONFIG"); p != "" {
+		out = append(out, p)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		out = append(out, filepath.Join(home, ".claude", "settings.json"))
+	}
+	// Project hooks are a project resource: they load only after trust (0602).
+	if trustProject() {
+		if cwd, err := os.Getwd(); err == nil {
+			out = append(out, filepath.Join(cwd, ".claude", "settings.json"))
+		}
+	}
+	return out
+}
+
+func trustProject() bool {
+	v := os.Getenv("WF_TRUST_PROJECT")
+	return v == "1" || v == "true"
+}
+
+func (p *hooksPlugin) Init(cx *wfcore.PluginCtx) error {
+	hooks, err := LoadSources(ConfigSources()...)
+	if err != nil {
+		return err
+	}
+	p.dispatcher = New(hooks)
+	if bus, ok := wfcore.Get[*wfcore.EventBus](cx); ok {
+		p.dispatcher.Observer = func(ev wfcore.CapabilityEvent) { bus.PublishCapability(ev) }
+	}
+	if reg, ok := wfcore.Get[wfcore.ToolRegistrar](cx); ok {
+		if setter, ok := reg.(wfcore.ToolHookSetter); ok {
+			setter.SetPreTool(p.preTool)
+			setter.AddPostTool(p.postTool)
+		}
+	}
+	wfcore.Provide[*Dispatcher](cx, p.dispatcher)
+	return nil
+}
+
+func (p *hooksPlugin) Shutdown() {}
+
+func (p *hooksPlugin) preTool(ctx context.Context, call wfcore.ToolCall) (json.RawMessage, error) {
+	out := p.dispatcher.Run(ctx, &Event{
+		Name: PreToolUse, ToolName: call.Name, ToolInput: call.Args,
+		SessionID: os.Getenv("WF_SESSION_ID"), Cwd: cwd(),
+	})
+	if out.Decision == Deny {
+		return nil, &wfcore.WFError{Code: wfcore.WF6403, Op: "hook_denied",
+			Msg: "PreToolUse denied " + call.Name, Hint: out.Reason}
+	}
+	if len(out.UpdatedInput) > 0 {
+		return out.UpdatedInput, nil
+	}
+	return nil, nil
+}
+
+func (p *hooksPlugin) postTool(ctx context.Context, call wfcore.ToolCall, res *wfcore.ToolResult) *wfcore.ToolResult {
+	if res == nil {
+		return nil
+	}
+	out := p.dispatcher.Run(ctx, &Event{
+		Name: PostToolUse, ToolName: call.Name, ToolInput: call.Args,
+		ToolOutput: res.Content, SessionID: os.Getenv("WF_SESSION_ID"), Cwd: cwd(),
+	})
+	if len(out.AdditionalContext) == 0 {
+		return nil
+	}
+	for _, extra := range out.AdditionalContext {
+		res.Content += "\n\n[hook] " + extra
+	}
+	return res
+}
+
+func cwd() string {
+	if ws := os.Getenv("WF_WORKSPACE"); ws != "" {
+		return ws
+	}
+	d, _ := os.Getwd()
+	return d
+}
