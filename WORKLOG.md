@@ -17,6 +17,28 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — 0603 mcp.client done (D8.3 green)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: added the MCP client with two transports and injected its tools.
+  - `internal/wfmcp`: NDJSON stdio (bounded frames → `WF6603`) and Streamable
+    HTTP (JSON or SSE `data:` bodies, `Mcp-Session-Id`, one 401 token refresh);
+    `initialize` handshake before any RPC, exponential reconnect 1s→30s with a
+    5-attempt budget (`WF6604`), per-server semaphore, `mcp__<server>__<tool>`
+    names capped at 64 chars with a sha256 suffix, reversible `mcp_...` pin ids,
+    `WF6602` for servers that differ only by `-`/`_`.
+  - Results go through the existing registry choke point, so redaction then
+    24 KB shaping/spill apply to MCP output like any other tool.
+  - `mcp.client` is opt-in (not in the headless preset): it spawns processes and
+    touches the network. A server that fails to join is reported via
+    `McpServerFailed` and skipped rather than failing the run.
+- Verified: full suite green; `tests/wfmcp` 14 tests including a real stdio
+  server process and an httptest HTTP server; `BenchmarkToolInjection` 68.6 µs
+  for 100 tools; audit golden and config catalog regenerated.
+- Next: `0501` approvals / `0502` sandbox (D6), or `0702` ACP (D8.4).
+
+---
+
 ## 2026-12-23 — Grok — 0601 hooks.claude-compat done (D7 green)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

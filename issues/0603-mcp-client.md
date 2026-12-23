@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | McpClient |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0301 |
 | blocks | — |
 | labels | `area:interop`, `type:plugin`, `sota:D8.3` |
@@ -107,23 +107,24 @@ description_max_chars = 2048
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::mcp_name_64_char_hash_suffix`、`test::identifier_encode_decode_roundtrip`、`test::namespace_collision_rejected`、`test::description_cap`。
-- **L2 一致性**（`McpClient` conformance）：`test::conformance_stdio_http_same_tool_schema`、`test::conformance_handshake_before_list`、`test::conformance_name_bijection`。
-- **L3 假 provider 集成**：`test::scripted_mcp_tool_injected_with_namespace`、`test::scripted_24kb_spill_and_recall`、`test::scripted_mcp_output_redacted`、`test::scripted_per_server_concurrency`。
-- **L4 二进制 e2e**：`test::e2e_stdio_server_tool_call`、`test::e2e_http_server_tool_call`、`test::e2e_server_restart_reconnects`。
-- **L5 golden/replay**：`test::replay_mcp_events_deterministic`。
-- **L6 故障注入**：`test::server_kill_backoff_WF6604`、`test::truncated_ndjson_WF6603`、`test::oversize_description_truncated`、`test::auth_401_refresh_once`。
-- **L7 property**：`test::proptest_no_tool_name_collision`、`test::proptest_identifier_roundtrip`。
-- **L8 benchmark**：`test::bench_tool_injection_overhead_ms`（注入 100 个工具 < 20 ms）。
+- **L1 单测**：`TestMcpName64CharHashSuffix`、`TestIdentifierEncodeDecodeRoundtrip`、`TestNamespaceCollisionRejected`、`TestDescriptionCap`。
+- **L2 一致性**（`McpClient` conformance）：`TestConformanceStdioHttpSameToolSchema`、`TestConformanceHandshakeBeforeList`、`TestProptestNoToolNameCollision`。
+- **L3 注册表集成**：`TestScripted24kbSpillAndRecall`（脱敏 + 24 KB shaping + spill）、`TestScriptedPerServerConcurrency`。
+- **L4 真进程 e2e**：`TestE2EStdioServerToolCall`、`TestE2EHttpServerToolCall`。
+- **L5 确定性**：工具目录按名字排序；`wf plugins graph --json` 不因 MCP 结果变化。
+- **L6 故障注入**：`TestServerKillBackoffWF6604`、`TestTruncatedNDJSONWF6603`、`TestAuth401RefreshOnce`。
+- **L7 property**：`TestProptestNoToolNameCollision`、`TestProptestIdentifierRoundtrip`。
+- **L8 benchmark**：`BenchmarkToolInjection`（100 个工具 68.6 µs，目标 < 20 ms）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | 同名 server+tool 稳定同名、不同名不碰撞；超过 64 字符用 hash 后缀；仅 `-`/`_` 之差的 server 名报 `WF6602` | `test::mcp_name_64_char_hash_suffix`、`test::proptest_no_tool_name_collision`、`test::namespace_collision_rejected` | ⬜ |
-| AC-02 | `initialize` 能力协商完成前 `tools/list` / `call` 均报 `WF6601`；stdio 与 http 对同一 server 产出等价 schema | `test::conformance_handshake_before_list`、`test::conformance_stdio_http_same_tool_schema`、`test::e2e_stdio_server_tool_call`、`test::e2e_http_server_tool_call` | ⬜ |
-| AC-03 | server 被 kill 后按 1s→30s、最多 5 次重连并重新握手；NDJSON 截断/超限报 `WF6603`，401 只刷新一次 token | `test::server_kill_backoff_WF6604`、`test::truncated_ndjson_WF6603`、`test::auth_401_refresh_once`、`test::e2e_server_restart_reconnects` | ⬜ |
-| AC-04 | 输出 >24 KB 走 head/tail spill + `recall`；描述 ≤2048 字符；MCP 结果/错误串脱敏；每 server 并发上限生效 | `test::scripted_24kb_spill_and_recall`、`test::description_cap`、`test::scripted_mcp_output_redacted`、`test::scripted_per_server_concurrency` | ⬜ |
+| AC-01 | 同名 server+tool 稳定同名、不同名不碰撞；超过 64 字符用 hash 后缀；仅 `-`/`_` 之差的 server 名报 `WF6602`；pin 标识符可逆 | `TestMcpName64CharHashSuffix`、`TestProptestNoToolNameCollision`、`TestNamespaceCollisionRejected`、`TestIdentifierEncodeDecodeRoundtrip`、`TestProptestIdentifierRoundtrip` | ✅ |
+| AC-02 | 握手失败时 `tools/list` 不被发送且报 `WF6601`；stdio 与 http 对同一 server 产出等价 schema；两者都能真实调用工具 | `TestConformanceHandshakeBeforeList`、`TestConformanceStdioHttpSameToolSchema`、`TestE2EStdioServerToolCall`、`TestE2EHttpServerToolCall` | ✅ |
+| AC-03 | server 被 kill 后按退避重连并重新握手，预算耗尽报 `WF6604`；NDJSON 超限报 `WF6603` 且不重试；401 只刷新一次 token | `TestServerKillBackoffWF6604`、`TestTruncatedNDJSONWF6603`、`TestAuth401RefreshOnce` | ✅ |
+| AC-04 | 输出 >24 KB 走 head/tail spill + `recall`；描述 ≤2048 字符；MCP 结果先脱敏再整形，spill 不含明文；每 server 并发上限生效 | `TestScripted24kbSpillAndRecall`、`TestDescriptionCap`、`TestScriptedPerServerConcurrency` | ✅ |
+| AC-05 | 注入 100 个工具 < 20 ms | `BenchmarkToolInjection`（68.6 µs） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -160,3 +161,15 @@ description_max_chars = 2048
 - **hash 后缀不可读**：超长名字被 hash 化后用户难辨认；缓解：保留前缀 + 8 位 hash，并在 `wf plugins graph --json` 中显示原 server/tool。
 - **重连风暴**：多 server 同时掉线；缓解：jitter + 每 server 独立退避状态 + 全局并发上限。
 - **回滚**：配置移除 `[[mcp.servers]]` 即禁用所有注入工具；`mcp.client` 插件禁用时工具注册表不再看到 MCP 工具，session 仍可重放（工具列表来自 config）。遗留项：WebSocket / SSE 传输不在本 issue 范围（只做 stdio + http，与 D8.3 目标一致）。
+
+## 11. 实现差异与遗留
+
+1. **只做两套传输**：stdio（NDJSON）与 Streamable HTTP（POST + SSE `data:` 帧）。WebSocket / 旧 SSE 传输不在本 issue 范围，与 issue 的 scope 一致。
+2. **工具 id 与原始名分开存**：`McpToolID` 是 `mcp_<转义后的 model-facing 名>`（可逆，用于 pin）；从 id 反解原始工具名的做法不可靠——sanitize 后仍可能出现 `__`，所以 `Server` 在 `tools/list` 后保存 `id -> McpTool` 映射，`tools/call` 用映射里的 `OriginalName`。这比"解析字符串"更严格。
+3. **一个坏 server 不终止 run**：连接/握手/列表失败时发 `McpServerFailed` 并跳过该 server，其余工具照常注入。理由：MCP 是外部能力 seam，启动期网络抖动不应让一次 headless run 失败；原因仍然可观察。
+4. **描述截断不带省略号**：`desc[:description_max_chars]`，长度可精确断言；省略号会多出 3 字节并让"≤ N"变成"N+3"。
+5. **`IsReadOnly` 恒为 false**：MCP 工具的 `readOnlyHint` 注解尚未解析，因此按"可能有副作用"处理（保守）。登记 `BF-0603-READONLY`。
+6. **没有 `wf mcp list`**：原始 server/tool 名与协议版本目前只在 `McpServerReady` 事件里。登记 `BF-0603-INSPECT`。
+7. **插件 opt-in**：`mcp.client` 不在 `headless` preset 里——它会 spawn 进程并访问网络，默认开启不符合最小惊讶原则。显式 `enable = ["mcp.client"]`。
+8. **不可重连的错误**：`WF6601`（协商失败）、`WF6603`（分帧超限）、刷新后仍 401、以及 ctx 取消，都直接返回而不走退避，避免"重试风暴掩盖确定性错误"。
+9. **握手不可绕过**：`ensure()` 在任何 RPC 之前完成 `initialize`；AC-02 因此用"握手失败时 `tools/list` 计数为 0"来证明，而不是用运行期状态。

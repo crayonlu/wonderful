@@ -32,7 +32,7 @@ replayable session and a stable stream-json contract.
 
 ## M5 — Safety, recovery & interop
 - `0501` approvals · `0502` sandbox · `0503` rewind/checkpoint **DONE 2026-12-21** · `0504` secret redaction **DONE 2026-12-21** · `0505` credentials **DONE 2026-12-21**
-- `0601` hooks **DONE 2026-12-23** · `0602` config layering/managed policy **DONE 2026-12-22** · `0603` MCP client · `0702` ACP + JSON-RPC SDK
+- `0601` hooks **DONE 2026-12-23** · `0602` config layering/managed policy **DONE 2026-12-22** · `0603` MCP client **DONE 2026-12-23** · `0702` ACP + JSON-RPC SDK
 
 ## M6 — Quality and the SOTA proof
 - `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint

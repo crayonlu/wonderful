@@ -96,6 +96,12 @@ const (
 	WF6402 WFCode = "WF6402" // hooks: chained input cannot be merged (fail-open)
 	WF6403 WFCode = "WF6403" // hooks: PreToolUse denied the call
 
+	WF6600 WFCode = "WF6600" // mcp: invalid server configuration
+	WF6601 WFCode = "WF6601" // mcp: handshake or capability negotiation failed
+	WF6602 WFCode = "WF6602" // mcp: tool-name namespace collision
+	WF6603 WFCode = "WF6603" // mcp: NDJSON frame exceeded the byte limit
+	WF6604 WFCode = "WF6604" // mcp: reconnect budget exhausted
+
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed

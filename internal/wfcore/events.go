@@ -140,6 +140,22 @@ func (ConfigSource) capabilityEvent()       {}
 func (HookFired) capabilityEvent()          {}
 func (HookFailed) capabilityEvent()         {}
 
+// McpServerReady reports a server that connected and injected its tools.
+type McpServerReady struct {
+	Server   string
+	Protocol string
+	Tools    int
+}
+
+// McpServerFailed reports a server that could not be joined into the pool.
+type McpServerFailed struct {
+	Server string
+	Reason string
+}
+
+func (McpServerReady) capabilityEvent()  {}
+func (McpServerFailed) capabilityEvent() {}
+
 // --- envelopes and bus -------------------------------------------------------
 
 // Envelope is one bus message.

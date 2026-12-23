@@ -13,6 +13,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfengine"
 	_ "github.com/crayonlu/wonderful/internal/wffs"
 	_ "github.com/crayonlu/wonderful/internal/wfhooks"
+	_ "github.com/crayonlu/wonderful/internal/wfmcp"
 	_ "github.com/crayonlu/wonderful/internal/wfmemory"
 	_ "github.com/crayonlu/wonderful/internal/wfoutput"
 	_ "github.com/crayonlu/wonderful/internal/wfplan"

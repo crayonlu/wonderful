@@ -55,6 +55,14 @@
       "schema": "{}"
     },
     {
+      "id": "mcp.client",
+      "kind": "mcp-client",
+      "features": [
+        "net_egress"
+      ],
+      "schema": "{}"
+    },
+    {
       "id": "memory.markdown-fts",
       "kind": "memory-store",
       "features": [
