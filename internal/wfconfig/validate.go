@@ -8,7 +8,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
-var topLevelKeys = map[string]bool{"plugins": true, "policy": true, "redact": true, "requirements": true, "hooks": true, "mcp": true}
+var topLevelKeys = map[string]bool{"plugins": true, "policy": true, "redact": true, "requirements": true, "hooks": true, "mcp": true, "approval": true}
 
 var pluginKeys = map[string]bool{"preset": true, "enable": true, "disable": true, "options": true}
 
@@ -19,7 +19,7 @@ func Validate(cfg *Config) error {
 	}
 	for _, k := range sortedKeys(cfg.Table) {
 		if !topLevelKeys[k] {
-			return cfgErr("WF1008", k, "one of plugins, policy, redact, requirements, hooks, mcp", suggest(k, keys(topLevelKeys)), "")
+			return cfgErr("WF1008", k, "one of plugins, policy, redact, requirements, hooks, mcp, approval", suggest(k, keys(topLevelKeys)), "")
 		}
 	}
 	plugins, _ := cfg.Table["plugins"].(map[string]any)

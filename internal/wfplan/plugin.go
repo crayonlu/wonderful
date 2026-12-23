@@ -63,8 +63,9 @@ func (p *planPlugin) Init(cx *wfcore.PluginCtx) error {
 			return err
 		}
 	}
-	if setter, ok := wfcore.Get[wfcore.ToolGuardSetter](cx); ok {
-		setter.SetWriteGuard(p.tools.Gate.CheckTool)
+	// Add, never replace: the approval policy and the plan gate both apply.
+	if adder, ok := wfcore.Get[wfcore.ToolGuardAdder](cx); ok {
+		adder.AddWriteGuard(p.tools.Gate.CheckTool)
 	}
 	wfcore.Provide[*Gate](cx, p.tools.Gate)
 	wfcore.Provide[*TodoService](cx, p.tools.Todo)

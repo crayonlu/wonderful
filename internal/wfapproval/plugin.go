@@ -1,0 +1,138 @@
+package wfapproval
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/mattn/go-isatty"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
+)
+
+// PluginID is the built-in approval policy plugin.
+const PluginID wfcore.PluginID = "approval.policy"
+
+type approvalPlugin struct {
+	policy Policy
+	guard  func(context.Context, wfcore.ToolCall, wfcore.Tool) error
+	queue  chan uint64
+	stdin  *os.File
+	stderr *os.File
+}
+
+func init() {
+	wfcore.Register(wfcore.PluginRegistration{
+		Meta: func() wfcore.PluginMeta { return (&approvalPlugin{}).Meta() },
+		New:  func() wfcore.Plugin { return &approvalPlugin{} },
+	})
+}
+
+func (p *approvalPlugin) Meta() wfcore.PluginMeta {
+	return wfcore.PluginMeta{
+		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindApprovalPolicy,
+		Requires: []wfcore.PluginID{"tool.registry"}, ABI: wfcore.PluginABI,
+	}
+}
+
+func (p *approvalPlugin) Init(cx *wfcore.PluginCtx) error {
+	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	if err != nil {
+		return err
+	}
+	var policy Policy
+	if cfg.Mode == "yolo" {
+		policy = Yolo{}
+	} else {
+		ask := &Ask{Allow: &cfg.Allow, HeadlessDefault: cfg.HeadlessDefault}
+		if hasTTY() {
+			ask.HasTTY = true
+			ask.Broker = NewBroker()
+			p.queue = make(chan uint64, 8)
+			p.startStdinAnswerer(ask)
+		}
+		policy = ask
+	}
+	p.policy = policy
+	p.guard = Guard(policy, p.sinkFor(cx))
+	if adder, ok := wfcore.Get[wfcore.ToolGuardAdder](cx); ok {
+		adder.AddWriteGuard(p.guard)
+	}
+	wfcore.Provide[wfcore.ApprovalPolicy](cx, p)
+	wfcore.Provide[Policy](cx, policy)
+	if ask, ok := policy.(*Ask); ok && ask.Broker != nil {
+		wfcore.Provide[*Broker](cx, ask.Broker)
+	}
+	return nil
+}
+
+func (p *approvalPlugin) Shutdown() {}
+
+func (p *approvalPlugin) Decide(action *wfcore.Action) wfcore.Decision {
+	return p.policy.Decide(action)
+}
+
+func (p *approvalPlugin) OnAnswer(ctx context.Context, ticket uint64, answer wfcore.Answer) error {
+	return p.policy.OnAnswer(ctx, ticket, answer)
+}
+
+// sinkFor publishes capability events and feeds the stdin answerer.
+func (p *approvalPlugin) sinkFor(cx *wfcore.PluginCtx) func(wfcore.CapabilityEvent) {
+	bus, _ := wfcore.Get[*wfcore.EventBus](cx)
+	return func(ev wfcore.CapabilityEvent) {
+		if bus != nil {
+			bus.PublishCapability(ev)
+		}
+		if p.queue == nil {
+			return
+		}
+		if req, ok := ev.(wfcore.ApprovalRequested); ok {
+			select {
+			case p.queue <- req.Ticket:
+			default:
+				// A full queue means nobody is reading prompts; the guard will
+				// time out on the ticket rather than hang forever.
+			}
+		}
+	}
+}
+
+func (p *approvalPlugin) startStdinAnswerer(ask *Ask) {
+	in := p.stdin
+	if in == nil {
+		in = os.Stdin
+	}
+	out := p.stderr
+	if out == nil {
+		out = os.Stderr
+	}
+	queue := p.queue
+	go func() {
+		sc := bufio.NewScanner(in)
+		for ticket := range queue {
+			fmt.Fprint(out, "wf: approve? [y/n] ")
+			answer := wfcore.AnswerNo
+			if sc.Scan() {
+				switch strings.ToLower(strings.TrimSpace(sc.Text())) {
+				case "y", "yes":
+					answer = wfcore.AnswerYes
+				}
+			}
+			_ = ask.OnAnswer(context.Background(), ticket, answer)
+		}
+	}()
+}
+
+// hasTTY reports whether an interactive approver can exist. WF_APPROVAL_TTY
+// forces the answer for tests and for a frontend that owns the terminal.
+func hasTTY() bool {
+	switch os.Getenv("WF_APPROVAL_TTY") {
+	case "1", "true":
+		return true
+	case "0", "false":
+		return false
+	}
+	return isatty.IsTerminal(os.Stdin.Fd())
+}

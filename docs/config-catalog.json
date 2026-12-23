@@ -1,6 +1,11 @@
 {
   "plugins": [
     {
+      "id": "approval.policy",
+      "kind": "approval-policy",
+      "schema": "{}"
+    },
+    {
       "id": "attach.image",
       "kind": "attachment-source",
       "features": [

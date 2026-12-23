@@ -109,6 +109,14 @@ func RunBinaryPTY(ctx context.Context, path string, args []string, sb *Sandbox, 
 	return runPTY(ctx, path, args, sb, extra)
 }
 
+// RunBinaryPTYInput is RunBinaryPTY with typed input, for interactive prompts.
+func RunBinaryPTYInput(ctx context.Context, path string, args []string, input string, sb *Sandbox, extra map[string]string) (*RunResult, error) {
+	if runtime.GOOS == "windows" {
+		return nil, fmt.Errorf("wftestkit: pty harness is unix-only")
+	}
+	return runPTYInput(ctx, path, args, input, sb, extra)
+}
+
 func childEnv(sb *Sandbox, extra map[string]string) []string {
 	env := []string{"PATH=" + os.Getenv("PATH")}
 	if sb != nil {

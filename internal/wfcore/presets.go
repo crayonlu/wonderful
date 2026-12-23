@@ -10,12 +10,12 @@ var presetTable = map[string][]PluginID{
 	"minimal": {"core.registry"},
 	"coding": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell", "tool.fs",
-		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.ask",
+		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.policy",
 		"sandbox.seatbelt", "hooks.claude-compat", "credentials.file",
 	},
 	"ci": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell",
-		"session.jsonl", "approval.ask", "credentials.file",
+		"session.jsonl", "approval.policy", "credentials.file",
 	},
 	// headless is the set `wf run` boots: one turn engine, one provider, the
 	// durable session, and the built-in coding tools. No UI plugins.

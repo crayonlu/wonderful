@@ -14,7 +14,9 @@ import (
 	"github.com/creack/pty"
 )
 
-func runPTY(ctx context.Context, path string, args []string, sb *Sandbox, extra map[string]string) (*RunResult, error) {
+// runPTYInput starts the child on a pty and types input into it shortly after
+// start, so an interactive prompt can be answered deterministically.
+func runPTYInput(ctx context.Context, path string, args []string, input string, sb *Sandbox, extra map[string]string) (*RunResult, error) {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Env = childEnv(sb, extra)
 	ptmx, err := pty.Start(cmd)
@@ -22,6 +24,12 @@ func runPTY(ctx context.Context, path string, args []string, sb *Sandbox, extra 
 		return nil, err
 	}
 	defer ptmx.Close()
+	if input != "" {
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			_, _ = ptmx.WriteString(input)
+		}()
+	}
 	start := time.Now()
 	var buf bytes.Buffer
 	_, readErr := io.Copy(&buf, ptmx)
@@ -40,4 +48,8 @@ func runPTY(ctx context.Context, path string, args []string, sb *Sandbox, extra 
 		return res, readErr
 	}
 	return res, nil
+}
+
+func runPTY(ctx context.Context, path string, args []string, sb *Sandbox, extra map[string]string) (*RunResult, error) {
+	return runPTYInput(ctx, path, args, "", sb, extra)
 }

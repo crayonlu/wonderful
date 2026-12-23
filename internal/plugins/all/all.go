@@ -4,6 +4,7 @@
 package all
 
 import (
+	_ "github.com/crayonlu/wonderful/internal/wfapproval"
 	_ "github.com/crayonlu/wonderful/internal/wfask"
 	_ "github.com/crayonlu/wonderful/internal/wfattach"
 	_ "github.com/crayonlu/wonderful/internal/wfcontext"

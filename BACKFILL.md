@@ -26,7 +26,6 @@ Rules:
 | BF-0201-COST | 成本账（`cost_micros`）恒为 missing：goai 不返回成本，`max_spend_usd` 无数据时 fail-closed 为 `WF4112` | data | provider 成本字段或本地价格表 | 需要按模型定价或 provider 上报 | `cost_micros` 非空、`partial=false`；spend cap 用例 |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D6.1 | sandbox Seatbelt/Landlock/bwrap | implementation | 0502 | 0501/0502 done | sandbox e2e |
-| BF-D6.2 | approvals yolo/ask | implementation | 0501 | 0301 done | approval policy tests |
 | BF-0505-LOCK | `wf credentials` 两进程同时 `add` 可能丢一次更新（rename 原子，但无 advisory lock） | implementation | 无 | 出现并发写凭据的真实场景 | flock/租约 + 并发 add 测试 |
 | BF-D8.4 | ACP + JSON-RPC SDK | implementation | 0702 | 0102/0701 done | ACP conformance |
 | BF-D8.5 | host Claude/Codex/Grok as subagents（`subagent.inproc` 已交付；真实 ACP/SDK 启动器未接） | implementation | 0702 + 0401 increment | 0702 done | heterogeneous e2e |
@@ -34,6 +33,7 @@ Rules:
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
+| BF-0501-FRONTEND | 审批的交互答案器只有 stdin；没有 JSON-RPC/ACP 前端驱动 `Broker.Resolve` | implementation | 无 | 需要前端审批通道时 | 前端接 `ApprovalPolicy.OnAnswer` 的端到端测试 |
 | BF-0603-READONLY | MCP 工具的 `readOnlyHint` 注解未解析，全部按可写处理 | implementation | 无 | 需要按注解做只读优化 | 解析 annotations 并覆盖测试 |
 | BF-0603-INSPECT | 没有 `wf mcp list`：原始 server/tool 名只在 `McpServerReady` 事件里 | implementation | 无 | 需要人工排查 server 工具时 | CLI 列出 server/协议版本/工具原名 |
 | BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
@@ -48,6 +48,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-D6.2 | 2026-12-23 | `0501 approval.policy`: pure `Decide` with `deny > ask > allow`, ticket assigned by the guard, headless deny (`WF6002`) + allowlist (`doublestar`), stdin answerer on a tty, `WF6001/WF6003` for no/cancel, one terminal event per decision. 10 unit tests + 3 binary e2e (PTY yes, no-tty deny, allowlist) ; `BenchmarkDecide` 4.5 ns. Also fixed `wfplan` replacing the guard list. |
 | BF-D8.3 | 2026-12-23 | `0603 mcp.client`: stdio NDJSON + Streamable HTTP，握手/能力协商，`mcp__<server>__<tool>` 命名（64 字符 + hash 后缀），可逆 pin id，指数退避重连（1s→30s，5 次），24 KB shaping 复用 registry choke point，每 server 并发预算。14 个测试含真进程 stdio 与 httptest HTTP；`BenchmarkToolInjection` 68.6 µs。 |
 | BF-D7.4 | 2026-12-23 | `0601 hooks.claude-compat`: 18 事件 + 三种拼写别名，fail-open，链式 `updatedInput`，仅 `PreToolUse` 阻止工具（`PreCompact`/`Stop` 保留控制流），Claude JSON + TOML 配置。20 个测试覆盖 dispatcher/引擎/真二进制；`BenchmarkDispatch` 2.19 µs。 |
 | BF-0504-HOOKS | 2026-12-23 | hook 拒绝理由经 `errResult` 的 `redactText` 出口，模型侧只见占位符：`TestE2EHookReasonIsRedacted`。 |

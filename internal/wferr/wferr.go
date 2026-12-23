@@ -113,7 +113,10 @@ const (
 	WF3003 WFCode = "WF3003" // tool: parallel-safety inconsistency
 	WF3004 WFCode = "WF3004" // tool: panic/failure
 	WF3005 WFCode = "WF3005" // tool: output shaping failure
+	WF6000 WFCode = "WF6000" // approval: invalid configuration
 	WF6001 WFCode = "WF6001" // approval denied
+	WF6002 WFCode = "WF6002" // approval needed but no interactive channel
+	WF6003 WFCode = "WF6003" // approval channel closed or timed out
 
 	WF3201 WFCode = "WF3201" // fs: ambiguous match
 	WF3202 WFCode = "WF3202" // fs: path outside workspace

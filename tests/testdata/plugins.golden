@@ -1,3 +1,4 @@
+approval.policy|approval-policy|0.0.0|abi=1|features=|requires=tool.registry
 attach.image|attachment-source|0.0.0|abi=1|features=fs_read|requires=
 context.compact|context-engine|0.0.0|abi=1|features=|requires=provider.goai
 context.prompt|prompt-assembler|0.0.0|abi=1|features=fs_read|requires=

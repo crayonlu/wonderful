@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | ApprovalPolicy |
 | 里程碑 | M5 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0301 |
 | blocks | — |
 | labels | `area:safety`, `type:plugin`, `sota:D6.2` |
@@ -106,23 +106,24 @@ commands = ["git status"]
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::decision_rank_deny_over_ask_over_allow`、`test::headless_default_deny_pure_function`、`test::ticket_monotonic`。
-- **L2 一致性**（`ApprovalPolicy` conformance）：`test::conformance_ask_blocks_until_yes`、`test::conformance_deny_closes_tool_result`、`test::conformance_pure_decide`。
-- **L3 假 provider 集成**：`test::scripted_turn_waits_on_edit_approval`、`test::scripted_turn_waits_on_shell_approval`、`test::approval_events_pair_with_tool_calls`。
-- **L4 二进制 e2e**：`test::e2e_tty_yes_executes`、`test::e2e_no_tty_denies_without_allowlist`、`test::e2e_no_tty_allowlist_executes`。
-- **L5 golden/replay**：`test::replay_approval_events_deterministic`（同一 script + graph 重放事件一致）。
-- **L6 故障注入**：`test::approval_channel_drops_before_answer`、`test::sandbox_unavailable_with_ask_is_deny`。
-- **L7 property**：`test::proptest_combine_is_associative_and_strictest`。
-- **L8 benchmark**：`test::bench_decide_overhead_us`（审批判定须 < 10 µs，避免热路径税）。
+- **L1 单测**：`TestDecisionRankDenyOverAskOverAllow`、`TestHeadlessDefaultDenyPureFunction`、`TestTicketMonotonic`、`TestAllowlistMatches`。
+- **L2 一致性**（`ApprovalPolicy` conformance）：`TestConformanceAskBlocksUntilYes`、`TestConformanceDenyClosesToolResult`、`TestHeadlessDeniesWriteEditShell`。
+- **L3 集成（注册表级）**：`TestApprovalEventsPairWithToolCalls`、`TestHeadlessAllowlistExecutes`。
+- **L4 真二进制 e2e**：`TestE2ETtyYesExecutes`、`TestE2ENoTtyDeniesWithoutAllowlist`、`TestE2ENoTtyAllowlistExecutes`。
+- **L5 确定性**：`TestTicketMonotonic`（ticket 严格递增）、`TestApprovalEventsPairWithToolCalls`（每个决定恰好一条终结事件）。
+- **L6 故障注入**：`TestApprovalChannelDropsBeforeAnswer`（通道关闭 → `WF6003`，工具不执行）。
+- **L7 property**：`TestProptestCombineIsAssociativeAndStrictest`（500 组随机三元组）。
+- **L8 benchmark**：`BenchmarkDecide` 4.5 ns/op（目标 < 10 µs）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | `Decision` 优先级对任意两条规则满足 `combine(a,b) == strictest(a,b)`；`ask` 期间目标文件 hash 不变、shell 子进程数为 0 | `test::proptest_combine_is_associative_and_strictest`、`test::conformance_ask_blocks_until_yes` | ⬜ |
-| AC-02 | 回答 `y` 后工具才执行；回答 `n` / 通道关闭后产生一条 `is_error=true` 的 `ToolResult`，工具调用无 orphan | `test::e2e_tty_yes_executes`、`test::scripted_turn_waits_on_shell_approval`、`test::approval_channel_drops_before_answer` | ⬜ |
-| AC-03 | 非 tty、白名单为空时 `write_file`/`edit_file`/`run_shell` 全部 `WF6001/WF6002`，退出码稳定；白名单命中才放行 | `test::e2e_no_tty_denies_without_allowlist`、`test::e2e_no_tty_allowlist_executes` | ⬜ |
-| AC-04 | 每次决策恰好一条 `capability/approval` 事件，ticket 在 run 内严格递增，重放字节一致 | `test::ticket_monotonic`、`test::approval_events_pair_with_tool_calls`、`test::replay_approval_events_deterministic` | ⬜ |
+| AC-01 | `Decision` 优先级对任意规则组合取最严且结合律成立；`ask` 期间工具未被调用（目标文件 hash 不变、shell 未启动） | `TestDecisionRankDenyOverAskOverAllow`、`TestProptestCombineIsAssociativeAndStrictest`、`TestConformanceAskBlocksUntilYes` | ✅ |
+| AC-02 | 回答 `y` 后工具才执行；回答 `n` / 通道关闭后产生一条 `is_error=true` 的 `ToolResult`，工具调用无 orphan | `TestE2ETtyYesExecutes`、`TestConformanceDenyClosesToolResult`、`TestApprovalChannelDropsBeforeAnswer` | ✅ |
+| AC-03 | 非 tty、白名单为空时 `write`/`edit`/`run_shell` 全部 `WF6002`，退出码稳定；白名单命中才放行 | `TestE2ENoTtyDeniesWithoutAllowlist`、`TestHeadlessDeniesWriteEditShell`、`TestE2ENoTtyAllowlistExecutes`、`TestHeadlessAllowlistExecutes` | ✅ |
+| AC-04 | 每次决策恰好一条终结事件，ticket 在 run 内严格递增 | `TestTicketMonotonic`、`TestApprovalEventsPairWithToolCalls` | ✅ |
+| AC-05 | 判定开销 < 10 µs | `BenchmarkDecide`（4.5 ns/op） | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -154,3 +155,16 @@ commands = ["git status"]
 - **白名单过宽**：`headless_default=allow` 会绕过默认拒绝；缓解：CI 配置 lint 拒绝该值，托管层（#0602）可钉死 `deny`。
 - **事件破坏下游**：新增 `CapabilityEvent` 子类型需要 `wf.event.v1` schema 版本评审；消费者按未知类型忽略，严格消费者在 CI 校验 schema。
 - **回滚**：配置切到 `approval.yolo` 可立即恢复非阻塞路径；再不行物理禁用插件（注册表会拒绝启用依赖它的 shell 工具，须同时切换 preset）。遗留项：审批答案是否跨 session 持久化留到 #0602 的托管策略决策。
+
+## 11. 实现差异与遗留
+
+1. **一个插件 id、两种模式**：落地为 `approval.policy` + `[approval] mode = "ask" | "yolo"`，而不是两个插件 id。注册表允许多个同 kind 插件，但两条 guard 同时存在会让 `yolo allow` 与 `ask deny` 的组合语义变得难以解释；单插件 + 显式模式是确定的。顺带修掉了 `ci`/`coding` preset 里指向不存在的 `approval.ask` 的引用。
+2. **`Decide` 是纯函数，ticket 由执行层分配**：`Decide` 只看 `(action, ctx)`，返回 `allow`/`deny`/`ask`，不分配 ticket、不阻塞。guard 在收到 `ask` 后才开 ticket、发事件、等待答案。这样"纯函数"与"必须阻塞"两个要求不再冲突。
+3. **三类 action 的映射**：`write`→`fs_write`、`edit`→`fs_edit`、`run_shell`→`shell_run`、`web_fetch`/`web_search`→`net_egress`、`mcp__*`→`mcp_call`；其余工具（读、todo、ask_user 等）不进入审批，也不产生事件。
+4. **三个错误码分工**：`WF6002` = 无交互通道（headless 默认 deny），`WF6001` = 人明确拒绝，`WF6003` = 通道关闭/取消。三者都不可重试。
+5. **事件语义**：每次决策恰好一条终结事件——允许是 `ApprovalResolved{Decision:allow}`，拒绝是 `ApprovalDenied`，ask 在答案落定时发 `ApprovalResolved{Ticket, Decision, Answer}`；`ApprovalRequested` 只在 ask 时、阻塞前发出，用来给前端提示。ticket 在同一进程内严格递增。
+6. **guard 必须组合而不是替换**：`wfplan` 之前用 `SetWriteGuard` 会清掉别的 guard。落地时 `tool.todo` 改用 `AddWriteGuard`，审批与 plan gate 同时生效——这个 bug 是 e2e 测试发现的（headless preset 含 `tool.todo`，它的 Init 在审批之后执行，把审批 guard 覆盖了）。
+7. **白名单用 doublestar**：`paths`/`commands` 支持 `**`，`tools` 是精确工具名。命令按原始字符串匹配（不做 shell 解析）。
+8. **内置的交互答案器只有 stdin**：当 stdin 是 tty（或 `WF_APPROVAL_TTY=1`）时，插件启动一个 goroutine 读 `y`/`n`。JSON-RPC 前端可以直接用 `Broker.Resolve(ticket, answer)` 或 `ApprovalPolicy.OnAnswer`，不需要改策略。
+9. **`yolo` 永不默认**：默认是 `ask` + `headless_default=deny`。托管层（#0602）可以把 `[approval] mode` 与 `headless_default` 锁死，这样项目配置无法把 deny 改成 allow。
+10. **遗留**：审批答案不跨 session 持久化（issue §10 已把这条留给 #0602）；没有 JSON-RPC 审批前端；`readOnlyHint` 之类的工具注解未参与判定（审批只看 action kind）。

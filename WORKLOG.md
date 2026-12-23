@@ -17,6 +17,27 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — 0501 approval.policy done (D6.2 green)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: added the approval policy plugin and its guard.
+  - `internal/wfapproval`: pure `Decide` (deny > ask > allow), `Broker` tickets,
+    `Allowlist` with doublestar globs, stdin answerer on a tty, `WF6001/6002/6003`,
+    `ApprovalRequested/Resolved/Denied` events, `BenchmarkDecide` 4.5 ns.
+  - `mode = "ask" | "yolo"` under `[approval]`; default is ask + headless deny.
+  - `Decide` is pure; the guard assigns the ticket and blocks, so the tool never
+    runs before an answer.
+  - Fixed a real composition bug: `wfplan` used `SetWriteGuard`, which wiped the
+    approval guard because `tool.todo` is in the headless preset and initialised
+    after approval. Both now use `AddWriteGuard`.
+  - Fixed `ci`/`coding` presets referencing the non-existent `approval.ask`.
+- Verified: full suite green; race on six packages; binary e2e covers PTY yes,
+  no-tty deny and allowlist; audit golden, preset golden and config catalog
+  regenerated.
+- Next: `0502` sandbox (D6.1) to close D6.
+
+---
+
 ## 2026-12-23 — Grok — 0603 mcp.client done (D8.3 green)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

@@ -156,6 +156,35 @@ type McpServerFailed struct {
 func (McpServerReady) capabilityEvent()  {}
 func (McpServerFailed) capabilityEvent() {}
 
+// ApprovalRequested reports that an action is waiting for a human answer. It
+// carries no secret, only the non-secret target and a ticket.
+type ApprovalRequested struct {
+	Ticket     uint64
+	Kind       string
+	Target     string
+	ToolCallID string
+}
+
+// ApprovalResolved reports the verdict that landed, exactly once per decision.
+// Ticket is 0 when the decision did not come from a human.
+type ApprovalResolved struct {
+	Ticket   uint64
+	Decision string // allow | deny
+	Answer   string // yes | no, empty for a policy decision
+}
+
+// ApprovalDenied reports a denied action and why, once, at the moment it lands.
+type ApprovalDenied struct {
+	Kind       string
+	Target     string
+	ToolCallID string
+	Reason     string
+}
+
+func (ApprovalRequested) capabilityEvent() {}
+func (ApprovalResolved) capabilityEvent()  {}
+func (ApprovalDenied) capabilityEvent()    {}
+
 // --- envelopes and bus -------------------------------------------------------
 
 // Envelope is one bus message.
