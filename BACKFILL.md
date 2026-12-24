@@ -66,7 +66,7 @@ Rules:
 | BF-0402-CLI | 2026-12-21 | `wf workflow validate|run --file` + `TestWorkflowValidateAndRun`/`TestWorkflowRejectsNonAST`；run 通过注入的 `HeadlessRun` 逐节点执行。 |
 | BF-D4.2 | 2026-12-21 | `TestSIGKILLThenResume`：外部 SIGKILL 中断流式回合后，同 session 再次 `wf run` 退出 0，会话条目可读。 |
 | BF-1002-04 | 2026-12-21 | `TestFiftyTurnMemoryBound`：50 次真实图运行后 heap 3.3MB / Sys 24MB（上限 512MB）；`benchmarks/results/2026-12-21-50turn.json`。RSS 参考对比仍为 BF-D5.4。 |
-| BF-D1.1 | 2026-12-21 | `TestReplayRequestBytesEqual`：同初始状态两次运行，fake provider 记录的请求 body 逐字节相等（含 system/工具 schema）。 |
+| BF-D1.1 | 2026-12-21 | `TestReplayRequestBytesEqual`（两次全新运行相等）之外，新增 `TestResumeAfterRestartWireBytesEqual`：turn 1 落盘后重建 session graph，从 durable log 恢复上下文发出的 goai HTTP body 与内存续接逐字节相等。 |
 | BF-0105-MIGRATE | 2026-12-21 | `migrations` v0→v1 + `migrate` 事务；`TestMigrationChainV0ToV1` 证明旧库升级后条目字节不变，v2 库返回 WF7001。 |
 | BF-0504-CROSSPROC | 2026-12-21 | 仅持久化占位符的 origin（如 `env:NAME`），不落 secret；`TestCrossProcessRestoreFromEnv` 证明新进程可恢复 env 来源，正则来源仍 fail-closed WF6202。 |
 | BF-0504-ENTROPY | 2026-12-21 | `TestEntropyDetector`：Shannon ≥4.5 且长度 ≥32 的随机串被替换为 `[REDACTED:high_entropy:n]`；64 位 hex 与低熵词不误报；幂等 + restore。 |

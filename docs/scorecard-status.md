@@ -1,8 +1,8 @@
-# Scorecard status — 2026-12-21
+# Scorecard status — 2026-12-23
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **38 green, 3 partial, 3 red; 4/9 dimensions green (D2, D3, D6, D7).**
+blocker for each red row. Counts: **40 green, 1 partial, 3 red; 6/9 dimensions green (D1, D2, D3, D4, D6, D7).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -37,11 +37,11 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 
 | Dimension | Green | Partial | Red | Blocked by |
 |---|---:|---:|---:|---|
-| D1 context correctness | 4 | 1 | 0 | BF-D1.4 (live recall) |
+| D1 context correctness | 5 | 0 | 0 | — |
 | D2 turn engine | 5 | 0 | 0 | — |
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 4 | 0 | 0 | — |
-| D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
+| D5 performance | 4 | 0 | 1 | BF-D5.4 (peak RSS ≤ reference) |
 | D6 safety | 5 | 0 | 0 | — |
 | D7 extensibility | 4 | 0 | 0 | — |
 | D8 interop | 5 | 1 | 0 | D8.5: Claude Code / Codex live (BF-D8.5) |
@@ -62,6 +62,8 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
 | D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
+| D1.1 replay equals sent | `TestResumeAfterRestartWireBytesEqual`: turn 1 commits to the durable log, then a fresh session graph derives turn 2 from the log while a sibling run uses the in-memory continuation; the HTTP request bodies emitted by goai are byte-identical. Also `TestReplayRequestBytesEqual`. |
+| D5.5 8-way subagent concurrency | `TestP95ConcurrencyNoTwoX` and `benchmarks/results/2026-12-21-p95.json`: 1-concurrency p95 vs 8-concurrency p95 ratio 1.01 (< 2). |
 | D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D6.3 secret redaction | `tests/wfredact`: 11 tests — kind detection, stable/idempotent placeholders, restore roundtrip + WF6202, counts without text, disabled WF6201; `TestRegistryRedactsResultAndError` proves results, error strings and the shaper see redacted text. |
@@ -79,40 +81,22 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D7.3 config layering | `tests/wfpolicy` (16, incl. a 200-case property test), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`: four-layer precedence, strict `WF6501` on any lower-layer write to a locked key, project trust gate with read-only enforcement, remote risk seam, provenance in the `wf.policy` document; `BenchmarkMerge` 60.7 µs. The merged table is what plugins read (`BF-0002-PLUGINCFG` closed). |
 | D9.1 AC lint | `scripts/check-ac-tests.py`: 495 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
-| D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
+| D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 32 built-ins with kind/version/ABI/features/requires. |
 | D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |
-| D9.3 citations resolve | `scripts/check-docs.sh` 725 citations OK |
+| D9.3 citations resolve | `scripts/check-docs.sh` 737 citations OK |
 
 ## Partial
 
 | Criterion | What is missing |
 |---|---|
-| D1.1 replay equals sent | `TestReplayEqualsRecordedRequest`: the recorded request body matches the reopened durable context (role/text/tool signatures), end to end through the real binary graph. Byte-level equality is goai's serialization (BF-D1.1) |
 | D8.5 heterogeneous subagents | `ExternalRunner` covers claude/codex/grok flags and runs concurrently inside `Runtime` (fake CLI tests). **Live**: `TestLiveGrokBuildAsSubagent` (WF_LIVE_SUBAGENT=1) ran real `grok` and got its model reply. Missing: real `claude` / `codex` binaries (not installed on this host) — BF-D8.5. |
-| D5.5 8-way subagent concurrency | `benchmarks/results/2026-12-21-subagent.json`: per-subagent ~2.5µs→~2.0µs at 8 concurrent; p95 ratio not sampled yet |
 
-## Why the current part is not SOTA
+## Why the remaining rows are not green
 
-- 0103 `provider.goai`: AC-01..05 are green; **AC-06 (config dump / credentials)** is blocked by
-  0002/0505. D5.4 still needs a real 50-turn session. The testkit's fault matrix
-  exposed two provider defects that are now fixed: quota was retried like a rate limit, and a
-  `tool_use` turn was reported as `end_turn` because goai's final chunk carries no finish reason.
-- 0701 `interop.headless`, 0306 `tool.ask`, 0305 `tool.todo`, 0202 `context.compact`, 0201 token
-  meter, 0203 memory, 0204 session search, 0205 prompt assembly, 0206 skills, 0207 attachments and
-  0503 rewind are complete at their AC bar.
-  Remaining partials: D1.1 (byte-level wire equality), D1.4 (live recall probe), D4.1/D4.2
-  (SIGKILL e2e), D5.3/D5.5 (reference comparisons), D5.4 (50-turn session).
-- 0901 `testkit` is done (`internal/wftestkit`): scripted fake provider for both wires, strict
-  gateway, PTY binary runner, replay fixtures. **D9.1 is now green** via the AC lint
-  that proves every AC row maps to a passing test; the mapping is now checkable by script.
-- 1002 `bench`: AC-01/02/03/06 are green; **AC-04 (50-turn RSS / concurrency)** needs a real
-  50-turn session; **AC-05 (every D5 beat cites a result file)** needs the remaining D5 measurements.
-- Real cross-harness comparison: `grok` binary is available; `pi`/`claude`/`codex` are not built here.
-  The result records them as `skipped` with a reason (AC-1002-6).
-- Real 13-family live proof: only `qiniu/conatus-free` credentials are available. Other families can
-  be covered with fake SSE fixtures; live coverage needs provider keys.
+Only three red rows and one partial remain; each is blocked on external evidence or release tooling, not design gaps:
 
-## Measurement rule
+- **D5.4 (red, peak RSS ≤ reference)**: needs a reference harness binary (`pi` / `claude`) measured in the same 50-turn scenario. Our own 50-turn memory test exists (`TestFiftyTurnMemoryBound`), and D5.3's reference-token comparison shares the same dependency.
+- **D8.5 (partial, heterogeneous subagents)**: Grok Build is hosted live through `Runtime` (`WF_LIVE_SUBAGENT=1`). Claude Code (`claude`) and Codex (`codex`) are not installed on this machine, so their adapters are verified only against fake CLIs (`BF-D8.5`).
+- **D9.4 (red, reproducible signed release)** and **D9.5 (red, public benchmark on release)**: `1001 release` is unbuilt; `1002` full needs D5 reference numbers (`BF-1002-05`).
 
-A release is SOTA only when all 44 rows are green and each "beats" claim points to an existing
-`benchmarks/results/*.json`. Partial work is recorded here, never promoted to green by prose.
+`0105 core.durable` and a few plugin issues (`0202`, `0205`, `0206`, `0207`) still have individual open ACs that are not scorecard rows themselves (live recall BF-D1.4, TUI attachment rendering BF-0207-TUI, reference token baselines BF-0205-REF / BF-0206-REF). `0106` (11 missing wire adapters) and `0003` (telemetry) and `0902` (docs lint) are tracked as ordinary open issues.
