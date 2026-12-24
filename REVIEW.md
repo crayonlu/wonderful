@@ -261,7 +261,24 @@ trade: the real value must be re-supplied through the credential store.
 Evidence: `TestLogRedactsSecretsOnWrite` (scans the whole session directory,
 including the WAL).
 
-## Open gaps (not yet fixed)
+## Confirming read (no defect found)
 
-| Gap | Reference | Why it matters | Plan |
-|---|---|---|---|
+Boards rated competitive or ahead were read rather than rebuilt, per the plan's
+non-goals: **5 durable session** (admission/publication split, incremental load,
+`Recover` idempotence), **7 schema validation** (jsonschema v6 at the registry
+choke point), **9 sandbox/approval** (Seatbelt+bwrap, fail-closed `WF6102`,
+headless deny + allowlist), **12 memory** (SafeJoin, proposals, FTS rebuild),
+**15 config/policy** (four layers, managed pins vs locks, project trust),
+**16 CLI/headless** (three formats, exhaustive exit-code table). Two defects did
+surface in boards I expected to be clean -- F14 (durable log redaction) and the
+subagent panic leak -- and both are fixed with tests.
+
+## Disposition
+
+Every gap found in this review now has a named regression test in `tests/` (see
+F1-F15). The remaining items are evidence or follow-ups this host cannot close,
+each recorded in `BACKFILL.md` with a callback trigger rather than silently
+dropped: `BF-0604-CLI` (`wf mcp auth`), `BF-0003-DOCTOR`, `BF-0003-SCHEMA`,
+`BF-0003-RETENTION`, `BF-0103-LIVE13` (per-family fixtures), `BF-0106-EXOTIC`
+(`google-interactions`, `pi-messages`), plus the pre-existing external-evidence
+rows (reference binaries, provider keys, `claude`/`codex` live subagents).
