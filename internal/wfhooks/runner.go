@@ -9,6 +9,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
@@ -26,10 +28,27 @@ func RunCommand(ctx context.Context, h Hook, payload []byte) (Result, error) {
 		"CLAUDE_HOOK_EVENT="+string(h.Event),
 		"WF_HOOK_EVENT="+string(h.Event),
 	)
+	// The hook runs in its own process group so a timed-out command takes its
+	// children (e.g. `sh -c "sleep 5"`) with it instead of leaving them holding
+	// the stdout pipe open.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.WaitDelay = 200 * time.Millisecond
 	var out, errb bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &errb
-	err := cmd.Run()
+	if err := cmd.Start(); err != nil {
+		return Result{}, err
+	}
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-runCtx.Done():
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		case <-done:
+		}
+	}()
+	err := cmd.Wait()
+	close(done)
 
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		return Result{}, &wfcore.WFError{Code: wfcore.WF6401, Op: "hook_timeout",
