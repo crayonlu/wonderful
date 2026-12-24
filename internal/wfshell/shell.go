@@ -85,11 +85,28 @@ func (TimedOut) isShellOut()     {}
 
 // Service is the in-process shell implementation.
 type Service struct {
-	root string
-	cfg  Config
-	mu   sync.Mutex
-	jobs map[JobID]*Job
-	seq  int
+	root        string
+	cfg         Config
+	mu          sync.Mutex
+	jobs        map[JobID]*Job
+	seq         int
+	sandbox     wfcore.Sandbox
+	sandboxCaps wfcore.CapabilityMask
+}
+
+// SetSandbox installs an OS confinement backend for run_shell (0502).
+func (s *Service) SetSandbox(sb wfcore.Sandbox) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sandbox = sb
+}
+
+// SetSandboxCapabilities sets the capability mask the shell asks the sandbox
+// for. The default is filesystem writes without network.
+func (s *Service) SetSandboxCapabilities(caps wfcore.CapabilityMask) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sandboxCaps = caps
 }
 
 // New creates a service rooted at root.
@@ -176,6 +193,22 @@ func (s *Service) Run(ctx context.Context, req ShellReq) (ShellOut, error) {
 	cmd.Stderr = col
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.WaitDelay = s.cfg.WaitDelay
+	s.mu.Lock()
+	sb, caps := s.sandbox, s.sandboxCaps
+	s.mu.Unlock()
+	if sb != nil {
+		if caps == 0 {
+			caps = wfcore.CapFSWrite
+		}
+		pol, err := sb.PolicyFor(caps)
+		if err != nil {
+			return nil, err
+		}
+		// Confinement errors refuse the command; we never retry unsandboxed.
+		if err := sb.Confine(cmd, pol); err != nil {
+			return nil, err
+		}
+	}
 	start := time.Now()
 	if err := cmd.Start(); err != nil {
 		return nil, err

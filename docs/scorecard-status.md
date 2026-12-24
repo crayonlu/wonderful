@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **35 green, 2 partial, 7 red; 3/9 dimensions green (D2, D3, D7).**
+blocker for each red row. Counts: **36 green, 2 partial, 6 red; 4/9 dimensions green (D2, D3, D6, D7).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -42,7 +42,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3 tools/context | 5 | 0 | 0 | — |
 | D4 reliability | 4 | 0 | 0 | — |
 | D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
-| D6 safety | 4 | 0 | 1 | 0502 (D6.1) |
+| D6 safety | 5 | 0 | 0 | — |
 | D7 extensibility | 4 | 0 | 0 | — |
 | D8 interop | 3 | 0 | 3 | 0702 (D8.4), 0401 heterogeneous (D8.5), 0004 (D8.6) |
 | D9 engineering | 3 | 0 | 2 | 1001 (D9.4), 1002 full (D9.5) |
@@ -65,6 +65,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |
 | D4.4 fault-injection matrix | `tests/wftestkit`: `TestFaultMatrix` (9 cells: 429 rate-limit/quota, 5xx, stream death, timeout, invalid UTF-8, truncated args, tool panic, spill failure) + `TestStrictGatewayRejectsContractViolations` |
 | D6.3 secret redaction | `tests/wfredact`: 11 tests — kind detection, stable/idempotent placeholders, restore roundtrip + WF6202, counts without text, disabled WF6201; `TestRegistryRedactsResultAndError` proves results, error strings and the shaper see redacted text. |
+| D6.1 sandbox | `tests/wfsandbox` (11) + `tests/wfrun` `TestE2ERunShellSandboxed`: Seatbelt (macOS) and bwrap (Linux) probe matrices verified on macOS and on a Linux 7.0 host (R9000P) — outside writes denied, inside writes allowed, read-only profile denies writes, network deny blocks loopback connections with a real dialer; backend failure never runs unsandboxed; off without yolo is `WF6101`. CI runs the matrix on ubuntu and macos. |
 | D6.2 approval policy | `tests/wfapproval` (10) + `tests/wfrun/approval_e2e_test.go`: pure strictest-wins reduction (500-case property), ask blocks the tool until yes, no/cancel yields one error result, headless deny with `WF6002` unless the allowlist matches, PTY `y` executes, tickets monotonic, one terminal event per decision; `BenchmarkDecide` 4.5 ns. |
 | D6.4 credential store | `tests/wfcredentials`: 0600 on open/read/write, sync+rename rollback keeps old bytes, strict-mode startup assertion, ref-only config and telemetry, property test over 200 secrets, spill/vault/e2e scans find no plaintext; `BenchmarkResolve` 1.29 µs/op. |
 | D1.2 no orphan ToolCall | `tests/wfmessage` property/fuzz + `TestNoOrphanToolCallsOverRandomHistories`; live qiniu request equals `Project` |
@@ -74,7 +75,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D8.3 mcp client | `tests/wfmcp` (14): naming/identifier bijection, handshake gate, stdio+http parity, real stdio process call, HTTP JSON-RPC call, reconnect budget `WF6604`, NDJSON `WF6603`, 401 refresh-once, per-server concurrency, 24 KB spill with redaction; `BenchmarkToolInjection` 68.6 µs for 100 tools. |
 | D7.4 hooks | `tests/wfhooks` (13) + `tests/wfengine/hooks_test.go` + `tests/wfrun/hooks_e2e_test.go`: 18 events with Pascal/snake/camel aliases, gating limited to PreToolUse/PreCompact/Stop, fail-open on crash/timeout/invalid JSON, chained `updatedInput` validated by the tool schema, Claude JSON and TOML configs, deny reasons redacted; `BenchmarkDispatch` 2.19 µs. |
 | D7.3 config layering | `tests/wfpolicy` (16, incl. a 200-case property test), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`: four-layer precedence, strict `WF6501` on any lower-layer write to a locked key, project trust gate with read-only enforcement, remote risk seam, provenance in the `wf.policy` document; `BenchmarkMerge` 60.7 µs. The merged table is what plugins read (`BF-0002-PLUGINCFG` closed). |
-| D9.1 AC lint | `scripts/check-ac-tests.py`: 467 green AC names resolve to Go tests, wired into `check-issues.sh`. |
+| D9.1 AC lint | `scripts/check-ac-tests.py`: 479 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
 | D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
 | D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |

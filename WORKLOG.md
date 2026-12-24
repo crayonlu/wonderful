@@ -17,6 +17,31 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — 0502 sandbox.default done (D6 all green)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: added OS-level confinement for run_shell.
+  - `internal/wfsandbox`: macOS Seatbelt via `sandbox-exec` SBPL (deny default,
+    read allowed, writes only to canonicalized roots, network deny by default,
+    per-host allowlist resolved to IP rules); Linux bwrap (`--ro-bind / /` +
+    `--bind` writable roots + fresh tmpfs/dev/proc + `--unshare-net`).
+  - Policy from `CapabilityMask`: no `fs-write` means no writable roots; network
+    opens only when both the plugin declares it and the config allows it.
+  - `off` without `approval.mode = yolo` is `WF6101` at startup; backend failure
+    is `WF6102` and the command never runs unsandboxed.
+  - Wired into `wfshell.Service` (`SetSandbox`) and verified end to end through
+    `wf run` on macOS and on R9000P (Ubuntu, kernel 7.0, bwrap present).
+  - CI `sandbox` matrix job (ubuntu + bubblewrap, macOS) plus bubblewrap in `go`.
+- Verified: full suite green locally and on Linux; probe matrices pass on both
+  platforms; `BenchmarkConfine` 17.7 µs (macOS) / 159 µs (Linux). Scorecard 36
+  green / 2 partial / 6 red, D6 now fully green.
+- Differences recorded honestly: Linux runs bwrap only (Landlock not layered →
+  BF-0502-LANDLOCK); per-host net allowlist on Linux refuses rather than opening
+  all traffic (BF-0502-NET-PERHOST).
+- Next: D8 remaining (0702 ACP, 0004 control) or D1.1 wire-equality.
+
+---
+
 ## 2026-12-23 — Grok — 0501 approval.policy done (D6.2 green)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

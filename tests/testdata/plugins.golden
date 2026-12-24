@@ -14,6 +14,7 @@ memory.search|memory-search|0.0.0|abi=1|features=|requires=
 provider.goai|provider|0.0.0|abi=1|features=|requires=
 redact.default|secret-redactor|0.0.0|abi=1|features=|requires=
 rewind.shadowgit|rewind-store|0.0.0|abi=1|features=fs_read,fs_write|requires=session.sqlite
+sandbox.default|sandbox|0.0.0|abi=1|features=|requires=tool.shell
 schedule.cron|scheduler|0.0.0|abi=1|features=|requires=
 session.sqlite|session-store|0.0.0|abi=1|features=|requires=
 skills.md|skill-source|0.0.0|abi=1|features=fs_read|requires=tool.registry

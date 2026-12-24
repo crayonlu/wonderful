@@ -445,14 +445,6 @@ type HookOutcome struct {
 	UpdatedInput json.RawMessage
 }
 
-// Sandbox confines a command's filesystem and network access.
-type Sandbox interface {
-	Confine(ctx context.Context, spec SandboxSpec) error
-}
-
-// SandboxSpec is the confinement request.
-type SandboxSpec struct{ Command []string }
-
 // TelemetrySink records local telemetry spans.
 type TelemetrySink interface {
 	Record(ctx context.Context, e Span)

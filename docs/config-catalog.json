@@ -101,6 +101,11 @@
       "schema": "{}"
     },
     {
+      "id": "sandbox.default",
+      "kind": "sandbox",
+      "schema": "{}"
+    },
+    {
       "id": "schedule.cron",
       "kind": "scheduler",
       "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"state_path\":{\"type\":\"string\"},\"default_ttl_days\":{\"type\":\"integer\"},\"goal_default_max_rounds\":{\"type\":\"integer\"},\"blocked_after_rounds\":{\"type\":\"integer\"}}}"

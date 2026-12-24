@@ -181,6 +181,24 @@ type ApprovalDenied struct {
 	Reason     string
 }
 
+// SandboxApplied reports the confinement that was applied to a command.
+type SandboxApplied struct {
+	Backend string
+	Profile string
+	Roots   []string
+}
+
+// SandboxDenied reports why a command was not allowed to run. It carries no
+// secret, only a backend, profile and reason.
+type SandboxDenied struct {
+	Backend string
+	Profile string
+	Reason  string
+}
+
+func (SandboxApplied) capabilityEvent() {}
+func (SandboxDenied) capabilityEvent()  {}
+
 func (ApprovalRequested) capabilityEvent() {}
 func (ApprovalResolved) capabilityEvent()  {}
 func (ApprovalDenied) capabilityEvent()    {}

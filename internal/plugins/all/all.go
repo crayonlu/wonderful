@@ -22,6 +22,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
 	_ "github.com/crayonlu/wonderful/internal/wfredact"
 	_ "github.com/crayonlu/wonderful/internal/wfrewind"
+	_ "github.com/crayonlu/wonderful/internal/wfsandbox"
 	_ "github.com/crayonlu/wonderful/internal/wfschedule"
 	_ "github.com/crayonlu/wonderful/internal/wfsearch"
 	_ "github.com/crayonlu/wonderful/internal/wfsessearch"

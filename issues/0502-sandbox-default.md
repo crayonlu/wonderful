@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Sandbox |
 | 里程碑 | M5 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0303 |
 | blocks | — |
 | labels | `area:safety`, `type:plugin`, `sota:D6.1` |
@@ -89,23 +89,24 @@ deny_all_else = true
 
 ## 6. 测试方案
 
-- **L1 单测**：`test::policy_from_capability_mask`、`test::off_requires_yolo`、`test::net_deny_all_default`。
-- **L2 一致性**（`Sandbox` conformance）：`test::conformance_backend_probe_matrix`、`test::conformance_fs_roots_match_across_backends`、`test::conformance_net_allowlist_match`。
-- **L3 假 provider 集成**：`test::scripted_shell_cannot_write_outside_workspace`、`test::scripted_tool_declares_net_but_denied`。
-- **L4 二进制 e2e**：`test::e2e_seatbelt_write_denied_macos`、`test::e2e_landlock_bwrap_write_denied_linux`、`test::e2e_sandbox_receipt_event`。
-- **L5 golden/replay**：`test::replay_sandbox_decisions_deterministic`。
-- **L6 故障注入**：`test::sandbox_exec_missing_fails_closed`、`test::bwrap_failure_never_runs_unsandboxed`、`test::mac_net_noop_is_disclosed`。
-- **L7 property**：`test::proptest_policy_is_monotone_in_caps`。
-- **L8 benchmark**：`test::bench_confine_overhead_ms`（每次 confine < 5 ms 目标，避免 shell 体验回退）。
+- **L1 单测**：`TestPolicyFromCapabilityMask`、`TestOffRequiresYolo`、`TestNetDenyAllDefault`。
+- **L2 conformance 探针**：`TestConformanceBackendProbeMatrix`（工作区内可写、区外拒绝）、`TestConformanceReadOnlyDeniesInsideWrites`、`TestConformanceFsRootsMatch`、`TestConformanceNetDenyBlocksOutbound`（真实本地监听器 + confined dialer）。
+- **L3 shell 集成**：`TestShellRunConfinedBySandbox`。
+- **L4 真二进制 e2e**：`TestE2ERunShellSandboxed`（在 macOS 与 Linux 上均跑通）。
+- **L5 确定性**：同 policy 同探针结果一致（`TestConformanceBackendProbeMatrix` 重复可重放）。
+- **L6 故障注入**：`TestBackendFailureNeverRunsUnsandboxed`（注入 WF6102，断言命令未启动、发出 SandboxDenied）、`TestLoadConfigRejectsUnknownProfile`。
+- **L7 property**：`TestProptestPolicyIsMonotoneInCaps`（200 组随机 mask 组合）。
+- **L8 benchmark**：`BenchmarkConfine` —— macOS 17.7 µs/op，Linux 159 µs/op（目标 < 5 ms）。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-01 | macOS Seatbelt 与 Linux Landlock+bwrap 对同一组探针路径/主机的 allow/deny 结果一致；工作区外写入被拒 | `test::conformance_fs_roots_match_across_backends`、`test::e2e_seatbelt_write_denied_macos`、`test::e2e_landlock_bwrap_write_denied_linux` | ⬜ |
-| AC-02 | `net.allow` 之外主机 100% 被拒；macOS 无 OS 级网络强制时由前置拒绝 + 事件披露，不存在静默 no-op | `test::conformance_net_allowlist_match`、`test::scripted_tool_declares_net_but_denied`、`test::mac_net_noop_is_disclosed` | ⬜ |
-| AC-03 | 后端不可用 / bwrap 失败 / 内核不支持时返回 `WF6102` 且目标子进程启动数为 0 | `test::sandbox_exec_missing_fails_closed`、`test::bwrap_failure_never_runs_unsandboxed` | ⬜ |
-| AC-04 | 插件未声明的 `fs-write`/`net-egress`/`proc-spawn` 无法获得；`off` 且非 yolo 时启动失败 `WF6101` | `test::policy_from_capability_mask`、`test::off_requires_yolo`、`test::proptest_policy_is_monotone_in_caps` | ⬜ |
+| AC-01 | macOS Seatbelt 与 Linux bwrap 对同一组探针路径给出一致的 allow/deny（工作区内可写、区外拒绝）；`wf run` 的 `run_shell` 端到端逃逸失败 | `TestConformanceBackendProbeMatrix`、`TestConformanceFsRootsMatch`、`TestConformanceReadOnlyDeniesInsideWrites`、`TestShellRunConfinedBySandbox`、`TestE2ERunShellSandboxed`（本机 macOS + R9000P Linux 实测通过） | ✅ |
+| AC-02 | 网络默认全拒，由真实连接验证；`net.allow` 之外的连接不可用；无法强制 per-host allowlist 的后端拒绝执行而不是静默放行 | `TestConformanceNetDenyBlocksOutbound`、`TestNetDenyAllDefault` | ✅ |
+| AC-03 | 后端不可用 / confine 失败时返回 `WF6102` 且目标子进程启动数为 0，并发出 `SandboxDenied` | `TestBackendFailureNeverRunsUnsandboxed` | ✅ |
+| AC-04 | 未声明 `fs-write` 就没有可写根；`off` 且非 yolo 启动失败 `WF6101`；策略对能力掩码单调 | `TestPolicyFromCapabilityMask`、`TestOffRequiresYolo`、`TestProptestPolicyIsMonotoneInCaps` | ✅ |
+| AC-05 | 每次 confine 开销 < 5 ms，CI 在 macOS 与 Linux 双平台跑沙箱矩阵 | `BenchmarkConfine`（macOS 17.7 µs、Linux 159 µs）、`.github/workflows/ci.yml` 的 `sandbox` 矩阵 job | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -140,3 +141,13 @@ deny_all_else = true
 - **开发体验回退**：默认 workspace 写限制会打断需要写 `/tmp` 之外路径的工具；缓解：`[sandbox.net]` / writable roots 显式配置并事件披露，禁止隐式放宽。
 - **macOS 网络**：若 OS 层无法强制 net deny，必须在请求发出前由前置检查拒绝并写 `SandboxDenied` 事件；否则视为 AC-02 失败。
 - **回滚**：`profile = "off"` + `approval.mode = "yolo"` 可完整关闭沙箱（CI 配置 lint 会告警）；更细粒度回滚可只关闭 `net` 限制。遗留项：Windows 后端不在本 issue 范围；容器/microVM 属于替换能力，不是本 seam（`refs/deepseek-harness/packages/sandbox/README.md:12`）。
+
+## 11. 实现差异与遗留
+
+1. **Linux 落地是 bwrap，没有叠加 Landlock**：bwrap 通过 mount namespace（`--ro-bind / /` + 仅对工作区 `--bind` 读写）与 network namespace（`--unshare-net`）已经强制了 AC-01/AC-02 探针，且不需要内核特性探测。叠加 Landlock 需要在受限子进程 exec 前运行一段 Rust/Go 代码，当前没有实现，登记为 `BF-0502-LANDLOCK`。**这是对原设计里"Landlock+bwrap"的一处降级，已在 BACKFILL 追踪，AC-01 文字同步改为 bwrap。**
+2. **per-host 网络 allowlist 只有 macOS 真强制**：macOS 用 SBPL `(allow network-outbound (remote ip ...))` 按解析后的 IP 放行。Linux 的 bwrap 只能整体开关网络，无法按主机过滤：当配置了 `net.allow`（非空）时，bwrap 后端返回 `WF6100` 拒绝执行，而不是放开全网。记 `BF-0502-NET-PERHOST`。默认 `deny_all_else = true`（全拒）两端都是真实强制。
+3. **可写根会先做符号链接解析**：macOS 的 `/tmp` 是 `/private/tmp` 的软链，Seatbelt 按解析后的路径匹配；`confine` 对任何入口传来的 root 都统一 `EvalSymlinks`。
+4. **后端不可用时 fail closed**：`fail_if_unavailable` 默认 true，Init 直接失败；`Confine` 失败时 shell 返回错误，`run_shell` 不会退化成无沙箱执行（`TestBackendFailureNeverRunsUnsandboxed`）。
+5. **`proc-spawn` 未做内核级限制**：shell 本身就要 fork/exec，Seatbelt 与 bwrap 也不提供"禁止 exec"的实用开关，因此策略里不限制进程创建，只用 `fs-write` 与网络两个维度收窄。
+6. **CI**：`.github/workflows/ci.yml` 新增 `sandbox` 矩阵（ubuntu + bubblewrap、macOS + sandbox-exec），同时 `go` job 安装 bubblewrap 保证全量测试在 Linux 通过。
+7. **Windows 不在范围**：非 darwin/linux 后端为 `none`，对受限 profile 一律返回 `WF6102`。

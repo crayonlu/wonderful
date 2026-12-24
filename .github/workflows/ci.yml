@@ -15,11 +15,38 @@ jobs:
           go-version: "1.27"
           cache: true
           cache-dependency-path: go.sum
+      # bubblewrap is required by the Linux sandbox tests in tests/wfsandbox.
+      - name: Install bubblewrap
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: go mod download
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go test -race ./...
       - run: CGO_ENABLED=0 go build ./cmd/wf
+
+  # OS-level confinement must be proven on both supported backends (0502 AC-01).
+  sandbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+          - os: macos-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27"
+          cache: true
+          cache-dependency-path: go.sum
+      - name: Install bubblewrap (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - name: "Sandbox probe matrix, shell and wf run e2e"
+        run: >-
+          go test -count=1 -v ./tests/wfsandbox/ ./tests/wfrun/
+          -run "TestConformance|TestShellRunConfined|TestE2ERunShellSandboxed|TestOffRequires|TestPolicyFrom|TestNetDenyAllDefault|TestBackendFailure"
 
   specs:
     runs-on: ubuntu-latest

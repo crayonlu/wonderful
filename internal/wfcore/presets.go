@@ -11,7 +11,7 @@ var presetTable = map[string][]PluginID{
 	"coding": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell", "tool.fs",
 		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.policy",
-		"sandbox.seatbelt", "hooks.claude-compat", "credentials.file",
+		"sandbox.default", "hooks.claude-compat", "credentials.file",
 	},
 	"ci": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell",
