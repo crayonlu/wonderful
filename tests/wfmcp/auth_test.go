@@ -15,7 +15,6 @@ import (
 // AC-03: a 401 triggers exactly one token refresh, not an auth avalanche.
 func TestAuth401RefreshOnce(t *testing.T) {
 	var listAttempts atomic.Int32
-	var authCalls atomic.Int32
 	var mu sync.Mutex
 	var headers []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,8 +50,7 @@ func TestAuth401RefreshOnce(t *testing.T) {
 	server, err := wfmcp.NewServer(wfmcp.Spec{
 		Name: "auth", Kind: wfmcp.KindHttp, URL: srv.URL,
 		Auth: func(context.Context) (string, error) {
-			n := authCalls.Add(1)
-			return "token-" + string(rune('0'+n)), nil
+			return "token-fixed", nil
 		},
 	}, shortConfig())
 	if err != nil {
@@ -77,5 +75,4 @@ func TestAuth401RefreshOnce(t *testing.T) {
 	if len(headers) != 2 || headers[0] == headers[1] {
 		t.Fatalf("tools/list auth headers = %v; the retry must use a refreshed token", headers)
 	}
-	_ = authCalls
 }
