@@ -185,3 +185,8 @@ max_session_output = 0
 - **隐私**：账本只存计数与模型 id，不存 prompt/响应文本；与 0504 脱敏互不依赖。
 - **回滚**：`context.tokens` 是内置插件，`disable=["context.tokens"]` 时 0202 回退为纯保守估算（`projected` 全估）并在 `wf doctor` 报 `WF41xx` 警告；不删已写的 sqlite。
 - **后续**：按项目/subagent 维度的成本归因（依赖 0401 的 subagent id），留给 1002 bench 的分模型对比。
+
+## 11. 实现差异与遗留（真实模型 dogfooding 补充）
+
+1. **cache 语义按响应算术归一，不只看 wire 家族**：Anthropic/Bedrock 明确把 cache 放在 input 之外；但 OpenAI 兼容网关不一定遵循 OpenAI 的“包含”约定——qiniu（`api.qnaigc.com`）的 `prompt_tokens` 是未缓存部分，`total = prompt + cached + completion`。`NormalizeUsageForWire` 现在检测 `cached > prompt` 或 `total >= prompt+cached+output` 并补齐 input，避免 hit% > 100% 的失真账本（`TestUsageMapsAcrossWires` 覆盖包含/互斥两种形状）。
+2. **`wf usage` 对旧口径行标注 `n/a`**：历史记录里可能出现 cached > prompt，CLI 不再打印不可能的命中率。

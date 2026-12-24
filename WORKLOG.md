@@ -17,6 +17,32 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — dogfooding round on qiniu/conatus-free
+
+- Where: `/Users/crayonlu/Code/wdf` · `main` · local install at `~/.local/bin/wf`
+- Did: installed the static binary and ran real agent tasks against
+  `qiniu/conatus-free` (`https://api.qnaigc.com/v1`), credentials in
+  `~/.wf/credentials` (0600). Fixed three real defects the fake-provider suite
+  had hidden:
+  - **P0**: `wfcore.Request` had no `Tools`, so no tool schema ever reached the
+    provider; the model answered with text pseudo-tool-calls. The engine now
+    fills `Request.Tools` from the registry catalog and `provider.goai` sends
+    `goai.WithTools`; regression test asserts `tools` on the wire bytes.
+  - stream-json never carried tool lifecycle: `ToolStarted/ToolFinished` now
+    reach the agent sink with `name`, and ACP maps the name to `tool_call.title`.
+  - qiniu reports disjoint cache usage (`prompt` excludes cache,
+    `total = prompt+cache+output`), which produced `HIT% 133.7`; usage
+    normalization now detects the arithmetic, and `wf usage` marks legacy rows.
+- Verified live: bug-fix task (`calc.py`, edit + run_shell + SUMMARY.md,
+  tests pass), durable resume on the same session, sandbox denying an outside
+  write while allowing an inside one, plan gate stopping at
+  `plan_awaiting_approval` then `--approve` implementing and passing `go test`,
+  `wf search`, `wf op list/describe`, `wf continue --dry-run`, memory add/read/
+  search.
+- Next: commit fixes; then `1001 release` (D9.4).
+
+---
+
 ## 2026-12-23 — Grok — 0004 and 0702 done; D8.5 partial (Grok live)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

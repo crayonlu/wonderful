@@ -1,6 +1,6 @@
 {"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello"}}
 SKIP
-{"sessionUpdate":"tool_call","toolCallId":"call-1","title":"call-1","kind":"other","status":"in_progress"}
+{"sessionUpdate":"tool_call","toolCallId":"call-1","title":"read","kind":"other","status":"in_progress"}
 {"sessionUpdate":"tool_call_update","toolCallId":"call-1","status":"completed"}
 {"sessionUpdate":"tool_call_update","toolCallId":"call-2","status":"failed"}
 SKIP

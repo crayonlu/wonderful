@@ -125,11 +125,15 @@ func runUsage(args []string, stdout, stderr io.Writer) int {
 		cw := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(cw, "MODEL\tCALLS\tPROMPT\tCACHED\tHIT%\tMISSES\tMISSED-TOKENS")
 		for _, r := range cache {
-			hit := 0.0
-			if r.PromptTokens > 0 {
-				hit = float64(r.CachedTokens) * 100 / float64(r.PromptTokens)
+			// Cached tokens are a subset of the prompt. A value above the prompt
+			// means the row predates the disjoint-usage fix (providers such as
+			// qiniu report the uncached part as prompt_tokens); mark it rather
+			// than printing an impossible hit rate.
+			hit := "n/a"
+			if r.PromptTokens > 0 && r.CachedTokens <= r.PromptTokens {
+				hit = fmt.Sprintf("%.1f", float64(r.CachedTokens)*100/float64(r.PromptTokens))
 			}
-			fmt.Fprintf(cw, "%s\t%d\t%d\t%d\t%.1f\t%d\t%d\n",
+			fmt.Fprintf(cw, "%s\t%d\t%d\t%d\t%s\t%d\t%d\n",
 				r.Model, r.Calls, r.PromptTokens, r.CachedTokens, hit, r.Misses, r.MissedTokens)
 		}
 		_ = cw.Flush()

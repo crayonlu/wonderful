@@ -150,10 +150,13 @@ type Provider interface {
 
 // Request is a model request sent to a Provider.
 type Request struct {
-	Model           string
-	WireFormat      message.WireFormat
-	Messages        []message.Message
-	System          []byte
+	Model      string
+	WireFormat message.WireFormat
+	Messages   []message.Message
+	System     []byte
+	// Tools are the callable tool definitions. They are sent in the provider's
+	// native tool field; omitting them makes the model emit text tool calls.
+	Tools           []ToolDoc
 	MaxRetries      int
 	MaxOutputTokens int
 	ReasoningEffort string

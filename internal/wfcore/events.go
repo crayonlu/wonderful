@@ -55,10 +55,16 @@ type TextDelta struct {
 	Gen  message.Generation
 	Text string
 }
-type ToolStarted struct{ ID message.ToolCallID }
+type ToolStarted struct {
+	Gen  message.Generation
+	ID   message.ToolCallID
+	Name string
+}
 type ToolFinished struct {
-	ID message.ToolCallID
-	OK bool
+	Gen  message.Generation
+	ID   message.ToolCallID
+	Name string
+	OK   bool
 }
 type AgentTurnFinished struct {
 	Gen    message.Generation
@@ -322,6 +328,7 @@ type wireAgentEvent struct {
 	Generation uint64 `json:"generation,omitempty"`
 	Text       string `json:"text,omitempty"`
 	ToolID     string `json:"tool_id,omitempty"`
+	Name       string `json:"name,omitempty"`
 	CallID     string `json:"call_id,omitempty"`
 	Outcome    string `json:"outcome,omitempty"`
 	OK         *bool  `json:"ok,omitempty"`
@@ -343,10 +350,10 @@ func MarshalAgentEvent(ev AgentEvent) ([]byte, error) {
 	case TextDelta:
 		w.Type, w.Generation, w.Text = "text_delta", uint64(v.Gen), v.Text
 	case ToolStarted:
-		w.Type, w.ToolID = "tool_started", string(v.ID)
+		w.Type, w.Generation, w.ToolID, w.Name = "tool_started", uint64(v.Gen), string(v.ID), v.Name
 	case ToolFinished:
 		ok := v.OK
-		w.Type, w.ToolID, w.OK = "tool_finished", string(v.ID), &ok
+		w.Type, w.Generation, w.ToolID, w.Name, w.OK = "tool_finished", uint64(v.Gen), string(v.ID), v.Name, &ok
 	case AgentTurnFinished:
 		w.Type, w.Generation, w.Reason = "turn_finished", uint64(v.Gen), string(v.Reason.Kind)
 	case ErrorEvent:

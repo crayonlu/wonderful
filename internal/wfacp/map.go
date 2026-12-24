@@ -42,8 +42,12 @@ func MapEvent(ev wfcore.AgentEvent) (SessionUpdate, bool) {
 			Content:       &ContentBlock{Type: "text", Text: e.Text},
 		}, true
 	case wfcore.ToolStarted:
+		title := e.Name
+		if title == "" {
+			title = string(e.ID)
+		}
 		return SessionUpdate{
-			SessionUpdate: "tool_call", ToolCallID: string(e.ID), Title: string(e.ID),
+			SessionUpdate: "tool_call", ToolCallID: string(e.ID), Title: title,
 			Kind: "other", Status: "in_progress",
 		}, true
 	case wfcore.ToolFinished:

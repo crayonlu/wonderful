@@ -233,17 +233,24 @@ func (e *Engine) emit(ev Event) {
 	}
 }
 
+// emitAgent forwards one agent event to the sink without an engine Event.
+func (e *Engine) emitAgent(ev wfcore.AgentEvent) {
+	if e.agentSink == nil || ev == nil {
+		return
+	}
+	_ = e.agentSink.OnAgent(context.Background(), ev)
+}
+
 // RunTurn executes the outer follow-up loop and inner steering loop.
 func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool, wfcore.ExitKind) {
-	if cx != nil && cx.Live != nil {
-		for _, c := range calls {
+	for _, c := range calls {
+		// Stream consumers need the tool lifecycle too, not only wf.live.
+		e.emitAgent(wfcore.ToolStarted{Gen: gen, ID: c.ID, Name: c.Name})
+		if cx != nil && cx.Live != nil {
 			cx.Live.ToolStarted(gen, c)
 		}
 	}
 	finishTools := func(out []message.Message) {
-		if cx == nil || cx.Live == nil {
-			return
-		}
 		for i, c := range calls {
 			isErr := true
 			if i < len(out) {
@@ -251,7 +258,10 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 					isErr = tr.IsError
 				}
 			}
-			cx.Live.ToolFinished(gen, c, isErr)
+			e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: !isErr})
+			if cx != nil && cx.Live != nil {
+				cx.Live.ToolFinished(gen, c, isErr)
+			}
 		}
 	}
 	if e.registry != nil {

@@ -230,9 +230,20 @@ func TestAllWireFormatsSupported(t *testing.T) {
 }
 
 func TestNormalizeUsage(t *testing.T) {
-	u := wfprovider.NormalizeUsage(provider.Usage{InputTokens: 1, OutputTokens: 2, TotalTokens: 3, ReasoningTokens: 4, CacheReadTokens: 5, CacheWriteTokens: 6})
-	if u.InputTokens != 1 || u.OutputTokens != 2 || u.TotalTokens != 3 || u.ReasoningTokens != 4 || u.CacheReadTokens != 5 || u.CacheWriteTokens != 6 {
-		t.Fatalf("usage mapping wrong: %+v", u)
+	// No cache: plain passthrough.
+	plain := wfprovider.NormalizeUsage(provider.Usage{InputTokens: 100, OutputTokens: 20, TotalTokens: 120, ReasoningTokens: 4})
+	if plain.InputTokens != 100 || plain.OutputTokens != 20 || plain.TotalTokens != 120 || plain.ReasoningTokens != 4 {
+		t.Fatalf("plain usage mapping wrong: %+v", plain)
+	}
+	// OpenAI convention: prompt_tokens already includes the cached part.
+	inclusive := wfprovider.NormalizeUsage(provider.Usage{InputTokens: 100, OutputTokens: 20, TotalTokens: 120, CacheReadTokens: 60})
+	if inclusive.InputTokens != 100 || inclusive.CacheReadTokens != 60 || inclusive.TotalTokens != 120 {
+		t.Fatalf("inclusive usage mapping wrong: %+v", inclusive)
+	}
+	// qiniu-style disjoint: prompt excludes cache and total adds it back.
+	disjoint := wfprovider.NormalizeUsage(provider.Usage{InputTokens: 40, OutputTokens: 20, TotalTokens: 120, CacheReadTokens: 60})
+	if disjoint.InputTokens != 100 || disjoint.CacheReadTokens != 60 || disjoint.TotalTokens != 120 {
+		t.Fatalf("disjoint usage mapping wrong: %+v", disjoint)
 	}
 }
 

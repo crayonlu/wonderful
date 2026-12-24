@@ -292,6 +292,13 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		Model: cx.Model, System: cx.System, Messages: msgs, MaxRetries: cx.Retries,
 		ReasoningEffort: cx.Effort,
 	}
+	if cat, ok := e.registry.(wfcore.ToolCatalog); ok {
+		// Native tool declarations go on the wire request. Only expose them on
+		// the provider request; the executor still runs against e.registry.
+		if tools := cat.Catalog(); len(tools) > 0 {
+			req.Tools = tools
+		}
+	}
 	if cx.ModelHook != nil {
 		if err := cx.ModelHook.PreModelRequest(ctx, req); err != nil {
 			return message.ItemAssistant{}, nil, wfcore.Usage{}, err

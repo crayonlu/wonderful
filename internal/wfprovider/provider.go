@@ -151,6 +151,19 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 	if req.MaxOutputTokens > 0 {
 		opts = append(opts, goai.WithMaxOutputTokens(req.MaxOutputTokens))
 	}
+	if len(req.Tools) > 0 {
+		tools := make([]goai.Tool, 0, len(req.Tools))
+		for _, td := range req.Tools {
+			schema := td.Schema
+			if len(schema) == 0 {
+				schema = json.RawMessage(`{"type":"object","properties":{}}`)
+			}
+			tools = append(tools, goai.Tool{
+				Name: td.Name, Description: toolDescription(td.Name, schema), InputSchema: schema,
+			})
+		}
+		opts = append(opts, goai.WithTools(tools...), goai.WithToolChoice(goai.ToolChoiceAuto))
+	}
 	st := &goaiStream{ctx: ctx, lm: gm.lm, wire: wire, opts: opts, max: req.MaxRetries}
 	if err := st.ensure(); err != nil {
 		return nil, err
@@ -328,11 +341,23 @@ func NormalizeUsage(u provider.Usage) wfcore.Usage {
 // so adding there would double count.
 func NormalizeUsageForWire(u provider.Usage, wire message.WireFormat) wfcore.Usage {
 	in := u.InputTokens
-	if wire == message.WireAnthropicMessages || wire == message.WireBedrockConverse {
-		in += u.CacheReadTokens + u.CacheWriteTokens
+	cache := u.CacheReadTokens + u.CacheWriteTokens
+	disjoint := wire == message.WireAnthropicMessages || wire == message.WireBedrockConverse
+	if !disjoint && cache > 0 {
+		// Wire family alone is not enough: OpenAI-compatible gateways such as
+		// qiniu report prompt_tokens as the uncached part and bill cache on top,
+		// so total = prompt + cache + output. Detect that arithmetic rather than
+		// assuming every "openai" wire follows OpenAI's inclusive convention.
+		if u.CacheReadTokens > u.InputTokens ||
+			(u.TotalTokens > 0 && u.TotalTokens >= u.InputTokens+cache+u.OutputTokens) {
+			disjoint = true
+		}
+	}
+	if disjoint {
+		in += cache
 	}
 	total := u.TotalTokens
-	if total == 0 {
+	if total == 0 || total < in+u.OutputTokens {
 		total = in + u.OutputTokens
 	}
 	return wfcore.Usage{
@@ -464,4 +489,38 @@ func backoff(ctx context.Context, err error, attempt int) error {
 	case <-t.C:
 		return nil
 	}
+}
+
+// toolDescriptions documents built-in tools that only expose an input schema.
+var toolDescriptions = map[string]string{
+	"read":            "Read a text file from the workspace. Input: path (relative or absolute), optional offset/limit.",
+	"write":           "Write (create or overwrite) a file in the workspace. Input: path, content.",
+	"edit":            "Replace an exact string in a file. Input: path, old_string, new_string.",
+	"run_shell":       "Run a shell command and return its stdout/stderr. Input: command, optional cwd, timeout_s.",
+	"wait_job":        "Wait for a background shell job to finish.",
+	"stop_job":        "Stop a running background shell job.",
+	"ask_user":        "Ask the user a structured question (headless policy applies when no human is attached).",
+	"todo":            "Manage the task list. Input: items with content and status.",
+	"enter_plan_mode": "Enter plan mode to propose a plan before making changes.",
+	"exit_plan_mode":  "Submit the current plan for approval.",
+	"plan_status":     "Show current plan mode status.",
+	"web_fetch":       "Fetch a web page and return readable markdown. Input: url.",
+	"web_search":      "Search the web via a configured provider. Input: query.",
+	"recall":          "Recall a previously spilled large tool output by token.",
+	"memory":          "Read, propose or manage workspace memory.",
+	"load_skill":      "Load the full body of a skill by name. Input: name.",
+	"echo":            "Echo back text.",
+}
+
+func toolDescription(name string, schema json.RawMessage) string {
+	var m struct {
+		Description string `json:"description"`
+	}
+	if err := json.Unmarshal(schema, &m); err == nil && m.Description != "" {
+		return m.Description
+	}
+	if d, ok := toolDescriptions[name]; ok {
+		return d
+	}
+	return "Tool " + name
 }

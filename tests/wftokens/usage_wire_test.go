@@ -30,6 +30,19 @@ func TestUsageMapsAcrossWires(t *testing.T) {
 		InputTokens: 1100, OutputTokens: 50, TotalTokens: 1150, CacheReadTokens: 800,
 	}, message.WireGoogleGenerativeAI)
 
+	// qiniu reports prompt_tokens as the uncached part and cache on top:
+	// total = prompt + cache + output. The inclusive-convention heuristic must
+	// still produce the full prompt and never let cache exceed it.
+	qiniu := wfprovider.NormalizeUsageForWire(provider.Usage{
+		InputTokens: 40, OutputTokens: 10, TotalTokens: 110, CacheReadTokens: 60,
+	}, message.WireOpenAIChatCompletions)
+	if qiniu.InputTokens != 100 || qiniu.CacheReadTokens != 60 || qiniu.TotalTokens != 110 {
+		t.Errorf("qiniu disjoint usage = %+v, want prompt 100 cache 60 total 110", qiniu)
+	}
+	if qiniu.CacheReadTokens > qiniu.InputTokens {
+		t.Errorf("qiniu: cache_read exceeds prompt")
+	}
+
 	for name, u := range map[string]wfcore.Usage{"openai": openai, "anthropic": anthropicU, "google": google} {
 		if u.InputTokens != 1100 {
 			t.Errorf("%s: prompt = %d, want 1100 (full prompt including cache)", name, u.InputTokens)

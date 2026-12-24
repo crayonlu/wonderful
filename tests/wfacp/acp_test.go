@@ -143,7 +143,7 @@ func TestInitializeCapabilities(t *testing.T) {
 func TestPromptStreamsOrderedUpdates(t *testing.T) {
 	p := func(ctx context.Context, sid string, text string, emit func(wfcore.AgentEvent)) (wfcore.ExitKind, error) {
 		emit(wfcore.TextDelta{Text: "hel"})
-		emit(wfcore.ToolStarted{ID: "t1"})
+		emit(wfcore.ToolStarted{ID: "t1", Name: "read"})
 		emit(wfcore.TextDelta{Text: "lo"})
 		return wfcore.ExitStop, nil
 	}
@@ -243,9 +243,9 @@ func TestUpdateMappingGolden(t *testing.T) {
 	events := []wfcore.AgentEvent{
 		wfcore.TextDelta{Text: "hello"},
 		wfcore.TextDelta{Text: ""},
-		wfcore.ToolStarted{ID: "call-1"},
-		wfcore.ToolFinished{ID: "call-1", OK: true},
-		wfcore.ToolFinished{ID: "call-2", OK: false},
+		wfcore.ToolStarted{ID: "call-1", Name: "read"},
+		wfcore.ToolFinished{ID: "call-1", Name: "read", OK: true},
+		wfcore.ToolFinished{ID: "call-2", Name: "write", OK: false},
 		wfcore.AgentTurnFinished{},
 	}
 	var out bytes.Buffer
