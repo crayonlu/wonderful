@@ -55,9 +55,16 @@ func (p *compactPlugin) Init(cx *wfcore.PluginCtx) error {
 	p.c = New(cfg, Estimator{}, sum)
 	// tool.output may initialise after this plugin, so resolve it lazily.
 	p.c.SetSpiller(lazySpiller{cx: cx})
-	if red, ok := wfcore.Get[*wfredact.Redactor](cx); ok && red != nil && !red.Disabled() {
-		p.c.SetRedactor(red.Redact)
-	}
+	// redact.default initialises after context.compact in the shipped graph
+	// (see `wf plugins graph`), so the choke point must be resolved at write
+	// time, not here. Redaction is optional: a disabled redactor yields identity.
+	p.c.SetRedactorResolver(func() func(string) string {
+		red, ok := wfcore.Get[*wfredact.Redactor](cx)
+		if !ok || red == nil || red.Disabled() {
+			return nil
+		}
+		return red.Redact
+	})
 	// context.tokens may also initialise later: resolve the meter lazily so the
 	// trigger sees the provider-visible occupancy (system + tools + messages).
 	p.c.SetProjection(func(msgs []message.Message) (int, bool) {

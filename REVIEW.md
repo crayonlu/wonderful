@@ -262,25 +262,35 @@ redacted log sends placeholders, which is the correct trade: the real value must
 be re-supplied through the credential store.
 
 The handoff document is a second egress on a different path: `context.compact`
-writes `handoff-<n>.md` straight to disk, so `Compactor.SetRedactor` now applies
-the same choke point there.
+writes `handoff-<n>.md` straight to disk. Resolving the redactor eagerly in the
+plugin's `Init` was a bug: the shipped graph initialises `context.compact`
+(layer 9) before `redact.default` (layer 10), so the lookup returned nil and
+identity was installed, leaving the file raw. The compactor now resolves the
+choke point at write time (`SetRedactorResolver`); `TestGraphInstallsHandoffRedaction`
+instantiates the real preset graph, asserts the choke point is installed and
+drives a compaction to the file, and it fails if the eager lookup is restored.
 
-Rather than patch each caller, the choke point now sits in `Tx.Append` and
-`Tx.PutDocument`: every entry payload and every document is walked for strings
-before it is marshalled. That covers the custom appends that never touched
-`redactMessages` — team board events, `wf op` arguments, rewind markers,
-recovery entries, plan/todo documents and the continue snapshot.
+Rather than patch each caller, the entry choke point sits in `Tx.Append` and
+`Tx.PutDocument`: every model transcript goes through `redactMessages` and every
+payload or document is walked for strings before it is marshalled. That covers
+the custom appends that never touched `redactMessages` — team board events,
+`wf op` arguments, rewind markers, recovery entries and plan/todo documents.
 
 Two egresses are left open on purpose, both documented rather than silent:
 `memory`'s `inbox.jsonl` holds text the user asked to remember, so redacting it
 would corrupt user-authored knowledge (`BF-0203-REDACT`); and the continue
 snapshot stores the exact outbound request so it can be redelivered, which a
-redacted copy could not be — it uses `PutDocumentRaw` and lives in the 0600
-session database (`BF-0404-SNAPSHOT`).
+redacted copy could not be — it bypasses this choke point through
+`Tx.PutDocumentRaw` and lives in the 0600 session database
+(`BF-0404-SNAPSHOT`).
 
-Evidence: `TestLogRedactsSecretsOnWrite` and `TestRecordCompactionIsRedacted`
-(scan the whole session directory including the WAL),
-`TestHandoffFileIsRedacted` (scans the handoff directory),
+Evidence: `TestLogRedactsSecretsOnWrite`, `TestRecordCompactionIsRedacted` and
+`TestEntryPayloadAndDocumentAreRedacted` (scan the whole session directory
+including the WAL), `TestGraphInstallsHandoffRedaction` and
+`TestGraphWithoutRedactorLeavesSummaryIntact` (real preset graph, positive and
+negative control), `TestHandoffFileIsRedacted` (scans the handoff directory),
+`TestRunRedactsPromptInSessionDB` (drives `wfrun.Run` end to end and scans the
+session database; fails if the run.go wiring is removed).
 `TestEntryPayloadAndDocumentAreRedacted` (payload + document path, nested maps
 and slices).
 

@@ -34,6 +34,11 @@ type Compactor struct {
 	project func([]message.Message) (int, bool)
 	// redact is the secret choke point installed by the plugin; nil is identity.
 	redact func(string) string
+	// redactResolve resolves the choke point at call time. redact.default may
+	// initialise after context.compact in the shipped graph, so resolving it
+	// eagerly here would install identity and silently leave the handoff file
+	// unredacted. SetRedactor is still available for direct wiring in tests.
+	redactResolve func() func(string) string
 	// live returns host-owned runtime state (running jobs, pending todos,
 	// running subagents) to re-inject after compaction.
 	live func() wfcore.RuntimeState
@@ -60,8 +65,44 @@ func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
 // log already applies it; this covers the handoff file on disk.
 func (c *Compactor) SetRedactor(f func(string) string) { c.redact = f }
 
+// SetRedactorResolver installs a lookup that runs at write time instead of
+// Init time, so a dependency that initialises later (redact.default) is still
+// found.
+func (c *Compactor) SetRedactorResolver(f func() func(string) string) { c.redactResolve = f }
+
+// redactor is the choke point actually applied, resolving lazily when needed.
+func (c *Compactor) redactor() func(string) string {
+	if c.redact != nil {
+		return c.redact
+	}
+	if c.redactResolve != nil {
+		if f := c.redactResolve(); f != nil {
+			return f
+		}
+	}
+	return func(s string) string { return s }
+}
+
 // SetProjection installs the total-occupancy estimate used for the trigger.
 func (c *Compactor) SetProjection(fn func([]message.Message) (int, bool)) { c.project = fn }
+
+// SetSummarizer overrides the L2 summariser. The plugin installs a provider
+// backed one; a host that already summarised elsewhere, and tests, install
+// their own.
+func (c *Compactor) SetSummarizer(s Summarizer) { c.sum = s }
+
+// RedactorInstalled reports whether a real choke point (not the identity
+// fallback) is in place. It is the assertion a test uses to prove a plugin
+// graph actually installed redaction rather than silently falling back.
+func (c *Compactor) RedactorInstalled() bool {
+	if c.redact != nil {
+		return true
+	}
+	if c.redactResolve == nil {
+		return false
+	}
+	return c.redactResolve() != nil
+}
 
 // SetRuntimeState installs the live-state provider (wfcore.RuntimeStateCompactor).
 func (c *Compactor) SetRuntimeState(fn func() wfcore.RuntimeState) { c.live = fn }
@@ -165,7 +206,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 	}
 	c.succeeded()
 	if c.cfg.HandoffDir != "" {
-		writeHandoff(c.cfg.HandoffDir, ev, c.redact)
+		writeHandoff(c.cfg.HandoffDir, ev, c.redactor())
 	}
 	return &wfcore.CompactOutcome{Event: ev}, nil
 }
