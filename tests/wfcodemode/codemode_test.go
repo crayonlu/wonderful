@@ -151,3 +151,22 @@ func TestDashedToolAlias(t *testing.T) {
 		t.Fatalf("calls = %d", calls)
 	}
 }
+
+// Overhead of one script that makes ten nested calls, i.e. the saving against
+// ten separate model round-trips.
+func BenchmarkCodemodeTenNestedCalls(b *testing.B) {
+	reg := wftool.New(wftool.Options{})
+	calls := 0
+	if err := reg.Register("echo", echoTool{calls: &calls}); err != nil {
+		b.Fatal(err)
+	}
+	tool := &wfcodemode.Tool{Registry: func() wfcore.ToolRegistry { return reg }, Timeout: 5 * time.Second}
+	args := json.RawMessage(`{"code":"let s=0; for(let i=0;i<10;i++){ tools.echo({v:'x'}); s++; } return s;"}`)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		res, err := tool.Invoke(context.Background(), args)
+		if err != nil || res.IsError {
+			b.Fatalf("invoke: %v %v", err, res)
+		}
+	}
+}

@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-25",
+  "benchmark": "review_capabilities",
+  "host": {
+    "os": "darwin",
+    "arch": "arm64",
+    "cpu": "Apple M5",
+    "num_cpu": 10,
+    "go_version": "go1.27.5"
+  },
+  "targets": {
+    "wf": {
+      "codemode_ten_nested_calls_ns": 61052,
+      "telemetry_emit_ns": 194
+    }
+  },
+  "notes": "BenchmarkCodemodeTenNestedCalls (500 iterations): one script, ten nested tool calls, ~61 \u00b5s total, i.e. the ten round-trips collapse into one request. BenchmarkEmit (200000 iterations): telemetry Emit is a channel send, 194 ns. OAuth cache-hit path is not benchmarked yet (BF-0604-CLI covers the CLI entry)."
+}
