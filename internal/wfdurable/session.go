@@ -161,7 +161,10 @@ func (tx *Tx) empty() bool {
 // Append adds one immutable entry and returns its reserved ID.
 func (tx *Tx) Append(conv ConversationID, kind string, gen message.Generation, model []message.Message, data any) EntryID {
 	id := tx.entBase + EntryID(len(tx.entries)) + 1
-	raw, _ := json.Marshal(data)
+	// Every entry passes the redaction choke point here, so a custom append
+	// (team board, control op, rewind marker, recovery) cannot bypass it.
+	model = tx.s.redactMessages(model)
+	raw, _ := tx.s.marshalRedacted(data)
 	if data == nil {
 		raw = nil
 	}
@@ -171,9 +174,24 @@ func (tx *Tx) Append(conv ConversationID, kind string, gen message.Generation, m
 	return id
 }
 
+// PutDocumentRaw writes typed state without passing it through the redactor. It
+// exists for one case: the continue snapshot must hold the exact outbound
+// request bytes, otherwise it cannot be redelivered. Storing a redacted copy
+// would silently change the request, and a redactor that mistakes the digest
+// for a secret would corrupt the document. The value is still JSON and the
+// database file is 0600.
+func (tx *Tx) PutDocumentRaw(conv ConversationID, kind string, version uint32, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	tx.docs = append(tx.docs, Document{Conversation: conv, Kind: kind, Version: version, Value: raw, UpdatedSeq: tx.seq})
+	return nil
+}
+
 // PutDocument writes typed state. The value must be JSON-marshalable.
 func (tx *Tx) PutDocument(conv ConversationID, kind string, version uint32, value any) error {
-	raw, err := json.Marshal(value)
+	raw, err := tx.s.marshalRedacted(value)
 	if err != nil {
 		return err
 	}
@@ -439,6 +457,25 @@ func (s *Session) redact(v string) string {
 		return f(v)
 	}
 	return v
+}
+
+// marshalRedacted encodes a payload and scrubs the encoded bytes. Working on the
+// JSON text (rather than decoding and re-encoding) keeps the exact byte
+// formatting when nothing matches, which the resend snapshot and replay
+// equality depend on.
+func (s *Session) marshalRedacted(v any) ([]byte, error) {
+	if v == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	red := s.redact(string(raw))
+	if red == string(raw) {
+		return raw, nil
+	}
+	return []byte(red), nil
 }
 
 // redactMessages returns a redacted copy of a model transcript. Only the text a

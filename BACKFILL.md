@@ -37,6 +37,8 @@ Rules:
 | BF-0502-NET-PERHOST | Linux bwrap 无法按主机过滤网络；配置了 `net.allow` 时拒绝执行 | implementation | 无（需代理或 cgroup/eBPF） | 需要 Linux 细粒度网络放行 | per-host allowlist 通过、allow 外被拒 |
 | BF-0501-FRONTEND | 审批的交互答案器只有 stdin；没有 JSON-RPC/ACP 前端驱动 `Broker.Resolve` | implementation | 无 | 需要前端审批通道时 | 前端接 `ApprovalPolicy.OnAnswer` 的端到端测试 |
 | BF-0604-CLI | 没有 `wf mcp auth <server>` 子命令：交互式授权目前只能借 `wf run` 所在终端完成，且未从 401 的 `WWW-Authenticate` 反推 metadata | implementation | 无 | 需要独立授权流程时 | CLI 完成 `wf mcp auth` 并把 token 写入凭据库 |
+| BF-0404-SNAPSHOT | `wf.continue` 快照必须保存原始出站请求字节才能原样重发，因此绕过脱敏（`PutDocumentRaw`，0600 会话库） | implementation | 无 | 需要加密或按引用存储时 | 快照改为凭据引用 + 重建 |
+| BF-0203-REDACT | `memory` 的 `inbox.jsonl` 与 topic 文件按设计保存用户要求记住的原文，模型写入的提案若含密钥会落盘；脱敏会破坏用户知识 | implementation | 无 | 出现真实泄漏场景 | 提案落盘前脱敏，或 accept 时提示 |
 | BF-0003-DOCTOR | 没有 `wf doctor` CLI：`Summary()` 已给出 counts/p95/top_tools/cache_hit_ratio/dropped 并有测试，但命令入口未接 | implementation | 无 | 需要运维视图时 | `wf doctor --json` 输出与 `Summary()` 一致 |
 | BF-0003-SCHEMA | AC-9 的属性键 property 测试未做（当前用 `allowedAttrs` 白名单丢弃未知键） | implementation | 无 | 事件种类继续增加时 | 随机事件生成 + 键集合等于 schema 的 property 测试 |
 | BF-0003-RETENTION | retention 只按库文件 mtime 删除，没有逐行 TTL | implementation | 无 | 单库长期累积时 | 按 ts 删除旧行并断言行数 |

@@ -164,4 +164,9 @@ api_key = { credential = "openai/main" }   # 只有引用名
 
 AC-02 的“日志无明文”此前只覆盖 spill 与 telemetry，**没有覆盖 session 日志本身**：`RecordAssistant` 会原样写入 assistant 文本与工具参数，`RecordToolResults` 写入工具输出，`AppendUser` 写入用户提示。模型把粘贴的密钥复述进任一处，就会以明文落在 `compact.db`。
 
-现在 `wfdurable.Session.SetRedactor` 在 `Append` 之前对 assistant 文本、工具参数、工具结果与用户文本做脱敏；`wf run` 安装 `redact.default`。从脱敏后的日志重放会发送占位符——这是有意为之：真实值必须重新从凭据库取。测试 `TestLogRedactsSecretsOnWrite` 扫描整个会话目录（含 WAL）。
+现在 `wfdurable.Session.SetRedactor` 在 `Append` 之前对 assistant 文本、工具参数、工具结果与用户文本做脱敏；`wf run` 安装 `redact.default`。从脱敏后的日志重放会发送占位符——这是有意为之：真实值必须重新从凭据库取。同一个出口问题还有两处，一并修掉：
+
+- **compaction 记录**：`RecordCompaction` 把模型生成的 summary/runtime_state 写进同一个库，现在经同一 `redact` 处理（含 `details` 里的字符串）。
+- **handoff 文件**：`context.compact` 会把 summary 落成 `handoff-<n>.md`，那是另一条出口；`Compactor.SetRedactor` 现在覆盖它。
+
+测试：`TestLogRedactsSecretsOnWrite`、`TestRecordCompactionIsRedacted`（扫描整个会话目录含 WAL）、`TestHandoffFileIsRedacted`（扫描 handoff 目录）。

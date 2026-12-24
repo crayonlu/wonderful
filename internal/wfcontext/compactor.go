@@ -32,6 +32,8 @@ type Compactor struct {
 	// messages, which undercounts by the fixed prompt overhead and can keep the
 	// trigger permanently out of reach on a small window.
 	project func([]message.Message) (int, bool)
+	// redact is the secret choke point installed by the plugin; nil is identity.
+	redact func(string) string
 	// live returns host-owned runtime state (running jobs, pending todos,
 	// running subagents) to re-inject after compaction.
 	live func() wfcore.RuntimeState
@@ -53,6 +55,10 @@ func New(cfg Config, meter Meter, sum Summarizer) *Compactor {
 
 // SetSpiller installs the L0 spill sink.
 func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
+
+// SetRedactor installs the secret choke point used by writeHandoff. The durable
+// log already applies it; this covers the handoff file on disk.
+func (c *Compactor) SetRedactor(f func(string) string) { c.redact = f }
 
 // SetProjection installs the total-occupancy estimate used for the trigger.
 func (c *Compactor) SetProjection(fn func([]message.Message) (int, bool)) { c.project = fn }
@@ -159,7 +165,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 	}
 	c.succeeded()
 	if c.cfg.HandoffDir != "" {
-		writeHandoff(c.cfg.HandoffDir, ev)
+		writeHandoff(c.cfg.HandoffDir, ev, c.redact)
 	}
 	return &wfcore.CompactOutcome{Event: ev}, nil
 }
@@ -379,11 +385,17 @@ func BuildRuntimeState(p *Plan, before, after, level int, live wfcore.RuntimeSta
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
 
 // writeHandoff persists the human-editable L3 handoff document.
-func writeHandoff(dir string, ev *wfcore.CompactionEvent) {
+// writeHandoff persists the human-editable L3 handoff document. It is a second
+// egress of model-produced text, so the same redaction choke point applies: the
+// redactor is installed by the plugin from redact.default.
+func writeHandoff(dir string, ev *wfcore.CompactionEvent, redact func(string) string) {
+	if redact == nil {
+		redact = func(s string) string { return s }
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return
 	}
-	body := "# Handoff\n\n" + ev.RuntimeState + "\n\n" + ev.Summary + "\n"
+	body := "# Handoff\n\n" + redact(ev.RuntimeState) + "\n\n" + redact(ev.Summary) + "\n"
 	name := fmt.Sprintf("handoff-%d.md", time.Now().UTC().UnixNano())
 	_ = os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600)
 }

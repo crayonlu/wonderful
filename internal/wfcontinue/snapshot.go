@@ -73,7 +73,7 @@ func RequestOf(snap Snapshot) (*wfcore.Request, error) {
 // SaveSnapshot stores the snapshot in the session's wf.continue document.
 func SaveSnapshot(ctx context.Context, sess *wfdurable.Session, conv wfdurable.ConversationID, snap Snapshot) error {
 	_, err := sess.Commit(ctx, func(tx *wfdurable.Tx) error {
-		return tx.PutDocument(conv, "wf.continue", 1, snap)
+		return tx.PutDocumentRaw(conv, "wf.continue", 1, snap)
 	})
 	return err
 }

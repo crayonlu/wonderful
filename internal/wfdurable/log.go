@@ -90,12 +90,22 @@ func (l *ConversationLog) RecordCompaction(gen message.Generation, ev wfcore.Com
 		return &wfcore.WFError{Code: wfcore.WF7003, Op: "compaction_boundary",
 			Msg: "compaction first_kept has no durable entry"}
 	}
+	// The summary is model-produced, so it can quote a secret the user pasted.
+	// It lands in the same database as everything else and is therefore
+	// redacted on the way in, exactly like assistant text and tool arguments.
+	details := make(map[string]any, len(ev.Details))
+	for k, v := range ev.Details {
+		if str, ok := v.(string); ok {
+			v = l.S.redact(str)
+		}
+		details[k] = v
+	}
 	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
 		tx.Append(l.Conv, KindCompaction, gen, nil, map[string]any{
-			"summary": ev.Summary, "runtime_state": ev.RuntimeState,
+			"summary": l.S.redact(ev.Summary), "runtime_state": l.S.redact(ev.RuntimeState),
 			"first_kept": uint64(firstSeq), "tokens_before": ev.TokensBefore,
 			"tokens_after": ev.TokensAfter, "trigger": ev.Trigger, "mode": ev.Mode,
-			"level": ev.Level,
+			"level": ev.Level, "details": details,
 		})
 		return nil
 	})

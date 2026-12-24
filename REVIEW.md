@@ -254,12 +254,35 @@ user prompt. A pasted key therefore sat in `compact.db` in plaintext — the
 session file is the one artifact users copy around.
 
 Fix: `Session.SetRedactor`, applied to every model message before `Append`
-(assistant text, tool arguments, tool results, user text). `wf run` installs
-`redact.default` on the session, so the bytes are redacted before they reach
-SQLite. Replay from a redacted log sends placeholders, which is the correct
-trade: the real value must be re-supplied through the credential store.
-Evidence: `TestLogRedactsSecretsOnWrite` (scans the whole session directory,
-including the WAL).
+(assistant text, tool arguments, tool results, user text) and to the compaction
+record (summary, runtime state and string details), which is the other way
+model-produced prose reaches the database. `wf run` installs `redact.default` on
+the session, so the bytes are redacted before they reach SQLite. Replay from a
+redacted log sends placeholders, which is the correct trade: the real value must
+be re-supplied through the credential store.
+
+The handoff document is a second egress on a different path: `context.compact`
+writes `handoff-<n>.md` straight to disk, so `Compactor.SetRedactor` now applies
+the same choke point there.
+
+Rather than patch each caller, the choke point now sits in `Tx.Append` and
+`Tx.PutDocument`: every entry payload and every document is walked for strings
+before it is marshalled. That covers the custom appends that never touched
+`redactMessages` — team board events, `wf op` arguments, rewind markers,
+recovery entries, plan/todo documents and the continue snapshot.
+
+Two egresses are left open on purpose, both documented rather than silent:
+`memory`'s `inbox.jsonl` holds text the user asked to remember, so redacting it
+would corrupt user-authored knowledge (`BF-0203-REDACT`); and the continue
+snapshot stores the exact outbound request so it can be redelivered, which a
+redacted copy could not be — it uses `PutDocumentRaw` and lives in the 0600
+session database (`BF-0404-SNAPSHOT`).
+
+Evidence: `TestLogRedactsSecretsOnWrite` and `TestRecordCompactionIsRedacted`
+(scan the whole session directory including the WAL),
+`TestHandoffFileIsRedacted` (scans the handoff directory),
+`TestEntryPayloadAndDocumentAreRedacted` (payload + document path, nested maps
+and slices).
 
 ## Confirming read (no defect found)
 

@@ -8,6 +8,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfoutput"
+	"github.com/crayonlu/wonderful/internal/wfredact"
 )
 
 // PluginID is the built-in compaction plugin id.
@@ -54,6 +55,9 @@ func (p *compactPlugin) Init(cx *wfcore.PluginCtx) error {
 	p.c = New(cfg, Estimator{}, sum)
 	// tool.output may initialise after this plugin, so resolve it lazily.
 	p.c.SetSpiller(lazySpiller{cx: cx})
+	if red, ok := wfcore.Get[*wfredact.Redactor](cx); ok && red != nil && !red.Disabled() {
+		p.c.SetRedactor(red.Redact)
+	}
 	// context.tokens may also initialise later: resolve the meter lazily so the
 	// trigger sees the provider-visible occupancy (system + tools + messages).
 	p.c.SetProjection(func(msgs []message.Message) (int, bool) {
