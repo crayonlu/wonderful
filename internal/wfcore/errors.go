@@ -71,6 +71,7 @@ const (
 	WF2004 = wferr.WF2004
 	WF2005 = wferr.WF2005
 	WF2006 = wferr.WF2006
+	WF2007 = wferr.WF2007
 
 	WF6300 = wferr.WF6300
 	WF6301 = wferr.WF6301
@@ -108,6 +109,7 @@ const (
 	WF3003 = wferr.WF3003
 	WF3004 = wferr.WF3004
 	WF3005 = wferr.WF3005
+	WF3006 = wferr.WF3006
 	WF8100 = wferr.WF8100
 	WF8101 = wferr.WF8101
 	WF8102 = wferr.WF8102

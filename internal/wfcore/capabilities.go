@@ -32,6 +32,10 @@ const (
 	ExitError          ExitKind = "error"
 	ExitMaxTurns       ExitKind = "max_turns"
 	ExitBudgetExceeded ExitKind = "budget_exceeded"
+	// ExitTruncated means the model hit its output token limit before finishing
+	// its answer. It is distinct from stop so a half-written answer is never
+	// reported as complete.
+	ExitTruncated ExitKind = "truncated"
 	// ExitPlanAwaitingApproval ends a headless run at the plan gate: the model
 	// submitted a plan and no approval source is available. Exit code is 0.
 	ExitPlanAwaitingApproval ExitKind = "plan_awaiting_approval"

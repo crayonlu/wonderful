@@ -1,0 +1,112 @@
+# Pre-release benchmark review: wonderful vs pi vs grok-build
+
+Date: 2026-12-21
+Scope: every capability board, compared against pi (`refs/pi/packages`) and
+grok-build (`refs/grok-build/crates/common`). Borrow what is better; fix
+immediately; never lower the SOTA bar.
+
+Reference sizes (LOC, generated excluded):
+
+| Repo | Relevant surface | LOC |
+|---|---|---|
+| wonderful | `internal/*` | ~36k + 24k tests |
+| pi | agent 2.6k, ai 31.7k (13 api families), durable/harness ~10k, mcp+oauth 5.9k, schema 4.9k, codemode 4.3k, env 3.8k | ~110k |
+| grok-build | computer-hub-sdk 20.6k, tool-protocol 10.4k, compaction 7.9k, tool-runtime 5.5k, computer-hub-core 4.6k | ~60k |
+
+Method: read both references per board, read our implementation, judge on design
+merits (correctness, capability ceiling, failure handling, evolvability) rather
+than LOC. Every borrowed idea ships with a regression test.
+
+## Status per board
+
+| # | Board | wonderful | pi | grok-build | Verdict |
+|---|---|---|---|---|---|
+| 1 | provider adapters | 31 kinds via goai, kind table | 44 modules, per-family compat knobs | 3 typed backends | **fixed** (was 2 kinds) |
+| 2 | tool protocol / schema | JSON Schema v6, repair, guard | compat-schema + own compiler | typed tool-protocol, progress frames | ours is thinner on progress/follow-ups |
+| 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
+| 4 | compaction | 4-tier + failure ladder | head/edits rules | dedicated crate | ours is competitive; grok has richer progress semantics |
+| 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
+| 6 | MCP | client, annotations off | full OAuth 2.1 + stateless | mcp-adapter | **gap: OAuth** |
+| 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
+| 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
+| 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
+| 10 | code mode | none | codemode 4.3k (QuickJS VM) | none | **gap: whole capability** |
+| 11 | env / remote execution | local shell jobs | ssh / daemon / http env | computer-hub | **gap** |
+| 12 | memory | markdown + FTS + proposals | n/a | n/a | ours is ahead |
+| 13 | security / redaction | redact.default, credentials | hooks trust | circuit breaker | competitive; grok has circuit breaker |
+| 14 | telemetry / tracing | minimal | telemetry 1.6k | OTel donation, xai-tracing | **gap** |
+| 15 | config / policy | 4 layers + managed pins | settings + hooks | n/a | ours is ahead |
+| 16 | CLI / headless | `wf run` NDJSON, `wf op` | coding-agent | cli | competitive |
+
+## Findings and actions
+
+### F1 — only 2 of goai's 31 providers were configurable (P0, fixed)
+
+`Configure` accepted `kind = "openai" | "anthropic"` and rejected everything
+else with `WF2006`. goai ships native adapters for 31 vendors; pi exposes 44
+provider modules; grok exposes 3 typed backends. A Google/Bedrock/xAI/Groq user
+had to fake an OpenAI-compatible endpoint.
+
+Fix: `internal/wfprovider/kinds.go` — a declarative kind table with per-kind
+wire default, allowed wire families, accepted option keys, required options,
+and a builder. Aliases (`gemini`, `aws-bedrock`, `azure-openai`,
+`openai-compatible`) resolve. Unknown option keys and missing required options
+are `WF2007` instead of silent no-ops. Golden `tests/testdata/provider-kinds.golden`
+pins the set so adding a vendor is a deliberate diff.
+
+Evidence: `TestProviderKindsGolden`, `TestEveryKindBuilds`,
+`TestConfigureRegistersEverySimpleKind`, `TestDefaultWirePerKind`,
+`TestKindAliasesResolve`, `TestMissingRequiredOptionWF2007`,
+`TestUnknownOptionWF2007`, `TestWireMismatchWF2007`.
+
+### F2 — truncated tool calls were executed (P0, fixed)
+
+Neither our engine nor goai guards this: when the model hits its output limit
+mid tool-call, the arguments are structurally incomplete. Repair could turn them
+into a plausible-but-wrong payload, and a half-written `write` would be applied.
+
+pi handles it explicitly (`failToolCallsFromTruncatedMessage`,
+`refs/pi/packages/agent/src/agent-loop.ts:488`).
+
+Fix: a truncated batch never reaches a tool. Each call gets a `WF3006` result
+that tells the model to retry in smaller pieces, and the tool lifecycle is still
+emitted for stream consumers. `TestTruncatedToolBatchFailsWithoutExecuting`.
+
+### F3 — a truncated final answer looked like a normal stop (fixed)
+
+If the answer ran out of output budget with no tool calls, we reported `stop` and
+exit 0, so a script could not tell a half-written answer from a complete one.
+
+Fix: `ExitTruncated` / `stop_reason = "truncated"` / exit code 4, with the
+exhaustive stop-reason test forcing a deliberate decision.
+`TestTruncatedAnswerExitsTruncated`.
+
+### F4 — Anthropic conversation prefix was not cached (fixed)
+
+goai caches the system prompt automatically, but per-message breakpoints are the
+caller's job. Without them, every turn re-bills the whole history. pi marks the
+last user/system message and the last tool
+(`refs/pi/packages/ai/src/api/anthropic-messages.ts:1714`).
+
+Fix: `applyCacheBreakpoints` marks the two most recent messages on the
+`anthropic-messages` wire (the API allows four breakpoints per request).
+`prompt_cache = "off"` disables it for gateways that reject `cache_control`.
+Evidence: `TestAnthropicCacheBreakpointsEmitted` (asserts exactly two markers in
+the outgoing JSON), `TestAnthropicCacheBreakpointsCanBeDisabled`.
+
+### F5 — wire family options were implicit (fixed)
+
+`WireOpenAIResponses` / `WireOpenAICodexResponses` relied on goai's provider
+default instead of stating `useResponsesAPI`. Now explicit, so the wire family in
+config matches the actual API.
+
+## Open gaps (not yet fixed)
+
+| Gap | Reference | Why it matters | Plan |
+|---|---|---|---|
+| MCP OAuth 2.1 | pi `mcp/src/oauth/*` (1.5k) | authenticated servers (Linear, Sentry, GitHub) are unusable | add discovery + DCR + PKCE + refresh |
+| code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
+| remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
+| telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | OTLP exporter plugin |
+| tool progress + follow-ups | grok `tool-protocol` `ToolCallProgressFrame`, `follow_ups` | long tools are opaque; no mid-call feedback | progress seam in `wftool` |
+| MCP annotations | pi MCP, grok `readOnlyHint` | read-only MCP tools are treated as writable | parse `annotations.readOnlyHint` |

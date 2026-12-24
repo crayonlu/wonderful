@@ -242,6 +242,33 @@ func (e *Engine) emitAgent(ev wfcore.AgentEvent) {
 }
 
 // RunTurn executes the outer follow-up loop and inner steering loop.
+// truncatedToolBatch reports whether the model ran out of output budget while
+// emitting tool calls. Such arguments are structurally incomplete: executing
+// them would apply a half-written file or a cut-off command, so they are failed
+// instead (WF3006) and the model is asked to retry in smaller pieces.
+func truncatedToolBatch(asst message.ItemAssistant, calls []message.ItemToolCall) bool {
+	return asst.Stop == message.StopLength && len(calls) > 0
+}
+
+// truncatedResults fails every call of a truncated batch without touching a
+// tool, while still emitting the tool lifecycle so stream consumers see it.
+func (e *Engine) truncatedResults(cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) []message.Message {
+	const text = "WF3006: the tool call was cut off by the output token limit before its arguments were complete, so nothing was executed. Re-issue it with a smaller payload (split a large write into several calls)."
+	out := make([]message.Message, len(calls))
+	for i, c := range calls {
+		e.emitAgent(wfcore.ToolStarted{Gen: gen, ID: c.ID, Name: c.Name})
+		e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: false})
+		if cx != nil && cx.Live != nil {
+			cx.Live.ToolStarted(gen, c)
+			cx.Live.ToolFinished(gen, c, true)
+		}
+		out[i] = message.ItemToolResult{
+			ID: c.ID, Content: []message.Content{{Type: "text", Text: text}}, IsError: true, Gen: gen,
+		}
+	}
+	return out
+}
+
 func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool, wfcore.ExitKind) {
 	for _, c := range calls {
 		// Stream consumers need the tool lifecycle too, not only wf.live.

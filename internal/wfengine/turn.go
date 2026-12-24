@@ -129,9 +129,19 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 			if len(calls) == 0 {
 				r.transition(StateTurnEnd)
+				// A response cut off by the output limit is not a completed
+				// answer; reporting it as stop would hide a half-written result.
+				kind := wfcore.ExitStop
+				if assistant.Stop == message.StopLength {
+					kind = wfcore.ExitTruncated
+				}
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
-					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
-				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitStop})
+					Reason: wfcore.ExitReason{Kind: kind}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: kind})
+				if kind == wfcore.ExitTruncated {
+					r.transition(StateIdle)
+					return exit(chain, gen, kind, usage), nil
+				}
 				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
 					r.transition(StateFollowUp)
 					msgs = append(msgs, setGeneration(fups, gen)...)
@@ -144,7 +154,14 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 
 			r.transition(StateToolBatch)
-			results, interrupted, stopTurn := e.runTools(runCtx, cx, gen, calls)
+			var results []message.Message
+			var interrupted bool
+			var stopTurn wfcore.ExitKind
+			if truncatedToolBatch(assistant, calls) {
+				results = e.truncatedResults(cx, gen, calls)
+			} else {
+				results, interrupted, stopTurn = e.runTools(runCtx, cx, gen, calls)
+			}
 			r.transition(StateTurnEnd)
 			if cx.Log != nil {
 				trs := make([]message.ItemToolResult, 0, len(results))

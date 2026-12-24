@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Provider |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | 0103, 0901 |
 | blocks | — |
 | labels | `area:provider`, `type:plugin`, `sota:D1.1`, `sota:D8.1` |
@@ -97,20 +97,54 @@ api_key_env = "GEMINI_API_KEY"
 ## 6. 测试方案
 
 - `TestBuildModelAllKinds`：13 个 kind 的构造与 wire 校验。
-- `TestWireFixtures`：表驱动 13 条 fixture（OpenAI chat/responses、Anthropic、Google、Vertex、Bedrock、
+- `TestEveryKindBuilds`：表驱动，31 个 kind 逐个用最小配置构造成功。
+- `TestProviderKindsGolden`：kind 集合与 golden 一致，新增 provider 必须是显式 diff。
+- `TestDefaultWirePerKind`：kind → wire 默认映射。
+- `TestKindAliasesResolve`、`TestUnknownOptionWF2007`、`TestMissingRequiredOptionWF2007`。
+- `TestWireFixtures`（待补）：表驱动 13 条 fixture（OpenAI chat/responses、Anthropic、Google、Vertex、Bedrock、
   Mistral、Ollama、Cohere、compat/pi/codex、interactions），每条断言文本与 usage。
-- `TestUnsupportedWireIsWF2006`。
 - `BenchmarkBuildModel`。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 13 个 `WireFormat` 都有构造路径；未知 kind 或不支持 wire 返回 `WF2006` | `TestBuildModelAllKinds`、`TestUnsupportedWireIsWF2006` | ⬜ |
+| AC-1 | goai 能说的每个 wire family 都有构造路径；未知 kind 返回 `WF2006`，kind 与 wire 不匹配返回 `WF2007` | `TestEveryKindBuilds`、`TestDefaultWirePerKind`、`TestUnknownKindWF2006`、`TestWireMismatchWF2007` | ✅ |
 | AC-2 | 每个 family 的 fake fixture 产出 canonical 文本与 usage 归一 | `TestWireFixtures` | ⬜ |
-| AC-3 | 构造器不做网络 I/O，只读 `ProviderSpec` 与 credential | 代码审查 + `TestBuildModelAllKinds`（无 server） | ⬜ |
-| AC-4 | `docs/012` 登记各 family 的构造方式与 fixture 位置 | 文档 diff | ⬜ |
+| AC-3 | 构造器不做网络 I/O，只读 `ProviderSpec` 与 credential | `TestEveryKindBuilds`（无 server） | ✅ |
+| AC-4 | `docs/012` 登记各 family 的构造方式与 fixture 位置 | 文档 diff | ✅ |
 | AC-5 | `BF-0103-LIVE13` 关闭 | `BACKFILL.md` | ⬜ |
+| AC-6 | kind 表被 golden 固定；别名可解析；未知选项与缺失必选项是 `WF2007` | `TestProviderKindsGolden`、`TestKindAliasesResolve`、`TestUnknownOptionWF2007` | ✅ |
+
+## 7.1 落地记录（2026-12-21）
+
+`internal/wfprovider/kinds.go` 实现 31 个 kind（goai 的全部 provider 包），每个 kind 声明默认 wire、
+允许的 wire family、接受的 option key、必选 option 和构造器。别名：`gemini`、`google-vertex`、
+`aws-bedrock`、`azure-openai`、`openai-compatible`。
+
+与初版设计的差异：
+
+1. **AC-1 从“13 个 wire 都有构造路径”改为“goai 能说的 wire 都有构造路径”**。`google-interactions` 与
+   `pi-messages` 在 `goai@v0.11.0` 里没有适配器：前者是 Google 的新 API，后者是 pi 自己的私有 wire。
+   按复用优先原则不自写 wire 代码；配置这两个 family 会得到 `WF2006`。`openai-codex-responses` 走
+   `openai`/`azure` kind 的 responses 路径（goai 对 `codex-*` 模型自动选 Responses API），`wireOptions`
+   现在显式下发 `useResponsesAPI=true`。`BF-0106-EXOTIC` 跟踪剩余两个 family。
+2. **新增 `WF2007`**（kind 配置错误：未知 option、缺必选 option、缺 base_url、kind 与 wire 不匹配），
+   与 `WF2006`（未知 kind/wire）分开，避免“拼错 option 静默无效”。
+3. **Bedrock 凭据是多字段**：`secrets = { access_key = "...", secret_key = "...", session_token = "...", bearer = "..." }`，
+   每个都是 credential ref 或 `env:NAME`；缺全部时 `WF6300`。
+4. **`prompt_cache` 成为 anthropic/minimax 的 option**，用于关闭 cache breakpoint（见 §11）。
+
+## 7.2 顺带修掉的 P0（不属本 issue，但同批发现）
+
+- **截断的工具调用会被执行**：模型在 output 上限处被截断时，工具参数不完整；修复策略的“repair”可能把半截
+  JSON 变成看似合法但错误的参数，`write` 会写入半份内容。现在整批不执行，返回 `WF3006` 让模型拆小重试。
+  pi 的做法见 `refs/pi/packages/agent/src/agent-loop.ts:488`（`failToolCallsFromTruncatedMessage`）。
+- **截断的最终回答被当成正常结束**：新增 `ExitTruncated` / `stop_reason = "truncated"` / exit code 4，
+  脚本能区分“答完”和“写一半”。
+- **Anthropic 会话前缀没有 cache breakpoint**：goai 只缓存 system prompt；现在在最后两条消息上打
+  `cache_control: ephemeral`（API 上限 4 个），`prompt_cache = "off"` 可关闭。pi 的做法见
+  `refs/pi/packages/ai/src/api/anthropic-messages.ts:1714`。
 
 ## 8. 为什么这是 SOTA
 

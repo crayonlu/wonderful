@@ -16,6 +16,7 @@ func TestStopReasonExitCodeExhaustive(t *testing.T) {
 		wfheadless.StopReasonStop: 0, wfheadless.StopReasonError: 1,
 		wfheadless.StopReasonBudgetExceeded: 2, wfheadless.StopReasonMaxTurns: 3,
 		wfheadless.StopReasonPlanAwaiting: 0, wfheadless.StopReasonInterrupted: 130,
+		wfheadless.StopReasonTruncated: 4,
 	}
 	for _, r := range wfheadless.StopReasons() {
 		want, ok := cases[r]

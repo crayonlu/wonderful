@@ -5,11 +5,9 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"github.com/pelletier/go-toml/v2"
-	"github.com/zendev-sh/goai/provider"
-	"github.com/zendev-sh/goai/provider/anthropic"
-	"github.com/zendev-sh/goai/provider/openai"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
@@ -25,6 +23,13 @@ type ProviderSpec struct {
 	Model      string               `json:"model"`
 	Credential wfcore.CredentialRef `json:"credential,omitempty"`
 	APIKeyEnv  string               `json:"api_key_env,omitempty"`
+	// Secrets maps a named secret slot (e.g. bedrock access_key) to a
+	// credential ref or "env:NAME". Values never appear here.
+	Secrets map[string]string `json:"secrets,omitempty"`
+	// Options holds non-secret, kind-specific knobs (region, project, ...).
+	Options map[string]any `json:"options,omitempty"`
+	// Headers are extra HTTP headers sent with every request.
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // ProviderConfig is the provider.goai slice of the config.
@@ -51,12 +56,15 @@ type rawGoAI struct {
 }
 
 type rawSpec struct {
-	Kind      string `toml:"kind"`
-	BaseURL   string `toml:"base_url"`
-	Wire      string `toml:"wire"`
-	Model     string `toml:"model"`
-	APIKey    any    `toml:"api_key"`
-	APIKeyEnv string `toml:"api_key_env"`
+	Kind      string            `toml:"kind"`
+	BaseURL   string            `toml:"base_url"`
+	Wire      string            `toml:"wire"`
+	Model     string            `toml:"model"`
+	APIKey    any               `toml:"api_key"`
+	APIKeyEnv string            `toml:"api_key_env"`
+	Secrets   map[string]string `toml:"secrets"`
+	Options   map[string]any    `toml:"options"`
+	Headers   map[string]string `toml:"headers"`
 }
 
 // LoadProviderConfig reads the [plugins.options.provider.goai] section.
@@ -79,21 +87,23 @@ func LoadProviderConfig(path string) (*ProviderConfig, error) {
 		spec := ProviderSpec{
 			Name: name, Kind: rs.Kind, BaseURL: rs.BaseURL, Model: rs.Model,
 			Wire: message.WireFormat(rs.Wire), APIKeyEnv: rs.APIKeyEnv,
+			Secrets: rs.Secrets, Options: rs.Options, Headers: rs.Headers,
 		}
 		if spec.Kind == "" {
 			spec.Kind = "openai"
 		}
-		if spec.Wire == "" {
-			spec.Wire = cfg.DefaultWire
+		if _, ok := LookupKind(spec.Kind); !ok {
+			return nil, &wfcore.WFError{Code: wfcore.WF2006, Op: "unknown_provider_kind",
+				Msg:  "unknown provider kind " + spec.Kind,
+				Hint: "supported: " + strings.Join(Kinds(), ", ")}
 		}
-		if spec.Wire == "" {
-			spec.Wire = message.WireOpenAIChatCompletions
+		// An explicit wire is authoritative; otherwise Configure resolves the
+		// kind default (with default_wire as an accepted fallback).
+		if spec.Wire != "" && !WireSupported(spec.Wire) {
+			return nil, errProvider(wfcore.WF2006, "unknown wire_format "+string(spec.Wire))
 		}
 		if spec.Model == "" {
 			spec.Model = cfg.DefaultModel
-		}
-		if !WireSupported(spec.Wire) {
-			return nil, errProvider(wfcore.WF2006, "unknown wire_format "+string(spec.Wire))
 		}
 		switch v := rs.APIKey.(type) {
 		case nil:
@@ -164,57 +174,83 @@ func Configure(ctx context.Context, cfg *ProviderConfig, store wfcore.Credential
 	if cfg == nil {
 		return nil
 	}
-	for _, spec := range cfg.Providers {
-		ref := spec.Credential
-		if ref == "" && spec.APIKeyEnv != "" {
-			ref = wfcore.CredentialRef("env:" + spec.APIKeyEnv)
+	names := make([]string, 0, len(cfg.Providers))
+	for n := range cfg.Providers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		spec := cfg.Providers[name]
+		info, ok := LookupKind(spec.Kind)
+		if !ok {
+			return &wfcore.WFError{Code: wfcore.WF2006, Op: "unknown_provider_kind",
+				Msg:  "unknown provider kind " + spec.Kind,
+				Hint: "supported: " + strings.Join(Kinds(), ", ")}
 		}
-		var key string
-		if ref != "" {
-			h, err := store.Resolve(ctx, ref)
+		wire, err := info.resolveWireWithDefault(spec, cfg.DefaultWire)
+		if err != nil {
+			return err
+		}
+		primary := spec.Credential
+		if primary == "" && spec.APIKeyEnv != "" {
+			primary = wfcore.CredentialRef("env:" + spec.APIKeyEnv)
+		}
+		key, err := resolveCredential(ctx, store, primary)
+		if err != nil {
+			return err
+		}
+		secrets := make(map[string]string, len(spec.Secrets))
+		for slot, ref := range spec.Secrets {
+			v, err := resolveCredential(ctx, store, wfcore.CredentialRef(ref))
 			if err != nil {
 				return err
 			}
-			key = h.Reveal()
+			secrets[slot] = v
 		}
-		var lm provider.LanguageModel
-		switch spec.Kind {
-		case "", "openai":
-			lm = buildOpenAI(spec, key)
-		case "anthropic":
-			lm = buildAnthropic(spec, key)
-			if spec.Wire != "" && spec.Wire != message.WireAnthropicMessages {
-				return errProvider(wfcore.WF2006, "kind anthropic requires wire anthropic-messages")
-			}
-		default:
-			return errProvider(wfcore.WF2006, "provider kind "+spec.Kind+" is not wired yet (BF-0103-LIVE13)")
+		in := BuildInput{Spec: spec, Key: key, Secrets: secrets}
+		if err := info.Validate(in); err != nil {
+			return err
 		}
-		RegisterModel(spec.Model, lm, spec.Wire)
-		if spec.Kind == "anthropic" || spec.Wire == message.WireAnthropicMessages {
+		lm, err := info.Build(in)
+		if err != nil {
+			return err
+		}
+		RegisterModel(spec.Model, lm, wire)
+		// Prompt caching is on by default on the Anthropic wire; a vendor gateway
+		// that rejects cache_control can turn the breakpoints off explicitly.
+		if v, _ := spec.Options["prompt_cache"].(string); v == "off" {
+			SetPromptCacheDisabled(spec.Model, true)
+		}
+		// Anthropic-wire endpoints expose POST /v1/messages/count_tokens.
+		if info.AcceptsWire(message.WireAnthropicMessages) && wire == message.WireAnthropicMessages {
 			registerCountEndpoint(spec.Model, spec.BaseURL, key)
 		}
 	}
 	return nil
 }
 
-func buildOpenAI(spec ProviderSpec, key string) provider.LanguageModel {
-	opts := []openai.Option{}
-	if key != "" {
-		opts = append(opts, openai.WithAPIKey(key))
+// resolveCredential returns the secret for a ref, or "" when there is no ref.
+func resolveCredential(ctx context.Context, store wfcore.CredentialStore, ref wfcore.CredentialRef) (string, error) {
+	if ref == "" {
+		return "", nil
 	}
-	if spec.BaseURL != "" {
-		opts = append(opts, openai.WithBaseURL(spec.BaseURL))
+	if store == nil {
+		return "", &wfcore.WFError{Code: wfcore.WF6300, Op: "credential_store_missing",
+			Msg:  "provider config needs a CredentialStore but none is enabled",
+			Hint: "enable credentials.file (and provide WF_CREDENTIALS_PATH if needed)"}
 	}
-	return openai.Chat(spec.Model, opts...)
+	h, err := store.Resolve(ctx, ref)
+	if err != nil {
+		return "", err
+	}
+	return h.Reveal(), nil
 }
 
-func buildAnthropic(spec ProviderSpec, key string) provider.LanguageModel {
-	opts := []anthropic.Option{}
-	if key != "" {
-		opts = append(opts, anthropic.WithAPIKey(key))
+// resolveWireWithDefault applies the config-wide default_wire only when the
+// kind can speak it, so a global default cannot force an incompatible wire.
+func (k *KindInfo) resolveWireWithDefault(spec ProviderSpec, fallback message.WireFormat) (message.WireFormat, error) {
+	if spec.Wire == "" && fallback != "" && k.AcceptsWire(fallback) {
+		spec.Wire = fallback
 	}
-	if spec.BaseURL != "" {
-		opts = append(opts, anthropic.WithBaseURL(spec.BaseURL))
-	}
-	return anthropic.Chat(spec.Model, opts...)
+	return k.ResolveWire(spec)
 }

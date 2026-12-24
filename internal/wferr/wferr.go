@@ -76,6 +76,7 @@ const (
 	WF2004 WFCode = "WF2004" // provider: bad SSE frame over threshold
 	WF2005 WFCode = "WF2005" // provider: retired model
 	WF2006 WFCode = "WF2006" // provider: unknown wire format / provider
+	WF2007 WFCode = "WF2007" // provider: kind misconfigured (missing/invalid option or wire)
 
 	WF6300 WFCode = "WF6300" // credentials: reference not found
 	WF6301 WFCode = "WF6301" // credentials: file mode too loose
@@ -113,6 +114,7 @@ const (
 	WF3003 WFCode = "WF3003" // tool: parallel-safety inconsistency
 	WF3004 WFCode = "WF3004" // tool: panic/failure
 	WF3005 WFCode = "WF3005" // tool: output shaping failure
+	WF3006 WFCode = "WF3006" // tool: call truncated by the output token limit
 	WF8100 WFCode = "WF8100" // control: generic dispatch failure
 	WF8101 WFCode = "WF8101" // control: unknown operation
 	WF8102 WFCode = "WF8102" // control: invalid arguments

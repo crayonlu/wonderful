@@ -39,7 +39,28 @@ type countEndpoint struct {
 var (
 	modelMu       sync.RWMutex
 	modelRegistry = map[string]goaiModel{}
+
+	cacheMu  sync.RWMutex
+	cacheOff = map[string]bool{}
 )
+
+// SetPromptCacheDisabled records that a model must not receive cache
+// breakpoints (config `prompt_cache = "off"`).
+func SetPromptCacheDisabled(id string, off bool) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if off {
+		cacheOff[id] = true
+		return
+	}
+	delete(cacheOff, id)
+}
+
+func modelCacheEnabled(id string) bool {
+	cacheMu.RLock()
+	defer cacheMu.RUnlock()
+	return !cacheOff[id]
+}
 
 // RegisterModel registers a model for the provider.goai plugin. 0002 config will
 // call this; tests and the live harness call it directly.
@@ -54,6 +75,9 @@ func ResetModelsForTest() {
 	modelMu.Lock()
 	defer modelMu.Unlock()
 	modelRegistry = map[string]goaiModel{}
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	cacheOff = map[string]bool{}
 }
 
 func lookupModel(id string) (goaiModel, bool) {
@@ -139,6 +163,13 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 	if err != nil {
 		return nil, errProvider(wfcore.WF2003, "argument repair: "+err.Error())
 	}
+	// Anthropic caches the prefix up to each cache_control breakpoint. Without a
+	// breakpoint on the conversation, every turn re-bills the whole history; the
+	// system prompt alone is cached by goai. Two breakpoints cover the previous
+	// turn and the current one (the API allows four per request).
+	if wire == message.WireAnthropicMessages && modelCacheEnabled(req.Model) {
+		applyCacheBreakpoints(wireMsgs)
+	}
 	opts := []goai.Option{
 		goai.WithSystem(string(req.System)),
 		goai.WithMessages(wireMsgs...),
@@ -171,6 +202,24 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 	return st, nil
 }
 
+// applyCacheBreakpoints marks the end of the two most recent messages as a
+// cacheable prefix. The directive rides on the last content part, which is where
+// Anthropic expects it.
+func applyCacheBreakpoints(msgs []provider.Message) {
+	marked := 0
+	for i := len(msgs) - 1; i >= 0 && marked < 2; i-- {
+		n := len(msgs[i].Content)
+		if n == 0 {
+			continue
+		}
+		if msgs[i].Content[n-1].CacheControl != "" {
+			continue
+		}
+		msgs[i].Content[n-1].CacheControl = "ephemeral"
+		marked++
+	}
+}
+
 // WireSupported reports whether the provider.goai plugin knows a wire family.
 func WireSupported(w message.WireFormat) bool { return knownWire(w) }
 
@@ -184,9 +233,16 @@ func knownWire(w message.WireFormat) bool {
 }
 
 func wireOptions(w message.WireFormat) map[string]any {
-	// qiniu/conatus-free and other OpenAI-compatible vendors speak chat completions.
-	if w == message.WireOpenAIChatCompletions || w == message.WireOpenAICompatible {
+	switch w {
+	case message.WireOpenAIChatCompletions:
+		// qiniu/conatus-free and other OpenAI-compatible vendors speak chat
+		// completions rather than the Responses API. WireOpenAICompatible is an
+		// alias of this value, so it is covered here.
 		return map[string]any{"useResponsesAPI": false}
+	case message.WireOpenAIResponses, message.WireAzureOpenAIResponses, message.WireOpenAICodexResponses:
+		// Codex models are Responses-only; saying so explicitly keeps the wire
+		// family meaningful instead of relying on a provider default.
+		return map[string]any{"useResponsesAPI": true}
 	}
 	return nil
 }

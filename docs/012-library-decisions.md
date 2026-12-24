@@ -17,6 +17,15 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
   (quota = fail fast, 429/5xx/transport = retry, no replay after emitted output) with goai's own
   retry disabled. See `issues/0901-testkit.md` deltas.
 - Do not fork or rewrite a whole protocol because of a library bug; wrap first, file an issue.
+- **Provider kinds are data, not code.** `provider.goai` ships one declarative table
+  (`internal/wfprovider/kinds.go`) covering every provider package goai publishes (31 kinds), each
+  declaring its default wire, accepted wires, accepted option keys, required options and builder.
+  Adding a vendor means adding a table row; a typo'd option is `WF2007` instead of a silent no-op.
+  Two wire families have no goai adapter (`google-interactions`, `pi-messages`) and are deliberately
+  unsupported (`WF2006`, tracked as `BF-0106-EXOTIC`) rather than hand-written.
+- **Prompt caching is the caller's job on Anthropic.** goai caches the system prompt automatically;
+  conversation breakpoints must be requested. `provider.goai` marks the two most recent messages with
+  `cache_control: ephemeral` (API limit is four per request) unless `prompt_cache = "off"`.
 
 ## Selection table (domain → candidate before writing your own)
 

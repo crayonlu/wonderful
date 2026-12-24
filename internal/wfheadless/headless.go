@@ -32,6 +32,7 @@ const (
 	StopReasonBudgetExceeded StopReason = "budget_exceeded"
 	StopReasonMaxTurns       StopReason = "max_turns"
 	StopReasonPlanAwaiting   StopReason = "plan_awaiting_approval"
+	StopReasonTruncated      StopReason = "truncated"
 )
 
 // Usage is the terminal token accounting.
@@ -72,6 +73,7 @@ func StopReasons() []StopReason {
 	return []StopReason{
 		StopReasonStop, StopReasonError, StopReasonBudgetExceeded,
 		StopReasonMaxTurns, StopReasonPlanAwaiting, StopReasonInterrupted,
+		StopReasonTruncated,
 	}
 }
 
@@ -86,6 +88,9 @@ func ExitCode(r StopReason) int {
 		return 2
 	case StopReasonMaxTurns:
 		return 3
+	case StopReasonTruncated:
+		// A truncated answer is not complete; scripts must be able to detect it.
+		return 4
 	case StopReasonPlanAwaiting:
 		// A submitted-but-unapproved plan is a successful, well-defined stop:
 		// the harness did what it was asked and is waiting for a human.
@@ -110,6 +115,8 @@ func StopReasonFromExit(k wfcore.ExitKind) StopReason {
 		return StopReasonBudgetExceeded
 	case wfcore.ExitPlanAwaitingApproval:
 		return StopReasonPlanAwaiting
+	case wfcore.ExitTruncated:
+		return StopReasonTruncated
 	case wfcore.ExitError, wfcore.ExitPausedByGuard, "":
 		return StopReasonError
 	default:

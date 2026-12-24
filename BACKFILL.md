@@ -18,7 +18,8 @@ Rules:
 
 | ID | Gap | Type | Blocked by | Callback trigger | Evidence to close |
 |---|---|---|---|---|---|
-| BF-0103-LIVE13 | live proof for all 13 wire families（11 家仅缺 adapter 接线与 fixture） | implementation | 0106（provider wire adapters） | 0106 done | 每 family 一条 fake fixture + canonical 请求断言 |
+| BF-0103-LIVE13 | per-family fake fixture + canonical/usage assertion for the wire families（adapter 接线已在 0106 落地：31 个 kind 全部可构造） | implementation | 0106（provider wire adapters） | 0106 AC-2 | 每 family 一条 fake fixture + canonical 请求断言 |
+| BF-0106-EXOTIC | `google-interactions` 与 `pi-messages` 两个 wire family 没有 goai 适配器，配置它们会得到 `WF2006` | implementation | 需要上游出现纯 Go 适配器，或决定自写 wire | 出现真实需求 | 两个 family 各一条构造 + fixture 测试 |
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
