@@ -26,7 +26,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
 | 4 | compaction | 4-tier + failure ladder + live-state reminder | head/edits rules | dedicated crate, 3 styles | competitive; borrowed the reminder sections |
 | 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
-| 6 | MCP | client, headers, read-only annotations | full OAuth 2.1 + stateless | mcp-adapter | **headers + annotations fixed; OAuth = issue 0604** |
+| 6 | MCP | client, headers, annotations, OAuth 2.1 | full OAuth 2.1 + stateless | mcp-adapter | **fixed** (headers, annotations, OAuth) |
 | 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
 | 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
 | 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
@@ -164,11 +164,32 @@ true and `destructiveHint` is not; `mcpTool.IsReadOnly` returns it, and
 Evidence: `TestReadOnlyHintClassification` (four cases through `NewPool` against
 a real HTTP server).
 
+### F10 — no OAuth, so authenticated MCP servers were unreachable (fixed)
+
+`[[mcp.servers]]` could only send a static bearer token, so Linear, Sentry,
+GitHub and every other OAuth-protected MCP server was unusable. pi ships a full
+OAuth 2.1 client (`refs/pi/packages/mcp/src/oauth/*`).
+
+Fix: `internal/wfoauth` — RFC 9728 protected-resource discovery with origin
+fallback, RFC 8414 AS metadata, RFC 7591 dynamic registration, RFC 7636 PKCE
+S256 (an AS without S256 is rejected rather than downgraded), a 127.0.0.1-only
+callback with state validation, RFC 6749 §6 refresh that falls back to
+re-authorization, and singleflight so concurrent callers share one flow. The
+token blob lives in the credential store via `wfcore.CredentialWriter`; errors
+carry only the stage and an HTTP status.
+`wfmcp.ServerSpec.SpecWithStore` wires it to the existing `Spec.Auth` contract,
+and `oauth = { credential = "..." }` is mutually exclusive with `bearer_env`.
+Evidence: `TestOAuthAuthorizationCodeFlow`, `TestOAuthDynamicRegistration`,
+`TestOAuthRefresh`, `TestOAuthRefreshFailureReauth`,
+`TestOAuthConcurrentSingleFlight`, `TestOAuthDiscoveryFallback`,
+`TestOAuthDiscoveryMissingEndpoints`, `TestOAuthManualCodeFallback`,
+`TestOAuthErrorsDoNotLeakSecrets`, `TestMcpServerOAuthConfig`,
+`TestMcpServerOAuthRejectsBearerCombination`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
 |---|---|---|---|
-| MCP OAuth 2.1 | pi `mcp/src/oauth/*` (1.5k) | authenticated servers (Linear, Sentry, GitHub) are unusable | **issue `0604`** (`BF-0604-OAUTH`) |
 | code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
 | remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
 | telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |

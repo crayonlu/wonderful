@@ -39,6 +39,12 @@ func (p *mcpPlugin) Init(cx *wfcore.PluginCtx) error {
 	if err != nil {
 		return err
 	}
+	// OAuth (0604) needs a credential store; the hooks make an interactive
+	// authorization possible from a terminal and fail closed elsewhere.
+	if store, ok := wfcore.Get[wfcore.CredentialStore](cx); ok {
+		settings.Store = store
+	}
+	settings.OAuth = DefaultOAuthHooks()
 	pool, perr := NewPool(settings, func(ev wfcore.CapabilityEvent) {
 		if bus, ok := wfcore.Get[*wfcore.EventBus](cx); ok {
 			bus.PublishCapability(ev)
@@ -88,9 +94,9 @@ func (t mcpTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 	}
 	return wfcore.ParallelUnsafe
 }
-func (t mcpTool) RequiresCapability() wfcore.CapabilityMask            { return 0 }
-func (t mcpTool) IsReadOnly() bool                                     { return t.def.ReadOnly }
-func (t mcpTool) RequiresUserInteraction() bool                        { return false }
+func (t mcpTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
+func (t mcpTool) IsReadOnly() bool                          { return t.def.ReadOnly }
+func (t mcpTool) RequiresUserInteraction() bool             { return false }
 
 func (t mcpTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	res, err := t.pool.Call(ctx, t.id, args)
@@ -119,7 +125,7 @@ func NewPool(cfg PoolConfig, observer func(wfcore.CapabilityEvent)) (*Pool, erro
 	}
 	p := &Pool{tools: map[wfcore.McpToolID]wfcore.McpTool{}, owner: map[wfcore.McpToolID]string{}}
 	for _, spec := range cfg.Servers {
-		transport, err := spec.Spec()
+		transport, err := spec.SpecWithStore(cfg.Store, cfg.OAuth)
 		if err != nil {
 			if observer != nil {
 				observer(wfcore.McpServerFailed{Server: spec.Name, Reason: err.Error()})

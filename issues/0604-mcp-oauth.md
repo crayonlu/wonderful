@@ -7,7 +7,7 @@
 | 插件类型 | Provider（能力扩展） |
 | 里程碑 | M3 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0603（mcp.client）、0005（credentials）、0002（config） |
 | blocks | 认证类 MCP server（Linear、Sentry、GitHub、Notion…） |
 | labels | `area:mcp`, `type:plugin`, `sota:D8.3`, `sota:D8.4` |
@@ -114,14 +114,14 @@ oauth = { credential = "oauth/linear" }
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 从 401 的 `WWW-Authenticate` 或默认 origin 发现 AS metadata，缺端点报 `WF6605` | `TestOAuthDiscovery`、`TestOAuthDiscoveryFallback` | ⬜ |
-| AC-2 | 有 `registration_endpoint` 时自动 DCR 并持久化 `client_id` | `TestOAuthDynamicRegistration` | ⬜ |
-| AC-3 | PKCE 全流程：回环收到 `code`、state 校验、换到 access token 并写 Store | `TestOAuthAuthorizationCodeFlow` | ⬜ |
-| AC-4 | access token 过期自动刷新；刷新失败回到授权码流程 | `TestOAuthRefresh`、`TestOAuthRefreshFailureReauth` | ⬜ |
-| AC-5 | 并发 `Source` 只跑一次流程 | `TestOAuthConcurrentSingleFlight` | ⬜ |
-| AC-6 | client_id / refresh_token 不进 config、日志、telemetry；Store 0600 | `TestOAuthSecretsNotLeaked` | ⬜ |
-| AC-7 | 无浏览器时 `ReadCode` 手动粘贴路径可用 | `TestOAuthManualCodeFallback` | ⬜ |
-| AC-8 | `mcp.client` 通过 `Spec.Auth` 接入，一个 `oauth = { ... }` 表即可 | `TestMcpServerOAuthConfig` | ⬜ |
+| AC-1 | 从 MCP URL 的 RFC 9728 文档（缺失时回退到 origin）发现 AS metadata；缺端点是 `WF6605` | `TestOAuthDiscoveryFallback`、`TestOAuthDiscoveryMissingEndpoints` | ✅ |
+| AC-2 | 有 `registration_endpoint` 时自动 DCR 并持久化 `client_id` | `TestOAuthDynamicRegistration` | ✅ |
+| AC-3 | PKCE 全流程：回环收到 `code`、state 校验、换到 access token 并写 Store | `TestOAuthAuthorizationCodeFlow` | ✅ |
+| AC-4 | access token 过期自动刷新；刷新失败回到授权码流程 | `TestOAuthRefresh`、`TestOAuthRefreshFailureReauth` | ✅ |
+| AC-5 | 并发 `Source` 只跑一次流程 | `TestOAuthConcurrentSingleFlight` | ✅ |
+| AC-6 | client_id / refresh_token 不进 config、日志、telemetry；Store 0600 | `TestOAuthErrorsDoNotLeakSecrets` | ✅ |
+| AC-7 | 无浏览器时 `ReadCode` 手动粘贴路径可用 | `TestOAuthManualCodeFallback` | ✅ |
+| AC-8 | `mcp.client` 通过 `Spec.Auth` 接入，一个 `oauth = { ... }` 表即可 | `TestMcpServerOAuthConfig`、`TestMcpServerOAuthRejectsBearerCombination` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -143,3 +143,21 @@ oauth = { credential = "oauth/linear" }
 - **依赖外部浏览器**：无头环境用 `ReadCode`，并由 `wf mcp auth <server>` 打印完整授权 URL。
 - **server 不支持 DCR**：允许 `client_id` 显式配置。
 - **回滚**：`mcp.oauth` 未启用时 `mcp.client` 行为与现在完全一致；`bearer_env` 与 `header_env` 路径保留。
+
+## 11. 落地记录（2026-12-25）
+
+实现 `internal/wfoauth`（`config.go`/`discovery.go`/`pkce.go`/`loopback.go`/`store.go`/`source.go`），不依赖 `wfmcp`；`wfmcp.ServerSpec.SpecWithStore` 把它接成 `Spec.Auth`。
+
+- **发现**：先取 `{server}/.well-known/oauth-protected-resource`（RFC 9728），失败再取 origin 版本，仍失败则把 MCP origin 当作 issuer；随后取 `/.well-known/oauth-authorization-server`（RFC 8414）。缺 `authorization_endpoint`/`token_endpoint` → `WF6605`。
+- **DCR**：`token_endpoint_auth_method = "none"`、`grant_types = [authorization_code, refresh_token]`、`redirect_uris` 指向回环；`client_id` 立即持久化，第二次运行不重复注册。
+- **PKCE**：S256；AS 未声明支持 S256 时拒绝（`WF6605`），不降级到 plain。
+- **回环**：只监听 `127.0.0.1`，端口自动选择，`state` 必须匹配。
+- **刷新**：`grant_type=refresh_token`；失败即回到授权码流程。
+- **并发**：`singleflight`，32 路并发只打一次 `/token`。
+- **存储**：token blob（access/refresh/expiry/token_url/client_id）以 JSON 存进 `CredentialStore`，经 `wfcore.CredentialWriter`（`FileStore` 已实现）；只读 store 则仅驻留内存。
+- **不泄漏**：错误只带阶段与 HTTP 状态码，不带 token/code（`TestOAuthErrorsDoNotLeakSecrets`）。
+- **无头**：`wfmcp.DefaultOAuthHooks()` 用平台浏览器打开授权页；stdin 不是终端时退回 `ReadCode`，两者都不可用时 `WF6605` 提示先 `wf mcp auth`。
+
+与初版设计的差异：未从 401 的 `WWW-Authenticate` 反推 metadata（改为直接从 server URL 发现）；`wf mcp auth` 子命令尚未实现，交互式授权目前依赖 `wf run` 所在终端。
+
+插件形态说明：实现为 `internal/wfoauth` 包，由 `mcp.client` 直接消费，**没有**注册成独立插件。理由：OAuth 只对 HTTP transport 有意义，独立插件会引入一条没有其他消费者的能力边；若将来需要独立授权入口，`wf mcp auth` 只需构造同一个 `wfoauth.Config`（见 `BF-0604-CLI`）。

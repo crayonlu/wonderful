@@ -102,6 +102,7 @@ const (
 	WF6602 WFCode = "WF6602" // mcp: tool-name namespace collision
 	WF6603 WFCode = "WF6603" // mcp: NDJSON frame exceeded the byte limit
 	WF6604 WFCode = "WF6604" // mcp: reconnect budget exhausted
+	WF6605 WFCode = "WF6605" // mcp.oauth: discovery, registration, authorization or refresh failed
 
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause

@@ -11,12 +11,25 @@ import (
 	"github.com/pelletier/go-toml/v2"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfoauth"
 )
 
 // PoolConfig is the `[mcp]` table plus its `[[mcp.servers]]` entries.
 type PoolConfig struct {
 	Settings
 	Servers []ServerSpec
+	// Store persists OAuth tokens (issue 0604). Nil means OAuth servers fail
+	// closed with WF6600 rather than silently running unauthenticated.
+	Store wfcore.CredentialStore
+	// OAuth supplies the interactive hooks. A headless host leaves them nil and
+	// the flow fails with WF6605 telling the user to run `wf mcp auth`.
+	OAuth OAuthHooks
+}
+
+// OAuthHooks are the interactive parts of the authorization-code flow.
+type OAuthHooks struct {
+	OpenURL  func(string) error
+	ReadCode func(ctx context.Context, authURL string) (string, error)
 }
 
 // Settings are the tunable knobs of the `[mcp]` table. Zero means "default".
@@ -71,10 +84,19 @@ type ServerSpec struct {
 	Headers map[string]string
 	// HeaderEnv maps a header name to an environment variable holding its value.
 	HeaderEnv map[string]string
+	// OAuthCredential, when set, enables the OAuth 2.1 flow and names the
+	// credential slot the token blob is stored in (issue 0604).
+	OAuthCredential string
 }
 
-// Spec turns a ServerSpec into a transport Spec.
+// Spec turns a ServerSpec into a transport Spec. OAuth is not wired here; a
+// caller that has a credential store uses SpecWithStore.
 func (s ServerSpec) Spec() (Spec, error) {
+	return s.SpecWithStore(nil, OAuthHooks{})
+}
+
+// SpecWithStore is Spec plus OAuth credential resolution.
+func (s ServerSpec) SpecWithStore(store wfcore.CredentialStore, hooks OAuthHooks) (Spec, error) {
 	if s.Name == "" {
 		return Spec{}, &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_config", Msg: "a server needs a name"}
 	}
@@ -96,6 +118,30 @@ func (s ServerSpec) Spec() (Spec, error) {
 			}
 			return v, nil
 		}
+	}
+	if s.OAuthCredential != "" {
+		if s.BearerEnv != "" {
+			return Spec{}, &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_config",
+				Msg:  s.Name + " sets both bearer_env and oauth",
+				Hint: "use one auth mode per server"}
+		}
+		if store == nil {
+			return Spec{}, &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_config",
+				Msg:  s.Name + " uses oauth but no credential store is enabled",
+				Hint: "enable credentials.file"}
+		}
+		auth, err := wfoauth.Source(context.Background(), wfoauth.Config{
+			ServerURL:  s.URL,
+			ClientName: "wonderful",
+			OpenURL:    hooks.OpenURL,
+			ReadCode:   hooks.ReadCode,
+			Store:      store,
+			Ref:        wfcore.CredentialRef(s.OAuthCredential),
+		})
+		if err != nil {
+			return Spec{}, err
+		}
+		spec.Auth = auth
 	}
 	return spec, nil
 }
@@ -144,6 +190,8 @@ func LoadConfig(path string) (PoolConfig, error) {
 			Env:       stringSlice(entry["env"]),
 			Headers:   stringMap(entry["headers"]),
 			HeaderEnv: stringMap(entry["header_env"]),
+
+			OAuthCredential: oauthRef(entry["oauth"]),
 		})
 	}
 	return cfg, nil
@@ -203,6 +251,16 @@ func stringMap(v any) map[string]string {
 		out[k] = s
 	}
 	return out
+}
+
+// oauthRef reads `oauth = { credential = "..." }`.
+func oauthRef(v any) string {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return ""
+	}
+	s, _ := m["credential"].(string)
+	return s
 }
 
 func asInt(v any) (int, bool) {

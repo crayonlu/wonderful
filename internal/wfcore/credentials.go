@@ -47,3 +47,10 @@ type CredentialStore interface {
 	Resolve(ctx context.Context, ref CredentialRef) (*SecretHandle, error)
 	Refresh(ctx context.Context) error
 }
+
+// CredentialWriter is the optional write side. A store that can persist a value
+// (the file store does) also implements it; a read-only store simply does not,
+// and callers that need to save a refreshed token fail closed.
+type CredentialWriter interface {
+	Insert(ctx context.Context, ref CredentialRef, secret string) error
+}
