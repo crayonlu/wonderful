@@ -177,3 +177,9 @@ description_max_chars = 2048
 ## 12. Dogfooding 修正（真实图初始化顺序）
 
 `mcp.client` 的 `Meta` 漏了 `Requires: ["tool.registry"]`，在 `wf run` 里可能先于注册表初始化并以 `WF6600 mcp_registry_missing` 让整次运行失败；包级单测没有覆盖插件初始化顺序。已补依赖边，并新增 `TestMcpPluginInitializesAfterRegistry`（真实 headless 图 + testdata server，断言 `mcp__fake__echo` 被注入）。修好后真实模型可调用 MCP 工具。
+
+## 11. 对比补强（2026-12-25）：注解、请求头、进度
+
+- **readOnlyHint**：`tools/list` 的 `annotations.readOnlyHint`（且未标 `destructiveHint`）现在映射到 `wfcore.McpTool.ReadOnly`；`mcpTool.IsReadOnly` 返回它，`ParallelSafety` 对未注解的远程工具改为 `ParallelUnsafe`（此前所有 MCP 调用都自称 `ParallelSafe`，两个写操作可能并发跑在同一 server 上）。测试 `TestReadOnlyHintClassification` 用真实 HTTP server 覆盖四种组合。
+- **请求头**：`Spec.Headers`（静态非密）+ `Spec.HeaderEnv`（按请求读环境变量，轮换 token 不必改配置）；缺变量是 `WF6600` 并指出变量名。
+- **OAuth 2.1**：作为独立 issue `0604` 跟踪（发现/DCR/PKCE/刷新），当前只有静态 bearer 与请求头。

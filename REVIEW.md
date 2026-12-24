@@ -26,7 +26,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
 | 4 | compaction | 4-tier + failure ladder + live-state reminder | head/edits rules | dedicated crate, 3 styles | competitive; borrowed the reminder sections |
 | 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
-| 6 | MCP | client, headers now, annotations off | full OAuth 2.1 + stateless | mcp-adapter | **headers fixed; OAuth = issue 0604** |
+| 6 | MCP | client, headers, read-only annotations | full OAuth 2.1 + stateless | mcp-adapter | **headers + annotations fixed; OAuth = issue 0604** |
 | 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
 | 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
 | 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
@@ -151,6 +151,19 @@ Evidence: `TestToolProgressReachesSinkNotContext`,
 `TestFollowUpsPersistWithResults`, `TestRunShellEmitsProgressFrames`,
 `TestRunShellWithoutSinkStillRuns`.
 
+### F9 — MCP tools ignored their own read-only annotation (fixed)
+
+`tools/list` carries `annotations.readOnlyHint` / `destructiveHint`; pi and
+grok-build both use them. We parsed neither, so every MCP tool was treated as
+writable, and `ParallelSafety` claimed `ParallelSafe` for all of them — two
+mutating calls against one server could run concurrently.
+
+Fix: `wfcore.McpTool.ReadOnly` is set only when `readOnlyHint` is explicitly
+true and `destructiveHint` is not; `mcpTool.IsReadOnly` returns it, and
+`ParallelSafety` is `ParallelUnsafe` for unannotated remote tools.
+Evidence: `TestReadOnlyHintClassification` (four cases through `NewPool` against
+a real HTTP server).
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
@@ -159,4 +172,3 @@ Evidence: `TestToolProgressReachesSinkNotContext`,
 | code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
 | remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
 | telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |
-| MCP annotations | pi MCP, grok `readOnlyHint` | read-only MCP tools are treated as writable | parse `annotations.readOnlyHint` (`BF-0603-READONLY`) |

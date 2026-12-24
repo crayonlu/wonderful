@@ -41,6 +41,9 @@ type McpTool struct {
 	OriginalName string
 	Description  string
 	InputSchema  json.RawMessage
+	// ReadOnly is the server's own annotations.readOnlyHint. It is advisory and
+	// false by default, so an unannotated tool stays conservatively writable.
+	ReadOnly bool
 }
 
 // McpToolID names one tool across the whole pool, so two servers cannot collide.

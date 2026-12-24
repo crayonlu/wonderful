@@ -473,6 +473,10 @@ func parseTools(server string, cfg Config, raw json.RawMessage) ([]wfcore.McpToo
 			Name        string          `json:"name"`
 			Description string          `json:"description"`
 			InputSchema json.RawMessage `json:"inputSchema"`
+			Annotations struct {
+				ReadOnlyHint    bool `json:"readOnlyHint"`
+				DestructiveHint bool `json:"destructiveHint"`
+			} `json:"annotations"`
 		} `json:"tools"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
@@ -485,6 +489,9 @@ func parseTools(server string, cfg Config, raw json.RawMessage) ([]wfcore.McpToo
 			desc = desc[:cfg.DescriptionMax]
 		}
 		name := ToolName(server, t.Name)
+		// readOnlyHint is advisory and only trusted when it is explicitly true
+		// and the server does not also mark the tool destructive.
+		readOnly := t.Annotations.ReadOnlyHint && !t.Annotations.DestructiveHint
 		tools = append(tools, wfcore.McpTool{
 			ID:           wfcore.McpToolID(EncodeID(name)),
 			Name:         name,
@@ -492,6 +499,7 @@ func parseTools(server string, cfg Config, raw json.RawMessage) ([]wfcore.McpToo
 			OriginalName: t.Name,
 			Description:  desc,
 			InputSchema:  t.InputSchema,
+			ReadOnly:     readOnly,
 		})
 	}
 	return tools, nil

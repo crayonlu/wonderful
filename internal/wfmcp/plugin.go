@@ -79,9 +79,17 @@ func (t mcpTool) Schema() json.RawMessage {
 	return t.def.InputSchema
 }
 
-func (t mcpTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety { return wfcore.ParallelSafe }
+// ParallelSafety: a read-only remote tool can run concurrently, but two
+// unannotated calls against the same server may mutate shared state, so they
+// are serialized. Before annotations were parsed every call claimed to be safe.
+func (t mcpTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
+	if t.def.ReadOnly {
+		return wfcore.ParallelSafe
+	}
+	return wfcore.ParallelUnsafe
+}
 func (t mcpTool) RequiresCapability() wfcore.CapabilityMask            { return 0 }
-func (t mcpTool) IsReadOnly() bool                                     { return false }
+func (t mcpTool) IsReadOnly() bool                                     { return t.def.ReadOnly }
 func (t mcpTool) RequiresUserInteraction() bool                        { return false }
 
 func (t mcpTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
