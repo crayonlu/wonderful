@@ -33,7 +33,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 10 | code mode | `tool.codemode` on pure-Go goja | codemode 4.3k (QuickJS VM) | none | **fixed** |
 | 11 | env / remote execution | local shell jobs + `env.ssh` remote shell | ssh / daemon / http env | computer-hub | **fixed** (ssh) |
 | 12 | memory | markdown + FTS + proposals | n/a | n/a | ours is ahead |
-| 13 | security / redaction | redact.default, credentials | hooks trust | circuit breaker | competitive; grok has circuit breaker |
+| 13 | security / redaction | redact.default at every egress incl. the durable log | hooks trust | circuit breaker | **fixed** (log egress) |
 | 14 | telemetry / tracing | sqlite spans + JSONL/OTLP export, no SDK | telemetry 1.6k | OTel donation, xai-tracing | **fixed** (local-first) |
 | 15 | config / policy | 4 layers + managed pins | settings + hooks | n/a | ours is ahead |
 | 16 | CLI / headless | `wf run` NDJSON, `wf op` | coding-agent | cli | competitive |
@@ -244,6 +244,22 @@ Evidence: `TestPromptTextCannotEnterTheStore`, `TestToolSpanDurationAndID`,
 `TestDefaultExporterIsNone`, `TestJSONLOnlySchemaAttrs`,
 `TestOTLPMappingGolden`, `TestNoOtelSDKDependency`, `TestDisabledSinkIsNoop`,
 `TestSummaryReportsCountsAndP95`, `BenchmarkEmit`.
+
+### F14 — the durable log stored secrets verbatim (fixed)
+
+Redaction covered tool results on their way to the model, but the transcript is
+written before that: `RecordAssistant` persisted the assistant text and the raw
+tool-call arguments, `RecordToolResults` the tool output, and `AppendUser` the
+user prompt. A pasted key therefore sat in `compact.db` in plaintext — the
+session file is the one artifact users copy around.
+
+Fix: `Session.SetRedactor`, applied to every model message before `Append`
+(assistant text, tool arguments, tool results, user text). `wf run` installs
+`redact.default` on the session, so the bytes are redacted before they reach
+SQLite. Replay from a redacted log sends placeholders, which is the correct
+trade: the real value must be re-supplied through the credential store.
+Evidence: `TestLogRedactsSecretsOnWrite` (scans the whole session directory,
+including the WAL).
 
 ## Open gaps (not yet fixed)
 

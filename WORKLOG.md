@@ -907,3 +907,17 @@ Format per entry (newest first; entries are append-only):
   labels/milestones + 44 issues filed.
 - Verified: check-issues / check-docs (722 citations), cargo stub built; gh issue list 44.
 - Next: slash-command audit.
+
+## 2026-12-25 — pre-release review against pi and grok-build (boards 2, 6, 10, 11, 14, 13)
+
+Worked the gap boards in `REVIEW.md` order, one commit per board, gate green after each.
+
+- **Board 2 (tool protocol)** — added `wfcore.ToolProgress`/`ProgressSink` with a ctx seam, `ToolProgressed` agent event, `ToolResult.FollowUps` persisted in the same durable entry via `FollowUpLogger`, `Reminders` appended to content; `run_shell` streams throttled `output_chunk` frames.
+- **Board 6 (MCP)** — `annotations.readOnlyHint` now classifies tools read-only and unannotated remote tools are `ParallelUnsafe`; `Spec.Headers`/`HeaderEnv`; `internal/wfoauth` implements OAuth 2.1 (RFC 9728/8414/7591/7636 + refresh) wired through `SpecWithStore`.
+- **Board 10 (code mode)** — `internal/wfcodemode` + `tool.codemode` on pure-Go goja; nested calls traverse the registry and never enter the model context; enabled in coding/headless presets.
+- **Board 11 (remote env)** — `internal/wfremote` + `env.ssh`: pinned target, single-argument `sh -lc`, optional remote wrapper, process-group timeout.
+- **Board 14 (telemetry)** — `internal/wftelemetry` (0003): metadata-only `wfcore.TelemetrySink`, SQLite store with fail-open drop counting, JSONL/OTLP export without the SDK, engine emits tool/llm/turn spans.
+- **Board 13 (redaction, found during the confirming pass)** — the durable log stored assistant text, tool arguments, tool results and user prompts verbatim; `Session.SetRedactor` now redacts before `Append`, wired from `redact.default` in `wf run`.
+- **Board 8 (subagent, found during the confirming pass)** — a panicking runner leaked a quota slot; bookkeeping moved into a defer.
+
+New issues `0310`, `0311`; `0604` closed; `0003` advanced to in-progress. Deferred with callbacks: `BF-0003-DOCTOR`, `BF-0003-SCHEMA`, `BF-0003-RETENTION`, `BF-0604-CLI`, `BF-0106-EXOTIC`.

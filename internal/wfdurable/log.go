@@ -51,7 +51,7 @@ func (l *ConversationLog) RecordAssistant(gen message.Generation, a message.Item
 		model = append(model, c)
 	}
 	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
-		tx.Append(l.Conv, KindAssistant, gen, model, nil)
+		tx.Append(l.Conv, KindAssistant, gen, l.S.redactMessages(model), nil)
 		return nil
 	})
 	return err
@@ -75,7 +75,7 @@ func (l *ConversationLog) RecordToolResultsWithFollowUps(gen message.Generation,
 	}
 	model = append(model, followUps...)
 	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
-		tx.Append(l.Conv, KindToolResult, gen, model, nil)
+		tx.Append(l.Conv, KindToolResult, gen, l.S.redactMessages(model), nil)
 		return nil
 	})
 	return err

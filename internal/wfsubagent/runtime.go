@@ -223,30 +223,41 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnReq) (string, error) {
 
 func (r *Runtime) run(ctx context.Context, act *activation, req SpawnReq) {
 	defer act.cancel()
-	defer close(act.done)
-
 	var res Result
+	// Bookkeeping runs in a defer so a panicking runner (external CLI, nested
+	// engine) cannot leak a quota slot and wedge every later spawn.
+	defer func() {
+		if p := recover(); p != nil {
+			res = Result{StopReason: StopError, Output: fmt.Sprintf("subagent panic: %v", p)}
+		}
+		r.finish(act, req, res)
+		close(act.done)
+	}()
+
 	runner := r.runner()
 	if runner == nil {
 		res = Result{StopReason: StopError, Output: "no subagent runner configured"}
-	} else {
-		got, err := runner.Run(ctx, req)
-		res = got
-		if err != nil {
-			// Only a failed run is judged by the context: a runner that finished
-			// successfully may legitimately outlive the call that spawned it.
-			if ctx.Err() == context.DeadlineExceeded || ctx.Err() == context.Canceled {
-				res.StopReason = StopAborted
-			} else {
-				res.StopReason = StopError
-			}
-		} else if req.MaxTokens > 0 && res.Usage >= req.MaxTokens {
-			res.StopReason = StopMaxTokens
-		} else if res.StopReason == "" {
-			res.StopReason = StopCompleted
-		}
+		return
 	}
+	got, err := runner.Run(ctx, req)
+	res = got
+	if err != nil {
+		// Only a failed run is judged by the context: a runner that finished
+		// successfully may legitimately outlive the call that spawned it.
+		if ctx.Err() == context.DeadlineExceeded || ctx.Err() == context.Canceled {
+			res.StopReason = StopAborted
+		} else {
+			res.StopReason = StopError
+		}
+	} else if req.MaxTokens > 0 && res.Usage >= req.MaxTokens {
+		res.StopReason = StopMaxTokens
+	} else if res.StopReason == "" {
+		res.StopReason = StopCompleted
+	}
+}
 
+// finish publishes the outcome and releases the slot.
+func (r *Runtime) finish(act *activation, req SpawnReq, res Result) {
 	r.mu.Lock()
 	act.result = res
 	act.info.Done = true

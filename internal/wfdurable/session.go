@@ -38,6 +38,7 @@ type Session struct {
 	closed      bool
 	inflight    sync.WaitGroup
 	lastUsed    atomic.Int64
+	redactor    atomic.Value // func(string) string
 	deferredMu  sync.Mutex
 	deferred    []deferredCommit
 	deferredSeq Seq
@@ -419,4 +420,68 @@ func (s *Session) SetPriority(p Priority) {
 	s.line.Lock()
 	s.prio = p
 	s.line.Unlock()
+}
+
+// SetRedactor installs the redaction choke point for everything written to the
+// log. A secret the model echoes into a message or a tool argument must not sit
+// in the database in plaintext, so the bytes are redacted before Append.
+func (s *Session) SetRedactor(f func(string) string) {
+	if f == nil {
+		s.redactor.Store(func(v string) string { return v })
+		return
+	}
+	s.redactor.Store(f)
+}
+
+// redact applies the installed redactor (identity when unset).
+func (s *Session) redact(v string) string {
+	if f, ok := s.redactor.Load().(func(string) string); ok && f != nil {
+		return f(v)
+	}
+	return v
+}
+
+// redactMessages returns a redacted copy of a model transcript. Only the text a
+// model can echo is touched: assistant text, tool arguments and tool results.
+func (s *Session) redactMessages(msgs []message.Message) []message.Message {
+	if _, ok := s.redactor.Load().(func(string) string); !ok {
+		return msgs
+	}
+	out := make([]message.Message, len(msgs))
+	for i, m := range msgs {
+		switch v := m.(type) {
+		case message.ItemAssistant:
+			c := make([]message.AssistantBlock, len(v.Content))
+			for j, b := range v.Content {
+				b.Text = s.redact(b.Text)
+				c[j] = b
+			}
+			v.Content = c
+			out[i] = v
+		case message.ItemToolCall:
+			if len(v.Arguments) > 0 {
+				v.Arguments = message.JsonValue(s.redact(string(v.Arguments)))
+			}
+			out[i] = v
+		case message.ItemToolResult:
+			c := make([]message.Content, len(v.Content))
+			for j, b := range v.Content {
+				b.Text = s.redact(b.Text)
+				c[j] = b
+			}
+			v.Content = c
+			out[i] = v
+		case message.ItemUser:
+			c := make([]message.Content, len(v.Content))
+			for j, b := range v.Content {
+				b.Text = s.redact(b.Text)
+				c[j] = b
+			}
+			v.Content = c
+			out[i] = v
+		default:
+			out[i] = m
+		}
+	}
+	return out
 }

@@ -1,4 +1,4 @@
-# Scorecard status — 2026-12-23
+# Scorecard status — 2026-12-25
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
@@ -26,6 +26,9 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 - **0105 core.durable** — mutation-line core with atomic multi-record commits, SQLite materialized
   views, per-session files, admission/publication split, incremental reads, deferred commits,
   `wf.live` + task records; SOTA-D.
+- **0310 tool.codemode** — pure-Go JS VM where nested tool calls bypass the model context but still traverse the registry pipeline; SOTA-D.
+- **0311 env.ssh** — one pinned host, single-argument command, optional remote wrapper, process-group timeout; SOTA-D.
+- **0003 core.telemetry** — metadata-only sink whose API cannot carry content, fail-open store, OTLP mapping without the SDK; SOTA-D.
 - **0305 / 0306 documents** — plan/todo/ask state lives in `wf.plan` / `wf.todo` / `wf.ask`, so a
   restart restores it; SOTA-D.
 - **0401 subagent.inproc** — global 8 / per-parent 4 quota with no queueing, paired events,
@@ -61,7 +64,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; `2026-12-21-skills.json`: 18 skills = 849 summary tokens, bodies not injected. `0201` adds the calibrated meter (`tests/wftokens`, ratio converges within 5%) and the persistent ledger. Reference comparison pending (BF-D5.3, BF-0205-REF, BF-0206-REF) |
 | D4.3 failure ladder | `TestLadderLevels` (levels 1–6), `TestBreakerTripsAfterThreeFailures`, `TestSummaryLengthIsRejected` |
 | D8.1 headless formats | `tests/wfheadless` + `tests/wfcli` + `tests/wfrun`: three formats, dense `seq`, terminal `run_result`; the real binary returns the mapped exit code with non-zero usage |
-| D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/130), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
+| D8.2 exit codes + RunResult | `TestStopReasonExitCodeExhaustive` (0/1/2/3/4/130; 4 = truncated), `TestStopReasonFromExit`, `TestRunMaxTurnsExitCode` |
 | D1.1 replay equals sent | `TestResumeAfterRestartWireBytesEqual`: turn 1 commits to the durable log, then a fresh session graph derives turn 2 from the log while a sibling run uses the in-memory continuation; the HTTP request bodies emitted by goai are byte-identical. Also `TestReplayRequestBytesEqual`. |
 | D5.5 8-way subagent concurrency | `TestP95ConcurrencyNoTwoX` and `benchmarks/results/2026-12-21-p95.json`: 1-concurrency p95 vs 8-concurrency p95 ratio 1.01 (< 2). |
 | D1.5 rewind | `tests/wfrewind`: shadow-git restore/undo, user `.git` untouched, four disclosure kinds, fail-closed WF7201–WF7204; `tests/wfrun`: rewind truncates the next request |

@@ -76,7 +76,7 @@ func (s *Session) Rewind(ctx context.Context, conv ConversationID, toID EntryID)
 func (s *Session) AppendUserMessage(ctx context.Context, conv ConversationID, msg message.ItemUser) (EntryID, error) {
 	var id EntryID
 	_, err := s.Commit(ctx, func(tx *Tx) error {
-		id = tx.Append(conv, KindUser, 1, []message.Message{msg}, nil)
+		id = tx.Append(conv, KindUser, 1, s.redactMessages([]message.Message{msg}), nil)
 		return nil
 	})
 	return id, err

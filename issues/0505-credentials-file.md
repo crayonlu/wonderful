@@ -159,3 +159,9 @@ api_key = { credential = "openai/main" }   # 只有引用名
 4. **配置节名要加引号**：`[plugins.options."credentials.file"]`，因为插件 id 含点，TOML 会把裸键读成嵌套表。
 5. **跨进程轮换仍是 rename 级原子**：没有实现 advisory lock，两个进程同时 `add` 可能丢一次更新。已登记 `BF-0505-LOCK`，触发条件是出现并发写入 `wf credentials` 的真实场景。
 6. **设置只从 `WF_CONFIG` 读取**：`[plugins.options."credentials.file"]` 与其余插件一致地解析单个 TOML；0002 的四层合并目前只服务于 `wf config`，尚未喂给插件图。已登记 `BF-0002-PLUGINCFG`，与 `0602` 一起修（托管策略必须到达插件）。
+
+## 12. 对比补强（2026-12-25）：durable 日志出口
+
+AC-02 的“日志无明文”此前只覆盖 spill 与 telemetry，**没有覆盖 session 日志本身**：`RecordAssistant` 会原样写入 assistant 文本与工具参数，`RecordToolResults` 写入工具输出，`AppendUser` 写入用户提示。模型把粘贴的密钥复述进任一处，就会以明文落在 `compact.db`。
+
+现在 `wfdurable.Session.SetRedactor` 在 `Append` 之前对 assistant 文本、工具参数、工具结果与用户文本做脱敏；`wf run` 安装 `redact.default`。从脱敏后的日志重放会发送占位符——这是有意为之：真实值必须重新从凭据库取。测试 `TestLogRedactsSecretsOnWrite` 扫描整个会话目录（含 WAL）。

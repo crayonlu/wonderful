@@ -22,6 +22,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfheadless"
 	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
+	"github.com/crayonlu/wonderful/internal/wfredact"
 	"github.com/crayonlu/wonderful/internal/wfsessearch"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
@@ -92,6 +93,12 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	sess, err := service[*wfdurable.Session](running, "session.sqlite")
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
+	}
+	// Anything the model echoes (assistant text, tool arguments, tool results)
+	// is redacted before it reaches the durable log, so a pasted secret does not
+	// sit in the session database in plaintext.
+	if red, ok := wfcore.Get[*wfredact.Redactor](running.Ctx(wfredact.PluginID)); ok && red != nil && !red.Disabled() {
+		sess.SetRedactor(red.Redact)
 	}
 	if err := recordPolicy(ctx, sess, pol); err != nil {
 		return wfcli.HeadlessResponse{}, err
