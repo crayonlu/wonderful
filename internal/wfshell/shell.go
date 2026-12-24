@@ -60,6 +60,8 @@ type ShellReq struct {
 	TimeoutS     *uint64
 	BlockUntilMs *uint64
 	Background   bool
+	// Progress, when set, receives output chunks while the command runs.
+	Progress func(string)
 }
 
 // ShellOut is sealed: Completed | Backgrounded | TimedOut.
@@ -186,6 +188,7 @@ func (s *Service) Run(ctx context.Context, req ShellReq) (ShellOut, error) {
 		return nil, err
 	}
 	col := newCollector(s.cfg)
+	col.setProgress(req.Progress)
 	cmd := exec.Command("/bin/sh", "-c", req.Command)
 	cmd.Dir = cwd
 	cmd.Env = s.envFor(req.Env)

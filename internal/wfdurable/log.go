@@ -59,13 +59,21 @@ func (l *ConversationLog) RecordAssistant(gen message.Generation, a message.Item
 
 // RecordToolResults implements wfcore.TurnLog.
 func (l *ConversationLog) RecordToolResults(gen message.Generation, results []message.ItemToolResult) error {
-	if len(results) == 0 {
+	return l.RecordToolResultsWithFollowUps(gen, results, nil)
+}
+
+// RecordToolResultsWithFollowUps implements wfcore.FollowUpLogger. Follow-up
+// messages ride in the same durable entry as the results, so the next request
+// replayed from the log is byte-identical to the live one.
+func (l *ConversationLog) RecordToolResultsWithFollowUps(gen message.Generation, results []message.ItemToolResult, followUps []message.Message) error {
+	if len(results) == 0 && len(followUps) == 0 {
 		return nil
 	}
-	model := make([]message.Message, len(results))
-	for i, r := range results {
-		model[i] = r
+	model := make([]message.Message, 0, len(results)+len(followUps))
+	for _, r := range results {
+		model = append(model, r)
 	}
+	model = append(model, followUps...)
 	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
 		tx.Append(l.Conv, KindToolResult, gen, model, nil)
 		return nil

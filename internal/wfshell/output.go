@@ -28,13 +28,22 @@ type collector struct {
 	spill     *os.File
 	spillPath string
 	spillErr  error
+	// progress receives each write chunk (outside the lock) so a long command
+	// can stream to the frontend without waiting for the process to exit.
+	progress func(string)
 }
 
 func newCollector(cfg Config) *collector { return &collector{cfg: cfg} }
 
+// setProgress installs the chunk sink. It must be set before the process starts.
+func (c *collector) setProgress(fn func(string)) {
+	c.mu.Lock()
+	c.progress = fn
+	c.mu.Unlock()
+}
+
 func (c *collector) Write(p []byte) (int, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.total += int64(len(p))
 
 	// head: first HeadBytes
@@ -74,6 +83,12 @@ func (c *collector) Write(p []byte) (int, error) {
 		_, _ = c.spill.Write(p)
 	} else if c.total <= int64(c.cfg.MaxOutputBytes) {
 		c.buf = append(c.buf, p...)
+	}
+	cb := c.progress
+	c.mu.Unlock()
+	// The sink runs outside the lock: it may block on a slow stream consumer.
+	if cb != nil && len(p) > 0 {
+		cb(string(p))
 	}
 	return len(p), nil
 }

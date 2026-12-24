@@ -166,17 +166,17 @@ func TestProptestNoOrphanToolCalls(t *testing.T) {
 	if len(res) != len(calls) {
 		t.Fatalf("result length %d != %d", len(res), len(calls))
 	}
-	seen := map[wfcore.ToolResult]bool{}
+	seen := map[message.ToolCallID]bool{}
 	var mu sync.Mutex
 	for i, x := range res {
 		if x.ID != calls[i].ID || x.IsError {
 			t.Fatalf("call %d = %+v", i, x)
 		}
 		mu.Lock()
-		if seen[x] {
-			t.Fatalf("duplicate result %+v", x)
+		if seen[x.ID] {
+			t.Fatalf("duplicate result %v", x.ID)
 		}
-		seen[x] = true
+		seen[x.ID] = true
 		mu.Unlock()
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -51,7 +53,8 @@ func (t RunShellTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore
 	if err := json.Unmarshal(args, &req); err != nil {
 		return result(wfcore.WF3001, err.Error()), nil
 	}
-	out, err := t.S.Run(ctx, ShellReq{Command: req.Command, Cwd: req.Cwd, Env: req.Env, TimeoutS: req.TimeoutS, BlockUntilMs: req.BlockUntilMs, Background: req.Background})
+	out, err := t.S.Run(ctx, ShellReq{Command: req.Command, Cwd: req.Cwd, Env: req.Env, TimeoutS: req.TimeoutS, BlockUntilMs: req.BlockUntilMs, Background: req.Background,
+		Progress: chunkProgress(ctx)})
 	if err != nil {
 		return result(wfcore.CodeOf(err), err.Error()), nil
 	}
@@ -69,6 +72,37 @@ func (t RunShellTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore
 		return result(wfcore.WF3302, fmt.Sprintf("timed out after %ds\n%s", v.TimeoutS, v.Output.Text)), nil
 	default:
 		return result(wfcore.WF3301, "unknown shell result"), nil
+	}
+}
+
+// chunkProgress turns shell output into throttled progress frames so a long
+// build streams to the frontend while it runs, without flooding the sink (a
+// chatty command writes thousands of small chunks per second).
+func chunkProgress(ctx context.Context) func(string) {
+	var mu sync.Mutex
+	var last time.Time
+	var pending strings.Builder
+	return func(chunk string) {
+		mu.Lock()
+		if pending.Len() < 64<<10 {
+			pending.WriteString(chunk)
+		}
+		now := time.Now()
+		if now.Sub(last) < 250*time.Millisecond {
+			mu.Unlock()
+			return
+		}
+		text := pending.String()
+		pending.Reset()
+		last = now
+		mu.Unlock()
+		if text == "" {
+			return
+		}
+		if len(text) > 2048 {
+			text = text[len(text)-2048:]
+		}
+		wfcore.ReportToolProgress(ctx, "output_chunk", map[string]any{"text": text})
 	}
 }
 

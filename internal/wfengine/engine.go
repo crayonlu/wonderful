@@ -269,7 +269,12 @@ func (e *Engine) truncatedResults(cx *wfcore.TurnCtx, gen message.Generation, ca
 	return out
 }
 
-func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, bool, wfcore.ExitKind) {
+func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, []message.Message, bool, wfcore.ExitKind) {
+	// Mid-call progress reaches stream consumers but never the model context:
+	// only the final result does.
+	progress := func(g message.Generation, p wfcore.ToolProgress) {
+		e.emitAgent(wfcore.ToolProgressed{Gen: g, ID: p.CallID, Kind: p.Kind, Payload: p.Payload})
+	}
 	for _, c := range calls {
 		// Stream consumers need the tool lifecycle too, not only wf.live.
 		e.emitAgent(wfcore.ToolStarted{Gen: gen, ID: c.ID, Name: c.Name})
@@ -296,24 +301,33 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 		for i, c := range calls {
 			tcalls[i] = wfcore.ToolCall{ID: c.ID, Name: c.Name, Args: c.Arguments, Index: i}
 		}
-		trs, err := e.registry.ExecuteBatch(ctx, tcalls)
+		var trs []wfcore.ToolResult
+		var err error
+		if pr, ok := e.registry.(wfcore.ProgressRegistry); ok {
+			trs, err = pr.ExecuteBatchWithProgress(ctx, tcalls, gen, progress)
+		} else {
+			trs, err = e.registry.ExecuteBatch(ctx, tcalls)
+		}
 		out := make([]message.Message, len(calls))
 		stop := wfcore.ExitKind("")
+		var followUps []message.Message
 		for i, c := range calls {
 			if err == nil && i < len(trs) {
 				out[i] = message.ItemToolResult{ID: c.ID, Content: []message.Content{{Type: "text", Text: trs[i].Content}}, IsError: trs[i].IsError, Gen: gen}
 				if stop == "" && trs[i].StopTurn != "" {
 					stop = trs[i].StopTurn
 				}
+				followUps = append(followUps, trs[i].FollowUps...)
 			} else {
 				out[i] = message.ErrorToolResult(c.ID, gen, "tool registry failure")
 			}
 		}
 		finishTools(out)
-		return out, ctx.Err() != nil, stop
+		return out, followUps, ctx.Err() != nil, stop
 	}
 	results := make([]message.ItemToolResult, len(calls))
 	stops := make([]wfcore.ExitKind, len(calls))
+	follows := make([][]message.Message, len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {
 		i, call := i, call
@@ -327,13 +341,14 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 			}
 			tctx, cancel := context.WithTimeout(ctx, e.cfg.ToolTimeout)
 			defer cancel()
-			res, err := tool.Invoke(tctx, call.Arguments)
+			res, err := tool.Invoke(wfcore.WithToolProgress(tctx, call.ID, gen, progress), call.Arguments)
 			if err != nil {
 				results[i] = message.ErrorToolResult(call.ID, gen, err.Error())
 				return
 			}
 			results[i] = message.ItemToolResult{ID: call.ID, Content: []message.Content{{Type: "text", Text: res.Content}}, IsError: res.IsError, Gen: gen}
 			stops[i] = res.StopTurn
+			follows[i] = res.FollowUps
 		}()
 	}
 	wg.Wait()
@@ -354,7 +369,11 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 			break
 		}
 	}
-	return out, interrupted, stop
+	var followUps []message.Message
+	for _, f := range follows {
+		followUps = append(followUps, f...)
+	}
+	return out, followUps, interrupted, stop
 }
 
 func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []message.Message, gen message.Generation) (*wfcore.ExitReason, message.Message) {

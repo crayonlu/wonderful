@@ -66,6 +66,15 @@ type ToolFinished struct {
 	Name string
 	OK   bool
 }
+
+// ToolProgressed is one mid-call frame from a long-running tool. Kind is
+// producer-defined ("log_chunk", "chunk", ...) and Payload is opaque.
+type ToolProgressed struct {
+	Gen     message.Generation
+	ID      message.ToolCallID
+	Kind    string
+	Payload any
+}
 type AgentTurnFinished struct {
 	Gen    message.Generation
 	Reason ExitReason
@@ -93,6 +102,7 @@ func (AgentTurnStarted) agentEvent()  {}
 func (TextDelta) agentEvent()         {}
 func (ToolStarted) agentEvent()       {}
 func (ToolFinished) agentEvent()      {}
+func (ToolProgressed) agentEvent()    {}
 func (AgentTurnFinished) agentEvent() {}
 func (ErrorEvent) agentEvent()        {}
 func (QuestionAsked) agentEvent()     {}
@@ -337,6 +347,8 @@ type wireAgentEvent struct {
 	Percent    int    `json:"percent,omitempty"`
 	Tokens     uint64 `json:"tokens,omitempty"`
 	Window     uint64 `json:"window,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	Payload    any    `json:"payload,omitempty"`
 }
 
 // MarshalAgentEvent serialises a live event to the stable wf.event.v1 bytes.
@@ -354,6 +366,8 @@ func MarshalAgentEvent(ev AgentEvent) ([]byte, error) {
 	case ToolFinished:
 		ok := v.OK
 		w.Type, w.Generation, w.ToolID, w.Name, w.OK = "tool_finished", uint64(v.Gen), string(v.ID), v.Name, &ok
+	case ToolProgressed:
+		w.Type, w.Generation, w.ToolID, w.Kind, w.Payload = "tool_progress", uint64(v.Gen), string(v.ID), v.Kind, v.Payload
 	case AgentTurnFinished:
 		w.Type, w.Generation, w.Reason = "turn_finished", uint64(v.Gen), string(v.Reason.Kind)
 	case ErrorEvent:

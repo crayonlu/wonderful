@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
 
 // Options wires the registry. All hooks are optional.
@@ -184,6 +186,12 @@ func (r *Registry) SetShaper(fn func(context.Context, *wfcore.ToolResult) *wfcor
 
 // ExecuteBatch runs calls and returns results in call-index order.
 func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([]wfcore.ToolResult, error) {
+	return r.ExecuteBatchWithProgress(ctx, calls, 0, nil)
+}
+
+// ExecuteBatchWithProgress is ExecuteBatch with a mid-call progress sink. The
+// generation is stamped on every frame so a consumer can drop a stale one.
+func (r *Registry) ExecuteBatchWithProgress(ctx context.Context, calls []wfcore.ToolCall, gen message.Generation, sink wfcore.ProgressSink) ([]wfcore.ToolResult, error) {
 	results := make([]wfcore.ToolResult, len(calls))
 	for i := range results {
 		results[i] = wfcore.ToolResult{ID: calls[i].ID, Name: calls[i].Name, IsError: true,
@@ -255,7 +263,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 		}
 		tool, _, _ := r.lookup(calls[i].Name)
 		if tool.ParallelSafety(args[i]) == wfcore.ParallelUnsafe || tool.RequiresUserInteraction() {
-			results[i] = r.invokeOne(ctx, calls[i], tool, args[i])
+			results[i] = r.invokeOne(ctx, calls[i], tool, args[i], gen, sink)
 			i++
 			continue
 		}
@@ -273,7 +281,7 @@ func (r *Registry) ExecuteBatch(ctx context.Context, calls []wfcore.ToolCall) ([
 			k := k
 			g.Go(func() error {
 				t, _, _ := r.lookup(calls[k].Name)
-				results[k] = r.invokeOne(gctx, calls[k], t, args[k])
+				results[k] = r.invokeOne(gctx, calls[k], t, args[k], gen, sink)
 				return nil
 			})
 		}
@@ -298,7 +306,7 @@ func validate(s *jsonschema.Schema, args json.RawMessage) error {
 	return s.Validate(v)
 }
 
-func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfcore.Tool, args json.RawMessage) (res wfcore.ToolResult) {
+func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfcore.Tool, args json.RawMessage, gen message.Generation, sink wfcore.ProgressSink) (res wfcore.ToolResult) {
 	start := time.Now()
 	// Post hooks see the effective arguments (after any PreTool rewrite).
 	call.Args = args
@@ -317,11 +325,22 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 		ictx, cancel = context.WithTimeout(ctx, r.opts.ToolTimeout)
 		defer cancel()
 	}
-	out, err := tool.Invoke(ictx, args)
+	out, err := tool.Invoke(wfcore.WithToolProgress(ictx, call.ID, gen, sink), args)
 	if err != nil {
 		return r.errResult(call, wfcore.WF3004, err.Error())
 	}
-	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError, StopTurn: out.StopTurn}
+	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError,
+		StopTurn: out.StopTurn, FollowUps: out.FollowUps, Reminders: out.Reminders}
+	// Reminders are advisory notes the tool attaches to its own output; they
+	// ride with the content so the model sees them in the same result.
+	if len(res.Reminders) > 0 {
+		var b strings.Builder
+		b.WriteString(res.Content)
+		for _, r := range res.Reminders {
+			b.WriteString("\n[reminder] " + r)
+		}
+		res.Content = b.String()
+	}
 	// Redaction runs first: the shaper may persist the text to disk, so a
 	// secret must never reach the spill file.
 	res.Content = r.redactText(res.Content)

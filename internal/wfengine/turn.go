@@ -155,12 +155,13 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 
 			r.transition(StateToolBatch)
 			var results []message.Message
+			var followUps []message.Message
 			var interrupted bool
 			var stopTurn wfcore.ExitKind
 			if truncatedToolBatch(assistant, calls) {
 				results = e.truncatedResults(cx, gen, calls)
 			} else {
-				results, interrupted, stopTurn = e.runTools(runCtx, cx, gen, calls)
+				results, followUps, interrupted, stopTurn = e.runTools(runCtx, cx, gen, calls)
 			}
 			r.transition(StateTurnEnd)
 			if cx.Log != nil {
@@ -170,11 +171,26 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 						trs = append(trs, tr)
 					}
 				}
-				if err := cx.Log.RecordToolResults(gen, trs); err != nil {
+				if len(followUps) > 0 {
+					// Follow-ups must land in the same durable entry as the
+					// results, or a replay would send a different request.
+					fl, ok := cx.Log.(wfcore.FollowUpLogger)
+					if !ok {
+						return nil, &wfcore.WFError{Code: wfcore.WF7003, Op: "follow_up_unlogged",
+							Msg:  "the turn log cannot persist tool follow-ups",
+							Hint: "the configured session store must implement wfcore.FollowUpLogger"}
+					}
+					if err := fl.RecordToolResultsWithFollowUps(gen, trs, followUps); err != nil {
+						return nil, err
+					}
+				} else if err := cx.Log.RecordToolResults(gen, trs); err != nil {
 					return nil, err
 				}
 			}
 			msgs = append(msgs, results...)
+			// A tool may append follow-up messages (grok's follow_ups): they
+			// ride immediately after its result, before the next request.
+			msgs = append(msgs, followUps...)
 			if stopTurn != "" {
 				r.transition(StateTurnEnd)
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,

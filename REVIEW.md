@@ -22,7 +22,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | # | Board | wonderful | pi | grok-build | Verdict |
 |---|---|---|---|---|---|
 | 1 | provider adapters | 31 kinds via goai, kind table | 44 modules, per-family compat knobs | 3 typed backends | **fixed** (was 2 kinds) |
-| 2 | tool protocol / schema | JSON Schema v6, repair, guard | compat-schema + own compiler | typed tool-protocol, progress frames | ours is thinner on progress/follow-ups |
+| 2 | tool protocol / schema | JSON Schema v6, repair, guard, progress + follow-ups | compat-schema + own compiler | typed tool-protocol, progress frames | **fixed** (progress, follow-ups, reminders) |
 | 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
 | 4 | compaction | 4-tier + failure ladder + live-state reminder | head/edits rules | dedicated crate, 3 styles | competitive; borrowed the reminder sections |
 | 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
@@ -130,6 +130,27 @@ says what is running instead of a bare id.
 Evidence: `TestRuntimeStateIncludesLiveWork`, `TestRuntimeStateOmitsEmptySections`,
 `TestCompactorImplementsRuntimeStateSeam`.
 
+### F8 — long tools were a black box, and results could not carry follow-ups (fixed)
+
+grok-build's tool protocol emits `tool_call_progress` frames mid-call and lets a
+result carry `follow_ups` plus `reminders`
+(`refs/grok-build/crates/common/xai-tool-protocol/src/frames.rs:116`). Ours had
+none of the three: a long build produced nothing until it exited, and a tool
+could not queue a message for the next request.
+
+Fix: `wfcore.ToolProgress`/`ProgressSink` + `WithToolProgress`/`ReportToolProgress`
+(pure ctx seam, no-op without a listener); the registry drives it through
+`ExecuteBatchWithProgress` and the engine emits `ToolProgressed`
+(`tool_progress` in `wf.event.v1`). `ToolResult` gained `FollowUps`, persisted in
+the same durable entry as the results via `wfcore.FollowUpLogger` so replay
+equals sent, and `Reminders`, appended to the model-visible content as
+`[reminder] ...`. The shipped `run_shell` streams throttled `output_chunk`
+frames (250 ms / 2 KB tail) from the collector.
+Evidence: `TestToolProgressReachesSinkNotContext`,
+`TestToolFollowUpsRideAfterResult`, `TestToolReminderAppendedToContent`,
+`TestFollowUpsPersistWithResults`, `TestRunShellEmitsProgressFrames`,
+`TestRunShellWithoutSinkStillRuns`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
@@ -138,5 +159,4 @@ Evidence: `TestRuntimeStateIncludesLiveWork`, `TestRuntimeStateOmitsEmptySection
 | code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
 | remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
 | telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |
-| tool progress + follow-ups | grok `tool-protocol` `ToolCallProgressFrame`, `follow_ups` | long tools are opaque; no mid-call feedback | progress seam in `wftool` |
 | MCP annotations | pi MCP, grok `readOnlyHint` | read-only MCP tools are treated as writable | parse `annotations.readOnlyHint` (`BF-0603-READONLY`) |

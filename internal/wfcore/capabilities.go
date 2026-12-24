@@ -127,6 +127,13 @@ type TurnLog interface {
 	RecordCompaction(gen message.Generation, ev CompactionEvent) error
 }
 
+// FollowUpLogger is the optional TurnLog extension for tool follow-ups. The
+// follow-ups are persisted in the same entry as the results so the replayed
+// request is byte-identical to the one that was sent.
+type FollowUpLogger interface {
+	RecordToolResultsWithFollowUps(gen message.Generation, results []message.ItemToolResult, followUps []message.Message) error
+}
+
 // TurnLive is the engine's streaming-progress observer (wf.live + task records).
 type TurnLive interface {
 	RunStarted()
@@ -235,6 +242,11 @@ type ToolResult struct {
 	// StopTurn asks the engine to end the turn with this reason after the tool
 	// batch is committed. It is how a tool can be terminal without aborting.
 	StopTurn ExitKind
+	// FollowUps are messages injected after the tool result, before the next
+	// request (grok's ToolCallResult.follow_ups, local tools only).
+	FollowUps []message.Message
+	// Reminders are advisory notes appended to the model-visible content.
+	Reminders []string
 }
 
 // ToolDoc is the model-facing description of one registered tool.
@@ -254,6 +266,13 @@ type ToolCatalog interface {
 type ToolRegistry interface {
 	ExecuteBatch(ctx context.Context, calls []ToolCall) ([]ToolResult, error)
 	KnownNames() []string
+}
+
+// ProgressRegistry is the optional registry extension that streams mid-call
+// progress frames. A registry without it still runs every tool; the caller
+// just gets no progress.
+type ProgressRegistry interface {
+	ExecuteBatchWithProgress(ctx context.Context, calls []ToolCall, gen message.Generation, sink ProgressSink) ([]ToolResult, error)
 }
 
 // ToolRegistrar lets a built-in tool plugin publish its tools into the registry.

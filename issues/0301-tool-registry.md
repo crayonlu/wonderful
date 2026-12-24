@@ -145,3 +145,14 @@ L2 泛型一致性套件对**每个** `Tool` 实现跑同一组断言：schema �
 ## 10. 风险与回滚
 
 统一出口会给简单工具增加固定开销；用 `bench_parallel_tool_dispatch` 守住 p95，并允许只读工具声明 `ParallelSafe` 提高并发。typo 建议若过宽会误导模型：只用编辑距离阈值 + `knownNames`，不猜未知域。回滚：禁用 `tool.registry` 会使依赖它的 #0302–#0308 全部显式不可用（启动报错，不静默 fallback）；也可仅关闭并行（将 `max_parallel_calls = 1`）保留串行管线。后续项：StreamingToolExecutor 风格的边收边跑可作为独立优化 issue，但必须复用同一出口与顺序不变量。
+
+## 11. 对比补强（2026-12-25）：进度帧、follow-ups、reminders
+
+对照 grok-build 的 `xai-tool-protocol/src/frames.rs:116`（`tool_call_progress` 帧 + `follow_ups`/`reminders`）：我们的长任务在执行期间对前端完全不可见，工具也无法给下一次请求排队一条消息。
+
+- **进度帧**：`wfcore.ToolProgress` + `ProgressSink`，工具通过 `wfcore.ReportToolProgress(ctx, kind, payload)` 发帧；`WithToolProgress` 是纯 ctx seam，没有监听者时是 no-op。registry 通过 `ProgressRegistry`（可选接口，`ExecuteBatchWithProgress`）驱动，引擎转成 `ToolProgressed` 事件（`wf.event.v1` 的 `tool_progress`）。进度**不进模型上下文**，只有最终结果进。
+- **follow-ups**：`wfcore.ToolResult.FollowUps` 在工具结果之后、下一次请求之前插入；由 `wfcore.FollowUpLogger` 与结果写进同一个 durable entry，保证 replay == sent。
+- **reminders**：`ToolResult.Reminders` 以 `[reminder] ...` 追加到模型可见内容。
+- **首个真实发射者**：`run_shell` 从 collector 流式发出 `output_chunk`（250 ms / 2 KB 尾部节流）。
+
+测试：`TestToolProgressReachesSinkNotContext`、`TestToolFollowUpsRideAfterResult`、`TestToolReminderAppendedToContent`、`TestFollowUpsPersistWithResults`、`TestRunShellEmitsProgressFrames`、`TestRunShellWithoutSinkStillRuns`。
