@@ -275,7 +275,9 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 	progress := func(g message.Generation, p wfcore.ToolProgress) {
 		e.emitAgent(wfcore.ToolProgressed{Gen: g, ID: p.CallID, Kind: p.Kind, Payload: p.Payload})
 	}
+	starts := make(map[message.ToolCallID]time.Time, len(calls))
 	for _, c := range calls {
+		starts[c.ID] = time.Now()
 		// Stream consumers need the tool lifecycle too, not only wf.live.
 		e.emitAgent(wfcore.ToolStarted{Gen: gen, ID: c.ID, Name: c.Name})
 		if cx != nil && cx.Live != nil {
@@ -293,6 +295,11 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 			e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: !isErr})
 			if cx != nil && cx.Live != nil {
 				cx.Live.ToolFinished(gen, c, isErr)
+			}
+			if cx != nil && cx.Telemetry != nil {
+				d := time.Since(starts[c.ID])
+				turn := wfcore.TurnID(cx.Chain, gen)
+				cx.Telemetry.Tool(cx.SessionID, turn, c.Name, d, !isErr)
 			}
 		}
 	}

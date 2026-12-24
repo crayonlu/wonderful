@@ -77,7 +77,7 @@ func TestPluginMetadataComplete(t *testing.T) {
 	// and telemetry-sink (0003). Every implemented capability kind must have a built-in.
 	pending := map[wfcore.PluginKind]bool{
 		wfcore.KindHook: true, wfcore.KindSandbox: true, wfcore.KindApprovalPolicy: true,
-		wfcore.KindMcpClient: true, wfcore.KindTelemetrySink: true, wfcore.KindInterop: true,
+		wfcore.KindMcpClient: true, wfcore.KindInterop: true,
 		wfcore.KindControlInterface: true,
 	}
 	for _, k := range wfcore.AllPluginKinds() {

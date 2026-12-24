@@ -1,0 +1,25 @@
+{
+  "attributes": [
+    {
+      "key": "ok",
+      "value": {
+        "boolValue": true
+      }
+    },
+    {
+      "key": "tool_id",
+      "value": {
+        "stringValue": "run_shell"
+      }
+    }
+  ],
+  "endTimeUnixNano": "1700000000042000000",
+  "kind": "SPAN_KIND_INTERNAL",
+  "name": "tool run_shell",
+  "spanId": "ed1508244244f343",
+  "startTimeUnixNano": "1700000000000000000",
+  "status": {
+    "code": "STATUS_CODE_UNSET"
+  },
+  "traceId": "16a06ffde7e33ffef113eac30f2278b6"
+}

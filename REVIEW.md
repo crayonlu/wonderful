@@ -34,7 +34,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 11 | env / remote execution | local shell jobs + `env.ssh` remote shell | ssh / daemon / http env | computer-hub | **fixed** (ssh) |
 | 12 | memory | markdown + FTS + proposals | n/a | n/a | ours is ahead |
 | 13 | security / redaction | redact.default, credentials | hooks trust | circuit breaker | competitive; grok has circuit breaker |
-| 14 | telemetry / tracing | minimal | telemetry 1.6k | OTel donation, xai-tracing | **gap** |
+| 14 | telemetry / tracing | sqlite spans + JSONL/OTLP export, no SDK | telemetry 1.6k | OTel donation, xai-tracing | **fixed** (local-first) |
 | 15 | config / policy | 4 layers + managed pins | settings + hooks | n/a | ours is ahead |
 | 16 | CLI / headless | `wf run` NDJSON, `wf op` | coding-agent | cli | competitive |
 
@@ -222,8 +222,30 @@ Evidence: `TestSSHArgvPinsBatchModeAndTarget`, `TestCommandIsNotSplitLocally`,
 `TestCwdIsQuoted`, `TestMissingTargetIsError`,
 `TestOutputIncludesStdoutAndStderr`.
 
+### F13 — no telemetry at all (fixed, local-first)
+
+`0003` was specified but unimplemented, so there was no way to answer "which
+tool is slow / how many cached tokens did this run bill". grok-build ships a
+full OTel SDK plus config-gated content logging; pi ships contracts without a
+store.
+
+Fix: `internal/wftelemetry` records metadata only. `wfcore.TelemetrySink` has
+three typed methods (`Tool`/`LLM`/`Turn`) and `Attr` has no free-text variant, so
+a prompt or file body cannot be stored without changing the interface. The
+SQLite store batches in a transaction, drops (and counts) when the queue is full
+or the DB is closed, and never blocks the tool path (194 ns/op). Export is off by
+default (`none`); `jsonl` writes schema attributes only; `OTLP` posts OTLP/HTTP
+JSON built by a pure `OTelSpan` mapping, and `go.mod` stays free of the
+OpenTelemetry SDK. The engine emits one tool span per execution, one llm span per
+request and one turn span.
+Evidence: `TestPromptTextCannotEnterTheStore`, `TestToolSpanDurationAndID`,
+`TestEngineEmitsTelemetrySpans`, `TestCacheHitRatioExact`,
+`TestQueueOverflowDropsAndCounts`, `TestClosedStoreIsFailOpen`,
+`TestDefaultExporterIsNone`, `TestJSONLOnlySchemaAttrs`,
+`TestOTLPMappingGolden`, `TestNoOtelSDKDependency`, `TestDisabledSinkIsNoop`,
+`TestSummaryReportsCountsAndP95`, `BenchmarkEmit`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
 |---|---|---|---|
-| telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |

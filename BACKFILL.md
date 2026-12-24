@@ -37,6 +37,9 @@ Rules:
 | BF-0502-NET-PERHOST | Linux bwrap 无法按主机过滤网络；配置了 `net.allow` 时拒绝执行 | implementation | 无（需代理或 cgroup/eBPF） | 需要 Linux 细粒度网络放行 | per-host allowlist 通过、allow 外被拒 |
 | BF-0501-FRONTEND | 审批的交互答案器只有 stdin；没有 JSON-RPC/ACP 前端驱动 `Broker.Resolve` | implementation | 无 | 需要前端审批通道时 | 前端接 `ApprovalPolicy.OnAnswer` 的端到端测试 |
 | BF-0604-CLI | 没有 `wf mcp auth <server>` 子命令：交互式授权目前只能借 `wf run` 所在终端完成，且未从 401 的 `WWW-Authenticate` 反推 metadata | implementation | 无 | 需要独立授权流程时 | CLI 完成 `wf mcp auth` 并把 token 写入凭据库 |
+| BF-0003-DOCTOR | 没有 `wf doctor` CLI：`Summary()` 已给出 counts/p95/top_tools/cache_hit_ratio/dropped 并有测试，但命令入口未接 | implementation | 无 | 需要运维视图时 | `wf doctor --json` 输出与 `Summary()` 一致 |
+| BF-0003-SCHEMA | AC-9 的属性键 property 测试未做（当前用 `allowedAttrs` 白名单丢弃未知键） | implementation | 无 | 事件种类继续增加时 | 随机事件生成 + 键集合等于 schema 的 property 测试 |
+| BF-0003-RETENTION | retention 只按库文件 mtime 删除，没有逐行 TTL | implementation | 无 | 单库长期累积时 | 按 ts 删除旧行并断言行数 |
 | BF-0603-INSPECT | 没有 `wf mcp list`：原始 server/tool 名只在 `McpServerReady` 事件里 | implementation | 无 | 需要人工排查 server 工具时 | CLI 列出 server/协议版本/工具原名 |
 | BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |

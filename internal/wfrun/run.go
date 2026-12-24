@@ -25,6 +25,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfsessearch"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
+	"github.com/crayonlu/wonderful/internal/wftelemetry"
 	"github.com/crayonlu/wonderful/internal/wftool"
 )
 
@@ -190,6 +191,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		Log:       sess.ConversationLog(conv),
 		Compactor: comp,
 		Meter:     meter(running),
+		Telemetry: telemetry(running),
 		Counter:   counter(running),
 		OnRequest: func(r *wfcore.Request) {
 			snap, serr := wfcontinue.SnapshotOf(r)
@@ -283,6 +285,16 @@ func wireRuntimeState(running *wfcore.Running, comp wfcore.Compactor) {
 		}
 		return st
 	})
+}
+
+// telemetry returns the core.telemetry sink, or nil when it is disabled.
+func telemetry(running *wfcore.Running) wfcore.TelemetrySink {
+	cx := running.Ctx(wftelemetry.PluginID)
+	if cx == nil {
+		return nil
+	}
+	t, _ := wfcore.Get[wfcore.TelemetrySink](cx)
+	return t
 }
 
 // meter returns the context.tokens service, or nil when it is disabled.

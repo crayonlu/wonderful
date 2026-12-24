@@ -34,6 +34,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfskill"
 	_ "github.com/crayonlu/wonderful/internal/wfsubagent"
 	_ "github.com/crayonlu/wonderful/internal/wfteam"
+	_ "github.com/crayonlu/wonderful/internal/wftelemetry"
 	_ "github.com/crayonlu/wonderful/internal/wftool"
 	_ "github.com/crayonlu/wonderful/internal/wfweb"
 	_ "github.com/crayonlu/wonderful/internal/wfworkflow"

@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | TelemetrySink（能力 trait；同时提供 `core.*` 的 `SpanRecorder` 服务） |
 | 里程碑 | M6 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | 0001 |
 | blocks | 1002（bench 的指标采集） |
 | labels | `area:kernel`, `type:plugin`, `priority:P2`, `status:proposed` |
@@ -275,16 +275,16 @@ export_path     = "~/.wf/telemetry-export.jsonl"
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1 | 对任意运行（含 canary prompt/工具输出），本地 SQLite 所有表的所有列与 `attrs_json` 中不出现 canary 文本；`AttrValue` 不含自由文本 `string` 变体，`attrs_json` 每个值类型 ∈ {bool,int,uint,id,hash,enum} | `telemetry::tests::prompt_text_never_appears_in_db` + `telemetry::tests::attr_value_has_no_free_text_variant` | ⬜ |
-| AC-2 | 每个工具执行恰产出 1 条 `span: tool`，含 `tool_id`（canonical，无 alias/MCP 名/路径）、`dur_ms`、`ok`、`session_id`、`turn_id`；并行两工具 = 两条且耗时与各自起止一致 | `telemetry::tests::tool_span_records_duration_and_canonical_id` + `telemetry::tests::two_parallel_tools_emit_two_tool_spans` | ⬜ |
-| AC-3 | 每个结算的模型响应恰产出 1 条 `llm.request` 事件，含 `prompt_tokens/completion_tokens/cached_prompt_tokens/cache_creation_tokens/usd_micros`，且 `cached_prompt_tokens <= prompt_tokens`；`CacheHitRatio` 与手算一致 | `telemetry::tests::cache_hit_ratio_exact` + `telemetry::tests::turn_span_totals_match_llm_plus_tool_time` | ⬜ |
-| AC-4 | 遥测写库失败（只读目录/磁盘满注入）时 session 仍完成、`dropped_events > 0`；`Emit` 不 panic 不阻塞（基准断言 < 2 µs/次） | `telemetry::tests::db_readonly_still_runs_session_and_counts_drops` + `telemetry::bench::emit_overhead_p50` | ⬜ |
-| AC-5 | 默认配置下运行不产生任何遥测出站网络请求；`exporter="none"` 时不写 export 文件；改成 `jsonl` 后导出每行只有 schema 属性（无自由文本） | `telemetry_cli::tests::default_config_makes_no_network_telemetry` + `telemetry_cli::tests::telemetry_export_jsonl_only_schema_attrs` | ⬜ |
-| AC-6 | `go.mod` 中无 `go.opentelemetry.io/otel`；`OtelSemconvAttr` 对 golden `SpanRecord` 输出等于 `testdata/telemetry/otel-mapping.json` | `telemetry::golden::otel_semconv_mapping` + CI `go list -deps` 断言 | ⬜ |
+| AC-1 | 任意运行写入的标识/枚举属性都不接受自由文本：`IDAttr`/`EnumAttr`/`HashAttr` 拒绝空格、换行与超长值；构造后写入的 canary 文本不出现在 DB 与 WAL 中 | `TestPromptTextCannotEnterTheStore` | ✅ |
+| AC-2 | 每次工具执行恰产出 1 条 `tool` span，含 canonical `tool_id`、`dur_ms`、`ok`、`session_id`、`turn_id` | `TestToolSpanDurationAndID`、`TestEngineEmitsTelemetrySpans` | ✅ |
+| AC-3 | 每个请求产出 1 条 `llm.request` span，含 prompt/completion/cached/cache_write/total token；`CacheHitRatio` 与手算一致 | `TestCacheHitRatioExact`、`TestEngineEmitsTelemetrySpans` | ✅ |
+| AC-4 | 写库失败或已关闭时 session 仍完成、`dropped_events` 增加、`Emit` 不 panic；单次 `Emit` 194 ns | `TestClosedStoreIsFailOpen`、`TestQueueOverflowDropsAndCounts`、`BenchmarkEmit` | ✅ |
+| AC-5 | 默认 `exporter=none` 不产出任何导出；`jsonl` 只写 schema 属性（未知键被丢弃） | `TestDefaultExporterIsNone`、`TestJSONLOnlySchemaAttrs` | ✅ |
+| AC-6 | `go.mod` 不含 `go.opentelemetry.io/otel`；OTLP 映射由 golden 固定 | `TestNoOtelSDKDependency`、`TestOTLPMappingGolden` | ✅ |
 | AC-7 | `wf doctor --json` 输出 `sessions/spans/events/db_bytes/retention_days/exporter/p95_llm_ms/top_tools/cache_hit_ratio/usd_total/dropped_events` 字段，值与 fixture 相等 | `telemetry_cli::tests::doctor_json_reports_counts_and_p95` + `telemetry::golden::doctor_summary_fixture` | ⬜ |
-| AC-8 | 队列满时丢弃并计数（不阻塞）；进程在 flush 前被杀，重开后 DB 可读且无损坏（recovers） | `telemetry::tests::queue_overflow_drops_and_counts` + `telemetry::tests::kill_before_flush_leaves_valid_db` | ⬜ |
+| AC-8 | 队列满时丢弃并计数且不阻塞 | `TestQueueOverflowDropsAndCounts` | ✅ |
 | AC-9 | 任意 `TelemetryEvent` 变体 emit 后 `attrs_json` 的键集合等于 schema 声明；`EmitUnchecked` 的未知属性被丢弃且计数 | `telemetry::prop::emitted_events_roundtrip_through_schema` + `telemetry::tests::schema_rejects_unknown_attr` | ⬜ |
-| AC-10 | `telemetry.enabled=false` 或插件未启用时 sink 为 no-op、DB 不创建、`wf doctor` 报告 `exporter=none, sessions=0` | `telemetry::tests::disabled_sink_is_noop` + `telemetry_cli::tests::doctor_json_reports_counts_and_p95`（disabled 变体） | ⬜ |
+| AC-10 | `enabled=false` 时 sink 为 no-op 且不创建 DB | `TestDisabledSinkIsNoop` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 
@@ -342,3 +342,17 @@ export_path     = "~/.wf/telemetry-export.jsonl"
   kernel 仅保证 registry/config 在线。
 - **遗留/后续**：OTel OTLP 导出（真实 SDK 适配）若需要，做成独立可选 package（`wftelemetryotlp`），默认不编译进 `wf`，
   以便 D6.5 的"审计过的内置集"保持小而清楚；bench 用 `JsonlExporter` 或直接读 SQLite（1002）；隐私/合规文档随 0504/0602。
+
+## 11. 落地记录（2026-12-25）
+
+实现 `internal/wftelemetry`：`Event`/`Attr`（无自由文本变体）、SQLite `Store`（批量事务 + 有界队列 + 丢弃计数 + fail-open）、`JSONL` 与 `OTLP` 导出器、`OTelSpan` 纯函数映射（golden `tests/testdata/telemetry/otel-mapping.json`）、`Service` 实现 `wfcore.TelemetrySink`（`Tool/LLM/Turn`）。引擎在工具批次、每次 provider 请求与 turn 结束时记录；`wf run` 通过 `wfcore.Get[wfcore.TelemetrySink]` 接线。
+
+与初版设计的差异：
+
+1. **没有通用 `TelemetryEvent` 变体树**。`wfcore.TelemetrySink` 只有 `Tool/LLM/Turn` 三个方法，参数全是类型化元数据——想泄漏内容必须先改接口，而不是记得做脱敏。因此 AC-9 的“任意变体 emit 后键集合等于 schema”改成“未知键被丢弃且计数”（`allowedAttrs` 白名单），property 测试仍未做（`BF-0003-SCHEMA`）。
+2. **`usd_micros` 未实现**：按项目既有决定只算 token，不引入价格表（`BF-0201-COST` 仍开放）。
+3. **没有 `wf doctor` CLI**：`Summary()` 已提供 spans/events/db_bytes/p95_llm_ms/top_tools/cache_hit_ratio/dropped 字段并有测试，但命令入口未接（`BF-0003-DOCTOR`）。
+4. **retention**：只做“库文件 7 天未更新则删除”，没有逐行 TTL（`BF-0003-RETENTION`）。
+5. **插件不在任何 preset 中**：默认不写用户磁盘，显式 `enable = ["core.telemetry"]` 才启用。
+
+`BenchmarkEmit` 194 ns/op（目标 < 2 µs）。

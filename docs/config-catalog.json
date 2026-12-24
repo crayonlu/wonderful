@@ -47,6 +47,11 @@
       "schema": "{}"
     },
     {
+      "id": "core.telemetry",
+      "kind": "telemetry-sink",
+      "schema": "{}"
+    },
+    {
       "id": "credentials.file",
       "kind": "credential-store",
       "features": [

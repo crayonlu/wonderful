@@ -34,6 +34,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | Platform | stdlib `net/http`, `context`, `log/slog` | no runtime dependency |
 | OpenAI API | `github.com/openai/openai-go` | **official SDK** |
 | Message/wire multi-provider adapter | `github.com/zendev-sh/goai` (chosen, ADR 0004) | 25+ providers, `provider.Message/Part`, MIT; 0103 `provider.goai` 的底层 |
+| Telemetry (0003) | stdlib + `modernc.org/sqlite` already present; no OTel SDK | the OTLP mapping is a pure function (`OTelSpan`) exported as JSON, so the collector dependency family stays out of the static binary; grok-build pulls the full SDK |
 | Remote execution (env.ssh) | system `ssh` (OpenSSH) | no Go SSH dependency; target is config, command is one argv to `sh -lc`, process-group kill on timeout. A Go SSH library would add a large dependency for one command channel |
 | JavaScript engine (code mode) | `github.com/dop251/goja` | pure Go, no CGO, so `0310 tool.codemode` keeps the static binary; used only inside the sandboxed script tool |
 | Google Gemini API | `google.golang.org/genai` | official SDK |

@@ -78,6 +78,8 @@ type TurnCtx struct {
 	// Compactor runs before every request. It returns nil when the context
 	// fits, so the engine keeps the fast path.
 	Compactor Compactor
+	// Telemetry, when set, records metadata-only spans (tool, llm, turn).
+	Telemetry TelemetrySink
 	// Meter, when set, gates every request on budget and records authoritative
 	// usage after it. It never receives estimates.
 	Meter TokenMeter
@@ -490,14 +492,6 @@ type HookOutcome struct {
 	Block        bool
 	UpdatedInput json.RawMessage
 }
-
-// TelemetrySink records local telemetry spans.
-type TelemetrySink interface {
-	Record(ctx context.Context, e Span)
-}
-
-// Span is a telemetry span.
-type Span struct{ Name string }
 
 // SecretRedactor replaces secrets with stable placeholders. Redact is the
 // model-facing direction; Restore is only for writing back to the user.

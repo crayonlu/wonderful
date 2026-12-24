@@ -3,6 +3,7 @@ package wfengine
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
@@ -61,7 +62,11 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 		}
 	}
 	endRecorded := false
+	started := time.Now()
 	recordEnd := func(reason wfcore.ExitReason) {
+		if cx.Telemetry != nil && !endRecorded {
+			cx.Telemetry.Turn(cx.SessionID, wfcore.TurnID(chain, gen), time.Since(started), reason.Kind)
+		}
 		if cx.Log == nil || endRecorded {
 			return
 		}
@@ -340,6 +345,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	if cx.OnRequest != nil {
 		cx.OnRequest(req)
 	}
+	llmStart := time.Now()
 	stream, err := e.provider.Stream(ctx, req)
 	if err != nil {
 		return message.ItemAssistant{}, nil, wfcore.Usage{}, err
@@ -393,6 +399,9 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		cx.Live.AssistantCommitted(gen, text)
 	}
 	e.observeUsage(ctx, cx, usage)
+	if cx.Telemetry != nil {
+		cx.Telemetry.LLM(cx.SessionID, wfcore.TurnID(cx.Chain, gen), time.Since(llmStart), usage)
+	}
 	if cx.ModelHook != nil {
 		cx.ModelHook.PostModelResponse(ctx, req)
 	}
