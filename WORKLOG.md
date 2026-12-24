@@ -17,6 +17,34 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — 0004 and 0702 done; D8.5 partial (Grok live)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did:
+  - `0004 core.control` (`internal/wfcontrol`): 41-op `wf.control.v1` catalogue
+    with `ops.snapshot`, strict JSON Schema validation (`WF8102`), unknown op
+    (`WF8101`), capability gate (`WF8104`), explicit `WF8103` when a runtime seam
+    is not attached, durable `control` entries with `ReplayState == StoredState`,
+    line-delimited wire `ServeJSONLines`, `core.control` plugin in headless
+    (not disableable), CLI `wf op list|describe|call|serve`. Slash prompts are
+    plain text (e2e `TestHeadlessSlashInputIsText`).
+  - `0702 interop.acp-sdk` (`internal/wfacp`): ACP v1 server with `initialize`,
+    `session/new`, `session/prompt` (ordered updates before response), `session/
+    cancel` (generation gate drops late deltas), `session/close`; per-session
+    serialization; `-32601`/`-32603` errors; byte-exact `map.golden`. `SDKServer`
+    routes `op/list` and `op/call` through `wfcontrol.Dispatch`.
+  - D8.5 `ExternalRunner` (`internal/wfsubagent`): claude/codex/grok non-interactive
+    CLI commands in a process group, timeouts kill the group; `MultiRunner`
+    routes by `SpawnReq.External`; missing binary is `WF5107`. Live Grok Build
+    verified through `Runtime` (`WF_LIVE_SUBAGENT=1`).
+- Verified: full local suite green; lint gates pass. D8 is 5 green / 1 partial
+  (D8.5 needs real `claude` and `codex` binaries — neither is installed here).
+  Scored 38 green / 3 partial / 3 red.
+- Next: provide claude/codex binaries to close D8.5, or wire ACP to the real
+  engine (`BF-0702-WFRUN`).
+
+---
+
 ## 2026-12-23 — Grok — 0502 sandbox.default done (D6 all green)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

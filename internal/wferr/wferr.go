@@ -113,6 +113,12 @@ const (
 	WF3003 WFCode = "WF3003" // tool: parallel-safety inconsistency
 	WF3004 WFCode = "WF3004" // tool: panic/failure
 	WF3005 WFCode = "WF3005" // tool: output shaping failure
+	WF8100 WFCode = "WF8100" // control: generic dispatch failure
+	WF8101 WFCode = "WF8101" // control: unknown operation
+	WF8102 WFCode = "WF8102" // control: invalid arguments
+	WF8103 WFCode = "WF8103" // control: operation unavailable (no live seam)
+	WF8104 WFCode = "WF8104" // control: missing capability
+
 	WF6100 WFCode = "WF6100" // sandbox: invalid or unenforceable policy
 	WF6101 WFCode = "WF6101" // sandbox: profile off without yolo approval
 	WF6102 WFCode = "WF6102" // sandbox: backend unavailable or confinement failed
@@ -201,6 +207,7 @@ const (
 	WF5205 WFCode = "WF5205" // workflow: verifier returned no valid verdict
 	WF5206 WFCode = "WF5206" // workflow: node or layer failed
 
+	WF5107 WFCode = "WF5107" // subagent: external agent binary not installed
 	WF5101 WFCode = "WF5101" // subagent: invalid spawn
 	WF5102 WFCode = "WF5102" // subagent: capacity exceeded
 	WF5103 WFCode = "WF5103" // subagent: duplicate name

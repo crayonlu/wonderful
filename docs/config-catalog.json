@@ -37,6 +37,11 @@
       "schema": "{}"
     },
     {
+      "id": "core.control",
+      "kind": "control-interface",
+      "schema": "{}"
+    },
+    {
       "id": "core.registry",
       "kind": "kernel",
       "schema": "{}"

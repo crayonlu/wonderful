@@ -1,0 +1,41 @@
+context.compact	02021		{"type":"object","properties":{"hint":{"type":"string"}},"required":[],"additionalProperties":false}
+context.status	02010		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+cost.get	02010		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+doctor.run	00010		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+effort.set	01031		{"type":"object","properties":{"effort":{"type":"string"}},"required":["effort"],"additionalProperties":false}
+goal.clear	04031		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+goal.pause	04031		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+goal.resume	04031		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+goal.set	04031		{"type":"object","properties":{"goal":{"type":"string"}},"required":["goal"],"additionalProperties":false}
+hooks.list	06010		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+mcp.list	06030		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+memory.add	02031	fs-write	{"type":"object","properties":{"title":{"type":"string"},"body":{"type":"string"}},"required":["title","body"],"additionalProperties":false}
+memory.flush	02031	fs-write	{"type":"object","properties":{},"required":[],"additionalProperties":false}
+memory.search	02040		{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}
+model.list	01030		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+model.set	01031		{"type":"object","properties":{"model":{"type":"string"}},"required":["model"],"additionalProperties":false}
+op.describe	00040		{"type":"object","properties":{"op":{"type":"string"}},"required":["op"],"additionalProperties":false}
+op.list	00040		{"type":"object","properties":{"surface":{"type":"string"}},"required":[],"additionalProperties":false}
+plan.enter	03051	fs-write	{"type":"object","properties":{"goal":{"type":"string"}},"required":[],"additionalProperties":false}
+plan.view	03050		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+schedule.add	04031	proc-spawn	{"type":"object","properties":{"prompt":{"type":"string"},"every":{"type":"string"}},"required":["prompt","every"],"additionalProperties":false}
+schedule.list	04030		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+schedule.remove	04031	proc-spawn	{"type":"object","properties":{"id":{"type":"string"}},"required":["id"],"additionalProperties":false}
+session.clone	01051	fs-write	{"type":"object","properties":{"session":{"type":"string"}},"required":[],"additionalProperties":false}
+session.delete	01051	fs-write	{"type":"object","properties":{"session":{"type":"string"}},"required":[],"additionalProperties":false}
+session.export	01050	fs-write	{"type":"object","properties":{"session":{"type":"string"}},"required":[],"additionalProperties":false}
+session.fork	01051	fs-write	{"type":"object","properties":{"session":{"type":"string"},"at_seq":{"type":"integer"}},"required":["session"],"additionalProperties":false}
+session.get	01050		{"type":"object","properties":{"session":{"type":"string"}},"required":[],"additionalProperties":false}
+session.import	01051	fs-write	{"type":"object","properties":{"entries":{"type":"array"}},"required":[],"additionalProperties":false}
+session.list	01050		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+session.new	01051	fs-write	{"type":"object","properties":{"title":{"type":"string"}},"required":[],"additionalProperties":false}
+session.rename	01051	fs-write	{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}
+session.resume	01050	fs-write	{"type":"object","properties":{"session":{"type":"string"}},"required":["session"],"additionalProperties":false}
+skill.list	02060	fs-write	{"type":"object","properties":{},"required":[],"additionalProperties":false}
+thinking.set	01031		{"type":"object","properties":{"thinking":{"type":"string"}},"required":["thinking"],"additionalProperties":false}
+turn.follow_up	01021	proc-spawn	{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}
+turn.interrupt	01021		{"type":"object","properties":{"reason":{"type":"string"}},"required":[],"additionalProperties":false}
+turn.steer	01021	proc-spawn	{"type":"object","properties":{"text":{"type":"string"}},"required":["text"],"additionalProperties":false}
+turn.submit	01021	proc-spawn	{"type":"object","properties":{"prompt":{"type":"string"},"model":{"type":"string"}},"required":["prompt"],"additionalProperties":false}
+usage.get	02010		{"type":"object","properties":{},"required":[],"additionalProperties":false}
+workflow.run	04021	proc-spawn	{"type":"object","properties":{"path":{"type":"string"}},"required":["path"],"additionalProperties":false}

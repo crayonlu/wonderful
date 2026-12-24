@@ -12,7 +12,7 @@ Repo, refs, docs, plugin taxonomy, backlog. Issue `0001` (plugin registry) is th
 Goal: `wf run --prompt` works end-to-end against a fake and a real provider, with a deterministic,
 replayable session and a stable stream-json contract.
 
-- `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system **DONE 2026-12-22** · `0004` headless control interface
+- `0001` plugin registry & lifecycle **DONE 2026-12-20** · `0002` config system **DONE 2026-12-22** · `0004` headless control interface **DONE 2026-12-23**
 - `0106` provider wire adapters & fixtures (follow-up to 0103)
 - `0101` message model & invariants **DONE 2026-12-20** · `0102` turn engine **DONE 2026-12-20** · `0103` provider.goai (统一, goai) **DONE 2026-12-20** · `0104` event bus & streaming **DONE 2026-12-20** · `0105` durable core + SQLite **IN PROGRESS 2026-12-21** (entries/docs/submissions, recovery; wf.live/tasks next)
 - `0201` token meter & usage accounting **DONE 2026-12-21** · `0701` headless output formats & exit codes **DONE 2026-12-21**
@@ -32,7 +32,7 @@ replayable session and a stable stream-json contract.
 
 ## M5 — Safety, recovery & interop
 - `0501` approvals **DONE 2026-12-23** · `0502` sandbox **DONE 2026-12-23** · `0503` rewind/checkpoint **DONE 2026-12-21** · `0504` secret redaction **DONE 2026-12-21** · `0505` credentials **DONE 2026-12-21**
-- `0601` hooks **DONE 2026-12-23** · `0602` config layering/managed policy **DONE 2026-12-22** · `0603` MCP client **DONE 2026-12-23** · `0702` ACP + JSON-RPC SDK
+- `0601` hooks **DONE 2026-12-23** · `0602` config layering/managed policy **DONE 2026-12-22** · `0603` MCP client **DONE 2026-12-23** · `0702` ACP + JSON-RPC SDK **DONE 2026-12-23**
 
 ## M6 — Quality and the SOTA proof
 - `0901` testkit (fake provider, PTY e2e, fault injection) · `0902` docs/citation lint

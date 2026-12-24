@@ -2,7 +2,7 @@
 
 The SOTA gate is **44 binary criteria across D1–D9** (`docs/006-sota-scorecard.md`). A dimension is
 green only when every criterion in it is green. This ledger records the current evidence and the
-blocker for each red row. Counts: **36 green, 2 partial, 6 red; 4/9 dimensions green (D2, D3, D6, D7).**
+blocker for each red row. Counts: **38 green, 3 partial, 3 red; 4/9 dimensions green (D2, D3, D6, D7).**
 
 ## Design-level confidence (SOTA-D) — separate from verification
 
@@ -44,7 +44,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D5 performance | 3 | 1 | 1 | BF-D5.3 (≤ reference), BF-0205-REF, BF-D5.4 (reference RSS) |
 | D6 safety | 5 | 0 | 0 | — |
 | D7 extensibility | 4 | 0 | 0 | — |
-| D8 interop | 3 | 0 | 3 | 0702 (D8.4), 0401 heterogeneous (D8.5), 0004 (D8.6) |
+| D8 interop | 5 | 1 | 0 | D8.5: Claude Code / Codex live (BF-D8.5) |
 | D9 engineering | 3 | 0 | 2 | 1001 (D9.4), 1002 full (D9.5) |
 
 ## Green evidence
@@ -72,10 +72,12 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D5.1 cold start < 100 ms | `benchmarks/results/2026-12-20-253d4e3.json`: wf 4.18 ms |
 | D5.2 TTFT overhead < 30 ms | same result: provider overhead 0.10 ms |
 | D7.2 graph before first token | `tests/wfcore` deterministic manifest/golden; `wf plugins graph --json` |
+| D8.4 acp + sdk | `tests/wfacp` (7): initialize capabilities, ordered updates before prompt response, cancel drops late updates, -32601/-32603 error codes, byte-exact mapping golden, per-session prompt serialization, SDK op calls sharing `wfcontrol.Dispatch` |
+| D8.6 control ops | `tests/wfcontrol` (10) + `tests/wfrun` `TestHeadlessSlashInputIsText`: 41-op catalogue snapshot, strict schema, `WF8101`/`WF8102`/`WF8104`, capability refusal, durable `control` replay == stored state, `wf op list/describe` CLI, `/compact` sent verbatim to the model |
 | D8.3 mcp client | `tests/wfmcp` (14): naming/identifier bijection, handshake gate, stdio+http parity, real stdio process call, HTTP JSON-RPC call, reconnect budget `WF6604`, NDJSON `WF6603`, 401 refresh-once, per-server concurrency, 24 KB spill with redaction; `BenchmarkToolInjection` 68.6 µs for 100 tools. |
 | D7.4 hooks | `tests/wfhooks` (13) + `tests/wfengine/hooks_test.go` + `tests/wfrun/hooks_e2e_test.go`: 18 events with Pascal/snake/camel aliases, gating limited to PreToolUse/PreCompact/Stop, fail-open on crash/timeout/invalid JSON, chained `updatedInput` validated by the tool schema, Claude JSON and TOML configs, deny reasons redacted; `BenchmarkDispatch` 2.19 µs. |
 | D7.3 config layering | `tests/wfpolicy` (16, incl. a 200-case property test), `tests/wfrun/policy_test.go` binary e2e, `tests/wfcli/policy_test.go`: four-layer precedence, strict `WF6501` on any lower-layer write to a locked key, project trust gate with read-only enforcement, remote risk seam, provenance in the `wf.policy` document; `BenchmarkMerge` 60.7 µs. The merged table is what plugins read (`BF-0002-PLUGINCFG` closed). |
-| D9.1 AC lint | `scripts/check-ac-tests.py`: 479 green AC names resolve to Go tests, wired into `check-issues.sh`. |
+| D9.1 AC lint | `scripts/check-ac-tests.py`: 495 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
 | D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 26 built-ins with kind/version/ABI/features/requires. |
 | D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |
@@ -86,6 +88,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | Criterion | What is missing |
 |---|---|
 | D1.1 replay equals sent | `TestReplayEqualsRecordedRequest`: the recorded request body matches the reopened durable context (role/text/tool signatures), end to end through the real binary graph. Byte-level equality is goai's serialization (BF-D1.1) |
+| D8.5 heterogeneous subagents | `ExternalRunner` covers claude/codex/grok flags and runs concurrently inside `Runtime` (fake CLI tests). **Live**: `TestLiveGrokBuildAsSubagent` (WF_LIVE_SUBAGENT=1) ran real `grok` and got its model reply. Missing: real `claude` / `codex` binaries (not installed on this host) — BF-D8.5. |
 | D5.5 8-way subagent concurrency | `benchmarks/results/2026-12-21-subagent.json`: per-subagent ~2.5µs→~2.0µs at 8 concurrent; p95 ratio not sampled yet |
 
 ## Why the current part is not SOTA

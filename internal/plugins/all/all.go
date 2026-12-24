@@ -10,6 +10,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfcontext"
 	_ "github.com/crayonlu/wonderful/internal/wfcontext/tokens"
 	_ "github.com/crayonlu/wonderful/internal/wfcontinue"
+	_ "github.com/crayonlu/wonderful/internal/wfcontrol"
 	_ "github.com/crayonlu/wonderful/internal/wfcredentials"
 	_ "github.com/crayonlu/wonderful/internal/wfengine"
 	_ "github.com/crayonlu/wonderful/internal/wffs"

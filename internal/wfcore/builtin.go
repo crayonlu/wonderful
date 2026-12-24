@@ -3,6 +3,10 @@ package wfcore
 // CoreRegistryID is the plugin id of the kernel itself.
 const CoreRegistryID PluginID = "core.registry"
 
+// CoreControlID is the headless control surface; required and not disableable in
+// the headless profile (issue 0004).
+const CoreControlID PluginID = "core.control"
+
 // registryPlugin is the built-in core.registry kernel plugin. It is always enabled
 // and cannot be disabled (KindKernel).
 type registryPlugin struct{}

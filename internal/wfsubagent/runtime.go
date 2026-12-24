@@ -79,6 +79,9 @@ type SpawnReq struct {
 	Timeout   time.Duration
 	Backend   Backend
 	Depth     int
+	// External selects an external CLI subagent: "claude", "codex" or "grok".
+	// Empty runs the in-process runner.
+	External string
 }
 
 // Event is a SubagentStart or SubagentStop lifecycle event.

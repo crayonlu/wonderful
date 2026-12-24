@@ -108,7 +108,7 @@ func NewResolvedGraph(cfg *EnabledPlugins) (*ResolvedGraph, error) {
 		enabled[id] = true
 	}
 	for _, id := range cfg.Disable {
-		if id == CoreRegistryID {
+		if id == CoreRegistryID || id == CoreControlID {
 			continue // kernel is not disableable
 		}
 		delete(enabled, id)

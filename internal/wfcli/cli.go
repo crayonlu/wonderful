@@ -30,6 +30,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runCredentials(args[1:], Stdin, stdout, stderr)
 	case "policy":
 		return runPolicy(args[1:], stdout, stderr)
+	case "op":
+		return runOp(args[1:], stdout, stderr)
 	case "run":
 		return runRun(args[1:], stdout, stderr)
 	case "memory":
@@ -80,6 +82,7 @@ Usage:
   wf config validate --config FILE
   wf credentials add|list|remove|check
   wf policy show|locks [--json]
+  wf op list|describe <id>|call <id> [--args JSON]|serve
   wf run --prompt TEXT [--output-format plain|json|stream-json]
   wf version
 

@@ -4,6 +4,7 @@ context.compact|context-engine|0.0.0|abi=1|features=|requires=provider.goai
 context.prompt|prompt-assembler|0.0.0|abi=1|features=fs_read|requires=
 context.tokens|token-meter|0.0.0|abi=1|features=|requires=
 continue|skill-source|0.0.0|abi=1|features=|requires=
+core.control|control-interface|0.0.0|abi=1|features=|requires=
 core.registry|kernel|0.0.0|abi=1|features=|requires=
 credentials.file|credential-store|0.0.0|abi=1|features=secrets|requires=
 engine.default|turn-engine|0.0.0|abi=1|features=|requires=

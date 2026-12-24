@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Interop (ACP server + SDK) |
 | 里程碑 | M5 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0102, #0701 |
 | blocks | — |
 | labels | `area:interop`, `type:plugin`, `d8` |
@@ -76,12 +76,13 @@ max_inflight_per_session = 1
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0702-1 | `initialize` 返回 ACP v1 capabilities 且列出支持的 `session/*` 方法 | `interop_acp::test_initialize_capabilities` | ⬜ |
-| AC-0702-2 | `session/new`→`session/prompt` 期间顺序发出 `session/update`，且都在 prompt 响应之前 | `interop_acp::test_prompt_streams_ordered_updates` | ⬜ |
-| AC-0702-3 | `session/cancel` 之后该 turn 不再产生任何 `session/update` | `interop_acp::test_cancel_drops_late_updates` | ⬜ |
-| AC-0702-4 | 未注册方法返回 JSON-RPC `-32601`，handler 失败返回 `-32603` | `interop_acp::test_jsonrpc_error_codes` | ⬜ |
-| AC-0702-5 | `AgentEvent`→`session/update` 映射与 golden 逐字节一致 | `interop_acp::test_update_mapping_golden` | ⬜ |
-| AC-0702-6 | 同一会话两次 prompt 串行（第二次在第一次结算后才开始） | `interop_acp::test_session_prompts_serialize` | ⬜ |
+| AC-0702-1 | `initialize` 返回 ACP v1 capabilities 且列出支持的 `session/*` 方法 | `TestInitializeCapabilities` | ✅ |
+| AC-0702-2 | `session/new`→`session/prompt` 期间顺序发出 `session/update`，且都在 prompt 响应之前 | `TestPromptStreamsOrderedUpdates` | ✅ |
+| AC-0702-3 | `session/cancel` 之后该 turn 不再产生任何 `session/update`（迟到 delta 被丢弃） | `TestCancelDropsLateUpdates` | ✅ |
+| AC-0702-4 | 未注册方法返回 JSON-RPC `-32601`，handler 失败返回 `-32603` | `TestJSONRPCErrorCodes` | ✅ |
+| AC-0702-5 | `AgentEvent`→`session/update` 映射与 golden 逐字节一致 | `TestUpdateMappingGolden` | ✅ |
+| AC-0702-6 | 同一会话两次 prompt 串行（第二次在第一次结算后才开始） | `TestSessionPromptsSerialize` | ✅ |
+| AC-0702-7 | SDK 面的 `op/list`/`op/call` 与 `wf op` 共用 `wfcontrol.Dispatch` | `TestSDKControlSharesDispatch` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -107,3 +108,10 @@ max_inflight_per_session = 1
 - 风险：ACP 规范演进（v1→v2）导致方法语义变化。缓解：仅在 `initialize` 中声明支持的版本与方法，客户端按声明协商；未声明的方法一律 `-32601`。
 - 风险：stdio 被日志污染破坏帧解析。缓解：stdout 只承载协议流量，日志走 stderr（与 dsh 的约束一致）。
 - 回滚：`disable=["interop.acp-sdk"]` 关闭 ACP/SDK 服务端；引擎、headless（#0701）不受影响。后续项：`session/load`、fork、terminal 扩展待 #0503（rewind）与 #0303（shell）落地后再评估。
+
+## 11. 实现差异与遗留
+
+1. **SDK 与 ACP 的关系**：两者共享 `MapEvent` / `MapStopReason` 映射与 `sessionState` 串行状态；SDK 面额外提供 `op/list`、`op/call`，直接调 `wfcontrol.Dispatch`（0004）。SDK 的 `session/*` 方法通过内联调用 ACP handler 实现，因此在 SDK 面内 `session/prompt` 是连接级串行的（ACP 面内是按 session 串行、跨 session 并行）。
+2. **prompter 是注入 seam**：`Server` 接收 `Prompter` 函数（与 0701 的 `HeadlessRun` 注入点同构）。AC-1..6 在真流（pipe/stdin/stdout）上测试，但未把 `wf acp` CLI 子命令接到真实 engine——登记为 `BF-0702-WFRUN`。
+3. **取消语义**：`session/cancel` 采用 generation gate + context 取消双保险；即使 prompter 在取消后仍推一个迟到 delta，写锁内会再次检查 generation 并丢弃，保证"取消后无 update"（`TestCancelDropsLateUpdates` 里 prompter 故意在 cancel 后再发 `LATE`）。
+4. **工具事件的 title**：`wfcore.ToolStarted` 目前只带 `ID`（不带工具名），所以 `tool_call` 的 `title` 暂用 call id。补 `Name` 字段后可改进展示。

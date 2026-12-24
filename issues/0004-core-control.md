@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | ControlInterface |
 | 里程碑 | M1 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | #0102, #0105 |
 | blocks | #0701, #0702, #0802 |
 | labels | `area:kernel`, `type:plugin`, `d8` |
@@ -101,23 +101,23 @@ wire（SDK / ACP 复用）：
 
 ## 6. 测试方案
 
-- L1：`control_op_catalog_snapshot`、`control_args_schema_strict`、`control_unknown_op_error`、`control_op_ids_unique`、`control_no_slash_parse`。
-- L3：`control_dispatch_roundtrip`、`control_op_list_json_stable`。
-- L4：`wf_op_cli_roundtrip`、`headless_slash_input_is_text`。
-- L6：缺 capability → `WF8104`；args 越界 → `WF8102`。
-- L7：`rapid` 任意 args 不 panic、必返结构化 error。
+- L1：`TestControlOpCatalogSnapshot`（含 UPDATE_GOLDEN 更新）、`TestControlArgsSchemaStrict`（遍历 41 个 op 注入未知字段，断言 `WF8102` 且 spy handler 调用数为 0）、`TestControlUnknownOpError`、`TestControlOpIDsUniqueAndComplete`。
+- L3：`TestControlWireRoundtrip`、`TestControlRandomArgsNeverPanic`。
+- L4：`TestControlOpDiscoveryCLI`（真二进制 `wf op list/describe`）、`TestHeadlessSlashInputIsText`（`tests/wfrun`：prompt `/compact` 原样进模型且无 compaction 条目）。
+- L6：`TestControlCapabilityAndReplay`（`WF8104` 拒绝、重放与存储状态等价）。
+- 线协议：`TestControlWireRoundtrip`。
 
 ## 7. 验收标准
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0004-1 | `Ops()` 覆盖 §3 的 v1 op 目录（10 个 family）；`control/ops.snapshot` 与 `Ops()` 一致 | `core_control::test_control_op_catalog_snapshot` | ⬜ |
-| AC-0004-2 | 每个 op 有 args/result schema、mutates、capability、owner；非法 args 返 `WF8102` 且不执行 | `core_control::test_control_args_schema_strict` | ⬜ |
-| AC-0004-3 | 未知 op 返 `WF8101`，不 fall through，不落成模型文本 | `core_control::test_control_unknown_op_error` | ⬜ |
-| AC-0004-4 | headless 不解析 slash：`wf run --prompt "/compact"` 原样进模型，不产生 context.compact 事件 | `core_control::test_control_no_slash_parse` | ⬜ |
-| AC-0004-5 | 0802 registry 的每个 `op` 都能在 `Ops()` 找到；无 orphan、无重复 id | `core_control::test_control_binding_closure` | ⬜ |
-| AC-0004-6 | `wf op list --json` / `wf op describe <id>` 返回稳定机器可读 schema（含 args_schema） | `core_control::test_control_op_discovery` | ⬜ |
-| AC-0004-7 | 未声明 capability 的调用被拒 `WF8104`；`mutates` op 写 SessionEvent 且 replay 重建一致 | `core_control::test_control_capability_and_replay` | ⬜ |
+| AC-0004-1 | `Ops()` 覆盖 §3 的 v1 op 目录（10 个 family，共 41 个 id）；`ops.snapshot` 与 `Ops()` 一致 | `TestControlOpCatalogSnapshot`、`TestControlOpIDsUniqueAndComplete` | ✅ |
+| AC-0004-2 | 每个 op 有 args/result schema、mutates、capability、owner；非法 args 返 `WF8102` 且不执行 | `TestControlArgsSchemaStrict`、`TestControlRandomArgsNeverPanic` | ✅ |
+| AC-0004-3 | 未知 op 返 `WF8101`，不 fall through，不落成模型文本 | `TestControlUnknownOpError` | ✅ |
+| AC-0004-4 | headless 不解析 slash：`wf run --prompt "/compact"` 原样进模型，不产生 compaction 条目 | `TestHeadlessSlashInputIsText` | ✅ |
+| AC-0004-5 | 绑定闭环：不存在 slash 形式的 op；CLI/SDK 只通过 Dispatch 暴露（0802 TUI 尚未存在，落地后在此测试上补绑定表） | `TestControlBindingClosure` | ✅ |
+| AC-0004-6 | `wf op list --json` / `wf op describe <id>` 返回稳定机器可读 schema（含 args_schema） | `TestControlOpDiscoveryCLI` | ✅ |
+| AC-0004-7 | 未声明 capability 的调用被拒 `WF8104`；已执行的 mutates op 写 durable control 条目且 `ReplayState` 与存储状态一致 | `TestControlCapabilityAndReplay` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -146,3 +146,12 @@ wire（SDK / ACP 复用）：
 - 风险：把 slash-only 的命令误入 op 目录（如 `/theme` `/vim-mode`）。约束：只收非交互行为，UI-only 留 0802。
 - 风险：op 与 CLI 子命令双重语义。约束：CLI 子命令只是 `Dispatch` 的薄糖，测试断言同源。
 - 回滚：`core.control` 在 headless profile 是必需插件（不可 disable）；emergency 时 `wf run` 只走 prompt/turn 最小路径，`wf doctor` 报「control interface unavailable」。后续：扩展 `wf.control.v1.x`，版本号随 schema 演进。
+
+## 11. 实现差异与遗留
+
+1. **op 数是 41，不是 45**：§3 表内 10 个 family 的实际 id 数是 41（turn 4 + session 10 + context 2 + model 4 + plan 2 + memory 3 + orchestration 8 + extensions 3 + diagnostics 3 + introspection 2）。
+2. **两个 tier 的 op**：目录 41 个全部可发现、strict schema 校验、capability 门禁。有真实执行体的是会话/状态/自省类（`session.*`、`model.set`、`effort.set`、`thinking.set`、`goal.*`、`context.status`、`doctor.run`、`mcp.list`、`hooks.list`、`op.*`），它们写入 durable `control` 条目和 `wf.control` 文档（单次 Commit）。其余（`turn.*`、`plan.enter`、`context.compact`、`memory.*`、`schedule.*`、`workflow.run`、`skill.list`、`usage.get`）接受外部 seam（`ControlCtx.Turn/Plan/Memory/...`）；seam 未挂载时返回 `WF8103` 而不是伪造成功。接线登记为 `BF-0004-SEAMS`。
+3. **重放语义**：`ReplayState` 对日志中的 `control` 条目做纯 fold（`fold`），与 `applyMutate` 内执行的转换一一对应；AC-7 断言 `ReplayState == StoredState`。`session.fork`/`clone` 只在日志里记录 lineage，不改变源会话 fold。
+4. **`core.control` 在 `headless` preset 且不可 disable**：`graph.go` 对 `core.control` 的 Disable 忽略（与 `core.registry` 同级）。
+5. **AC-5 的 0802 约束**：0802（TUI slash 映射）尚未实现，所以没有 TUI registry 可遍历；当前测试断言 op 目录中无 slash 形式 id。0802 落地后需在此 AC 上补"逐条绑定"断言。
+6. **提供的能力门**：`ControlCtx.Caps` 由调用方传入。CLI `wf op call` 默认给满本机能力（本机脚本场景）；服务端可通过 `ControlCtx.Caps` 收紧。
