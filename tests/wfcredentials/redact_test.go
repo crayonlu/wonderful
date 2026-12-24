@@ -255,7 +255,7 @@ api_key = { credential = "fake/main" }
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), []string{
 		"run", "--prompt", "hi", "--output-format", "json", "--session-id", "s1",

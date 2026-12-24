@@ -144,6 +144,11 @@
       "schema": "{}"
     },
     {
+      "id": "tool.codemode",
+      "kind": "tool",
+      "schema": "{}"
+    },
+    {
       "id": "tool.fs",
       "kind": "tool",
       "features": [

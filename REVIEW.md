@@ -30,7 +30,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
 | 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
 | 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
-| 10 | code mode | none | codemode 4.3k (QuickJS VM) | none | **gap: whole capability** |
+| 10 | code mode | `tool.codemode` on pure-Go goja | codemode 4.3k (QuickJS VM) | none | **fixed** |
 | 11 | env / remote execution | local shell jobs | ssh / daemon / http env | computer-hub | **gap** |
 | 12 | memory | markdown + FTS + proposals | n/a | n/a | ours is ahead |
 | 13 | security / redaction | redact.default, credentials | hooks trust | circuit breaker | competitive; grok has circuit breaker |
@@ -186,10 +186,28 @@ Evidence: `TestOAuthAuthorizationCodeFlow`, `TestOAuthDynamicRegistration`,
 `TestOAuthErrorsDoNotLeakSecrets`, `TestMcpServerOAuthConfig`,
 `TestMcpServerOAuthRejectsBearerCombination`.
 
+### F11 — no code mode: every tool result had to enter the context (fixed)
+
+pi's `codemode` lets the model write a short script that calls tools directly,
+so a ten-file task costs one result instead of ten. We had no equivalent, so
+every intermediate observation was paid for in the conversation.
+
+Fix: `internal/wfcodemode` (issue `0310`) runs model-written JavaScript in a
+pure-Go `goja` VM (keeps `CGO_ENABLED=0`). The script sees only `tools.*`,
+`ALL_TOOLS`, `text`, `exit`, `store`/`load` — no `fetch`, timers, `process` or
+`require`. Every nested call goes through `wfcore.ToolRegistry`, so guard,
+approval, schema, redaction and shaping still apply; `codemode` itself is hidden
+from the script so it cannot recurse. Timeout via `vm.Interrupt`, 24 KiB output
+cap, `exit()` keeps prior output.
+Evidence: `TestCodemodeNestedCallsStayOutOfContext` (10 nested calls → one tool
+result in the next request), `TestNestedCallsProduceOneOutput`,
+`TestCodemodeCannotRecurse`, `TestTimeoutInterruptsScript`,
+`TestNestedToolErrorSurfaces`, `TestExitStopsEarly`,
+`TestNoAmbientCapabilities`, `TestDashedToolAlias`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
 |---|---|---|---|
-| code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
 | remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
 | telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |

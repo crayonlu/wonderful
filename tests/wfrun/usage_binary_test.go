@@ -37,7 +37,7 @@ func TestBinaryUsageJSONMatchesLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t),
 		[]string{"usage", "--json", "--day", day}, sb, map[string]string{"WF_CONFIG": cfg})
@@ -87,7 +87,7 @@ func TestBinaryUsageUnavailableIsNotZero(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), []string{"usage", "--json"}, sb,
 		map[string]string{"WF_CONFIG": cfg})

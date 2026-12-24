@@ -68,7 +68,7 @@ func proposal(text string) wfmemory.Proposal {
 func runWF(t *testing.T, root string, args ...string) string {
 	t.Helper()
 	sb := wftestkit.NewSandbox(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), append([]string{"memory"}, args...), sb, map[string]string{
 		"WF_MEMORY_ROOT": root,

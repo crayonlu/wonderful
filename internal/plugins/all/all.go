@@ -7,6 +7,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfapproval"
 	_ "github.com/crayonlu/wonderful/internal/wfask"
 	_ "github.com/crayonlu/wonderful/internal/wfattach"
+	_ "github.com/crayonlu/wonderful/internal/wfcodemode"
 	_ "github.com/crayonlu/wonderful/internal/wfcontext"
 	_ "github.com/crayonlu/wonderful/internal/wfcontext/tokens"
 	_ "github.com/crayonlu/wonderful/internal/wfcontinue"

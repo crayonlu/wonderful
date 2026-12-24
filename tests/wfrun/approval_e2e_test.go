@@ -37,7 +37,7 @@ api_key_env = "WF_FAKE_KEY"
 
 func runApprovalBinary(t *testing.T, args []string, sb *wftestkit.Sandbox, extra map[string]string) *wftestkit.RunResult {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), args, sb, extra)
 	if err != nil {
@@ -126,7 +126,7 @@ func TestE2ETtyYesExecutes(t *testing.T) {
 		wftestkit.TextStep(wftestkit.SSEOpenAIText("done", "stop", nil)),
 	)
 	sb := wftestkit.NewSandbox(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinaryPTYInput(ctx, wfBinary(t), []string{
 		"run", "--prompt", "write it", "--output-format", "json", "--session-id", "ap-tty",

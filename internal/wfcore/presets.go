@@ -11,7 +11,7 @@ var presetTable = map[string][]PluginID{
 	"coding": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell", "tool.fs",
 		"context.four-layer", "session.jsonl", "memory.markdown-fts", "approval.policy",
-		"sandbox.default", "hooks.claude-compat", "credentials.file",
+		"sandbox.default", "hooks.claude-compat", "credentials.file", "tool.codemode",
 	},
 	"ci": {
 		"core.registry", "engine.default", "provider.goai", "tool.shell",
@@ -23,7 +23,7 @@ var presetTable = map[string][]PluginID{
 		"core.registry", "core.control", "engine.default", "provider.goai", "session.sqlite",
 		"credentials.file", "redact.default", "context.compact", "context.tokens", "context.prompt", "skills.md", "attach.image",
 		"rewind.shadowgit", "tool.registry", "tool.fs",
-		"tool.search", "tool.shell", "tool.todo", "tool.ask", "tool.output", "tool.web",
+		"tool.search", "tool.shell", "tool.todo", "tool.ask", "tool.output", "tool.web", "tool.codemode",
 		"memory.markdown-fts", "memory.search",
 	},
 	"sdk": {

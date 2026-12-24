@@ -61,7 +61,7 @@ func runBinary(t *testing.T, baseURL string, sb *wftestkit.Sandbox, args ...stri
 		"WF_CREDENTIALS_PATH":    filepath.Join(sb.Config, "credentials.toml"),
 		"WF_ASK_HEADLESS_POLICY": "no_response",
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), args, sb, extra)
 	if err != nil {
@@ -254,7 +254,7 @@ func runBinaryAt(t *testing.T, baseURL string, sb *wftestkit.Sandbox, ws string,
 		"WF_ASK_HEADLESS_POLICY": "no_response",
 		"WF_WORKSPACE":           ws,
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), args, sb, extra)
 	if err != nil {

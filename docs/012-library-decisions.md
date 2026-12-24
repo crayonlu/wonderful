@@ -34,6 +34,7 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | Platform | stdlib `net/http`, `context`, `log/slog` | no runtime dependency |
 | OpenAI API | `github.com/openai/openai-go` | **official SDK** |
 | Message/wire multi-provider adapter | `github.com/zendev-sh/goai` (chosen, ADR 0004) | 25+ providers, `provider.Message/Part`, MIT; 0103 `provider.goai` 的底层 |
+| JavaScript engine (code mode) | `github.com/dop251/goja` | pure Go, no CGO, so `0310 tool.codemode` keeps the static binary; used only inside the sandboxed script tool |
 | Google Gemini API | `google.golang.org/genai` | official SDK |
 | Amazon Bedrock | `github.com/aws/aws-sdk-go-v2/service/bedrockruntime` | official SDK |
 | Anthropic API | `github.com/anthropics/anthropic-sdk-go` | **official SDK** |

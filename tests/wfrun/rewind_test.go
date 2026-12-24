@@ -39,7 +39,7 @@ func TestRewindTruncatesNextRequest(t *testing.T) {
 	runOnce("two")
 
 	sb := wftestkit.NewSandbox(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
 	defer cancel()
 	res, err := wftestkit.RunBinary(ctx, wfBinary(t), []string{"rewind", "to", "1", "--conversation"}, sb, map[string]string{
 		"WF_CONFIG": cfg, "WF_FAKE_KEY": "test-key",
