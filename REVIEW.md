@@ -31,7 +31,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
 | 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
 | 10 | code mode | `tool.codemode` on pure-Go goja | codemode 4.3k (QuickJS VM) | none | **fixed** |
-| 11 | env / remote execution | local shell jobs | ssh / daemon / http env | computer-hub | **gap** |
+| 11 | env / remote execution | local shell jobs + `env.ssh` remote shell | ssh / daemon / http env | computer-hub | **fixed** (ssh) |
 | 12 | memory | markdown + FTS + proposals | n/a | n/a | ours is ahead |
 | 13 | security / redaction | redact.default, credentials | hooks trust | circuit breaker | competitive; grok has circuit breaker |
 | 14 | telemetry / tracing | minimal | telemetry 1.6k | OTel donation, xai-tracing | **gap** |
@@ -205,9 +205,25 @@ result in the next request), `TestNestedCallsProduceOneOutput`,
 `TestNestedToolErrorSurfaces`, `TestExitStopsEarly`,
 `TestNoAmbientCapabilities`, `TestDashedToolAlias`.
 
+### F12 — no way to run on another machine (fixed)
+
+`tool.shell` was local-only, so a model asked to build on a build host had to
+compose `ssh` itself — target, port, key and quoting all in model hands.
+
+Fix: `internal/wfremote` + plugin `env.ssh` (issue `0311`). The target host comes
+from config, never from the model; the command is passed as one argument to
+`sh -lc` so the local shell never re-interprets it; an optional
+`remote_wrapper` argv (bwrap/nsjail) is sent ahead of the shell. The local `ssh`
+runs in its own process group so a deadline kills the group and `WaitDelay`
+bounds the drain, which stops the "killed the parent, child holds the pipe"
+false hang.
+Evidence: `TestSSHArgvPinsBatchModeAndTarget`, `TestCommandIsNotSplitLocally`,
+`TestWrapperPrefix`, `TestNonZeroExitIsError`, `TestTimeoutIsReported`,
+`TestCwdIsQuoted`, `TestMissingTargetIsError`,
+`TestOutputIncludesStdoutAndStderr`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
 |---|---|---|---|
-| remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
 | telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |

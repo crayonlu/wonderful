@@ -23,6 +23,7 @@ import (
 	_ "github.com/crayonlu/wonderful/internal/wfprompt"
 	_ "github.com/crayonlu/wonderful/internal/wfprovider"
 	_ "github.com/crayonlu/wonderful/internal/wfredact"
+	_ "github.com/crayonlu/wonderful/internal/wfremote"
 	_ "github.com/crayonlu/wonderful/internal/wfrewind"
 	_ "github.com/crayonlu/wonderful/internal/wfsandbox"
 	_ "github.com/crayonlu/wonderful/internal/wfschedule"

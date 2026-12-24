@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 47 active issues + 2 deferred (2026-12-25).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 48 active issues + 2 deferred (2026-12-25).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
@@ -55,6 +55,7 @@ keys (`kind.name`).
 | 0308 | `tool.output` | Output shaping: spill, head/tail view, recall token | M3 | 0301 | pi-go docs/16 AC on spill; pi spill |
 | 0309 | `tool.web` | web_search: generic config-driven provider (`search.http`) | M3 | 0301,0307 | Tavily/Brave/Exa/SerpAPI/Bing/SearXNG response shapes; grok `web_search` |
 | 0310 | `tool.codemode` | code mode: model-written JS over injected tools, nested results stay out of context | M3 | 0301 | pi `packages/codemode`; goja |
+| 0311 | `env.ssh` | remote execution: one pinned host, single-argument command, optional remote wrapper | M3 | 0301 | pi `packages/env` (`ssh.ts`); grok computer-hub |
 
 ## Multi-agent & orchestration (04xx)
 

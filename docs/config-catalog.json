@@ -60,6 +60,14 @@
       "schema": "{}"
     },
     {
+      "id": "env.ssh",
+      "kind": "tool",
+      "features": [
+        "proc_spawn"
+      ],
+      "schema": "{}"
+    },
+    {
       "id": "hooks.claude-compat",
       "kind": "hook",
       "schema": "{}"

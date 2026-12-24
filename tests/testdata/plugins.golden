@@ -8,6 +8,7 @@ core.control|control-interface|0.0.0|abi=1|features=|requires=
 core.registry|kernel|0.0.0|abi=1|features=|requires=
 credentials.file|credential-store|0.0.0|abi=1|features=secrets|requires=
 engine.default|turn-engine|0.0.0|abi=1|features=|requires=
+env.ssh|tool|0.0.0|abi=1|features=proc_spawn|requires=tool.registry
 hooks.claude-compat|hook|0.0.0|abi=1|features=|requires=tool.registry
 mcp.client|mcp-client|0.0.0|abi=1|features=net_egress|requires=tool.registry
 memory.markdown-fts|memory-store|0.0.0|abi=1|features=fs_read,fs_write|requires=tool.registry
