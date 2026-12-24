@@ -226,15 +226,20 @@ func (r *Runtime) run(ctx context.Context, act *activation, req SpawnReq) {
 	defer close(act.done)
 
 	var res Result
-	if r.opts.Runner == nil {
+	runner := r.runner()
+	if runner == nil {
 		res = Result{StopReason: StopError, Output: "no subagent runner configured"}
 	} else {
-		got, err := r.opts.Runner.Run(ctx, req)
+		got, err := runner.Run(ctx, req)
 		res = got
-		if ctx.Err() == context.DeadlineExceeded || ctx.Err() == context.Canceled {
-			res.StopReason = StopAborted
-		} else if err != nil {
-			res.StopReason = StopError
+		if err != nil {
+			// Only a failed run is judged by the context: a runner that finished
+			// successfully may legitimately outlive the call that spawned it.
+			if ctx.Err() == context.DeadlineExceeded || ctx.Err() == context.Canceled {
+				res.StopReason = StopAborted
+			} else {
+				res.StopReason = StopError
+			}
 		} else if req.MaxTokens > 0 && res.Usage >= req.MaxTokens {
 			res.StopReason = StopMaxTokens
 		} else if res.StopReason == "" {
@@ -266,6 +271,20 @@ func (r *Runtime) run(ctx context.Context, act *activation, req SpawnReq) {
 			_ = r.opts.Tasks.Fail(act.taskID, string(res.StopReason))
 		}
 	}
+}
+
+// SetRunner installs the runner after construction, so a host can bind a nested
+// headless run without the subagent package importing the runner.
+func (r *Runtime) SetRunner(runner Runner) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.opts.Runner = runner
+}
+
+func (r *Runtime) runner() Runner {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.opts.Runner
 }
 
 // Wait blocks until all ids settle (or ctx fires) and returns their results.

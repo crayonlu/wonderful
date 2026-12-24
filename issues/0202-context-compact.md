@@ -189,3 +189,7 @@ max_summary_tokens = 8192
 - **状态污染**：所有压缩都是追加事件，不删除原始消息；rewind 到压缩前即恢复原视图。
 - **回滚**：`disable=["context.compact"]` 时 engine 在超窗时只返回 `WF4203` 并停止（不静默截断）；已写 spill 文件保留。
 - **后续**：0404 跨会话 continuation 会消费 L3 handoff 并做 resume 打分；分段落盘（grok 的 `compaction/segment_NNN.md`）留作可选导出，不在 M2 阻塞项。
+
+## 12. Dogfooding 修正（触发阈值用投影占用）
+
+compactor 只用 `Estimator{}` 数**消息**，不含 system prompt 与工具 schema（真实请求里约 4.3k tokens）。在小窗口配置下 provider 报 5685 tokens，触发判定只看到 367，compaction 永远不触发。现在 `Compactor.SetProjection` 优先使用 `TokenMeter.Projected` 的总占用（含 anchor），逐消息估算仍用于规划。`TestTriggerUsesProjectedOccupancy` 固定行为；真实模型下 3000 token 窗口的第二轮产生了 compaction 条目，输入从 6508 降到 5297。

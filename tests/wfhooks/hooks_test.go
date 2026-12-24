@@ -256,9 +256,12 @@ func TestLoadClaudeJSONAndTOML(t *testing.T) {
 	if err := os.WriteFile(claude, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hooks, err := wfhooks.LoadJSON(claude)
+	hooks, skipped, err := wfhooks.LoadJSON(claude)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(skipped) != 0 {
+		t.Fatalf("unexpected skipped events: %v", skipped)
 	}
 	if len(hooks) != 2 {
 		t.Fatalf("hooks = %d, want 2", len(hooks))
@@ -277,20 +280,38 @@ func TestLoadClaudeJSONAndTOML(t *testing.T) {
 	if err := os.WriteFile(tomlPath, []byte(tomlBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hooks, err = wfhooks.LoadTOML(tomlPath)
+	hooks, skipped, err = wfhooks.LoadTOML(tomlPath)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(skipped) != 0 {
+		t.Fatalf("unexpected skipped events: %v", skipped)
 	}
 	if len(hooks) != 1 || hooks[0].Event != wfhooks.PostToolUse || hooks[0].TimeoutMS != 900 {
 		t.Fatalf("toml hooks = %+v", hooks)
 	}
 
+	// Forward compatibility: a Claude release may add events we do not know.
+	// They are reported, not fatal, so one new name cannot disable every hook.
 	bad := filepath.Join(dir, "bad.json")
 	if err := os.WriteFile(bad, []byte(`{"hooks":{"Nope":[{"command":"x"}]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wfhooks.LoadJSON(bad); wfcore.CodeOf(err) != wfcore.WF6400 {
-		t.Fatalf("bad event error = %v, want WF6400", err)
+	hooks, skipped, err = wfhooks.LoadJSON(bad)
+	if err != nil {
+		t.Fatalf("unknown event must not fail loading: %v", err)
+	}
+	if len(hooks) != 0 || len(skipped) != 1 || skipped[0] != "Nope" {
+		t.Fatalf("hooks=%v skipped=%v", hooks, skipped)
+	}
+	// A real current Claude event we accept but do not dispatch yet.
+	cur := filepath.Join(dir, "current.json")
+	if err := os.WriteFile(cur, []byte(`{"hooks":{"StopFailure":[{"command":"x"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hooks, skipped, err = wfhooks.LoadJSON(cur)
+	if err != nil || len(hooks) != 1 || hooks[0].Event != wfhooks.StopFailure || len(skipped) != 0 {
+		t.Fatalf("StopFailure load = %v %v %v", hooks, skipped, err)
 	}
 }
 

@@ -173,3 +173,7 @@ description_max_chars = 2048
 7. **插件 opt-in**：`mcp.client` 不在 `headless` preset 里——它会 spawn 进程并访问网络，默认开启不符合最小惊讶原则。显式 `enable = ["mcp.client"]`。
 8. **不可重连的错误**：`WF6601`（协商失败）、`WF6603`（分帧超限）、刷新后仍 401、以及 ctx 取消，都直接返回而不走退避，避免"重试风暴掩盖确定性错误"。
 9. **握手不可绕过**：`ensure()` 在任何 RPC 之前完成 `initialize`；AC-02 因此用"握手失败时 `tools/list` 计数为 0"来证明，而不是用运行期状态。
+
+## 12. Dogfooding 修正（真实图初始化顺序）
+
+`mcp.client` 的 `Meta` 漏了 `Requires: ["tool.registry"]`，在 `wf run` 里可能先于注册表初始化并以 `WF6600 mcp_registry_missing` 让整次运行失败；包级单测没有覆盖插件初始化顺序。已补依赖边，并新增 `TestMcpPluginInitializesAfterRegistry`（真实 headless 图 + testdata server，断言 `mcp__fake__echo` 被注入）。修好后真实模型可调用 MCP 工具。

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfoutput"
 )
 
@@ -53,6 +54,15 @@ func (p *compactPlugin) Init(cx *wfcore.PluginCtx) error {
 	p.c = New(cfg, Estimator{}, sum)
 	// tool.output may initialise after this plugin, so resolve it lazily.
 	p.c.SetSpiller(lazySpiller{cx: cx})
+	// context.tokens may also initialise later: resolve the meter lazily so the
+	// trigger sees the provider-visible occupancy (system + tools + messages).
+	p.c.SetProjection(func(msgs []message.Message) (int, bool) {
+		tm, ok := wfcore.Get[wfcore.TokenMeter](cx)
+		if !ok || tm == nil {
+			return 0, false
+		}
+		return int(tm.Projected(msgs, "").Tokens), true
+	})
 	wfcore.Provide[wfcore.Compactor](cx, p.c)
 	wfcore.Provide[*Compactor](cx, p.c)
 	return nil

@@ -207,6 +207,19 @@ func (s *Scheduler) List() []Rule {
 	return out
 }
 
+// Remove deletes one rule by id. Unknown ids are an error so a typo does not
+// silently leave the rule in place.
+func (s *Scheduler) Remove(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, ok := s.state.Rules[id]; !ok {
+		return &wfcore.WFError{Code: wfcore.WF5301, Op: "schedule_remove",
+			Msg: "unknown rule " + id, Hint: "call wf schedule list for the current ids"}
+	}
+	delete(s.state.Rules, id)
+	return s.save()
+}
+
 // Due returns the rules ready at now, sorted by id; expired rules are removed.
 func (s *Scheduler) Due(now time.Time) []Rule {
 	s.mu.Lock()

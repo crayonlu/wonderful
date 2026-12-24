@@ -17,6 +17,38 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-23 — Grok — full-surface dogfooding on qiniu/conatus-free
+
+- Where: `/Users/crayonlu/Code/wdf` · `main` · installed `~/.local/bin/wf`
+- Did: ran every CLI surface (30/30 matrix) plus real-model tasks covering
+  read/write/edit, todo, background jobs + wait_job, web_fetch, config-driven
+  web_search, ask_user, skills, memory, spill/recall, compaction, sandbox,
+  hooks, plan gate, MCP tools, attachments (vision), subagents, rewind,
+  workflow, schedule and `wf op`.
+- Fixed ten real defects the scripted suite could not see:
+  1. `Request.Tools` was never populated → no tool schema on the wire; the model
+     emitted text pseudo-tool-calls (P0).
+  2. stream-json carried no tool lifecycle.
+  3. qiniu reports disjoint cache usage → `wf usage` printed 133.7% hit rate.
+  4. `mcp.client` lacked `Requires: tool.registry` → WF6600 on startup.
+  5. hooks hard-failed on an unknown Claude event (`StopFailure`) instead of
+     warning, contradicting the issue's own risk mitigation.
+  6. compaction trigger used a message-only estimate → never fired with a real
+     system+tools overhead.
+  7. rewind checkpoints were not session-scoped → two sessions overwrote each
+     other's same-id snapshots.
+  8. `subagent.inproc` registered no spawn/wait tools and had no runner.
+  9. spawned subagents were always reported `aborted` because the tool-batch
+     context dies when the spawn call returns; usage was also dropped.
+  10. `wf schedule` had no `remove`; `wf plugins graph` ignored the user config;
+      `wf --help` was stale.
+- Verified: CLI matrix 30/30; real-model runs produce correct files, tests pass,
+  plan gate stops and resumes, sandbox denies outside writes, MCP and subagents
+  return real model output, compaction entries appear, rewind restores content.
+- Next: commit; CI; then `1001 release`.
+
+---
+
 ## 2026-12-23 — Grok — dogfooding round on qiniu/conatus-free
 
 - Where: `/Users/crayonlu/Code/wdf` · `main` · local install at `~/.local/bin/wf`

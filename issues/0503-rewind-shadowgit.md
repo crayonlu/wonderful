@@ -142,3 +142,7 @@ auto_checkpoint = "user_turn" # user_turn | off
 - **副作用漏报**：后台任务/MCP 写入可能没有对应 `ToolResult`；缓解：`WF7104` fail-closed，禁止「无副作用」结论；事件源清单需与 #0301/#0603 同步。
 - **存储膨胀**：每回合快照增长；缓解：git object 去重 + 保留窗口配置，旧的 checkpoint 标 `WF7101` 而非静默缺失。
 - **回滚**：配置 `auto_checkpoint = "off"` 可禁用自动检查点；禁用插件后 `rewind` 命令报未知能力，不动 session log。遗留项：跨工作目录的联合回退、远端执行器的反向操作均不在本 issue 范围。
+
+## 12. Dogfooding 修正（checkpoint 会话隔离）
+
+shadow git 每个工作目录一个，但 checkpoint ref 与索引只有 `refs/checkpoints/<user_entry_id>`。user entry id 是**每会话**的，同一工作区两个会话会互相覆盖：`wf rewind list` 对两个会话返回同一组 id，回退会拿到另一个会话的快照。现在 `Config.Session`（来自 `WF_SESSION_ID`，缺省 `root`）进入 ref 名 `refs/checkpoints/<session>/<id>`，`Checkpoints`/`find`/`latest` 都按会话过滤；插件与 CLI 都注入。`TestCheckpointsAreSessionScoped` 与 CLI 实测（两个会话各自 checkpoint、`rewind to --force` 还原正确内容）覆盖。

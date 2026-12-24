@@ -135,3 +135,5 @@ ok  	github.com/crayonlu/wonderful/tests/wfworkflow	0.179s	coverage: 1.4% of sta
 | BF-D3.1 | 2026-12-20 | `tool.fs` six-tier edit + path lock + freshness closed; D3.1 green. |
 | BF-D2 | 2026-12-20 | `engine.default` implemented + 5 AC tests in `tests/wfengine`; D2 green. |
 | BF-0103-06 | 2026-12-20 | `wf config dump/validate` redaction; `CredentialStore` + `SecretHandle` (all fmt verbs redacted); literal api_key rejected WF6303; fake provider sees store key; tests in `tests/wfcredentials`, `tests/wfprovider/config_test.go`, `tests/wfcli/config_test.go`. File-store 0600/atomic remains 0505, not this BF. |
+
+| BF-0401-WORKTREE | 嵌套 subagent runner 与父共享工作区，未使用 `SpawnReq.Worktree` 的隔离目录 | implementation | 无 | 需要并行改同一仓库的子代理时 | 子代理写入只落在 worktree，父工作区字节不变 |

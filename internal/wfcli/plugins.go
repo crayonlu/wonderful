@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -98,11 +100,31 @@ func parseGraphArgs(args []string) (cfgPath string, jsonOut bool) {
 	return cfgPath, jsonOut
 }
 
+// loadOrEmpty resolves the plugin set the way `wf run` would: an explicit
+// --config, then WF_CONFIG, then the user config file, then the headless preset.
+// A diagnostic graph that showed only the kernel would misrepresent the graph
+// the harness actually builds.
 func loadOrEmpty(cfgPath string) (*wfcore.EnabledPlugins, error) {
-	if cfgPath == "" {
-		return &wfcore.EnabledPlugins{}, nil
+	if cfgPath != "" {
+		return LoadEnabledPlugins(cfgPath)
 	}
-	return LoadEnabledPlugins(cfgPath)
+	if p := os.Getenv("WF_CONFIG"); p != "" {
+		return LoadEnabledPlugins(p)
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		user := filepath.Join(home, ".wonderful", "config.toml")
+		if _, err := os.Stat(user); err == nil {
+			ep, lerr := LoadEnabledPlugins(user)
+			if lerr != nil {
+				return nil, lerr
+			}
+			if ep.Preset == "" {
+				ep.Preset = "headless"
+			}
+			return ep, nil
+		}
+	}
+	return &wfcore.EnabledPlugins{Preset: "headless"}, nil
 }
 
 func cmdPluginsGraph(args []string, stdout, stderr io.Writer) int {

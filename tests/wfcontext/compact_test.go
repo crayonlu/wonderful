@@ -185,6 +185,26 @@ func TestCompactNoopBelowThreshold(t *testing.T) {
 	}
 }
 
+// Regression: the trigger must use the provider-visible occupancy (system +
+// tool schemas + messages). A message-only estimate stays under the trigger
+// forever when the fixed overhead dominates a small window.
+func TestTriggerUsesProjectedOccupancy(t *testing.T) {
+	cfg := testConfig()
+	msgs := history(8, 60)
+	c := wfcontext.New(cfg, wfcontext.Estimator{}, &fakeSum{})
+	if out, err := c.Compact(context.Background(), msgs); err != nil || out != nil {
+		t.Fatalf("without projection: out=%+v err=%v (want no compaction)", out, err)
+	}
+	c.SetProjection(func([]message.Message) (int, bool) { return cfg.WindowTokens, true })
+	out, err := c.Compact(context.Background(), msgs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out == nil || out.Event == nil {
+		t.Fatalf("projection ignored: %+v", out)
+	}
+}
+
 // AC-4: a truncated summary is rejected and no compaction event is produced.
 func TestSummaryLengthIsRejected(t *testing.T) {
 	sum := &fakeSum{fn: func([]message.Message, int) (wfcontext.SummaryOut, error) {

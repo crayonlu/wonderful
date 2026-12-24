@@ -27,6 +27,11 @@ type Compactor struct {
 	meter Meter
 	sum   Summarizer
 	spill Spiller
+	// project returns the provider-visible occupancy (system + tools + messages)
+	// when a token meter is available. The per-message meter below only counts
+	// messages, which undercounts by the fixed prompt overhead and can keep the
+	// trigger permanently out of reach on a small window.
+	project func([]message.Message) (int, bool)
 
 	mu       sync.Mutex
 	failures int
@@ -46,6 +51,20 @@ func New(cfg Config, meter Meter, sum Summarizer) *Compactor {
 // SetSpiller installs the L0 spill sink.
 func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
 
+// SetProjection installs the total-occupancy estimate used for the trigger.
+func (c *Compactor) SetProjection(fn func([]message.Message) (int, bool)) { c.project = fn }
+
+// projected is the occupancy the provider will see: the meter's projection when
+// available, otherwise the per-message estimate.
+func (c *Compactor) projected(msgs []message.Message) int {
+	if c.project != nil {
+		if n, ok := c.project(msgs); ok {
+			return n
+		}
+	}
+	return c.meter.Estimate(msgs)
+}
+
 // Config exposes the effective configuration.
 func (c *Compactor) Config() Config { return c.cfg }
 
@@ -61,7 +80,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 	if len(msgs) < 4 {
 		return nil, nil
 	}
-	before := c.meter.Estimate(msgs)
+	before := c.projected(msgs)
 	if before < c.cfg.triggerTokens() {
 		return nil, nil
 	}
@@ -72,7 +91,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 	// the summary input both see the bounded view. If that alone fits the
 	// budget, no summary is needed.
 	msgs = c.SpillResults(ctx, msgs)
-	before = c.meter.Estimate(msgs)
+	before = c.projected(msgs)
 	if before < c.cfg.triggerTokens() {
 		return nil, nil
 	}
@@ -161,7 +180,7 @@ func (c *Compactor) Precompute(ctx context.Context, msgs []message.Message) erro
 	if !c.cfg.Precompute || len(msgs) < 4 {
 		return nil
 	}
-	before := c.meter.Estimate(msgs)
+	before := c.projected(msgs)
 	if before < c.cfg.triggerTokens()-c.cfg.PrecomputeLeadToken {
 		return nil
 	}

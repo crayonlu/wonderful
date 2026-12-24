@@ -59,13 +59,20 @@ func trustProject() bool {
 }
 
 func (p *hooksPlugin) Init(cx *wfcore.PluginCtx) error {
-	hooks, err := LoadSources(ConfigSources()...)
+	hooks, skipped, err := LoadSources(ConfigSources()...)
 	if err != nil {
 		return err
 	}
 	p.dispatcher = New(hooks)
 	if bus, ok := wfcore.Get[*wfcore.EventBus](cx); ok {
 		p.dispatcher.Observer = func(ev wfcore.CapabilityEvent) { bus.PublishCapability(ev) }
+	}
+	for _, name := range skipped {
+		// Forward compatibility: report the ignored event instead of failing the
+		// whole run because a foreign config mentions an event we do not know.
+		if p.dispatcher.Observer != nil {
+			p.dispatcher.Observer(wfcore.HookFailed{Event: name, Hook: "config", Reason: "unknown event ignored"})
+		}
 	}
 	if reg, ok := wfcore.Get[wfcore.ToolRegistrar](cx); ok {
 		if setter, ok := reg.(wfcore.ToolHookSetter); ok {

@@ -19,6 +19,10 @@ func openRewind() (*wfrewind.Store, *wfdurable.Session, func(), error) {
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	cfg.Session = os.Getenv("WF_SESSION_ID")
+	if cfg.Session == "" {
+		cfg.Session = "root"
+	}
 	workdir := os.Getenv("WF_WORKSPACE")
 	if workdir == "" {
 		workdir, _ = os.Getwd()

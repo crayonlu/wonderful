@@ -204,3 +204,23 @@ func BenchmarkDueAtMax(b *testing.B) {
 		}
 	}
 }
+
+func TestRemoveRule(t *testing.T) {
+	s, err := wfschedule.New(wfschedule.Options{StatePath: t.TempDir() + "/s.json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.Schedule(wfschedule.Timing{Kind: wfschedule.TimingEvery, EverySec: 60}, "x", wfschedule.Target{Kind: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Remove(id); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(s.List()); got != 0 {
+		t.Fatalf("rules after remove = %d", got)
+	}
+	if err := s.Remove(id); wfcore.CodeOf(err) != wfcore.WF5301 {
+		t.Fatalf("second remove error = %v, want WF5301", err)
+	}
+}

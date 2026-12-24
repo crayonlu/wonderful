@@ -25,6 +25,9 @@ func (p *mcpPlugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindMcpClient,
 		Features: wfcore.CapNetEgress, ABI: wfcore.PluginABI,
+		// The registrar must exist before Init injects server tools; without the
+		// edge this plugin can initialise first and fail with WF6600.
+		Requires: []wfcore.PluginID{"tool.registry"},
 	}
 }
 

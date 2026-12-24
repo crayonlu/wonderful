@@ -199,3 +199,7 @@ L1 校验规则解析、间隔下限、verdict 语义（continue/complete/blocke
 - 规则与 goal 同存一个 `schedule.json`，每次变更原子写；`Due` 清理过期规则，`DeliverDue` 成功投递后才推进 `NextAt`（至少一次语义）。
 - goal 轮次由调用方驱动 `Round(verdict)`；`blocked` 需连续 `blocked_after_rounds` 次同 code 才进入 blocked，`round-limit` 直接 blocked。
 - 后台作业只保留 `Job` 记录结构，未接 shell 作业；cron daemon tick 循环未内置，Http/CLI 触发器记 `BF-0403-DAEMON`。
+
+## 12. Dogfooding 修正（CLI 缺 remove）
+
+`wf schedule` 只有 `add|list|tick`，而控制面目录里有 `schedule.remove`。已补 `Scheduler.Remove`（未知 id 返回 `WF5301`）与 `wf schedule remove <id>`，并有 CLI/单测覆盖。

@@ -24,7 +24,7 @@ func init() {
 func (p *plugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindSubagentRuntime,
-		ABI: wfcore.PluginABI,
+		Requires: []wfcore.PluginID{"tool.registry"}, ABI: wfcore.PluginABI,
 	}
 }
 
@@ -53,6 +53,15 @@ func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 	}
 	c := cfg.Plugins.Options.Subagent.Inproc
 	p.rt = New(Options{GlobalMax: c.GlobalMax, PerParentMax: c.PerParentMax, MaxDepth: c.MaxDepth})
+	// Expose the five spawn/wait/send/stop/list tools so a run can actually use
+	// the runtime; the host binds a runner after instantiation (wfrun does).
+	if reg, ok := wfcore.Get[wfcore.ToolRegistrar](cx); ok {
+		for name, tool := range NewTools(p.rt) {
+			if err := reg.Register(name, tool); err != nil {
+				return err
+			}
+		}
+	}
 	wfcore.Provide[*Runtime](cx, p.rt)
 	wfcore.Provide[wfcore.SubagentRuntime](cx, coreAdapter{p.rt})
 	return nil

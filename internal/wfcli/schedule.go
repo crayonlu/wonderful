@@ -24,15 +24,16 @@ func schedulePath() string {
 	return ""
 }
 
-// runSchedule implements `wf schedule add|list|tick`.
+// runSchedule implements `wf schedule add|list|remove|tick`.
 func runSchedule(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		return schedErr(stderr, "usage: wf schedule add|list|tick")
+		return schedErr(stderr, "usage: wf schedule add|list|remove <id>|tick")
 	}
 	cmd := args[0]
 	var prompt, session, cronExpr, every, at string
 	jsonOut := false
 	interval, maxTicks := 0, 0
+	var pos []string
 	for i := 1; i < len(args); i++ {
 		switch {
 		case args[i] == "--prompt" && i+1 < len(args):
@@ -58,6 +59,8 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 			i++
 		case args[i] == "--json":
 			jsonOut = true
+		case !strings.HasPrefix(args[i], "-"):
+			pos = append(pos, args[i])
 		default:
 			return schedErr(stderr, "unknown flag "+args[i])
 		}
@@ -89,6 +92,20 @@ func runSchedule(args []string, stdout, stderr io.Writer) int {
 			writeJSON(stdout, map[string]any{"id": id, "target": target.Kind, "session": target.Session})
 		} else {
 			fmt.Fprintf(stdout, "scheduled %s\n", id)
+		}
+		return 0
+	case "remove":
+		if len(pos) < 1 {
+			return schedErr(stderr, "usage: wf schedule remove <id>")
+		}
+		if err := s.Remove(pos[0]); err != nil {
+			fmt.Fprintf(stderr, "wf: schedule: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			writeJSON(stdout, map[string]any{"removed": pos[0]})
+		} else {
+			fmt.Fprintf(stdout, "removed %s\n", pos[0])
 		}
 		return 0
 	case "list":

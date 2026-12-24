@@ -166,3 +166,7 @@ command = "bin/notify.sh"
 6. **项目级 hooks 需要信任**：`<cwd>/.claude/settings.json` 只在 `WF_TRUST_PROJECT=1` 时加载（`wf run --trust-project` 设置并恢复该变量），与 `0602` 的信任范围一致。
 7. **`Stop` 续跑上限 3 次**：由 `wf run` 的循环执行，超限即停；每次续跑追加一条 `[hook] <reason>` 用户消息并累加 usage。
 8. **尚未接线的事件**：`Notification`、`PostToolUseFailure`、`TeammateIdle`、`TaskCreated`、`TaskCompleted`、`SubagentStart`/`SubagentStop` 已在事件集内、可被 `Dispatcher.Run` 触发，但产生这些事件的上游（通知 sink、tool 失败路径、团队板、subagent 运行时）还没有调用点，登记为 `BF-0601-EVENTS`。
+
+## 12. Dogfooding 修正（真实 Claude 配置）
+
+用户的 `~/.claude/settings.json` 含 `StopFailure`，旧实现直接 `WF1006 plugin_init_failed` 让整次运行失败——与 §10 风险缓解里写的“未知事件 warn 而非 hard error”相反。现在：`StopFailure` 进入事件集；未知事件跳过并通过 `HookFailed{Event, Reason:"unknown event ignored"}` 上报，加载器返回 `skipped` 列表。`TestLoadClaudeJSONAndTOML` 覆盖跳过与 `StopFailure` 接受。

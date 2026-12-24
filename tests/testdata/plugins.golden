@@ -9,7 +9,7 @@ core.registry|kernel|0.0.0|abi=1|features=|requires=
 credentials.file|credential-store|0.0.0|abi=1|features=secrets|requires=
 engine.default|turn-engine|0.0.0|abi=1|features=|requires=
 hooks.claude-compat|hook|0.0.0|abi=1|features=|requires=tool.registry
-mcp.client|mcp-client|0.0.0|abi=1|features=net_egress|requires=
+mcp.client|mcp-client|0.0.0|abi=1|features=net_egress|requires=tool.registry
 memory.markdown-fts|memory-store|0.0.0|abi=1|features=fs_read,fs_write|requires=tool.registry
 memory.search|memory-search|0.0.0|abi=1|features=|requires=
 provider.goai|provider|0.0.0|abi=1|features=|requires=
@@ -19,7 +19,7 @@ sandbox.default|sandbox|0.0.0|abi=1|features=|requires=tool.shell
 schedule.cron|scheduler|0.0.0|abi=1|features=|requires=
 session.sqlite|session-store|0.0.0|abi=1|features=|requires=
 skills.md|skill-source|0.0.0|abi=1|features=fs_read|requires=tool.registry
-subagent.inproc|subagent-runtime|0.0.0|abi=1|features=|requires=
+subagent.inproc|subagent-runtime|0.0.0|abi=1|features=|requires=tool.registry
 team.taskboard|team-board|0.0.0|abi=1|features=|requires=session.sqlite,tool.registry
 tool.ask|tool|0.0.0|abi=1|features=|requires=tool.registry
 tool.fs|tool|0.0.0|abi=1|features=fs_read,fs_write|requires=tool.registry

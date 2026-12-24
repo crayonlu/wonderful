@@ -106,6 +106,9 @@ type Config struct {
 	DiscloseIrreversible bool   `toml:"disclose_irreversible"`
 	AutoCheckpoint       string `toml:"auto_checkpoint"`
 	MaxSnapshotBytes     int64  `toml:"max_snapshot_bytes"`
+	// Session scopes checkpoints. Two conversations in one workspace share the
+	// shadow repository but must never share checkpoint ids.
+	Session string `toml:"session"`
 }
 
 // DefaultConfig returns the issue defaults.

@@ -71,6 +71,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	}
 	defer running.Shutdown()
 	installPolicyGuard(running, pol)
+	bindSubagentRunner(running, req.SessionID)
 	hooksEngine := newHooksEngine(running, req.SessionID)
 	if hooksEngine != nil {
 		hooksEngine.SessionStart(ctx)

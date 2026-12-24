@@ -155,3 +155,8 @@ wire（SDK / ACP 复用）：
 4. **`core.control` 在 `headless` preset 且不可 disable**：`graph.go` 对 `core.control` 的 Disable 忽略（与 `core.registry` 同级）。
 5. **AC-5 的 0802 约束**：0802（TUI slash 映射）尚未实现，所以没有 TUI registry 可遍历；当前测试断言 op 目录中无 slash 形式 id。0802 落地后需在此 AC 上补"逐条绑定"断言。
 6. **提供的能力门**：`ControlCtx.Caps` 由调用方传入。CLI `wf op call` 默认给满本机能力（本机脚本场景）；服务端可通过 `ControlCtx.Caps` 收紧。
+
+## 12. Dogfooding 修正（诊断与文案）
+
+- `wf plugins graph` 在无 `--config`/`WF_CONFIG` 时只显示 `core.registry`，与 `wf run` 实际加载的 headless+用户配置不一致；现在按 `--config` → `WF_CONFIG` → 用户配置 → headless preset 解析。
+- `wf --help` 漏了 `workflow`、`schedule` 与新的 `run` flag，已同步。

@@ -17,6 +17,7 @@ const (
 	SessionStart       EventName = "SessionStart"
 	SessionEnd         EventName = "SessionEnd"
 	Stop               EventName = "Stop"
+	StopFailure        EventName = "StopFailure"
 	SubagentStart      EventName = "SubagentStart"
 	SubagentStop       EventName = "SubagentStop"
 	PreCompact         EventName = "PreCompact"
@@ -33,7 +34,7 @@ const (
 // set; the rest are our extensions.
 var AllEvents = []EventName{
 	PreToolUse, PostToolUse, PostToolUseFailure, Notification, UserPromptSubmit,
-	SessionStart, SessionEnd, Stop, SubagentStart, SubagentStop,
+	SessionStart, SessionEnd, Stop, StopFailure, SubagentStart, SubagentStop,
 	PreCompact, PostCompact, TeammateIdle, TaskCreated, TaskCompleted,
 	PreModelRequest, PostModelResponse, Interrupt,
 }

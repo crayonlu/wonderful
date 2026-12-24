@@ -32,6 +32,7 @@ const (
 
 // Checkpoint is one snapshot recorded for a user turn.
 type Checkpoint struct {
+	Session     string    `json:"session,omitempty"`
 	UserEntryID uint64    `json:"user_entry_id"`
 	Commit      string    `json:"commit"`
 	Tree        string    `json:"tree"`
@@ -124,14 +125,15 @@ func (s *Store) Checkpoint(ctx context.Context, userEntryID uint64) (Checkpoint,
 	if err != nil {
 		return Checkpoint{}, &wfcore.WFError{Code: wfcore.WF7202, Op: "shadow_commit", Msg: err.Error()}
 	}
-	ref := plumbing.NewHashReference(plumbing.ReferenceName(fmt.Sprintf("refs/checkpoints/%d", userEntryID)), commit)
+	ref := plumbing.NewHashReference(plumbing.ReferenceName(s.refName(userEntryID)), commit)
 	if err := s.repo.Storer.SetReference(ref); err != nil {
 		return Checkpoint{}, &wfcore.WFError{Code: wfcore.WF7202, Op: "shadow_ref", Msg: err.Error()}
 	}
-	cp := Checkpoint{UserEntryID: userEntryID, Commit: commit.String(), Tree: tree.String(), TS: time.Now().UTC()}
+	cp := Checkpoint{Session: s.session(), UserEntryID: userEntryID,
+		Commit: commit.String(), Tree: tree.String(), TS: time.Now().UTC()}
 	replaced := false
 	for i, old := range s.checkpoints {
-		if old.UserEntryID == userEntryID {
+		if old.UserEntryID == userEntryID && s.sameSession(old) {
 			s.checkpoints[i], replaced = cp, true
 		}
 	}
@@ -144,11 +146,38 @@ func (s *Store) Checkpoint(ctx context.Context, userEntryID uint64) (Checkpoint,
 	return cp, nil
 }
 
-// Checkpoints returns the recorded checkpoints, oldest first.
+// Checkpoints returns this session's checkpoints, oldest first.
 func (s *Store) Checkpoints() []Checkpoint {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]Checkpoint(nil), s.checkpoints...)
+	out := make([]Checkpoint, 0, len(s.checkpoints))
+	for _, cp := range s.checkpoints {
+		if s.sameSession(cp) {
+			out = append(out, cp)
+		}
+	}
+	return out
+}
+
+// session is the scope name; legacy checkpoints written before scoping count as
+// the root session.
+func (s *Store) session() string {
+	if s.cfg.Session == "" {
+		return "root"
+	}
+	return s.cfg.Session
+}
+
+func (s *Store) sameSession(cp Checkpoint) bool {
+	name := cp.Session
+	if name == "" {
+		name = "root"
+	}
+	return name == s.session()
+}
+
+func (s *Store) refName(entry uint64) string {
+	return fmt.Sprintf("refs/checkpoints/%s/%d", s.session(), entry)
 }
 
 // Restore rewinds files and/or the conversation, returning the side effects it
@@ -228,7 +257,7 @@ func (s *Store) UndoRestore(ctx context.Context) error {
 
 func (s *Store) find(id uint64) (Checkpoint, bool) {
 	for _, cp := range s.checkpoints {
-		if cp.UserEntryID == id {
+		if cp.UserEntryID == id && s.sameSession(cp) {
 			return cp, true
 		}
 	}
@@ -236,16 +265,17 @@ func (s *Store) find(id uint64) (Checkpoint, bool) {
 }
 
 func (s *Store) latest() (Checkpoint, bool) {
-	if len(s.checkpoints) == 0 {
-		return Checkpoint{}, false
-	}
-	latest := s.checkpoints[0]
-	for _, cp := range s.checkpoints[1:] {
-		if cp.TS.After(latest.TS) {
-			latest = cp
+	var latest Checkpoint
+	found := false
+	for _, cp := range s.checkpoints {
+		if !s.sameSession(cp) {
+			continue
+		}
+		if !found || cp.TS.After(latest.TS) {
+			latest, found = cp, true
 		}
 	}
-	return latest, true
+	return latest, found
 }
 
 func (s *Store) snapshot() (plumbing.Hash, error) {

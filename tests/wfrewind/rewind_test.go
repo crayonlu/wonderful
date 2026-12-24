@@ -364,3 +364,78 @@ func TestTreeOrderingWithDirPrefix(t *testing.T) {
 		t.Fatalf("a/one.txt = %q", got)
 	}
 }
+
+// Regression: two conversations in the same workspace share the shadow repo.
+// Checkpoints are keyed by user entry id, which is per-session, so the scope
+// must include the session or one conversation silently overwrites another.
+func TestCheckpointsAreSessionScoped(t *testing.T) {
+	ws := t.TempDir()
+	shadow := t.TempDir()
+	cfg := wfrewind.DefaultConfig()
+	cfg.ShadowDir = shadow
+
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(ws, "f.txt"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("A")
+	cfgA := cfg
+	cfgA.Session = "session-a"
+	stA, err := wfrewind.Open(cfgA, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgrA, err := wfdurable.OpenManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessA, err := mgrA.Open("session-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stA.AttachSession(sessA, wfdurable.RootConversationID)
+	if _, err := stA.Checkpoint(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	write("B")
+	cfgB := cfg
+	cfgB.Session = "session-b"
+	stB, err := wfrewind.Open(cfgB, ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgrB, err := wfdurable.OpenManager(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessB, err := mgrB.Open("session-b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stB.AttachSession(sessB, wfdurable.RootConversationID)
+	if _, err := stB.Checkpoint(context.Background(), 1); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := len(stA.Checkpoints()); got != 1 {
+		t.Fatalf("session-a checkpoints = %d", got)
+	}
+	if got := len(stB.Checkpoints()); got != 1 {
+		t.Fatalf("session-b checkpoints = %d", got)
+	}
+	// Rewinding session-a must restore A's snapshot, not B's same-id one.
+	if _, err := stA.Restore(context.Background(), wfrewind.RestoreRequest{
+		To: 1, Scope: wfrewind.ScopeFiles, Force: true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(ws, "f.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "A" {
+		t.Fatalf("session-a restored %q, want A", b)
+	}
+}

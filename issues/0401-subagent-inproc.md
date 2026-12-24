@@ -161,3 +161,10 @@ backends = ["inproc", "acp", "sdk"]
 ## 10. 风险与回滚
 
 主要风险：worktree 隔离带来磁盘占用与 git 状态竞争；双层配额若实现不当可能在"父等子、子等槽"间死锁（故不排队并要求 proptest）；外部后端（ACP/SDK）会引入进程/凭据面。回滚方式：在配置中 `disable = ["subagent.inproc"]` 并显式启用"单进程串行"的替代 `SubagentRuntime` 实现（同一 interface 的另一实现），系统退化为无并行子代理；不得静默降级到"假并发"。后续项：把 worktree 回收策略与 #0503 rewind 的 shadow-git 对齐，避免双份快照；把 #0402 workflow 的 `parallel()` 建立在同一 `SubagentRuntime` 之上，共享配额。
+
+## 12. Dogfooding 修正（插件工具面与 runner）
+
+1. `subagent.inproc` 之前只 `Provide` runtime，**没有注册 `spawn_task`/`wait_task`/`send_task`/`stop_task`/`list_tasks`**，所以 `wf run` 即使启用插件也无法 spawn。现在插件注册这 5 个工具，并声明 `Requires: tool.registry`。
+2. 宿主需要在实例化后绑定 runner：`Runtime.SetRunner` + `wfrun.bindSubagentRunner` 用嵌套 `HeadlessRun` 实现（会话 id 为 `<parent>-<name>`，深度上限 2，10 分钟超时）。
+3. **子代理曾一律被标成 `aborted`**：spawn 工具返回后引擎立即取消工具批次的 ctx，而 `Runtime.run` 用该 ctx 判定取消。现在 (a) 宿主 runner 用 `context.WithoutCancel` 派生自己的超时；(b) `Runtime.run` 只在 runner 返回错误时才把 ctx 取消映射为 `aborted`，成功的子代理不再被误标；(c) usage 从嵌套运行回填。真实模型验证：`spawn_task` → `wait_task` 得到 `ALPHA`、`completed`、3071 tokens。
+4. 遗留：嵌套 runner 与父共享工作区（worktree 隔离未接线）→ `BF-0401-WORKTREE`；`send_task` 对外部后端仍是 `WF5106`。

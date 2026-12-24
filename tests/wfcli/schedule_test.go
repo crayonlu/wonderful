@@ -72,3 +72,39 @@ func TestScheduleAddListTick(t *testing.T) {
 		t.Fatalf("rule delivered twice: %d", delivered)
 	}
 }
+
+func TestScheduleRemove(t *testing.T) {
+	path := t.TempDir() + "/schedule.json"
+	t.Setenv("WF_SCHEDULE_PATH", path)
+	var out, errb bytes.Buffer
+	if code := wfcli.Run([]string{"schedule", "add", "--every", "60s", "--prompt", "check", "--json"}, &out, &errb); code != 0 {
+		t.Fatalf("add exit %d: %s", code, errb.String())
+	}
+	var added struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &added); err != nil || added.ID == "" {
+		t.Fatalf("add = %s (%v)", out.String(), err)
+	}
+	out.Reset()
+	if code := wfcli.Run([]string{"schedule", "remove", added.ID, "--json"}, &out, &errb); code != 0 {
+		t.Fatalf("remove exit %d: %s", code, errb.String())
+	}
+	out.Reset()
+	if code := wfcli.Run([]string{"schedule", "list", "--json"}, &out, &errb); code != 0 {
+		t.Fatalf("list exit %d", code)
+	}
+	var list struct {
+		Rules []struct {
+			ID string `json:"id"`
+		} `json:"rules"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &list); err != nil || len(list.Rules) != 0 {
+		t.Fatalf("rule survived remove: %s", out.String())
+	}
+	// Removing an unknown id is an error, not a silent no-op.
+	errb.Reset()
+	if code := wfcli.Run([]string{"schedule", "remove", "nope"}, &out, &errb); code == 0 {
+		t.Fatal("removing an unknown rule succeeded")
+	}
+}

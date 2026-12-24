@@ -30,6 +30,12 @@ func (p *rewindPlugin) Init(cx *wfcore.PluginCtx) error {
 	if err != nil {
 		return err
 	}
+	// Checkpoints are keyed by user entry id, which is per-conversation, so the
+	// shadow repo must be scoped to this session.
+	cfg.Session = os.Getenv("WF_SESSION_ID")
+	if cfg.Session == "" {
+		cfg.Session = "root"
+	}
 	workdir := os.Getenv("WF_WORKSPACE")
 	if workdir == "" {
 		workdir, _ = os.Getwd()

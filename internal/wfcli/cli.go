@@ -83,7 +83,9 @@ Usage:
   wf credentials add|list|remove|check
   wf policy show|locks [--json]
   wf op list|describe <id>|call <id> [--args JSON]|serve
-  wf run --prompt TEXT [--output-format plain|json|stream-json]
+  wf run --prompt TEXT [--output-format plain|json|stream-json] [--plan] [--approve] [--attach FILE]
+  wf workflow validate|run --file F [--json]
+  wf schedule add|list|remove <id>|tick
   wf version
 
 `)
