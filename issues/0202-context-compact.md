@@ -193,3 +193,11 @@ max_summary_tokens = 8192
 ## 12. Dogfooding 修正（触发阈值用投影占用）
 
 compactor 只用 `Estimator{}` 数**消息**，不含 system prompt 与工具 schema（真实请求里约 4.3k tokens）。在小窗口配置下 provider 报 5685 tokens，触发判定只看到 367，compaction 永远不触发。现在 `Compactor.SetProjection` 优先使用 `TokenMeter.Projected` 的总占用（含 anchor），逐消息估算仍用于规划。`TestTriggerUsesProjectedOccupancy` 固定行为；真实模型下 3000 token 窗口的第二轮产生了 compaction 条目，输入从 6508 降到 5297。
+
+## 13. 对比补强（2026-12-24）：压缩后重新注入在飞状态
+
+对照 grok-build 的 `xai-grok-compaction/src/reminder.rs`：压缩后必须把“仍在进行的工作”重新告诉模型——运行中的后台任务、TODO 列表、运行中的 subagent，否则模型会重复派发或永不轮询。
+
+新增 `wfcore.RuntimeState`（`Jobs`/`Todos`/`Subagents`）与 `Compactor.SetRuntimeState`；`BuildRuntimeState` 只在非空时渲染 `background_jobs_running` / `subagents_running` / `todos_open` 三个段落。`wf run` 从实时服务接线：`wfshell.Service.Jobs()`（`JobInfo` 新增 `Command` 字段，提醒里写明跑的是什么而不只是 id）、`wfplan.TodoService.Items()`、`wfsubagent.Runtime.List()`。
+
+测试：`TestRuntimeStateIncludesLiveWork`、`TestRuntimeStateOmitsEmptySections`、`TestCompactorImplementsRuntimeStateSeam`。

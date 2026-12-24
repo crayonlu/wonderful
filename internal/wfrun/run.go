@@ -23,6 +23,8 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
 	"github.com/crayonlu/wonderful/internal/wfsessearch"
+	"github.com/crayonlu/wonderful/internal/wfshell"
+	"github.com/crayonlu/wonderful/internal/wfsubagent"
 	"github.com/crayonlu/wonderful/internal/wftool"
 )
 
@@ -176,6 +178,8 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 			}
 		}
 	}
+	comp := compactor(running)
+	wireRuntimeState(running, comp)
 	turnCtx := &wfcore.TurnCtx{
 		SessionID: req.SessionID,
 		Chain:     "run",
@@ -184,7 +188,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		MaxTurns:  req.MaxTurns,
 		Retries:   req.Retries,
 		Log:       sess.ConversationLog(conv),
-		Compactor: compactor(running),
+		Compactor: comp,
 		Meter:     meter(running),
 		Counter:   counter(running),
 		OnRequest: func(r *wfcore.Request) {
@@ -227,6 +231,58 @@ func compactor(running *wfcore.Running) wfcore.Compactor {
 	}
 	c, _ := wfcore.Get[wfcore.Compactor](cx)
 	return c
+}
+
+// wireRuntimeState installs a live-state provider on the compactor so a
+// post-compaction view reminds the model of work that is still in flight:
+// running background jobs, open todos and running subagents. Without it the
+// model forgets them after compaction and either duplicates work or never polls.
+func wireRuntimeState(running *wfcore.Running, comp wfcore.Compactor) {
+	rc, ok := comp.(wfcore.RuntimeStateCompactor)
+	if !ok {
+		return
+	}
+	rc.SetRuntimeState(func() wfcore.RuntimeState {
+		var st wfcore.RuntimeState
+		if cx := running.Ctx(wfshell.PluginID); cx != nil {
+			if svc, ok := wfcore.Get[*wfshell.Service](cx); ok && svc != nil {
+				for _, j := range svc.Jobs() {
+					if j.State != wfshell.JobRunning && j.State != wfshell.JobStopping {
+						continue
+					}
+					line := string(j.ID)
+					if j.Command != "" {
+						line += ": " + j.Command
+					}
+					st.Jobs = append(st.Jobs, line)
+				}
+			}
+		}
+		if cx := running.Ctx(wfplan.PluginID); cx != nil {
+			if ts, ok := wfcore.Get[*wfplan.TodoService](cx); ok && ts != nil {
+				for _, t := range ts.Items() {
+					if t.Status == wfplan.TodoPending || t.Status == wfplan.TodoInProgress {
+						st.Todos = append(st.Todos, "["+string(t.Status)+"] "+t.Content)
+					}
+				}
+			}
+		}
+		if cx := running.Ctx(wfsubagent.PluginID); cx != nil {
+			if rt, ok := wfcore.Get[*wfsubagent.Runtime](cx); ok && rt != nil {
+				for _, info := range rt.List() {
+					if info.Done {
+						continue
+					}
+					line := info.ID
+					if info.Kind != "" {
+						line += " (" + string(info.Kind) + ")"
+					}
+					st.Subagents = append(st.Subagents, line)
+				}
+			}
+		}
+		return st
+	})
 }
 
 // meter returns the context.tokens service, or nil when it is disabled.

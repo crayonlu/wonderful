@@ -2,6 +2,8 @@ package wfshell
 
 import (
 	"context"
+	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,6 +29,9 @@ type JobInfo struct {
 	State   JobState
 	Started time.Time
 	Ended   time.Time
+	// Command is the first line of the launched command, for runtime-state
+	// reminders after compaction (a bare job id tells the model nothing).
+	Command string
 }
 
 // Job wraps one background process.
@@ -39,10 +44,27 @@ type Job struct {
 	end   time.Time
 }
 
+// jobCommand is the launched command, trimmed to one short line so a
+// runtime-state reminder stays compact.
+func jobCommand(cmd *exec.Cmd) string {
+	if cmd == nil || len(cmd.Args) == 0 {
+		return ""
+	}
+	s := strings.Join(cmd.Args, " ")
+	if i := strings.IndexByte(s, '\n'); i >= 0 {
+		s = s[:i]
+	}
+	if len(s) > 120 {
+		s = s[:117] + "..."
+	}
+	return s
+}
+
 func (j *Job) info() JobInfo {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return JobInfo{ID: j.id, PID: j.proc.cmd.Process.Pid, PGID: j.proc.pgid, State: j.state, Started: j.start, Ended: j.end}
+	return JobInfo{ID: j.id, PID: j.proc.cmd.Process.Pid, PGID: j.proc.pgid, State: j.state, Started: j.start, Ended: j.end,
+		Command: jobCommand(j.proc.cmd)}
 }
 
 func (j *Job) setState(s JobState) {

@@ -32,6 +32,9 @@ type Compactor struct {
 	// messages, which undercounts by the fixed prompt overhead and can keep the
 	// trigger permanently out of reach on a small window.
 	project func([]message.Message) (int, bool)
+	// live returns host-owned runtime state (running jobs, pending todos,
+	// running subagents) to re-inject after compaction.
+	live func() wfcore.RuntimeState
 
 	mu       sync.Mutex
 	failures int
@@ -53,6 +56,19 @@ func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
 
 // SetProjection installs the total-occupancy estimate used for the trigger.
 func (c *Compactor) SetProjection(fn func([]message.Message) (int, bool)) { c.project = fn }
+
+// SetRuntimeState installs the live-state provider (wfcore.RuntimeStateCompactor).
+func (c *Compactor) SetRuntimeState(fn func() wfcore.RuntimeState) { c.live = fn }
+
+// runtimeState renders the post-compaction block, including live host state
+// when a provider is installed.
+func (c *Compactor) runtimeState(p *Plan, before, after, level int) string {
+	var st wfcore.RuntimeState
+	if c.live != nil {
+		st = c.live()
+	}
+	return BuildRuntimeState(p, before, after, level, st)
+}
 
 // projected is the occupancy the provider will see: the meter's projection when
 // available, otherwise the per-message estimate.
@@ -114,7 +130,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 		}
 		return &wfcore.CompactOutcome{Messages: view}, nil
 	}
-	runtimeState := BuildRuntimeState(plan, before, 0, level)
+	runtimeState := c.runtimeState(plan, before, 0, level)
 	view := ApplyPlan(plan, out.Text, runtimeState)
 	after := c.meter.Estimate(view)
 	if after >= before {
@@ -127,7 +143,7 @@ func (c *Compactor) Compact(ctx context.Context, msgs []message.Message) (*wfcor
 	}
 	ev := &wfcore.CompactionEvent{
 		Summary:      out.Text,
-		RuntimeState: BuildRuntimeState(plan, before, after, level),
+		RuntimeState: c.runtimeState(plan, before, after, level),
 		FirstKept:    plan.FirstKept,
 		TokensBefore: before,
 		TokensAfter:  after,
@@ -317,8 +333,11 @@ func transient(err error) bool {
 }
 
 // BuildRuntimeState renders the host-owned <runtime-state> block. It never
-// touches the system prompt, so the prefix stays byte-identical.
-func BuildRuntimeState(p *Plan, before, after, level int) string {
+// touches the system prompt, so the prefix stays byte-identical. Live state is
+// included because compaction is exactly when the model loses track of work
+// that is still in flight (grok-build does the same in its post-compaction
+// <system-reminder>: running background tasks, TODO list, running subagents).
+func BuildRuntimeState(p *Plan, before, after, level int, live wfcore.RuntimeState) string {
 	var b strings.Builder
 	b.WriteString("<runtime-state>\n")
 	if after > 0 {
@@ -328,6 +347,24 @@ func BuildRuntimeState(p *Plan, before, after, level int) string {
 	}
 	if files := touchedFiles(p.Prefix); len(files) > 0 {
 		b.WriteString("files_changed: " + strings.Join(files, ", ") + "\n")
+	}
+	if len(live.Jobs) > 0 {
+		b.WriteString("background_jobs_running:\n")
+		for _, j := range live.Jobs {
+			b.WriteString("- " + j + "\n")
+		}
+	}
+	if len(live.Subagents) > 0 {
+		b.WriteString("subagents_running:\n")
+		for _, s := range live.Subagents {
+			b.WriteString("- " + s + "\n")
+		}
+	}
+	if len(live.Todos) > 0 {
+		b.WriteString("todos_open:\n")
+		for _, t := range live.Todos {
+			b.WriteString("- " + t + "\n")
+		}
 	}
 	if errs := recentErrors(p.Prefix, 3); len(errs) > 0 {
 		b.WriteString("recent_failures:\n")

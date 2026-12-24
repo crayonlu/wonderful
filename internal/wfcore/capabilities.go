@@ -287,6 +287,26 @@ type Compactor interface {
 	Compact(ctx context.Context, msgs []message.Message) (*CompactOutcome, error)
 }
 
+// RuntimeState is host-owned live state re-injected after compaction. Without
+// it the model forgets that a background job, a pending todo or a subagent is
+// still in flight, and either duplicates the work or never polls it.
+type RuntimeState struct {
+	Jobs      []string // one line per running background job
+	Todos     []string // one line per pending or in-progress todo
+	Subagents []string // one line per running subagent
+}
+
+// Empty reports whether nothing is in flight.
+func (r RuntimeState) Empty() bool {
+	return len(r.Jobs) == 0 && len(r.Todos) == 0 && len(r.Subagents) == 0
+}
+
+// RuntimeStateCompactor is implemented by a compactor that can render live host
+// state into the post-compaction view.
+type RuntimeStateCompactor interface {
+	SetRuntimeState(func() RuntimeState)
+}
+
 // CompactOutcome is the result of one compaction decision.
 type CompactOutcome struct {
 	// Messages is the view to send. It is only used when Event is nil; when

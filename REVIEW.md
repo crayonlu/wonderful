@@ -24,7 +24,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 1 | provider adapters | 31 kinds via goai, kind table | 44 modules, per-family compat knobs | 3 typed backends | **fixed** (was 2 kinds) |
 | 2 | tool protocol / schema | JSON Schema v6, repair, guard | compat-schema + own compiler | typed tool-protocol, progress frames | ours is thinner on progress/follow-ups |
 | 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
-| 4 | compaction | 4-tier + failure ladder | head/edits rules | dedicated crate | ours is competitive; grok has richer progress semantics |
+| 4 | compaction | 4-tier + failure ladder + live-state reminder | head/edits rules | dedicated crate, 3 styles | competitive; borrowed the reminder sections |
 | 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
 | 6 | MCP | client, headers now, annotations off | full OAuth 2.1 + stateless | mcp-adapter | **headers fixed; OAuth = issue 0604** |
 | 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
@@ -113,6 +113,22 @@ missing variable is `WF6600` naming it instead of an empty `Authorization`.
 Evidence: `TestHeaderEnvReachesServer`, `TestHeaderEnvRotatesPerRequest`,
 `TestHeaderEnvUnsetIsWF6600`, `TestStaticHeadersReachServer`,
 `TestServerSpecParsesHeaders`, `TestServerSpecRejectsNonStringHeader`.
+
+### F7 — post-compaction view forgot work in flight (fixed)
+
+Our `<runtime-state>` block carried only compaction level, changed files and
+recent failures. grok-build re-injects the active-agent sections after
+compaction — running background tasks, TODO list, running subagents — because
+that is precisely the state the model loses and then duplicates or never polls
+(`refs/grok-build/crates/common/xai-grok-compaction/src/reminder.rs`).
+
+Fix: `wfcore.RuntimeState` + `Compactor.SetRuntimeState`; `BuildRuntimeState`
+renders `background_jobs_running`, `subagents_running`, `todos_open` only when
+non-empty. `wf run` wires all three from the live services (shell job table,
+plan todos, subagent runtime); `JobInfo` gained the command text so a reminder
+says what is running instead of a bare id.
+Evidence: `TestRuntimeStateIncludesLiveWork`, `TestRuntimeStateOmitsEmptySections`,
+`TestCompactorImplementsRuntimeStateSeam`.
 
 ## Open gaps (not yet fixed)
 
