@@ -38,6 +38,7 @@ Rules:
 | BF-0501-FRONTEND | 审批的交互答案器只有 stdin；没有 JSON-RPC/ACP 前端驱动 `Broker.Resolve` | implementation | 无 | 需要前端审批通道时 | 前端接 `ApprovalPolicy.OnAnswer` 的端到端测试 |
 | BF-0603-READONLY | MCP 工具的 `readOnlyHint` 注解未解析，全部按可写处理 | implementation | 无 | 需要按注解做只读优化 | 解析 annotations 并覆盖测试 |
 | BF-0603-INSPECT | 没有 `wf mcp list`：原始 server/tool 名只在 `McpServerReady` 事件里 | implementation | 无 | 需要人工排查 server 工具时 | CLI 列出 server/协议版本/工具原名 |
+| BF-0604-OAUTH | 认证类远程 MCP server（Linear/Sentry/GitHub/Notion）不可用，只有静态 bearer | implementation | 0604 issue filed | 0604 落地 | OAuth 2.1 + PKCE + DCR 全流程测试通过 |
 | BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
@@ -50,6 +51,7 @@ Rules:
 
 | ID | Closed | Evidence |
 |---|---|---|
+| BF-0603-HEADERS | 2026-12-24 | `0603` HTTP transport gained `Spec.Headers` (static non-secret values) and `Spec.HeaderEnv` (read per request, so a rotated token is picked up without rewriting config); `[[mcp.servers]] headers = { ... }` / `header_env = { ... }` parsed in `internal/wfmcp/config.go`; a missing variable fails with `WF6600` naming the variable instead of sending an empty `Authorization`. 5 tests: reach server, rotation, unset WF6600, static headers, config parse, non-string dropped. |
 | BF-D8.4 | 2026-12-23 | `0702`：`internal/wfacp` ACP v1 server（initialize/session new/prompt/cancel/close，per-session 串行、generation gate 取消）与 `SDKServer`（op/list、op/call 走 `wfcontrol.Dispatch`）。7 个测试含字节级映射 golden（`internal/wfacp/map.golden`）。真实 engine 接线为 BF-0702-WFRUN。 |
 | BF-D8.6 | 2026-12-23 | `0004`：`internal/wfcontrol` 41 op 目录、`ops.snapshot`、strict schema（`WF8102`）、未知 op（`WF8101`）、capability（`WF8104`）、未挂 seam 显式 `WF8103`、durable `control` 条目 + `ReplayState` 等价、`core.control` 插件（headless 不可 disable）、`wf op list/describe/call/serve` CLI。反 slash e2e `TestHeadlessSlashInputIsText`。 |
 | BF-D6.1 | 2026-12-23 | `0502 sandbox.default`: macOS Seatbelt (sandbox-exec SBPL, roots canonicalized) and Linux bwrap (ro-bind /, rw bind roots, fresh tmpfs/dev/proc, --unshare-net); net deny verified with a real local listener; `run_shell` integration and `wf run` e2e verified on both macOS (local) and Linux (R9000P, kernel 7.0); fail-closed WF6102/WF6101 tested; `BenchmarkConfine` 17.7 µs (macOS) / 159 µs (Linux). CI `sandbox` matrix added. Landlock layering is not done → BF-0502-LANDLOCK. |

@@ -39,6 +39,12 @@ type Spec struct {
 	URL     string
 	// Auth is an optional bearer refresher: it is called once on 401.
 	Auth func(ctx context.Context) (token string, err error)
+	// Headers are static request headers (non-secret values).
+	Headers map[string]string
+	// HeaderEnv maps a header name to an environment variable holding its
+	// value. The variable is read per request, so a rotated token is picked up
+	// without rewriting config, and the value never lands in the config file.
+	HeaderEnv map[string]string
 	// MaxFrameBytes bounds one NDJSON frame. Zero uses the 16 MiB default.
 	MaxFrameBytes int
 }
@@ -188,6 +194,18 @@ func (c *httpConn) post(ctx context.Context, method string, params any, refresh 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	for k, v := range c.spec.Headers {
+		req.Header.Set(k, v)
+	}
+	for k, env := range c.spec.HeaderEnv {
+		v := os.Getenv(env)
+		if v == "" {
+			return nil, &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_config",
+				Msg:  "header " + k + " needs environment variable " + env,
+				Hint: "set " + env + " before using this server"}
+		}
+		req.Header.Set(k, v)
+	}
 	c.mu.Lock()
 	if c.sessionID != "" {
 		req.Header.Set("Mcp-Session-Id", c.sessionID)

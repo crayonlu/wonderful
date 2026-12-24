@@ -26,7 +26,7 @@ than LOC. Every borrowed idea ships with a regression test.
 | 3 | agent loop | explicit states, steer/follow-up | agent-loop + truncation handling | interjection/delivery | **fixed** (truncation) |
 | 4 | compaction | 4-tier + failure ladder | head/edits rules | dedicated crate | ours is competitive; grok has richer progress semantics |
 | 5 | durable session | SQLite primary, task records, group commit | entry/document/task/submission | n/a | ours is competitive |
-| 6 | MCP | client, annotations off | full OAuth 2.1 + stateless | mcp-adapter | **gap: OAuth** |
+| 6 | MCP | client, headers now, annotations off | full OAuth 2.1 + stateless | mcp-adapter | **headers fixed; OAuth = issue 0604** |
 | 7 | schema validation | jsonschema v6 | own compiler + checks | tool-types | ours delegates; fine |
 | 8 | subagent | inproc + external runner | child conversations | hub sdk | competitive |
 | 9 | sandbox / approval | Seatbelt + bwrap, policy | trust hooks | n/a | ours is ahead |
@@ -100,13 +100,27 @@ the outgoing JSON), `TestAnthropicCacheBreakpointsCanBeDisabled`.
 default instead of stating `useResponsesAPI`. Now explicit, so the wire family in
 config matches the actual API.
 
+### F6 — MCP HTTP only spoke a static bearer token (fixed)
+
+`[[mcp.servers]]` accepted `bearer_env` and nothing else, so a server that wants
+an API-key header or a tenant/trace header was unreachable. pi has a dedicated
+`http-headers.ts`.
+
+Fix: `Spec.Headers` (static, non-secret) and `Spec.HeaderEnv` (header name →
+environment variable, read per request so rotation needs no config rewrite).
+`headers = { ... }` / `header_env = { ... }` parse from `[[mcp.servers]]`; a
+missing variable is `WF6600` naming it instead of an empty `Authorization`.
+Evidence: `TestHeaderEnvReachesServer`, `TestHeaderEnvRotatesPerRequest`,
+`TestHeaderEnvUnsetIsWF6600`, `TestStaticHeadersReachServer`,
+`TestServerSpecParsesHeaders`, `TestServerSpecRejectsNonStringHeader`.
+
 ## Open gaps (not yet fixed)
 
 | Gap | Reference | Why it matters | Plan |
 |---|---|---|---|
-| MCP OAuth 2.1 | pi `mcp/src/oauth/*` (1.5k) | authenticated servers (Linear, Sentry, GitHub) are unusable | add discovery + DCR + PKCE + refresh |
+| MCP OAuth 2.1 | pi `mcp/src/oauth/*` (1.5k) | authenticated servers (Linear, Sentry, GitHub) are unusable | **issue `0604`** (`BF-0604-OAUTH`) |
 | code mode | pi `codemode` (4.3k, QuickJS) | nested tool calls never enter context; large token saving | `tool.codemode` on a pure-Go JS VM |
 | remote env | pi `env` (3.8k: ssh/daemon/http) | cannot drive a remote machine | `env.ssh` plugin |
-| telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | OTLP exporter plugin |
+| telemetry | pi `telemetry`, grok `xai-tracing` | no OTel export / span donation | `0003 core.telemetry` is specified but unimplemented |
 | tool progress + follow-ups | grok `tool-protocol` `ToolCallProgressFrame`, `follow_ups` | long tools are opaque; no mid-call feedback | progress seam in `wftool` |
-| MCP annotations | pi MCP, grok `readOnlyHint` | read-only MCP tools are treated as writable | parse `annotations.readOnlyHint` |
+| MCP annotations | pi MCP, grok `readOnlyHint` | read-only MCP tools are treated as writable | parse `annotations.readOnlyHint` (`BF-0603-READONLY`) |

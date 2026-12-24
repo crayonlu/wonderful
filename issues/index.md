@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 45 active issues + 2 deferred (2026-12-21).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 46 active issues + 2 deferred (2026-12-21).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
@@ -82,6 +82,7 @@ keys (`kind.name`).
 | 0601 | `hooks.claude-compat` | Hooks: Claude-compatible lifecycle, fail-open, chained updatedInput | M5 | 0102,0301 | cca `hooks`; pi `core/hooks`; grok `xai-grok-hooks` |
 | 0602 | `core.policy` | Managed policy, project trust & enterprise controls | M5 | 0002 | grok `xai-grok-config*` MDM; cca trust |
 | 0603 | `mcp.client` | MCP client: stdio+http, reconnect, tool injection | M5 | 0301 | cca `04d-mcp-implementation.md`; grok `xai-grok-mcp`; pi `packages/mcp` |
+| 0604 | `mcp.oauth` | MCP OAuth 2.1: discovery, DCR, PKCE, refresh (follow-up to 0603) | M3 | 0603,0005 | pi `packages/mcp/src/oauth/*`; RFC 9728/8414/7591/7636 |
 | 0701 | `interop.headless` | Headless contract: plain/json/stream-json, exit codes, RunResult | M1 | 0104 | grok `-p`; pi rpc |
 | 0702 | `interop.acp-sdk` | ACP server + JSON-RPC SDK | M5 | 0102,0701 | dsh `acp`, `sdk`; grok `xai-acp-lib` |
 

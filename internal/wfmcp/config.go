@@ -67,6 +67,10 @@ type ServerSpec struct {
 	// BearerEnv names an environment variable holding the token. The value is
 	// never written to config, only read at use time.
 	BearerEnv string
+	// Headers are static request headers (non-secret values).
+	Headers map[string]string
+	// HeaderEnv maps a header name to an environment variable holding its value.
+	HeaderEnv map[string]string
 }
 
 // Spec turns a ServerSpec into a transport Spec.
@@ -78,7 +82,8 @@ func (s ServerSpec) Spec() (Spec, error) {
 		return Spec{}, &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_config",
 			Msg: s.Name + " needs a command or a url"}
 	}
-	spec := Spec{Name: s.Name, Kind: KindStdio, Command: s.Command, Args: s.Args, Env: s.Env, URL: s.URL}
+	spec := Spec{Name: s.Name, Kind: KindStdio, Command: s.Command, Args: s.Args, Env: s.Env, URL: s.URL,
+		Headers: s.Headers, HeaderEnv: s.HeaderEnv}
 	if s.URL != "" {
 		spec.Kind = KindHttp
 	}
@@ -137,6 +142,8 @@ func LoadConfig(path string) (PoolConfig, error) {
 			BearerEnv: stringOf(entry, "bearer_env"),
 			Args:      stringSlice(entry["args"]),
 			Env:       stringSlice(entry["env"]),
+			Headers:   stringMap(entry["headers"]),
+			HeaderEnv: stringMap(entry["header_env"]),
 		})
 	}
 	return cfg, nil
@@ -175,6 +182,25 @@ func stringSlice(v any) []string {
 		if s, ok := item.(string); ok {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// stringMap accepts a TOML subtable as header name -> value. Non-string
+// entries are dropped: a header value is either text or a secret reference,
+// and a secret goes through header_env or bearer_env, never a literal.
+func stringMap(v any) map[string]string {
+	m, ok := v.(map[string]any)
+	if !ok || len(m) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(m))
+	for k, val := range m {
+		s, ok := val.(string)
+		if !ok || s == "" {
+			continue
+		}
+		out[k] = s
 	}
 	return out
 }
