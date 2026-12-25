@@ -945,3 +945,5 @@ New issues `0310`, `0311`; `0604` closed; `0003` advanced to in-progress. Deferr
 - Fixed `F33`: `wfconfig.PluginOptionsFromTable` resolves both literal and nested plugin option sections; telemetry and codemode loaders use it (options no longer vanish under `wf run`).
 - Filled `BF-0603-STDERR` (bounded MCP stderr tail in transport errors), `BF-0003-DOCTOR` (`wf doctor [--json]`), `BF-0505-LOCK` (advisory flock + reload-before-write for credentials).
 - Split `internal/wfprovider/provider.go` (errors and tool descriptions into their own files) to stay within the file-size budget.
+- Fixed `F35`: ACP per-session prompts now run in arrival order (ticket + `sync.Cond` instead of a racing mutex); CI green after the fix.
+- Mutation checks (evidence in `{SCRATCH}/mutation.log`): disabling the fork's index remap, the dual-form config lookup, and the credential lock each makes its regression test fail; restoring them passes.

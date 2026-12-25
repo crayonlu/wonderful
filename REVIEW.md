@@ -469,3 +469,8 @@ and exotic wire families (`BF-0106`). CI runs the fork's own suite in a dedicate
 upstream. `BF-0106` stays open: both wire shapes depend on SDK types not vendored in `refs/`
 (`@google/genai` `Interactions.Step`, pi's `Context` blocks), so guessing them would produce a
 plausible but wrong wire.
+- **F35 — ACP per-session prompts were not ordered.** The server serialised prompts with a
+  per-session mutex, so a later `session/prompt` could win the lock and run before the
+  earlier one (CI reproduced `[B-start B-end A-start A-end]`). ACP requires arrival order:
+  the reader loop now issues a ticket before spawning the goroutine and each prompt waits
+  for its ticket via `sync.Cond`. Test: `TestSessionPromptsSerialize` (20× under `-race`).
