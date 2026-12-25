@@ -181,7 +181,7 @@
     {
       "id": "tool.registry",
       "kind": "tool",
-      "schema": "{}"
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"fold_threshold\":{\"type\":\"integer\"},\"always_visible\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}"
     },
     {
       "id": "tool.search",

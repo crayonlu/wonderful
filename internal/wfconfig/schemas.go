@@ -23,6 +23,8 @@ var schemas = map[string]json.RawMessage{
 		"context_window":{"type":"integer"},"count_tokens":{"type":"string"},
 		"count_tokens_threshold_pct":{"type":"integer"},"ledger":{"type":"string"},
 		"budget":{"type":"object"}}}`),
+	"tool.registry": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		"fold_threshold":{"type":"integer"},"always_visible":{"type":"array","items":{"type":"string"}}}}`),
 	"redact.default": json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 		"enabled":{"type":"boolean"},"extra_env":{"type":"array","items":{"type":"string"}},
 		"vault_path":{"type":"string"}}}`),

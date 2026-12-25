@@ -58,7 +58,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D3.1 layered edit | `tests/wffs`: six tiers, CRLF preservation, atomic edits, path locks, freshness; |
 | D3.2 shell/jobs | `tests/wfshell`: auto-background, process-group kill, WaitDelay, timeout, head/tail spill, job table; |
 | D3.3 output shaping | `tests/wfoutput`: spill 0600, head/tail + token, recall offset/grep, ANSI/CR/dup denoise, TTL cleanup, budget trim, redaction-before-spill; `tests/wfweb`: `TestWebFetchOutputIsShapedAndSpilled` |
-| D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired` |
+| D3.5 tool schema/parallel/conformance | `tests/wftool`: `TestToolSchemaJsonSchemaValid`, `TestParallelSafetyFlagConformance`, `TestArgsRepairHookWired`; catalog folding (1101 D1): `TestCatalogFoldsAboveThreshold`, `TestSearchToolsActivatesAndReturnsSchema`, `TestBuiltinsNeverFold`, engine-level `TestFoldedCatalogShrinksRequestTools` and real-graph `TestMcpToolsFoldBehindSearchInRealGraph` |
 | D3.4 four-layer compaction | `tests/wfcontext`: L0 spill, L1 prune, L2 summary, L3 runtime-state; `tests/wfrun`: end-to-end compaction |
 | D1.3 prefix stable | `TestRunCompactsAndKeepsPrefix`, `TestPromptPrefixStableAcrossRuns`, `TestPrefixStableAcrossDynamicChanges`: `messages[0]` byte-identical across compaction, resume and per-turn dynamic changes |
 | D5.3 prompt overhead | `benchmarks/results/2026-12-21-prompt.json`: 1069 bytes bare, 6870 bytes with this repo's AGENTS.md, 22µs per assembly; `2026-12-21-skills.json`: 18 skills = 849 summary tokens, bodies not injected. `0201` adds the calibrated meter (`tests/wftokens`, ratio converges within 5%) and the persistent ledger. Reference comparison pending (BF-D5.3, BF-0205-REF, BF-0206-REF) |
@@ -85,7 +85,7 @@ design. Missing evidence is tracked in `../BACKFILL.md`, not used to deny the de
 | D9.1 AC lint | `scripts/check-ac-tests.py`: 495 green AC names resolve to Go tests, wired into `check-issues.sh`. |
 | D9.2 core coverage | 85.3% over wfcore+wfengine+wfdurable (`coverpkg`, tests in `tests/`). |
 | D6.5 audited set | `tests/wfaudit` + `plugins.golden`: 32 built-ins with kind/version/ABI/features/requires. |
-| D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; pending kinds track open issues. |
+| D7.1 toggleable set | `TestPluginMetadataComplete`: every implemented kind has a built-in; accountability (1101): `TestPluginsAuditListsPermissionsAndTrust` (permissions + configured MCP trust), `TestPluginsPlanReasons` (why each plugin is in the graph), `TestPluginsInfoShowsPermissionsAndSchema`, `TestPluginsManifestCoversEveryPlugin`, `TestMcpTrustEnforceStopsGraph` / `TestMcpTrustedServerStartsGraph`. |
 | D9.3 citations resolve | `scripts/check-docs.sh` 737 citations OK |
 
 ## Partial

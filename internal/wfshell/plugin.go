@@ -16,9 +16,10 @@ func init() {
 		Meta: func() wfcore.PluginMeta {
 			return wfcore.PluginMeta{
 				ID: PluginID, Version: "0.0.0", Kind: wfcore.KindTool,
-				Features: wfcore.CapProcSpawn | wfcore.CapFSWrite,
-				Requires: []wfcore.PluginID{"tool.registry"},
-				ABI:      wfcore.PluginABI,
+				Features:    wfcore.CapProcSpawn | wfcore.CapFSWrite,
+				Permissions: wfcore.Permissions{Exec: true},
+				Requires:    []wfcore.PluginID{"tool.registry"},
+				ABI:         wfcore.PluginABI,
 			}
 		},
 		New: func() wfcore.Plugin { return &shellPlugin{} },
@@ -28,9 +29,10 @@ func init() {
 func (p *shellPlugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindTool,
-		Features: wfcore.CapProcSpawn | wfcore.CapFSWrite,
-		Requires: []wfcore.PluginID{"tool.registry"},
-		ABI:      wfcore.PluginABI,
+		Features:    wfcore.CapProcSpawn | wfcore.CapFSWrite,
+		Permissions: wfcore.Permissions{Exec: true},
+		Requires:    []wfcore.PluginID{"tool.registry"},
+		ABI:         wfcore.PluginABI,
 	}
 }
 

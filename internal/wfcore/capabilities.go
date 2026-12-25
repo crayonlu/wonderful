@@ -251,12 +251,6 @@ type ToolResult struct {
 	Reminders []string
 }
 
-// ToolDoc is the model-facing description of one registered tool.
-type ToolDoc struct {
-	Name   string
-	Schema json.RawMessage
-}
-
 // ToolCatalog is implemented by registries that can describe their tools. The
 // prompt assembler uses it to inject schemas; it is optional so small registries
 // stay cheap.

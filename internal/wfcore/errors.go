@@ -24,6 +24,7 @@ const (
 	WF1010 = wferr.WF1010
 	WF1011 = wferr.WF1011
 	WF1012 = wferr.WF1012
+	WF1013 = wferr.WF1013
 
 	WF4001 = wferr.WF4001
 	WF4002 = wferr.WF4002

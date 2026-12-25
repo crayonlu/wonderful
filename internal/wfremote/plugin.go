@@ -52,9 +52,10 @@ func (p *plugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindTool,
 		// It spawns a local ssh client.
-		Features: wfcore.CapProcSpawn,
-		Requires: []wfcore.PluginID{"tool.registry"},
-		ABI:      wfcore.PluginABI,
+		Features:    wfcore.CapProcSpawn,
+		Permissions: wfcore.Permissions{NetHosts: []string{"*"}, Exec: true},
+		Requires:    []wfcore.PluginID{"tool.registry"},
+		ABI:         wfcore.PluginABI,
 	}
 }
 

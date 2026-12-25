@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-26 — Grok — plugin system: on-demand tool retrieval, permissions, plan/info/manifest
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented issue 1101's five directions.
+  D1 tool folding: `ToolDoc` carries `Description`/`Source`, `RegisterFrom` records provenance,
+  and the registry folds externally sourced tools behind `search_tools` at `fold_threshold`
+  (default 32; negative disables). D2 permissions: `PluginMeta.Permissions` declared by
+  `mcp.client`, `tool.shell`, `tool.web`, `env.ssh`, `provider.goai`, `credentials.file`;
+  `[plugins] trusted` + `policy.plugin_trust` gate MCP servers in `Init` with `WF1013`
+  (`warn` emits `PluginUntrusted`). D3 `wf plugins plan` explains preset/enable/dependency/
+  disabled/kernel per plugin. D4 `wf plugins info <id>` and `wf plugins manifest --json`.
+  D5 recorded the decision as `docs/adr/0006-external-plugins-via-mcp.md`.
+- Verified: `go test ./...` green; real-graph MCP test folds and re-activates a tool through a
+  real subprocess server; `wf plugins info/audit/manifest/plan` smoke-tested on the built binary.
+- Next: `BF-1101-ACTIVATION` (persist retrieved tools across resume), `BF-1101-TOOL-DESC`
+  (move built-in descriptions onto the tools).
+
+---
+
 ## 2026-12-23 — Grok — full-surface dogfooding on qiniu/conatus-free
 
 - Where: `/Users/crayonlu/Code/wdf` · `main` · installed `~/.local/bin/wf`

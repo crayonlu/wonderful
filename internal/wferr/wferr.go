@@ -23,6 +23,7 @@ const (
 	WF1010 WFCode = "WF1010" // config: missing required key
 	WF1011 WFCode = "WF1011" // config: managed pin conflict
 	WF1012 WFCode = "WF1012" // config: unknown preset
+	WF1013 WFCode = "WF1013" // plugin: untrusted external plugin
 
 	WF4001 WFCode = "WF4001" // message: unpaired tool call
 	WF4002 WFCode = "WF4002" // message: duplicate/orphan tool result id

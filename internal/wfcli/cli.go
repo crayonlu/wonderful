@@ -70,6 +70,10 @@ func usage(w io.Writer) {
 
 Usage:
   wf plugins list [--json]
+  wf plugins info <id> [--json]
+  wf plugins audit [--json]
+  wf plugins manifest [--json]
+  wf plugins plan [--config FILE] [--json]
   wf plugins graph --json [--config FILE]
   wf plugins check FILE
   wf memory add|read|search|review|reindex|log

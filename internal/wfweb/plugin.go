@@ -24,9 +24,10 @@ func init() {
 func (p *webPlugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindTool,
-		Features: wfcore.CapNetEgress | wfcore.CapSecrets,
-		Requires: []wfcore.PluginID{"tool.registry"},
-		ABI:      wfcore.PluginABI,
+		Features:    wfcore.CapNetEgress | wfcore.CapSecrets,
+		Permissions: wfcore.Permissions{NetHosts: []string{"*"}},
+		Requires:    []wfcore.PluginID{"tool.registry"},
+		ABI:         wfcore.PluginABI,
 	}
 }
 

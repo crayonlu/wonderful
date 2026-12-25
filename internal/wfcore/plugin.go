@@ -110,6 +110,37 @@ func (m CapabilityMask) Names() []string {
 }
 
 // PluginMeta describes one plugin. It is the compile-time manifest of that plugin.
+// Permissions is a plugin's declarative, auditable statement of what it
+// touches. Features (CapabilityMask) say which coarse capability handles a
+// plugin may use; Permissions say which concrete resources those handles reach.
+// It is surfaced by `wf plugins audit`/`wf plugins info` and gates untrusted
+// external plugins under policy.plugin_trust = "enforce" (issue 1101 D2).
+//
+// Paths and hosts are patterns: "$WORKSPACE/**" for workspace-relative globs,
+// "*.example.com" for host suffixes. Declaring a permission grants nothing by
+// itself; enforcement stays in the sandbox and the approval policy.
+type Permissions struct {
+	FSRead   []string `json:"fs_read,omitempty"`
+	FSWrite  []string `json:"fs_write,omitempty"`
+	NetHosts []string `json:"net_hosts,omitempty"`
+	Exec     bool     `json:"exec,omitempty"`
+	Secrets  bool     `json:"secrets,omitempty"`
+}
+
+// Empty reports whether the plugin declares no external reach at all.
+func (p Permissions) Empty() bool {
+	return len(p.FSRead) == 0 && len(p.FSWrite) == 0 && len(p.NetHosts) == 0 && !p.Exec && !p.Secrets
+}
+
+// External reports whether the plugin reaches outside the process (network,
+// subprocess or the credential store). Built-in plugins may be external too;
+// the trust gate only applies to plugins configured by the user (MCP servers).
+func (p Permissions) External() bool {
+	return len(p.NetHosts) > 0 || p.Exec || p.Secrets
+}
+
+// PluginMeta describes one plugin. It is the manifest a plugin publishes from
+// init() and the only source of truth for the graph.
 type PluginMeta struct {
 	ID               PluginID
 	Version          string
@@ -117,8 +148,10 @@ type PluginMeta struct {
 	Requires         []PluginID
 	RequiresOptional []PluginID
 	Features         CapabilityMask
-	ABI              uint32
-	Default          bool // marks the default implementation for its kind (see conflict rule)
+	// Permissions is the auditable declaration of external reach (issue 1101).
+	Permissions Permissions
+	ABI         uint32
+	Default     bool // marks the default implementation for its kind (see conflict rule)
 	// ConfigSchema, when set, is the JSON Schema of
 	// [plugins.options.<id>]. It must not contain secrets.
 	ConfigSchema func() json.RawMessage

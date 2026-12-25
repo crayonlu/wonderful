@@ -6,6 +6,7 @@ import (
 	"os"
 	"sort"
 
+	"github.com/crayonlu/wonderful/internal/wfconfig"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
@@ -25,6 +26,7 @@ func (p *mcpPlugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindMcpClient,
 		Features: wfcore.CapNetEgress, ABI: wfcore.PluginABI,
+		Permissions: wfcore.Permissions{NetHosts: []string{"*"}, Exec: true},
 		// The registrar must exist before Init injects server tools; without the
 		// edge this plugin can initialise first and fail with WF6600.
 		Requires: []wfcore.PluginID{"tool.registry"},
@@ -45,11 +47,30 @@ func (p *mcpPlugin) Init(cx *wfcore.PluginCtx) error {
 		settings.Store = store
 	}
 	settings.OAuth = DefaultOAuthHooks()
-	pool, perr := NewPool(settings, func(ev wfcore.CapabilityEvent) {
+	// External plugins (configured MCP servers) declare net + exec reach, so
+	// they must be trusted before we spawn or dial anything (issue 1101 D2).
+	trustMode, trustedIDs := wfconfig.PluginTrust(os.Getenv("WF_CONFIG"))
+	externalIDs := make([]string, 0, len(settings.Servers))
+	for _, s := range settings.Servers {
+		externalIDs = append(externalIDs, PluginIDForServer(s.Name))
+	}
+	untrustedIDs, terr := CheckTrust(trustMode, trustedIDs, externalIDs)
+	if terr != nil {
+		return terr
+	}
+	publish := func(ev wfcore.CapabilityEvent) {
 		if bus, ok := wfcore.Get[*wfcore.EventBus](cx); ok {
 			bus.PublishCapability(ev)
 		}
-	})
+	}
+	for _, id := range untrustedIDs {
+		publish(wfcore.PluginUntrusted{
+			Plugin:      id,
+			Permissions: []string{"net", "exec"},
+			HowToTrust:  "[plugins] trusted = [\"" + id + "\"]",
+		})
+	}
+	pool, perr := NewPool(settings, publish)
 	if perr != nil {
 		return perr
 	}
@@ -58,9 +79,19 @@ func (p *mcpPlugin) Init(cx *wfcore.PluginCtx) error {
 		return &wfcore.WFError{Code: wfcore.WF6600, Op: "mcp_registry_missing",
 			Msg: string(PluginID) + " requires tool.registry"}
 	}
+	src, sourced := reg.(wfcore.ToolSourceRegistrar)
 	for _, tool := range pool.Tools() {
 		spec := tool
-		if err := reg.Register(tool.Name, mcpTool{id: spec.ID, def: spec, pool: pool}); err != nil {
+		mt := mcpTool{id: spec.ID, def: spec, pool: pool}
+		var err error
+		if sourced {
+			// Provenance lets the registry fold large MCP catalogs behind
+			// search_tools instead of putting every schema on the wire.
+			err = src.RegisterFrom("mcp:"+spec.Server, tool.Name, mt)
+		} else {
+			err = reg.Register(tool.Name, mt)
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -97,6 +128,9 @@ func (t mcpTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 func (t mcpTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (t mcpTool) IsReadOnly() bool                          { return t.def.ReadOnly }
 func (t mcpTool) RequiresUserInteraction() bool             { return false }
+
+// Description is the server's own one-line summary; search_tools ranks on it.
+func (t mcpTool) Description() string { return t.def.Description }
 
 func (t mcpTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	res, err := t.pool.Call(ctx, t.id, args)

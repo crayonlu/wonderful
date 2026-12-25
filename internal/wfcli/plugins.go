@@ -47,12 +47,20 @@ func listPluginItems() []pluginListItem {
 
 func runPlugins(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "wf plugins: expected list|graph|check|diff")
+		fmt.Fprintln(stderr, "wf plugins: expected list|info|audit|manifest|plan|graph|check|diff")
 		return 2
 	}
 	switch args[0] {
 	case "list":
 		return cmdPluginsList(args[1:], stdout)
+	case "info":
+		return cmdPluginsInfo(args[1:], stdout, stderr)
+	case "audit":
+		return cmdPluginsAudit(args[1:], stdout, stderr)
+	case "manifest":
+		return cmdPluginsManifest(args[1:], stdout)
+	case "plan":
+		return cmdPluginsPlan(args[1:], stdout, stderr)
 	case "graph":
 		return cmdPluginsGraph(args[1:], stdout, stderr)
 	case "check":

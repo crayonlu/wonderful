@@ -20,6 +20,7 @@ func (p *credentialPlugin) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindCredentialStore,
 		Features: wfcore.CapSecrets, ABI: wfcore.PluginABI,
+		Permissions: wfcore.Permissions{Secrets: true},
 	}
 }
 

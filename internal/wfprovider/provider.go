@@ -106,6 +106,7 @@ func init() {
 			return wfcore.PluginMeta{
 				ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider,
 				RequiresOptional: []wfcore.PluginID{"credentials.file"},
+				Permissions:      wfcore.Permissions{NetHosts: []string{"*"}, Secrets: true},
 				ABI:              wfcore.PluginABI,
 			}
 		},
@@ -120,6 +121,7 @@ func (p *goaiProvider) Meta() wfcore.PluginMeta {
 	return wfcore.PluginMeta{
 		ID: PluginID, Version: "0.0.0", Kind: wfcore.KindProvider,
 		RequiresOptional: []wfcore.PluginID{"credentials.file"},
+		Permissions:      wfcore.Permissions{NetHosts: []string{"*"}, Secrets: true},
 		ABI:              wfcore.PluginABI,
 	}
 }
@@ -186,8 +188,12 @@ func (p *goaiProvider) Stream(ctx context.Context, req *wfcore.Request) (wfcore.
 			if len(schema) == 0 {
 				schema = json.RawMessage(`{"type":"object","properties":{}}`)
 			}
+			desc := td.Description
+			if desc == "" {
+				desc = toolDescription(td.Name, schema)
+			}
 			tools = append(tools, goai.Tool{
-				Name: td.Name, Description: toolDescription(td.Name, schema), InputSchema: schema,
+				Name: td.Name, Description: desc, InputSchema: schema,
 			})
 		}
 		opts = append(opts, goai.WithTools(tools...), goai.WithToolChoice(goai.ToolChoiceAuto))

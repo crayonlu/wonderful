@@ -10,7 +10,7 @@ import (
 
 var topLevelKeys = map[string]bool{"plugins": true, "policy": true, "redact": true, "requirements": true, "hooks": true, "mcp": true, "approval": true, "sandbox": true}
 
-var pluginKeys = map[string]bool{"preset": true, "enable": true, "disable": true, "options": true}
+var pluginKeys = map[string]bool{"preset": true, "enable": true, "disable": true, "options": true, "trusted": true}
 
 // Validate rejects unknown keys, unknown presets and unknown plugin ids.
 func Validate(cfg *Config) error {
@@ -25,7 +25,7 @@ func Validate(cfg *Config) error {
 	plugins, _ := cfg.Table["plugins"].(map[string]any)
 	for _, k := range sortedKeys(plugins) {
 		if !pluginKeys[k] {
-			return cfgErr("WF1008", "plugins."+k, "preset, enable, disable or options",
+			return cfgErr("WF1008", "plugins."+k, "preset, enable, disable, trusted or options",
 				suggest(k, keys(pluginKeys)), "")
 		}
 	}
@@ -48,6 +48,19 @@ func Validate(cfg *Config) error {
 	registered := map[string]bool{}
 	for _, m := range wfcore.RegisteredMeta() {
 		registered[string(m.ID)] = true
+	}
+	// trusted names external plugin ids (for example "mcp.github"), which are
+	// not registered plugins, so only the shape is validated here.
+	if raw, ok := plugins["trusted"]; ok {
+		list, isList := raw.([]any)
+		if !isList {
+			return cfgErr("WF1009", "plugins.trusted", "array of plugin ids", "", "")
+		}
+		for i, item := range list {
+			if _, isStr := item.(string); !isStr {
+				return cfgErr("WF1009", fmt.Sprintf("plugins.trusted[%d]", i), "string", "", "")
+			}
+		}
 	}
 	for _, key := range []string{"enable", "disable"} {
 		raw, ok := plugins[key]

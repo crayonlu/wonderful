@@ -156,6 +156,17 @@ func (ConfigSource) capabilityEvent()       {}
 func (HookFired) capabilityEvent()          {}
 func (HookFailed) capabilityEvent()         {}
 
+// PluginUntrusted reports an externally configured plugin (an MCP server) that
+// declares external reach but is not listed in [plugins] trusted. Under
+// policy.plugin_trust = "warn" it is advisory; "enforce" turns it into WF1013.
+type PluginUntrusted struct {
+	Plugin      string   `json:"plugin"`
+	Permissions []string `json:"permissions"`
+	HowToTrust  string   `json:"how_to_trust"`
+}
+
+func (PluginUntrusted) capabilityEvent() {}
+
 // McpServerReady reports a server that connected and injected its tools.
 type McpServerReady struct {
 	Server   string

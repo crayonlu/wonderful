@@ -20,12 +20,14 @@ type fakeProvider struct {
 	mu    sync.Mutex
 	steps []step
 	reqs  [][]message.Message
+	tools [][]wfcore.ToolDoc
 	calls int
 }
 
 func (p *fakeProvider) Stream(_ context.Context, req *wfcore.Request) (wfcore.Stream, error) {
 	p.mu.Lock()
 	p.reqs = append(p.reqs, append([]message.Message{}, req.Messages...))
+	p.tools = append(p.tools, append([]wfcore.ToolDoc{}, req.Tools...))
 	i := p.calls
 	p.calls++
 	p.mu.Unlock()
@@ -39,6 +41,12 @@ func (p *fakeProvider) requests() [][]message.Message {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return append([][]message.Message{}, p.reqs...)
+}
+
+func (p *fakeProvider) toolDocs() [][]wfcore.ToolDoc {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([][]wfcore.ToolDoc{}, p.tools...)
 }
 
 func (p *fakeProvider) callCount() int {

@@ -27,6 +27,14 @@ type Options struct {
 	Redact      func(string) string
 	PreExecute  func(context.Context, wfcore.ToolCall) error
 	Telemetry   func(name string, d time.Duration, isError bool)
+	// FoldThreshold is the number of externally-sourced tools above which the
+	// catalog is folded behind search_tools (issue 1101 D1). Zero means
+	// DefaultFoldThreshold; a negative value disables folding entirely.
+	FoldThreshold int
+	// AlwaysVisible names tools that are never folded even when they carry a
+	// source. Built-ins are always visible already; this is for a small set of
+	// externally-sourced tools the model should always see.
+	AlwaysVisible []string
 }
 
 // Registry is a goroutine-safe ToolRegistry.
@@ -34,10 +42,19 @@ type Registry struct {
 	mu      sync.RWMutex
 	tools   map[string]wfcore.Tool
 	schemas map[string]*jsonschema.Schema
-	opts    Options
-	guards  []func(context.Context, wfcore.ToolCall, wfcore.Tool) error
-	preTool func(context.Context, wfcore.ToolCall) (json.RawMessage, error)
-	post    []func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult
+	// sources maps tool name -> injecting plugin ("" = built in). Only sourced
+	// tools are candidates for folding.
+	sources map[string]string
+	descs   map[string]string
+	// activated holds folded tools the model retrieved via search_tools.
+	activated map[string]bool
+	searcher  wfcore.Tool
+	// searchSchema is the compiled search_tools schema, resolved by lookup.
+	searchSchema *jsonschema.Schema
+	opts         Options
+	guards       []func(context.Context, wfcore.ToolCall, wfcore.Tool) error
+	preTool      func(context.Context, wfcore.ToolCall) (json.RawMessage, error)
+	post         []func(context.Context, wfcore.ToolCall, *wfcore.ToolResult) *wfcore.ToolResult
 }
 
 // New returns an empty registry.
@@ -45,7 +62,16 @@ func New(opts Options) *Registry {
 	if opts.MaxParallel <= 0 {
 		opts.MaxParallel = 8
 	}
-	return &Registry{tools: map[string]wfcore.Tool{}, schemas: map[string]*jsonschema.Schema{}, opts: opts}
+	r := &Registry{
+		tools: map[string]wfcore.Tool{}, schemas: map[string]*jsonschema.Schema{},
+		sources: map[string]string{}, descs: map[string]string{}, activated: map[string]bool{},
+		opts: opts,
+	}
+	r.searcher = searchTool{r: r}
+	if s, err := compileSchema(searchToolName, r.searcher.Schema()); err == nil {
+		r.searchSchema = s
+	}
+	return r
 }
 
 // SetRedactor installs the redaction choke point. The plugin wires it during
@@ -66,8 +92,15 @@ func (r *Registry) redactText(s string) string {
 	return f(s)
 }
 
-// Register validates and stores a tool. Invalid schema returns WF3001.
+// Register validates and stores a built-in tool. Invalid schema returns WF3001.
 func (r *Registry) Register(name string, tool wfcore.Tool) error {
+	return r.RegisterFrom("", name, tool)
+}
+
+// RegisterFrom validates and stores a tool injected by source. A non-empty
+// source marks the tool as externally sourced, which makes it a candidate for
+// folding behind search_tools (issue 1101 D1).
+func (r *Registry) RegisterFrom(source, name string, tool wfcore.Tool) error {
 	s, err := compileSchema(name, tool.Schema())
 	if err != nil {
 		return &wfcore.WFError{Code: wfcore.WF3001, Op: "tool_schema_invalid",
@@ -77,6 +110,10 @@ func (r *Registry) Register(name string, tool wfcore.Tool) error {
 	defer r.mu.Unlock()
 	r.tools[name] = tool
 	r.schemas[name] = s
+	r.sources[name] = source
+	if d, ok := tool.(wfcore.ToolDescriber); ok {
+		r.descs[name] = d.Description()
+	}
 	return nil
 }
 
@@ -93,29 +130,70 @@ func compileSchema(name string, raw json.RawMessage) (*jsonschema.Schema, error)
 	return c.Compile(url)
 }
 
-// KnownNames returns sorted registered names.
-// Catalog describes every registered tool for prompt injection, sorted by name.
+// Catalog describes every visible tool for prompt injection, sorted by name.
+// When folding is active (issue 1101 D1) externally-sourced tools that the model
+// has not retrieved yet are omitted and search_tools is appended instead.
 func (r *Registry) Catalog() []wfcore.ToolDoc {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	fold := r.foldActiveLocked()
 	names := make([]string, 0, len(r.tools))
 	for name := range r.tools {
-		names = append(names, name)
+		if !fold || r.visibleLocked(name) {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
-	out := make([]wfcore.ToolDoc, 0, len(names))
+	out := make([]wfcore.ToolDoc, 0, len(names)+1)
 	for _, name := range names {
-		out = append(out, wfcore.ToolDoc{Name: name, Schema: r.tools[name].Schema()})
+		out = append(out, r.docLocked(name))
+	}
+	if fold {
+		out = append(out, wfcore.ToolDoc{
+			Name:        searchToolName,
+			Description: "Find tools that are not currently listed. Matching tools appear in the tool list on the next step.",
+			Schema:      r.searcher.Schema(),
+		})
 	}
 	return out
+}
+
+// foldActiveLocked reports whether the catalog is folded. Caller holds the lock.
+func (r *Registry) foldActiveLocked() bool {
+	if r.opts.FoldThreshold < 0 {
+		return false
+	}
+	n := 0
+	for _, src := range r.sources {
+		if src != "" {
+			n++
+		}
+	}
+	return n >= r.foldThreshold()
+}
+
+// visibleLocked reports whether a tool appears in a folded catalog.
+func (r *Registry) visibleLocked(name string) bool {
+	if r.sources[name] == "" || r.activated[name] {
+		return true
+	}
+	for _, n := range r.opts.AlwaysVisible {
+		if n == name {
+			return true
+		}
+	}
+	return false
 }
 
 func (r *Registry) KnownNames() []string {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	out := make([]string, 0, len(r.tools))
+	out := make([]string, 0, len(r.tools)+1)
 	for n := range r.tools {
 		out = append(out, n)
+	}
+	if r.foldActiveLocked() {
+		out = append(out, searchToolName)
 	}
 	sort.Strings(out)
 	return out
@@ -294,6 +372,9 @@ func (r *Registry) ExecuteBatchWithProgress(ctx context.Context, calls []wfcore.
 func (r *Registry) lookup(name string) (wfcore.Tool, *jsonschema.Schema, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
+	if name == searchToolName && r.foldActiveLocked() {
+		return r.searcher, r.searchSchema, r.searchSchema != nil
+	}
 	t, ok := r.tools[name]
 	return t, r.schemas[name], ok
 }
