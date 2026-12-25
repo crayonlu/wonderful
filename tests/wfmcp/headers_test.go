@@ -3,6 +3,7 @@ package wfmcp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,9 +65,9 @@ func newSinkServer(t *testing.T, sink *headerSink) *httptest.Server {
 		w.Header().Set("Content-Type", "application/json")
 		switch req.Method {
 		case "initialize":
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + initOK + `}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + fmt.Sprint(*req.ID) + `,"result":` + initOK + `}`))
 		case "tools/list":
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + string(toolsPayload("echo")) + `}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + fmt.Sprint(*req.ID) + `,"result":` + string(toolsPayload("echo")) + `}`))
 		default:
 			w.WriteHeader(http.StatusAccepted)
 		}

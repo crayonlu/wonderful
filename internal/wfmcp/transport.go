@@ -1,7 +1,6 @@
 package wfmcp
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -9,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"os/exec"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -75,9 +73,9 @@ func (s Spec) Validate() error {
 	return nil
 }
 
-// Conn is one live wire: a transport the Server owns. It is not safe for
-// concurrent use; the Server guards it with a per-server semaphore. It is
-// exported so a test can drive a Server with a fake transport.
+// Conn is one live wire: a transport the Server owns. It is exported so a
+// test can drive a Server with a fake transport. Real transports additionally
+// implement Notify.
 type Conn interface {
 	Call(ctx context.Context, method string, params any) (json.RawMessage, error)
 	Close() error
@@ -86,83 +84,9 @@ type Conn interface {
 // rpcConn is kept as an alias for readability inside the package.
 type rpcConn = Conn
 
-// --- stdio ------------------------------------------------------------------
-
 var idCounter atomic.Int64
 
-type stdioConn struct {
-	mu    sync.Mutex
-	limit int
-	cmd   *exec.Cmd
-	stdin io.WriteCloser
-	out   *bufio.Reader
-	next  int64
-}
-
-func newStdioConn(ctx context.Context, spec Spec) (*stdioConn, error) {
-	cmd := exec.CommandContext(ctx, spec.Command, spec.Args...)
-	cmd.Env = append(os.Environ(), spec.Env...)
-	in, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
-	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-	return &stdioConn{cmd: cmd, stdin: in, out: bufio.NewReaderSize(out, 64<<10), limit: spec.frameLimit()}, nil
-}
-
-// writeLine sends one JSON-RPC frame.
-func (c *stdioConn) writeLine(v any) error {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.limit > 0 && len(b)+1 > c.limit {
-		return &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "request frame exceeds the byte limit"}
-	}
-	if _, err := c.stdin.Write(append(b, '\n')); err != nil {
-		return err
-	}
-	return nil
-}
-
-// readLine reads one NDJSON frame with a hard byte ceiling.
-func (c *stdioConn) readLine(ctx context.Context) ([]byte, error) {
-	var buf bytes.Buffer
-	for {
-		if buf.Len() > c.limit {
-			return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame",
-				Msg: "a frame exceeded the byte limit", Hint: "the server sent an unbounded line"}
-		}
-		line, err := c.out.ReadBytes('\n')
-		if err != nil {
-			if err == io.EOF && len(line) > 0 {
-				// A final line without a newline is still a frame.
-				if len(bytes.TrimSpace(line)) > 0 {
-					return bytes.TrimRight(line, "\r\n"), nil
-				}
-			}
-			return nil, err
-		}
-		buf.Write(line)
-		if bytes.HasSuffix(line, []byte("\n")) {
-			return bytes.TrimRight(buf.Bytes(), "\r\n"), nil
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		default:
-		}
-	}
-}
+func nextID() int64 { return idCounter.Add(1) }
 
 // --- streamable http --------------------------------------------------------
 
@@ -173,18 +97,27 @@ type httpConn struct {
 	sessionID string
 }
 
-func nextID() int64 { return idCounter.Add(1) }
-
 func newHttpConn(spec Spec) *httpConn {
 	return &httpConn{client: &http.Client{Timeout: 60 * time.Second}, spec: spec}
 }
 
-// post performs one JSON-RPC call, optionally retrying once with a refreshed
-// token after a 401.
-func (c *httpConn) post(ctx context.Context, method string, params any, refresh bool) (json.RawMessage, error) {
-	body, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "id": 1, "method": method, "params": params,
-	})
+// post performs one JSON-RPC request (or notification). Request ids are
+// unique and matched against responses; notifications omit id and never
+// expect a response body.
+func (c *httpConn) post(ctx context.Context, method string, params any, refresh, notification bool) (json.RawMessage, error) {
+	var body []byte
+	var err error
+	var id int64
+	if notification {
+		msg := map[string]any{"jsonrpc": "2.0", "method": method}
+		if params != nil {
+			msg["params"] = params
+		}
+		body, err = json.Marshal(msg)
+	} else {
+		id = nextID()
+		body, err = json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -210,9 +143,6 @@ func (c *httpConn) post(ctx context.Context, method string, params any, refresh 
 	if c.sessionID != "" {
 		req.Header.Set("Mcp-Session-Id", c.sessionID)
 	}
-	if c.spec.Auth != nil && refresh {
-		// Auth is invoked outside the lock by the caller; here we only read it.
-	}
 	c.mu.Unlock()
 	if c.spec.Auth != nil {
 		token, err := c.spec.Auth(ctx)
@@ -223,6 +153,8 @@ func (c *httpConn) post(ctx context.Context, method string, params any, refresh 
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
 	}
+	_ = refresh // refresh flag is driven by the caller retrying once on 401
+
 	res, err := c.client.Do(req)
 	if err != nil {
 		return nil, err
@@ -234,37 +166,110 @@ func (c *httpConn) post(ctx context.Context, method string, params any, refresh 
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, fmt.Errorf("mcp http: server returned %d", res.StatusCode)
 	}
-	raw, err := io.ReadAll(io.LimitReader(res.Body, maxMessageBytes))
-	if err != nil {
-		return nil, err
-	}
 	if id := res.Header.Get("Mcp-Session-Id"); id != "" {
 		c.mu.Lock()
 		c.sessionID = id
 		c.mu.Unlock()
 	}
-	return parseWireBody(raw)
+	if notification {
+		// Consume and discard so keep-alive connections can be reused.
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 1<<20))
+		return nil, nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(res.Body, maxMessageBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > maxMessageBytes {
+		return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response frame exceeds the byte limit"}
+	}
+	return parseWireBodyForID(raw, id)
 }
 
-// parseWireBody accepts a plain JSON body or an SSE event stream.
-func parseWireBody(raw []byte) (json.RawMessage, error) {
+// parseWireBodyForID accepts a plain JSON body or an SSE event stream and
+// returns the JSON-RPC response whose id matches, skipping notifications and
+// other interleaved server messages.
+func parseWireBodyForID(raw []byte, want int64) (json.RawMessage, error) {
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("mcp http: empty response body")
+		return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "empty response body"}
 	}
-	if raw[0] == '{' {
-		return json.RawMessage(raw), nil
+	candidates := collectCandidates(raw)
+	for _, cand := range candidates {
+		rid, ok := idOfEnvelope(cand)
+		if !ok {
+			continue
+		}
+		if rid != want {
+			continue
+		}
+		if err := envelopeValid(cand); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(cand), nil
 	}
-	// text/event-stream: take the last data: payload.
-	var payload []byte
+	return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "no JSON-RPC response matched the request id"}
+}
+
+func collectCandidates(raw []byte) [][]byte {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) > 0 && trimmed[0] == '{' {
+		return [][]byte{trimmed}
+	}
+	var out [][]byte
 	for _, line := range bytes.Split(raw, []byte("\n")) {
-		if bytes.HasPrefix(bytes.TrimSpace(line), []byte("data:")) {
-			payload = bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(line), []byte("data:")))
+		line = bytes.TrimSpace(line)
+		if !bytes.HasPrefix(line, []byte("data:")) {
+			continue
+		}
+		p := bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:")))
+		if len(p) > 0 && p[0] == '{' {
+			out = append(out, p)
 		}
 	}
-	if len(payload) == 0 {
-		return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "an SSE response carried no data frame"}
+	return out
+}
+
+func idOfEnvelope(raw []byte) (int64, bool) {
+	var env struct {
+		ID int64 `json:"id"`
 	}
-	return json.RawMessage(payload), nil
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return 0, false
+	}
+	return env.ID, true
+}
+
+func envelopeValid(raw []byte) error {
+	var env struct {
+		JSONRPC string          `json:"jsonrpc"`
+		Result  json.RawMessage `json:"result"`
+		Error   json.RawMessage `json:"error"`
+	}
+	if err := json.Unmarshal(raw, &env); err != nil {
+		return &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response was not JSON"}
+	}
+	if env.JSONRPC != "2.0" {
+		return &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response lacks jsonrpc:2.0"}
+	}
+	if len(env.Result) > 0 && len(env.Error) > 0 {
+		return &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response carries both result and error"}
+	}
+	if len(env.Result) == 0 && len(env.Error) == 0 {
+		return &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response carries neither result nor error"}
+	}
+	return nil
+}
+
+// Notify sends a Streamable HTTP notification (no id); 200/202/204 accepted.
+func (c *httpConn) Notify(ctx context.Context, method string, params any) error {
+	_, err := c.post(ctx, method, params, false, true)
+	return err
+}
+
+// Close closes idle HTTP connections.
+func (c *httpConn) Close() error {
+	c.client.CloseIdleConnections()
+	return nil
 }
 
 var errUnauthorized = fmt.Errorf("mcp http: 401 unauthorized")

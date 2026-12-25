@@ -323,3 +323,48 @@ func Lookup(cfg *Config, dotted string) (any, bool) {
 	}
 	return getPath(cfg.Table, dotted)
 }
+
+// PluginOptions returns one plugin's options table from a config file. It
+// accepts both the literal-key form ("[plugins.options.\"core.telemetry\"]")
+// and the nested-table form ("[plugins.options.core.telemetry]"): the policy
+// stage's effective TOML emits the nested form, so loaders that read the file
+// themselves must accept both or they silently lose their section.
+func PluginOptions(path, id string) (map[string]any, bool) {
+	if path == "" {
+		return nil, false
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	var doc map[string]any
+	if err := toml.Unmarshal(b, &doc); err != nil {
+		return nil, false
+	}
+	return PluginOptionsFromTable(doc, id)
+}
+
+// PluginOptionsFromTable is PluginOptions over an already-parsed document.
+func PluginOptionsFromTable(doc map[string]any, id string) (map[string]any, bool) {
+	plugins, _ := doc["plugins"].(map[string]any)
+	options, _ := plugins["options"].(map[string]any)
+	if options == nil {
+		return nil, false
+	}
+	if sec, ok := options[id].(map[string]any); ok {
+		return sec, true
+	}
+	var cur any = options
+	for _, part := range strings.Split(id, ".") {
+		m, ok := cur.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		cur, ok = m[part]
+		if !ok {
+			return nil, false
+		}
+	}
+	sec, ok := cur.(map[string]any)
+	return sec, ok
+}

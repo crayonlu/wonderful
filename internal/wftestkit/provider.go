@@ -7,6 +7,7 @@
 package wftestkit
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,10 @@ type Step struct {
 	ChunkDelayMS *int
 	// RepeatLast serves this step for every request after the queue drains.
 	RepeatLast bool
+	// MatchSystem, when non-empty, routes requests whose system prompt contains
+	// this substring to this step regardless of FIFO position (e.g. summarizer
+	// calls vs main-loop calls). Without RepeatLast it is consumed once.
+	MatchSystem string
 }
 
 // TextStep is a convenience for a 200 SSE response.
@@ -61,10 +66,13 @@ const (
 type FakeProvider struct {
 	srv *httptest.Server
 
-	mu    sync.Mutex
-	steps []Step
-	idx   int
-	reqs  []Recorded
+	mu        sync.Mutex
+	steps     []Step
+	used      map[int]bool
+	idx       int
+	reqs      []Recorded
+	lastRoute Step
+	hasRoute  bool
 }
 
 // StartFakeProvider starts the server. It stops when the test ends.
@@ -119,7 +127,7 @@ func (p *FakeProvider) handle(w http.ResponseWriter, r *http.Request) {
 		Wire: wire, Method: r.Method, Path: r.URL.Path,
 		Header: r.Header.Clone(), Body: body, At: time.Now(),
 	})
-	step, ok := p.nextLocked()
+	step, ok := p.nextLocked(systemText(body))
 	p.mu.Unlock()
 	if !ok {
 		http.Error(w, `{"error":{"message":"wftestkit: response script exhausted"}}`, http.StatusInternalServerError)
@@ -128,14 +136,62 @@ func (p *FakeProvider) handle(w http.ResponseWriter, r *http.Request) {
 	p.serve(w, step)
 }
 
-func (p *FakeProvider) nextLocked() (Step, bool) {
+func systemText(body []byte) string {
+	var req struct {
+		System   any `json:"system"`
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	_ = json.Unmarshal(body, &req)
+	var b strings.Builder
+	if s, ok := req.System.(string); ok {
+		b.WriteString(s)
+	}
+	for _, m := range req.Messages {
+		if m.Role == "system" {
+			b.Write(m.Content)
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}
+
+func (p *FakeProvider) nextLocked(sys string) (Step, bool) {
+	if p.used == nil {
+		p.used = map[int]bool{}
+	}
+	// MatchSystem steps route independently of the FIFO queue.
+	for i := 0; i < len(p.steps); i++ {
+		s := p.steps[i]
+		if s.MatchSystem != "" && strings.Contains(sys, s.MatchSystem) {
+			if s.RepeatLast {
+				p.lastRoute, p.hasRoute = s, true
+				return s, true
+			}
+			if !p.used[i] {
+				p.used[i] = true
+				p.lastRoute, p.hasRoute = s, true
+				return s, true
+			}
+		}
+	}
+	for p.idx < len(p.steps) && (p.used[p.idx] || p.steps[p.idx].MatchSystem != "") {
+		p.idx++
+	}
 	if p.idx < len(p.steps) {
 		s := p.steps[p.idx]
+		p.used[p.idx] = true
 		p.idx++
 		return s, true
 	}
-	if n := len(p.steps); n > 0 && p.steps[n-1].RepeatLast {
+	// Repeat last served FIFO step (or last routed step) when marked RepeatLast.
+	if n := len(p.steps); n > 0 && p.steps[n-1].RepeatLast && p.steps[n-1].MatchSystem == "" {
 		return p.steps[n-1], true
+	}
+	if p.hasRoute && p.lastRoute.RepeatLast {
+		return p.lastRoute, true
 	}
 	return Step{}, false
 }

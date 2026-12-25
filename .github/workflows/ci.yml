@@ -19,9 +19,13 @@ jobs:
       - name: Install bubblewrap
         run: sudo apt-get update && sudo apt-get install -y bubblewrap
       - run: go mod download
-      - run: test -z "$(gofmt -l .)"
+      # gofmt applies to this repository's code; third_party/goai is upstream source.
+      - run: test -z "$(gofmt -l . | grep -v 'third_party/')"
       - run: go vet ./...
       - run: go test -race ./...
+      # The forked goai (third_party/goai) is a separate module we maintain.
+      - name: Test local goai fork
+        run: cd third_party/goai && go test ./...
       - run: CGO_ENABLED=0 go build ./cmd/wf
 
   # OS-level confinement must be proven on both supported backends (0502 AC-01).

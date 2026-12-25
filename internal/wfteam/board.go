@@ -5,6 +5,7 @@ package wfteam
 import (
 	"path"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -117,6 +118,11 @@ func Replay(events []Event, opts Options) *Board {
 				b.order = append(b.order, t.ID)
 			}
 			b.tasks[t.ID] = &t
+			// Advance the id counter past replayed ids; otherwise a reloaded
+			// board restarts at 0 and overwrites task-1 on the next Create.
+			if n, err := strconv.Atoi(strings.TrimPrefix(t.ID, "task-")); err == nil && n > b.next && strings.HasPrefix(t.ID, "task-") {
+				b.next = n
+			}
 		}
 		b.events = append(b.events, ev)
 	}
@@ -445,6 +451,25 @@ func (b *Board) Drain() []Event {
 	out := b.pending
 	b.pending = nil
 	return out
+}
+
+// replaceFrom refreshes the receiver's state in place from a committed
+// snapshot so callers holding the *Board pointer never read a stale board.
+func (b *Board) replaceFrom(o *Board) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	tasks := make(map[string]*Task, len(o.tasks))
+	for id, t := range o.tasks {
+		cp := *t
+		cp.BlockedBy = append([]string(nil), t.BlockedBy...)
+		cp.WriteScopes = append([]string(nil), t.WriteScopes...)
+		tasks[id] = &cp
+	}
+	b.tasks = tasks
+	b.order = append([]string(nil), o.order...)
+	b.next = o.next
+	b.events = append([]Event(nil), o.events...)
+	b.pending = nil
 }
 
 func invalid(msg string) error {

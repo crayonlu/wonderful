@@ -26,7 +26,9 @@ while IFS= read -r f; do
   if [ "$n" -gt "$lim" ]; then
     echo "TOO LARGE: $f ($n > $lim)"; fail=1
   fi
-done < <(find . -type f \( -name '*.go' -o -name '*.md' \) -not -path './target/*' -not -path './refs/*' -not -path './.git/*')
+# third_party/ is upstream source we maintain for bug fixes, not our code: the
+# size budget applies to files this repository authors.
+done < <(find . -type f \( -name '*.go' -o -name '*.md' \) -not -path './target/*' -not -path './refs/*' -not -path './.git/*' -not -path './third_party/*')
 
 # main.go / doc.go stricter cap
 while IFS= read -r f; do

@@ -225,14 +225,20 @@ func (s *Scheduler) Due(now time.Time) []Rule {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Rule
+	removed := false
 	for id, r := range s.state.Rules {
-		if now.Unix() >= r.ExpiresAt {
+		if r.ExpiresAt > 0 && now.Unix() >= r.ExpiresAt {
 			delete(s.state.Rules, id)
+			removed = true
 			continue
 		}
 		if now.Unix() >= r.NextAt {
 			out = append(out, *r)
 		}
+	}
+	if removed {
+		// Expired deletions made in Due() must survive a process restart too.
+		_ = s.save()
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -249,8 +255,8 @@ func (s *Scheduler) DeliverDue(ctx context.Context, now time.Time, deliver func(
 		s.mu.Lock()
 		rule := s.state.Rules[r.ID]
 		if rule != nil {
-			next := rule.Timing.Next(now)
-			if next.IsZero() || next.Unix() >= rule.ExpiresAt {
+			next := advanceFireTime(rule.Timing, rule.NextAt, now)
+			if next.IsZero() || (rule.ExpiresAt > 0 && next.Unix() >= rule.ExpiresAt) {
 				delete(s.state.Rules, r.ID)
 			} else {
 				rule.NextAt = next.Unix()
@@ -437,4 +443,18 @@ func (s *Scheduler) transition(g *GoalSnapshot, to GoalPhase) bool {
 
 func goalMissing(id string) error {
 	return &wfcore.WFError{Code: wfcore.WF5305, Op: "goal_missing", Msg: "unknown goal " + id}
+}
+
+// advanceFireTime computes the next future slot without drifting fixed
+// intervals (TimingEvery) when a tick runs late, skipping missed slots instead
+// of replaying a burst.
+func advanceFireTime(t Timing, prevNext int64, now time.Time) time.Time {
+	if t.Kind != TimingEvery {
+		return t.Next(now)
+	}
+	next := t.Next(time.Unix(prevNext, 0))
+	for i := 0; i < 100000 && !next.IsZero() && next.Unix() <= now.Unix(); i++ {
+		next = t.Next(next)
+	}
+	return next
 }

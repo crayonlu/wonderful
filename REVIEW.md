@@ -315,3 +315,157 @@ dropped: `BF-0604-CLI` (`wf mcp auth`), `BF-0003-DOCTOR`, `BF-0003-SCHEMA`,
 `BF-0003-RETENTION`, `BF-0103-LIVE13` (per-family fixtures), `BF-0106-EXOTIC`
 (`google-interactions`, `pi-messages`), plus the pre-existing external-evidence
 rows (reference binaries, provider keys, `claude`/`codex` live subagents).
+
+## Round 2 — real-I/O boundary review (2026-12-25)
+
+Method: the shipped code was driven through real boundaries rather than in-memory fakes:
+a recording reverse proxy in front of scripted SSE servers (with a strict-server oracle
+rejecting any illegal OpenAI message sequence), real stdio MCP subprocesses with byte-level
+tee capture, SQLite close/reopen round-trips, the real `CGO_ENABLED=0` binary, and the
+live qiniu endpoint behind a logging gateway. Every cited test lives under `tests/` and
+drives the shipped entry point; the pre-fix failure was reproduced first for each fix.
+
+| # | Board | Verdict | Defects fixed (test) |
+|---|---|---|---|
+| 1 | provider adapters / wire | **fixed** | F16, F17, F18 |
+| 2 | tool protocol / schema | clean-with-evidence | parallel grouping + pairing + redaction on wire (`TestWireStrictProxyParallelResumeAndRedaction`), truncation not executed (`TestWireStrictProxyLengthTruncatedToolCallNotExecuted`), PreTool revalidation (`TestPreToolRewriteIsSchemaChecked`) |
+| 3 | agent loop | **fixed** | F19 (observability), plus resume/malformed-stream recovery (`TestWireStrictProxyMalformedSSEThenCleanResume`, `TestWireStrictProxyInvalidToolArgsStillPair`) |
+| 4 | compaction | **fixed** | F19, compaction under strict oracle (`TestWireStrictProxyCompactionKeepsToolPairing`) |
+| 5 | durable session / replay | **fixed** | F20, F21, recovery ordering (`TestContextParallelBatchOrderAndPartialRecovery`) |
+| 6 | MCP / OAuth | **fixed** | F22–F26, F32 |
+| 7 | schema validation | clean-with-evidence | external `$ref` fails closed with zero network fetch (`TestExternalSchemaRefDoesNotFetchNetwork`), boolean/integer semantics (`TestBooleanAndIntegerSchemaSemantics`) |
+| 8 | subagent / workflow / team / schedule / continue | **fixed** | F27, F28, F29 |
+| 9 | sandbox / approval | clean-with-evidence | `tests/wfsandbox` + `wf run` sandbox e2e on both backends under `-race`; headless deny + allowlist (`TestE2ENoTtyDeniesWithoutAllowlist`, `TestE2ENoTtyAllowlistExecutes`) |
+| 10 | code mode | clean-with-evidence | runaway loop interrupted, nested calls stop after return (`TestInfiniteScriptInterruptedAtTimeout`, `TestToolCallingLoopStopsAfterInterrupt`) |
+| 11 | env / remote execution | clean-with-evidence | real fake-ssh argv contract (`tests/wfremote` under `-race`) |
+| 12 | memory / skills / search | **fixed** | F30 |
+| 13 | security / redaction | **fixed** | F21 (DB permissions), binary egress sweep (`TestBinaryStreamJSONIsDenseAndRedactedEverywhere`) |
+| 14 | telemetry / tracing | clean-with-evidence | store-open failure is fail-open on the real binary (`TestBinaryTelemetryOpenFailureIsFailOpen`) |
+| 15 | config / policy | clean-with-evidence | managed lock conflict blocks run with zero provider calls (`TestBinaryManagedLockConflictNeverCallsProvider`) |
+| 16 | CLI / headless / control | **fixed** | F31, real `wf op serve` envelope contract (`TestOpServeSubprocessWireContract`) |
+
+### New findings (F16–F32)
+
+- **F16 — a stream without `finish_reason` was reported as a clean `stop`.** goai silently
+  drops unparseable SSE `data:` frames and still emits a finish chunk with an empty reason;
+  `mapStop("")` fell through to `end_turn`, so a corrupt or truncated stream looked like a
+  successful empty answer (exit 0). Now the provider returns `WF2004` (`sse_incomplete`)
+  when no `finish_reason` was ever observed. Tests: `TestBadSSEFramesYieldWF2004NotEmptyStop`,
+  `TestStreamMissingFinishAfterTextIsIncomplete`.
+- **F17 — typed provider errors lost their code.** `mapProviderError` rewrapped any error,
+  so `WF2004` reached callers as `WF2002 provider_retry_exhausted`. It now returns an existing
+  `*wfcore.WFError` unchanged. Same tests as F16.
+- **F18 — malformed tool-call JSON became an empty `{}` call.** `ChunkToolCall` ignored the
+  `json.Unmarshal` error, so `Arguments` was nil and `ToGoAIMessages` turned it into `{}`
+  (a plausible no-argument call). The raw text is now preserved as a JSON string so registry
+  repair or schema validation rejects/repairs it explicitly. Test:
+  `TestMalformedToolArgsNotReplacedWithEmptyObject`.
+- **F19 — compaction failures were invisible and a hook fired before durability.** The engine
+  returned `msgs, nil` for every non-fatal compaction error, for a failed `RecordCompaction`,
+  and fired `PostCompact` before the commit succeeded. Failures now emit an `ErrorEvent`
+  (`WF9006` when untyped) on the agent sink and `PostCompact` fires only after the durable
+  commit. Tests: `TestCompactionFallbackEmitsErrorEvent`,
+  `TestRecordCompactionFailureNoPostCompactAndReported`.
+- **F20 — parallel tool batches split into separate assistant turns after restart
+  (replay ≠ sent).** `wfdurable.Normalize` interleaved `call1, result1, call2, result2`, which
+  `ToGoAIMessages` rendered as `assistant(call1), tool(result1), assistant(call2), tool(result2)`.
+  The live engine sends one assistant with both calls. `Normalize` now emits all calls of a
+  group first, then their results in call order. Tests:
+  `TestContextParallelBatchOrderAndPartialRecovery`,
+  `TestResumeAfterParallelToolsKeepsGroupedAssistantOnWire`.
+- **F21 — session SQLite databases were created 0644 (world-readable).** They hold prompts,
+  tool outputs, and the unredacted resend snapshot, whose code comment assumed "the database
+  file is 0600". All local SQLite stores (session, memory index, telemetry, usage ledger,
+  session search) now pre-create and chmod the file to `0600` before `sql.Open` (so `-wal`/
+  `-shm` inherit it) and tighten sidecars after WAL setup. Test:
+  `TestSessionSQLiteFilesAre0600`.
+- **F22 — `notifications/initialized` was sent with an id and awaited.** A spec-compliant MCP
+  server never replies to a notification, and the old blocking `readLine` ignored context
+  cancellation, so `Connect` hung past its deadline. Transports gained `Notify` (no id, no
+  wait); a reader pump replaced the blocking read. Tests:
+  `TestStdioHandshakeDoesNotBlockOnInitializedNotification`,
+  `TestStdioWireCapturedFramingAndNotificationId` (asserts the notification frame has no `id`).
+- **F23 — concurrent stdio MCP calls raced on one `bufio.Reader`.** Two goroutines reading the
+  same pipe could consume and discard each other's responses. A single reader pump now routes
+  responses by id to per-call buffered channels. Test:
+  `TestStdioConcurrentCallsWithInterleavedNotifications`.
+- **F24 — HTTP MCP transport used a hardcoded `id: 1`.** Responses were never id-matched, SSE
+  bodies took the last `data:` frame (progress notifications won), empty 200 bodies were
+  accepted as `{}`, and an oversized body was silently truncated at the byte limit. Requests
+  now use unique ids, the matching response is selected from JSON or every SSE frame, and
+  oversize/invalid envelopes fail with `WF6603`. Test:
+  `TestHttpConnUsesUniqueIDsAndMatchesSSEResponse`.
+- **F25 — MCP stdio `Close` killed only the direct child.** Grandchildren held pipes open and
+  leaked. The child now runs in its own process group, `Close` kills the group, waits with a
+  bound, and closes the pipes. Test: `TestStdioCloseReapsProcessGroupGrandchildren`.
+- **F26 — JSON-RPC error responses triggered reconnect storms.** `-32601/-32602` replies were
+  treated as transport failures and retried with backoff. They now surface as non-retryable
+  `WF6606`, and `handshake` maps an initialize rejection to `WF6601`. Existing reconnect
+  conformance tests still pass.
+- **F27 — team board lost events and minted duplicate task ids across handles.** `Durable`
+  drained its event queue before `Session.Commit`, so a failed commit dropped mutations while
+  the in-memory board kept them; two handles on one session each started from a stale snapshot
+  and both minted `task-1` (overwriting). Every mutation now rebuilds the board from the
+  committed durable entries inside the session commit callback, applies the change, appends
+  the events in the same transaction, and refreshes the existing `*Board` in place only after
+  success. Tests: `TestTwoDurableHandlesShareIDsAndCASAcrossDurableLog`,
+  `TestDurableCommitFailureDoesNotMutateMemoryBoard`.
+- **F28 — replaying a board never advanced the id counter.** After any reload, `Create` minted
+  `task-1` again and overwrote the replayed task. `Replay` now advances `next` past every
+  `task-N` it sees. Test: `TestTwoDurableHandlesShareIDsAndCASAcrossDurableLog`.
+- **F29 — scheduler state diverged on disk and drifted in time.** `Due` removed expired rules
+  in memory without saving, so they reappeared after restart; `every N` intervals advanced
+  from the late tick time, drifting on every delay. Expired removals are persisted and fixed
+  intervals advance from the scheduled fire time, skipping missed slots. Tests:
+  `TestExpiredRemovalPersistedAcrossReopen`, `TestEveryIntervalDoesNotDriftOnLateTicks`.
+- **F30 — deleted/superseded memories stayed searchable and were injected into every prompt.**
+  `MEMORY.md` keeps struck-through `~~…~~ (superseded/deleted)` lines as an audit trail, but
+  those lines were indexed in FTS and included by `Entrypoint`. Only active lines are indexed
+  and injected; the file keeps its audit history. Test:
+  `TestMemorySearchReflectsAcceptedUpdateAndDelete`.
+- **F31 — headless stream-json was not concurrency-safe and dropped the final text.**
+  Parallel tool progress events call the writer from several goroutines, racing `seq` and
+  interleaving JSON lines; `run_result` in `stream-json` omitted `text` (the `json` format
+  included it). The writer is now mutex-protected and `run_result` carries `text`. Tests:
+  `TestStreamJSONConcurrentOnAgentIsDenseAndValid`,
+  `TestBinaryStreamJSONIsDenseAndRedactedEverywhere`.
+- **F32 — MCP frame limit could be bypassed by one oversized line.** The old reader checked
+  the limit only between reads, so a single 4 KiB line passed a 512-byte cap (it failed later
+  only because the garbage was not JSON). The reader now checks the accumulated length against
+  the limit for every read. Existing `TestTruncatedNDJSONWF6603` plus the shared framing
+  helpers in `internal/wfwirecheck` cover the boundary.
+
+### Deferred (in `BACKFILL.md`)
+
+- `BF-0103-SSE-NOINDEX`: goai's openai-compat parser keys parallel tool calls by the optional
+  SSE `index`; a gateway that omits `index` merges calls before our layer sees them.
+- `BF-0603-STDERR`: MCP server stderr is discarded, so a server's own diagnostics never reach
+  a failure message.
+
+### Round 2 follow-up: goai fork and config layering (2026-12-25)
+
+- **F33 — the policy stage's effective config silently dropped literal dotted plugin
+  option keys.** `wfconfig.merge` stored keys through a dotted-path setter, so a file
+  section written as `[plugins.options."core.telemetry"]` came out of the effective TOML
+  as nested `[plugins.options.core.telemetry]`. Loaders that read `options[id]` literally
+  (`wftelemetry`, `wfcodemode`) then saw no section, and `wf run` ran with defaults while
+  `wf doctor` read the original file — the mismatch surfaced as "0 spans after a real run".
+  `wfconfig.PluginOptionsFromTable` now resolves both spellings and both loaders use it.
+  Tests: `TestPluginOptionsAcceptsLiteralAndNestedForms`,
+  `TestDoctorCLIReportsTelemetrySpans`.
+- **F34 — the forked goai rejected JSON tag names that Go 1.25+ accepts.** Upstream's own
+  parity test (`TestSchemaFrom_EmbeddedJSONTags`) failed under Go 1.27 because goai's
+  tag-name predicate rejected symbols (e.g. `json:"😀"`) that `encoding/json` now emits,
+  which would desynchronise tool schemas from payloads. The fork mirrors the current
+  stdlib rule (reject only names containing `\` or `"`). Test:
+  `TestSchemaFrom_EmbeddedJSONTags` (goai).
+
+### Fork maintenance note
+
+`third_party/goai` is a MIT-licensed fork pinned with a `go.mod` `replace`, created because
+two upstream limitations blocked this repository: parallel tool-call index handling (F/`BF-0103`)
+and exotic wire families (`BF-0106`). CI runs the fork's own suite in a dedicated step;
+`scripts/check-file-size.sh` and the `gofmt` gate exclude `third_party/` because that code is
+upstream. `BF-0106` stays open: both wire shapes depend on SDK types not vendored in `refs/`
+(`@google/genai` `Interactions.Step`, pi's `Context` blocks), so guessing them would produce a
+plausible but wrong wire.

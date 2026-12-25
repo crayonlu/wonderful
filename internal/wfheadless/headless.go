@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
@@ -126,6 +127,7 @@ func StopReasonFromExit(k wfcore.ExitKind) StopReason {
 
 // Writer serializes one run's event stream according to OutputFormat.
 type Writer struct {
+	mu           sync.Mutex
 	format       OutputFormat
 	w            io.Writer
 	seq          int
@@ -140,10 +142,12 @@ func NewWriter(format OutputFormat, w io.Writer, sessionID string) *Writer {
 }
 
 // SetPlanApproved records the plan gate outcome for the terminal RunResult.
-func (w *Writer) SetPlanApproved(v bool) { w.planApproved = &v }
+func (w *Writer) SetPlanApproved(v bool) { w.mu.Lock(); w.planApproved = &v; w.mu.Unlock() }
 
 // OnAgent implements wfcore.EventSink.
 func (w *Writer) OnAgent(_ context.Context, ev wfcore.AgentEvent) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if d, ok := ev.(wfcore.TextDelta); ok {
 		w.text.WriteString(d.Text)
 	}
@@ -170,6 +174,8 @@ func (w *Writer) OnAgent(_ context.Context, ev wfcore.AgentEvent) error {
 
 // Result writes the terminal record and returns it.
 func (w *Writer) Result(reason StopReason, usage Usage) (RunResult, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	r := RunResult{
 		Schema: wfcore.EventSchema, SessionID: w.sessionID, StopReason: reason,
 		ExitCode: ExitCode(reason), Text: w.text.String(), Usage: usage,
@@ -190,7 +196,7 @@ func (w *Writer) Result(reason StopReason, usage Usage) (RunResult, error) {
 		m := map[string]any{
 			"schema": wfcore.EventSchema, "seq": w.seq, "type": "run_result",
 			"stop_reason": r.StopReason, "exit_code": r.ExitCode,
-			"session_id": r.SessionID, "usage": r.Usage,
+			"session_id": r.SessionID, "usage": r.Usage, "text": r.Text,
 		}
 		if r.PlanApproved != nil {
 			m["plan_approved"] = *r.PlanApproved
@@ -206,4 +212,4 @@ func (w *Writer) Result(reason StopReason, usage Usage) (RunResult, error) {
 }
 
 // Text returns the collected final text.
-func (w *Writer) Text() string { return w.text.String() }
+func (w *Writer) Text() string { w.mu.Lock(); defer w.mu.Unlock(); return w.text.String() }

@@ -151,7 +151,7 @@ func (s *Store) Entrypoint(_ context.Context, scope Scope) (string, bool, error)
 		}
 		return "", false, err
 	}
-	out, truncated := truncateEntrypoint(string(b), s.cfg.MaxLines, s.cfg.MaxBytes)
+	out, truncated := truncateEntrypoint(activeIndexLines(string(b)), s.cfg.MaxLines, s.cfg.MaxBytes)
 	return out, truncated, nil
 }
 
@@ -437,9 +437,11 @@ func (s *Store) parseFile(dir, rel string) ([]Entry, error) {
 	content := string(b)
 	if filepath.ToSlash(rel) == "MEMORY.md" {
 		var out []Entry
-		for i, line := range strings.Split(content, "\n") {
-			line = strings.TrimSpace(line)
-			if line == "" {
+		for i, raw := range strings.Split(content, "\n") {
+			line := strings.TrimSpace(raw)
+			// Struck lines (~~…~~ superseded/deleted) are an on-disk audit trail,
+			// not live memory: never index them for model search.
+			if line == "" || strings.HasPrefix(line, "~~") {
 				continue
 			}
 			out = append(out, Entry{Path: filepath.ToSlash(rel), Line: i + 1, Body: line})
@@ -465,4 +467,18 @@ func newProposalID() string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
 	return fmt.Sprintf("p-%d-%s", time.Now().UTC().UnixNano(), hex.EncodeToString(b[:]))
+}
+
+// activeIndexLines strips audit-only strikethrough lines before a MEMORY.md
+// entrypoint is placed into a model prompt.
+func activeIndexLines(content string) string {
+	var keep []string
+	for _, raw := range strings.Split(content, "\n") {
+		t := strings.TrimSpace(raw)
+		if strings.HasPrefix(t, "~~") {
+			continue
+		}
+		keep = append(keep, raw)
+	}
+	return strings.Join(keep, "\n")
 }

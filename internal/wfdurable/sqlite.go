@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 	"sort"
 
 	_ "modernc.org/sqlite"
@@ -66,6 +67,7 @@ func migrate(db *sql.DB, from int) error {
 
 // OpenSQLite opens (or creates) a session database.
 func OpenSQLite(path string) (*SQLiteStorage, error) {
+	wfdb.Secure(path)
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
@@ -82,6 +84,7 @@ func OpenSQLite(path string) (*SQLiteStorage, error) {
 			return nil, err
 		}
 	}
+	wfdb.SecureSidecars(path)
 	for _, stmt := range schema {
 		if _, err := db.Exec(stmt); err != nil {
 			db.Close()

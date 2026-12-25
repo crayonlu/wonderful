@@ -936,3 +936,12 @@ New issues `0310`, `0311`; `0604` closed; `0003` advanced to in-progress. Deferr
 - Pinned the single newest `<runtime-context>` block immediately after system in `Session.Context()` so the last user message is always the real prompt; aligned `firstKeptSeq` with the same flattening helper.
 - Added `neutralizeHarnessTags` in `wfprompt` (borrowing grok-build's `neutralize_reminder_tags`) to escape inline/case-variant harness tags in instruction files.
 - Documented grok prompt assembly comparison in `docs/015-prompt-wire-and-grok-comparison.md`; logged `BF-0205-DATE-ROLLOVER`, `BF-0205-REMINDER-KIND`, `BF-0205-TODO-GATE`.
+
+## 2026-12-25 — goai fork, SSE parallel-call fix, and fillable backfill items
+
+- Forked goai into `third_party/goai` with a `go.mod` replace; CI gains a fork test step and the local lint/gofmt gates exclude upstream code.
+- Fixed `BF-0103-SSE-NOINDEX` in the fork: parallel tool calls that omit or reuse `tool_calls[].index` no longer merge (key map per wire index + fresh call on new id/name); regression tests in goai and `tests/wfprovider`.
+- Fixed the fork's JSON tag-name predicate to match Go 1.27 `encoding/json` (`BF` follow-up; upstream parity test was red).
+- Fixed `F33`: `wfconfig.PluginOptionsFromTable` resolves both literal and nested plugin option sections; telemetry and codemode loaders use it (options no longer vanish under `wf run`).
+- Filled `BF-0603-STDERR` (bounded MCP stderr tail in transport errors), `BF-0003-DOCTOR` (`wf doctor [--json]`), `BF-0505-LOCK` (advisory flock + reload-before-write for credentials).
+- Split `internal/wfprovider/provider.go` (errors and tool descriptions into their own files) to stay within the file-size budget.

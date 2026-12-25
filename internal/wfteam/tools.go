@@ -15,7 +15,7 @@ func registerTools(reg wfcore.ToolRegistrar, b *Board, d *Durable) error {
 		tool wfcore.Tool
 	}{
 		{"team_task_create", createTool{b: b, d: d}},
-		{"team_task_list", listTool{b: b}},
+		{"team_task_list", listTool{b: b, d: d}},
 		{"team_task_update", updateTool{b: b, d: d}},
 	}
 	for _, p := range pairs {
@@ -67,7 +67,10 @@ func (t createTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.T
 	return &wfcore.ToolResult{Content: string(body)}, nil
 }
 
-type listTool struct{ b *Board }
+type listTool struct {
+	b *Board
+	d *Durable
+}
 
 func (listTool) Schema() json.RawMessage                              { return json.RawMessage(`{"type":"object","properties":{}}`) }
 func (listTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety { return wfcore.ParallelSafe }
@@ -75,6 +78,9 @@ func (listTool) RequiresCapability() wfcore.CapabilityMask            { return 0
 func (listTool) IsReadOnly() bool                                     { return true }
 func (listTool) RequiresUserInteraction() bool                        { return false }
 func (t listTool) Invoke(context.Context, json.RawMessage) (*wfcore.ToolResult, error) {
+	if t.d != nil {
+		t.d.Refresh()
+	}
 	body, _ := json.Marshal(t.b.List())
 	return &wfcore.ToolResult{Content: string(body)}, nil
 }

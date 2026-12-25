@@ -103,12 +103,14 @@ const (
 	WF6603 WFCode = "WF6603" // mcp: NDJSON frame exceeded the byte limit
 	WF6604 WFCode = "WF6604" // mcp: reconnect budget exhausted
 	WF6605 WFCode = "WF6605" // mcp.oauth: discovery, registration, authorization or refresh failed
+	WF6606 WFCode = "WF6606" // mcp: JSON-RPC error response from server (non-retryable)
 
 	WF9001 WFCode = "WF9001" // engine: loop-guard reminder
 	WF9002 WFCode = "WF9002" // engine: loop-guard pause
 	WF9003 WFCode = "WF9003" // engine: interrupt left a tool call unclosed
 	WF9004 WFCode = "WF9004" // engine: unknown chain
 	WF9005 WFCode = "WF9005" // engine: chain already running
+	WF9006 WFCode = "WF9006" // engine: compaction failed or failed to persist (fallback)
 
 	WF3001 WFCode = "WF3001" // tool: invalid schema/args
 	WF3002 WFCode = "WF3002" // tool: unknown name

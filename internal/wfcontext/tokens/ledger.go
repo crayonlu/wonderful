@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 	"os"
 	"path/filepath"
 	"time"
@@ -139,6 +140,7 @@ func OpenLedger(path string) (*Ledger, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, ledgerErr(path, err)
 	}
+	wfdb.Secure(path)
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, ledgerErr(path, err)

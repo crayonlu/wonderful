@@ -3,6 +3,7 @@ package wfmcp_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -31,7 +32,7 @@ func TestAuth401RefreshOnce(t *testing.T) {
 		switch req.Method {
 		case "initialize":
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + initOK + `}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + fmt.Sprint(*req.ID) + `,"result":` + initOK + `}`))
 		case "tools/list":
 			mu.Lock()
 			headers = append(headers, r.Header.Get("Authorization"))
@@ -41,7 +42,7 @@ func TestAuth401RefreshOnce(t *testing.T) {
 				return
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":` + string(toolsPayload("echo")) + `}`))
+			_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":` + fmt.Sprint(*req.ID) + `,"result":` + string(toolsPayload("echo")) + `}`))
 		default:
 			w.WriteHeader(http.StatusAccepted)
 		}

@@ -3,62 +3,95 @@ package wfteam
 import (
 	"context"
 	"encoding/json"
+	"sync"
 
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 )
 
 // Durable binds a Board to a session's durable log: every mutation is appended
-// as a team entry, so replay reconstructs the board exactly.
+// as a team entry and the log plus the in-memory board move together.
+//
+// All mutations run inside a single session commit callback: the board is
+// rebuilt from the committed durable entries at that serialization point,
+// updated, and its events are appended atomically. A failed commit leaves both
+// the log and the in-memory board unchanged, and two Durable handles on the
+// same session never mint duplicate task ids or apply stale CAS updates.
 type Durable struct {
+	mu   sync.Mutex
 	b    *Board
 	sess *wfdurable.Session
 	conv wfdurable.ConversationID
+	opts Options
 }
 
 // LoadDurable replays the team entries of a conversation into a board.
 func LoadDurable(ctx context.Context, sess *wfdurable.Session, conv wfdurable.ConversationID, opts Options) (*Durable, error) {
-	events := readTeamEvents(sess, conv)
-	board := Replay(events, opts)
-	d := &Durable{b: board, sess: sess, conv: conv}
-	// Nothing to write yet, but keep the drained queue clean.
 	_ = ctx
-	return d, nil
+	return &Durable{b: Replay(readTeamEvents(sess, conv), opts), sess: sess, conv: conv, opts: opts}, nil
 }
 
-// Board exposes the in-memory board (list/get/claim helpers).
+// Board exposes the in-memory board (list/get helpers). Reads refresh from
+// the durable log when other handles may have committed since.
 func (d *Durable) Board() *Board { return d.b }
 
-// Create adds a task and appends the event to the durable log.
+// Refresh reloads the board in place from the committed durable log.
+func (d *Durable) Refresh() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	fresh := Replay(readTeamEvents(d.sess, d.conv), d.opts)
+	d.b.replaceFrom(fresh)
+}
+
+// Create adds a task atomically with its durable log append.
 func (d *Durable) Create(ctx context.Context, subject, description string, blockedBy, scopes []string) (Task, error) {
-	t, err := d.b.Create(subject, description, blockedBy, scopes)
-	if err != nil {
-		return t, err
-	}
-	return t, d.persist(ctx)
-}
-
-// Update applies a CAS mutation and appends the event.
-func (d *Durable) Update(ctx context.Context, caller, id string, expected uint64, act Action) (Result, error) {
-	r, err := d.b.Update(caller, id, expected, act)
-	if err != nil {
-		return r, err
-	}
-	return r, d.persist(ctx)
-}
-
-// persist drains new events and appends them in order.
-func (d *Durable) persist(ctx context.Context) error {
-	events := d.b.Drain()
-	if len(events) == 0 {
-		return nil
-	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out Task
+	var committed *Board
 	_, err := d.sess.Commit(ctx, func(tx *wfdurable.Tx) error {
-		for _, ev := range events {
-			tx.Append(d.conv, wfdurable.KindTeam, 1, nil, ev)
+		fresh := Replay(readTeamEvents(d.sess, d.conv), d.opts)
+		t, err := fresh.Create(subject, description, blockedBy, scopes)
+		if err != nil {
+			return err
 		}
+		appendEvents(tx, d.conv, fresh.Drain())
+		out, committed = t, fresh
 		return nil
 	})
-	return err
+	if err != nil {
+		return Task{}, err
+	}
+	d.b.replaceFrom(committed)
+	return out, nil
+}
+
+// Update applies a CAS mutation atomically with its durable log append.
+func (d *Durable) Update(ctx context.Context, caller, id string, expected uint64, act Action) (Result, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out Result
+	var committed *Board
+	_, err := d.sess.Commit(ctx, func(tx *wfdurable.Tx) error {
+		fresh := Replay(readTeamEvents(d.sess, d.conv), d.opts)
+		r, err := fresh.Update(caller, id, expected, act)
+		if err != nil {
+			return err
+		}
+		appendEvents(tx, d.conv, fresh.Drain())
+		out, committed = r, fresh
+		return nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+	d.b.replaceFrom(committed)
+	return out, nil
+}
+
+func appendEvents(tx *wfdurable.Tx, conv wfdurable.ConversationID, events []Event) {
+	for _, ev := range events {
+		tx.Append(conv, wfdurable.KindTeam, 1, nil, ev)
+	}
 }
 
 // readTeamEvents returns team entries in log order.

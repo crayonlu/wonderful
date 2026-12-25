@@ -250,21 +250,26 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 	out, err := cx.Compactor.Compact(ctx, msgs)
 	if err != nil {
 		// Only "cannot fit the window" is fatal; a missing cut point or a
-		// tripped breaker leaves the request to the provider.
+		// tripped breaker leaves the request to the provider, but the fallback
+		// must be observable to stream consumers instead of silent.
 		if wfcore.CodeOf(err) == wfcore.WF4203 {
 			return msgs, err
 		}
+		e.reportCompactFallback(ctx, err)
 		return msgs, nil
 	}
 	if out == nil {
 		return msgs, nil
 	}
-	if cx.CompactHook != nil {
-		cx.CompactHook.PostCompact(ctx)
-	}
 	if out.Event != nil && cx.Log != nil {
 		if err := cx.Log.RecordCompaction(gen, *out.Event); err != nil {
+			// Persisting compaction failed: do not send an unpersisted summary
+			// view, and never drop the failure silently.
+			e.reportCompactFallback(ctx, err)
 			return msgs, nil
+		}
+		if cx.CompactHook != nil {
+			cx.CompactHook.PostCompact(ctx)
 		}
 		// The anchor stays usable: Projected reprices the smaller surface as a
 		// signed delta. The cache, however, is rebuilt, so attribute the next
@@ -274,12 +279,29 @@ func (e *Engine) maybeCompact(ctx context.Context, cx *wfcore.TurnCtx, msgs []me
 		}
 		if derived, derr := cx.Log.Messages(); derr == nil {
 			return derived, nil
+		} else {
+			e.reportCompactFallback(ctx, derr)
 		}
+	} else if cx.CompactHook != nil {
+		cx.CompactHook.PostCompact(ctx)
 	}
 	if len(out.Messages) > 0 {
 		return out.Messages, nil
 	}
 	return msgs, nil
+}
+
+// reportCompactFallback surfaces a non-fatal compaction failure to the stream
+// consumer as an ErrorEvent carrying its typed code.
+func (e *Engine) reportCompactFallback(ctx context.Context, err error) {
+	if e.agentSink == nil {
+		return
+	}
+	code := wfcore.CodeOf(err)
+	if code == "" {
+		code = wfcore.WF9006
+	}
+	_ = e.agentSink.OnAgent(ctx, wfcore.ErrorEvent{Code: code})
 }
 
 func exit(chain wfcore.ChainID, gen message.Generation, kind wfcore.ExitKind, usage wfcore.Usage) *wfcore.TurnOutcome {

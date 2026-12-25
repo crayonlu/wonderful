@@ -9,6 +9,7 @@ import (
 
 	"github.com/pelletier/go-toml/v2"
 
+	"github.com/crayonlu/wonderful/internal/wfconfig"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
@@ -149,7 +150,11 @@ func LoadConfig(path string) Config {
 	if err := toml.Unmarshal(b, &raw); err != nil {
 		return cfg
 	}
-	sec, ok := raw.Plugins.Options[string(PluginID)]
+	var doc map[string]any
+	if err := toml.Unmarshal(b, &doc); err != nil {
+		return cfg
+	}
+	sec, ok := wfconfig.PluginOptionsFromTable(doc, string(PluginID))
 	if !ok {
 		return cfg
 	}

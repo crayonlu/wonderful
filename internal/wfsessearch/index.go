@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,6 +117,7 @@ func Open(cfg Config) (*Index, error) {
 }
 
 func open(path string) (*sql.DB, error) {
+	wfdb.Secure(path)
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err

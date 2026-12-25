@@ -79,11 +79,16 @@ func OpenFileStoreWith(opts Options) (*FileStore, error) {
 }
 
 func (s *FileStore) load() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.loadLocked()
+}
+
+// loadLocked re-reads the file; the caller must hold the write lock.
+func (s *FileStore) loadLocked() error {
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return fmt.Errorf("credentials dir: %w", err)
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.refs = map[wfcore.CredentialRef]string{}
 	s.warning = nil
 	b, err := os.ReadFile(s.path)
@@ -225,6 +230,16 @@ func (s *FileStore) Refresh(context.Context) error { return s.load() }
 func (s *FileStore) Insert(_ context.Context, ref wfcore.CredentialRef, secret string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	release, err := acquireFileLock(s.path)
+	if err != nil {
+		return &wfcore.WFError{Code: wfcore.WF6302, Op: "credentials_lock", Msg: err.Error()}
+	}
+	defer release()
+	// Merge sibling-process writes under the lock so a concurrent add is never
+	// overwritten by this process's stale snapshot.
+	if err := s.loadLocked(); err != nil {
+		return err
+	}
 	prev, had := s.refs[ref]
 	s.refs[ref] = secret
 	if err := s.saveLocked(); err != nil {
@@ -242,6 +257,14 @@ func (s *FileStore) Insert(_ context.Context, ref wfcore.CredentialRef, secret s
 func (s *FileStore) Remove(_ context.Context, ref wfcore.CredentialRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	release, err := acquireFileLock(s.path)
+	if err != nil {
+		return &wfcore.WFError{Code: wfcore.WF6302, Op: "credentials_lock", Msg: err.Error()}
+	}
+	defer release()
+	if err := s.loadLocked(); err != nil {
+		return err
+	}
 	prev, had := s.refs[ref]
 	delete(s.refs, ref)
 	if err := s.saveLocked(); err != nil {

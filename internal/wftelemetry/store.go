@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 	"os"
 	"path/filepath"
 	"sync"
@@ -45,6 +46,7 @@ func OpenStore(dir string, opts Options) (*Store, error) {
 	}
 	path := filepath.Join(dir, "telemetry.db")
 	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)", path)
+	wfdb.Secure(dsn)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err

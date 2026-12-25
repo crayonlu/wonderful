@@ -251,15 +251,36 @@ func (s *Server) handshake(ctx context.Context) error {
 		"clientInfo":      map[string]any{"name": "wonderful", "version": "0.0.0"},
 	}, &initRes); err != nil {
 		s.release(sem)
+		if wfcore.CodeOf(err) == wfcore.WF6606 {
+			return &wfcore.WFError{Code: wfcore.WF6601, Op: "mcp_handshake", Msg: err.Error()}
+		}
 		if errors.Is(err, io.EOF) || errors.Is(err, context.Canceled) || wfcore.CodeOf(err) != "" {
 			// A dead transport is reconnectable; a typed error keeps its code
 			// (a framing violation is WF6603, not a negotiation failure).
 			return err
 		}
+		// An RPC-level rejection from the server (e.g. unsupported protocol)
+		// is a negotiation failure, not something a reconnect would fix.
 		return &wfcore.WFError{Code: wfcore.WF6601, Op: "mcp_handshake", Msg: err.Error()}
 	}
-	// The initialized notification has no id and no result.
-	_, _ = conn.Call(ctx, "notifications/initialized", nil)
+	if initRes.ServerInfo.Name == "" {
+		s.release(sem)
+		return &wfcore.WFError{Code: wfcore.WF6601, Op: "mcp_handshake", Msg: "server returned an empty initialize result"}
+	}
+	// The initialized notification has no id and no result (JSON-RPC 2.0: it
+	// must be sent without an id and must not be awaited).
+	notify, canNotify := conn.(interface {
+		Notify(context.Context, string, any) error
+	})
+	if canNotify {
+		if err := notify.Notify(ctx, "notifications/initialized", nil); err != nil {
+			s.release(sem)
+			if wfcore.CodeOf(err) != "" {
+				return err
+			}
+			return &wfcore.WFError{Code: wfcore.WF6601, Op: "mcp_handshake", Msg: err.Error()}
+		}
+	}
 	s.mu.Lock()
 	s.hand = &wfcore.McpHandshake{
 		ProtocolVersion: initRes.ProtocolVersion,
@@ -447,6 +468,10 @@ func reconnectable(err error) bool {
 	case wfcore.WF6601:
 		// The server negotiated badly; a new process would do the same.
 		return false
+	case wfcore.WF6606:
+		// An RPC-level error (invalid params, method not found) will not be
+		// fixed by restarting the transport.
+		return false
 	}
 	msg := err.Error()
 	if strings.Contains(msg, "401") || strings.Contains(msg, "403") {
@@ -507,44 +532,11 @@ func parseTools(server string, cfg Config, raw json.RawMessage) ([]wfcore.McpToo
 
 // rpcConn methods ------------------------------------------------------------
 
-func (c *stdioConn) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	id := nextID()
-	if err := c.writeLine(map[string]any{
-		"jsonrpc": "2.0", "id": id, "method": method, "params": params,
-	}); err != nil {
-		return nil, err
-	}
-	for {
-		line, err := c.readLine(ctx)
-		if err != nil {
-			return nil, err
-		}
-		var env struct {
-			ID     *int64          `json:"id"`
-			Result json.RawMessage `json:"result"`
-			Error  *struct {
-				Code    int    `json:"code"`
-				Message string `json:"message"`
-			} `json:"error"`
-		}
-		if err := json.Unmarshal(line, &env); err != nil {
-			return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "a frame was not JSON"}
-		}
-		if env.ID == nil || *env.ID != id {
-			continue
-		}
-		if env.Error != nil {
-			return nil, fmt.Errorf("mcp rpc %d: %s", env.Error.Code, env.Error.Message)
-		}
-		return env.Result, nil
-	}
-}
-
 func (c *httpConn) Call(ctx context.Context, method string, params any) (json.RawMessage, error) {
-	raw, err := c.post(ctx, method, params, false)
+	raw, err := c.post(ctx, method, params, false, false)
 	if errors.Is(err, errUnauthorized) {
 		// Refresh the token once, then try a second time: no auth avalanche.
-		raw, err = c.post(ctx, method, params, true)
+		raw, err = c.post(ctx, method, params, true, false)
 	}
 	if err != nil {
 		return nil, err
@@ -554,6 +546,9 @@ func (c *httpConn) Call(ctx context.Context, method string, params any) (json.Ra
 
 // resultOf unwraps a JSON-RPC envelope, mirroring the stdio transport.
 func resultOf(raw []byte) (json.RawMessage, error) {
+	if err := envelopeValid(raw); err != nil {
+		return nil, err
+	}
 	var env struct {
 		Result json.RawMessage `json:"result"`
 		Error  *struct {
@@ -565,25 +560,8 @@ func resultOf(raw []byte) (json.RawMessage, error) {
 		return nil, &wfcore.WFError{Code: wfcore.WF6603, Op: "mcp_frame", Msg: "response was not JSON"}
 	}
 	if env.Error != nil {
-		return nil, fmt.Errorf("mcp rpc %d: %s", env.Error.Code, env.Error.Message)
+		return nil, &wfcore.WFError{Code: wfcore.WF6606, Op: "mcp_rpc",
+			Msg: fmt.Sprintf("mcp rpc %d: %s", env.Error.Code, env.Error.Message)}
 	}
 	return env.Result, nil
 }
-
-// Close releases the child process and its pipes.
-func (c *stdioConn) Close() error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.stdin != nil {
-		_ = c.stdin.Close()
-	}
-	if c.cmd != nil && c.cmd.Process != nil {
-		_ = c.cmd.Process.Kill()
-		_, _ = c.cmd.Process.Wait()
-	}
-	c.stdin, c.cmd = nil, nil
-	return nil
-}
-
-// Close releases the HTTP session.
-func (c *httpConn) Close() error { return nil }

@@ -6,11 +6,8 @@ package wfprovider
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"strconv"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/zendev-sh/goai"
 	"github.com/zendev-sh/goai/provider"
@@ -330,9 +327,19 @@ func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
 		case provider.ChunkToolCall:
 			d := wfcore.Delta{}
 			if ch.ToolCallID != "" {
+				raw := strings.TrimSpace(ch.ToolInput)
 				var args json.RawMessage
-				if ch.ToolInput != "" {
-					_ = json.Unmarshal([]byte(ch.ToolInput), &args)
+				switch {
+				case raw == "":
+					args = json.RawMessage(`{}`)
+				case json.Valid([]byte(raw)):
+					args = json.RawMessage(raw)
+				default:
+					// Never turn malformed tool arguments into an empty {} call.
+					// Carry the raw text as a JSON string so registry repair or
+					// schema validation sees it and rejects/repairs it explicitly.
+					encoded, _ := json.Marshal(raw)
+					args = encoded
 				}
 				d.ToolCall = &message.ItemToolCall{
 					ID:        message.ToolCallID(ch.ToolCallID),
@@ -348,11 +355,17 @@ func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
 			}
 			continue
 		case provider.ChunkFinish:
-			reason := s.finish
-			if reason == "" {
-				reason = mapStop(ch.FinishReason)
+			// goai drops unparseable SSE JSON frames silently and still emits
+			// ChunkFinish at EOF. A stream that never reported finish_reason is
+			// an incomplete/corrupt stream (WF2004), never a clean stop.
+			if ch.FinishReason != "" {
+				s.finish = mapStop(ch.FinishReason)
 			}
-			d := wfcore.Delta{FinishReason: reason, Usage: mapUsageForWire(ch.Usage, s.wire)}
+			if s.finish == "" {
+				return wfcore.Delta{}, false, &wfcore.WFError{Code: wfcore.WF2004, Op: "sse_incomplete",
+					Msg: "provider stream ended without finish_reason (possible bad SSE frames or truncation)"}
+			}
+			d := wfcore.Delta{FinishReason: s.finish, Usage: mapUsageForWire(ch.Usage, s.wire)}
 			return d, true, nil
 		case provider.ChunkError:
 			return wfcore.Delta{}, false, ch.Error
@@ -436,147 +449,4 @@ func mapUsageForWire(u provider.Usage, wire message.WireFormat) *wfcore.Usage {
 
 func errProvider(code wfcore.WFCode, msg string) *wfcore.WFError {
 	return &wfcore.WFError{Code: code, Op: "provider", Msg: msg, Hint: "check wire format, model, and credentials"}
-}
-
-func mapProviderError(err error) *wfcore.WFError {
-	if err == nil {
-		return nil
-	}
-	if isQuotaError(err) {
-		return &wfcore.WFError{Code: wfcore.WF2001, Op: "provider_quota_fail_fast", Msg: err.Error(), Hint: "quota/billing: do not retry"}
-	}
-	var api *goai.APIError
-	if errors.As(err, &api) {
-		lower := strings.ToLower(api.Message)
-		switch {
-		case api.StatusCode == 429 && (strings.Contains(lower, "quota") || strings.Contains(lower, "billing") || strings.Contains(lower, "free_campaign_global_limit")):
-			return &wfcore.WFError{Code: wfcore.WF2001, Op: "provider_quota_fail_fast", Msg: api.Message, Hint: "quota/billing: do not retry"}
-		case api.StatusCode >= 500 || api.IsRetryable:
-			return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: api.Message, Hint: "retries exhausted"}
-		case api.StatusCode == 400 && (strings.Contains(lower, "invalid") || strings.Contains(lower, "json")):
-			return &wfcore.WFError{Code: wfcore.WF2003, Op: "provider_argument_rejected", Msg: api.Message, Hint: "repair or reject tool arguments"}
-		default:
-			return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: api.Message, Hint: "retries exhausted"}
-		}
-	}
-	lower := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(lower, "retired"):
-		return &wfcore.WFError{Code: wfcore.WF2005, Op: "provider_retired_model", Msg: err.Error(), Hint: "choose a non-retired model"}
-	case strings.Contains(lower, "quota") || strings.Contains(lower, "billing"):
-		return &wfcore.WFError{Code: wfcore.WF2001, Op: "provider_quota_fail_fast", Msg: err.Error(), Hint: "quota/billing: do not retry"}
-	case strings.Contains(lower, "timeout"), strings.Contains(lower, "connection"), strings.Contains(lower, "unreachable"):
-		return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: err.Error(), Hint: "retries exhausted"}
-	default:
-		return &wfcore.WFError{Code: wfcore.WF2002, Op: "provider_retry_exhausted", Msg: err.Error(), Hint: "retries exhausted"}
-	}
-}
-
-// retryableError reports whether the typed policy retries err. Quota and
-// billing failures never retry; transport, 5xx, 429 rate limits and truncated
-// streams do.
-func retryableError(err error) bool {
-	if err == nil {
-		return false
-	}
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-		return false
-	}
-	if isQuotaError(err) {
-		return false
-	}
-	var api *goai.APIError
-	if errors.As(err, &api) {
-		return api.IsRetryable || api.StatusCode >= 500 || api.StatusCode == 429
-	}
-	lower := strings.ToLower(err.Error())
-	for _, s := range []string{"timeout", "connection", "unreachable", "unexpected eof", "stream", "broken pipe", "reset by peer"} {
-		if strings.Contains(lower, s) {
-			return true
-		}
-	}
-	return false
-}
-
-// isQuotaError is the single quota/billing classifier shared by the retry
-// policy and the error mapper.
-func isQuotaError(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	var api *goai.APIError
-	if errors.As(err, &api) {
-		if api.StatusCode == 429 {
-			lower := strings.ToLower(api.Message)
-			return strings.Contains(lower, "quota") || strings.Contains(lower, "billing") ||
-				strings.Contains(lower, "free_campaign_global_limit")
-		}
-		return false
-	}
-	lower := strings.ToLower(msg)
-	return strings.Contains(lower, "quota") || strings.Contains(lower, "billing")
-}
-
-// backoff sleeps before attempt n (1-based): exponential growth capped at 8s,
-// overridden by a Retry-After header when the provider sends one.
-func backoff(ctx context.Context, err error, attempt int) error {
-	d := 500 * time.Millisecond << min(attempt-1, 4)
-	if d > 8*time.Second {
-		d = 8 * time.Second
-	}
-	var api *goai.APIError
-	if errors.As(err, &api) {
-		for k, v := range api.ResponseHeaders {
-			if !strings.EqualFold(k, "Retry-After") {
-				continue
-			}
-			if secs, perr := strconv.Atoi(strings.TrimSpace(v)); perr == nil && secs >= 0 {
-				d = time.Duration(secs) * time.Second
-			}
-			break
-		}
-	}
-	t := time.NewTimer(d)
-	defer t.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-t.C:
-		return nil
-	}
-}
-
-// toolDescriptions documents built-in tools that only expose an input schema.
-var toolDescriptions = map[string]string{
-	"read":            "Read a text file from the workspace. Input: path (relative or absolute), optional offset/limit.",
-	"write":           "Write (create or overwrite) a file in the workspace. Input: path, content.",
-	"edit":            "Replace an exact string in a file. Input: path, old_string, new_string.",
-	"run_shell":       "Run a shell command and return its stdout/stderr. Input: command, optional cwd, timeout_s.",
-	"wait_job":        "Wait for a background shell job to finish.",
-	"stop_job":        "Stop a running background shell job.",
-	"ask_user":        "Ask the user a structured question (headless policy applies when no human is attached).",
-	"todo":            "Manage the task list. Input: items with content and status.",
-	"enter_plan_mode": "Enter plan mode to propose a plan before making changes.",
-	"exit_plan_mode":  "Submit the current plan for approval.",
-	"plan_status":     "Show current plan mode status.",
-	"web_fetch":       "Fetch a web page and return readable markdown. Input: url.",
-	"web_search":      "Search the web via a configured provider. Input: query.",
-	"recall":          "Recall a previously spilled large tool output by token.",
-	"memory":          "Read, propose or manage workspace memory.",
-	"load_skill":      "Load the full body of a skill by name. Input: name.",
-	"echo":            "Echo back text.",
-}
-
-func toolDescription(name string, schema json.RawMessage) string {
-	var m struct {
-		Description string `json:"description"`
-	}
-	if err := json.Unmarshal(schema, &m); err == nil && m.Description != "" {
-		return m.Description
-	}
-	if d, ok := toolDescriptions[name]; ok {
-		return d
-	}
-	return "Tool " + name
 }

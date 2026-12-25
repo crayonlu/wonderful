@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 	"os"
 	"strings"
 	"time"
@@ -41,6 +42,7 @@ CREATE TABLE IF NOT EXISTS memory_events(
 
 // openIndex opens the index, quarantining a corrupt file and rebuilding it.
 func openIndex(path string) (*sql.DB, error) {
+	wfdb.Secure(path)
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
