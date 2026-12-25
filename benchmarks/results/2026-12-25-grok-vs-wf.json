@@ -37,5 +37,46 @@
       "output_head": "\n\nORION-742"
     }
   ],
-  "note": "different models/backends; timing is harness-overhead context, not model quality"
+  "note": "different models/backends; timing is harness-overhead context, not model quality",
+  "controlled_runs": [
+    {
+      "note": "grok isolated HOME (no user skills/MCP), effort=none",
+      "duration_s": 5.31,
+      "usage": {
+        "input_tokens": 7359,
+        "cache_read_input_tokens": 14848,
+        "output_tokens": 117,
+        "reasoning_tokens": 68
+      }
+    },
+    {
+      "note": "grok isolated HOME (no user skills/MCP), effort=low",
+      "duration_s": 4.59,
+      "usage": {
+        "input_tokens": 414,
+        "cache_read_input_tokens": 21888,
+        "output_tokens": 75,
+        "reasoning_tokens": 33
+      }
+    },
+    {
+      "note": "grok default HOME (145 skills + MCP tool catalog), effort=low",
+      "duration_s": 7.69,
+      "usage": {
+        "input_tokens": 360,
+        "cache_read_input_tokens": 62720,
+        "output_tokens": 225,
+        "reasoning_tokens": 130
+      }
+    }
+  ],
+  "analysis": {
+    "same_base_model": "grok default model is magpie/qiniu/qiniu/conatus-free; wf used qiniu/conatus-free",
+    "effective_prompt_tokens": {
+      "wf": 8387,
+      "grok_isolated": 22207,
+      "grok_default": 63080
+    },
+    "conclusion": "wall-clock gap is prompt size (MCP tool schemas + skills + grok's own system prompt), reasoning tokens, and a routing gateway hop; wf harness overhead is milliseconds (bench: cold start ~4ms, TTFT overhead ~0.1ms)"
+  }
 }
