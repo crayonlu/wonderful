@@ -113,20 +113,17 @@ func (l *ConversationLog) RecordCompaction(gen message.Generation, ev wfcore.Com
 }
 
 // firstKeptSeq maps an engine message index to the Seq of the durable entry it
-// starts. The engine and the log derive the same view, so the index is exact.
+// starts. It flattens the same view Context() uses (including any prior
+// compaction head/summary and runtime-context deduplication), so the index is
+// exact even on repeated compactions.
 func (l *ConversationLog) firstKeptSeq(index int) (Seq, bool) {
-	entries := l.S.Entries(l.Conv)
-	n := 0
-	for _, e := range entries {
-		if e.Kind == KindCompaction {
-			continue
-		}
-		if n >= index {
-			return e.Seq, true
-		}
-		n += len(e.Model)
+	entries := applyRewind(l.S.Entries(l.Conv))
+	entries, head, summary := applyCompaction(entries)
+	_, seqs := flatWithSeqs(entries, head, summary)
+	if index < 0 || index >= len(seqs) || seqs[index] == 0 {
+		return 0, false
 	}
-	return 0, false
+	return seqs[index], true
 }
 
 // RecordTurnEnd implements wfcore.TurnLog.

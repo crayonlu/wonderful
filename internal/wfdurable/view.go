@@ -58,6 +58,59 @@ func applyRewind(entries []Entry) []Entry {
 	return out
 }
 
+// RuntimeContextID is the ItemUser.ID of the per-run dynamic context block
+// (<runtime-context>) appended by the runner. It is not part of the user's task.
+const RuntimeContextID = "runtime-context"
+
+// IsRuntimeContext reports whether m is an injected <runtime-context> user
+// message rather than a real user turn.
+func IsRuntimeContext(m message.Message) bool {
+	u, ok := m.(message.ItemUser)
+	return ok && u.ID == RuntimeContextID
+}
+
+// flatWithSeqs flattens entries (honouring KindReset) with the compaction head
+// and summary prepended, and drops all but the newest <runtime-context> block.
+// Earlier blocks are kept in the immutable log for audit, but never sent to the
+// model twice. seqs[i] is the source entry Seq for msgs[i] (0 for synthetic
+// summary/head/runtime-state items).
+func flatWithSeqs(entries []Entry, head []message.Message, summary []message.Message) ([]message.Message, []Seq) {
+	var msgs []message.Message
+	var seqs []Seq
+	for _, e := range entries {
+		if e.Kind == KindReset {
+			msgs, seqs = nil, nil
+			continue
+		}
+		msgs = append(msgs, e.Model...)
+		for range e.Model {
+			seqs = append(seqs, e.Seq)
+		}
+	}
+	if summary != nil {
+		msgs = append(append([]message.Message(nil), summary...), msgs...)
+		seqs = append(make([]Seq, len(summary)), seqs...)
+	}
+	if head != nil {
+		msgs = append(append([]message.Message(nil), head...), msgs...)
+		seqs = append(make([]Seq, len(head)), seqs...)
+	}
+	lastCtx := -1
+	for i, m := range msgs {
+		if IsRuntimeContext(m) {
+			lastCtx = i
+		}
+	}
+	out, outSeqs := msgs[:0], seqs[:0]
+	for i, m := range msgs {
+		if i != lastCtx && IsRuntimeContext(m) {
+			continue
+		}
+		out, outSeqs = append(out, m), append(outSeqs, seqs[i])
+	}
+	return out, outSeqs
+}
+
 // applyCompaction returns the entries from the last compaction boundary on,
 // plus the preserved first user message and the summary/runtime-state items.
 // A reset after the compaction voids it.
@@ -85,7 +138,7 @@ func applyCompaction(entries []Entry) ([]Entry, []message.Message, []message.Mes
 	var head []message.Message
 	for _, e := range entries[:lastCompaction] {
 		for _, m := range e.Model {
-			if u, ok := m.(message.ItemUser); ok {
+			if u, ok := m.(message.ItemUser); ok && !IsRuntimeContext(u) {
 				head = []message.Message{u}
 				break
 			}
@@ -143,21 +196,7 @@ func (s *Session) Context(conv ConversationID) ([]message.Message, error) {
 
 	entries = applyRewind(entries)
 	entries, head, summary := applyCompaction(entries)
-	var flat []message.Message
-	for _, e := range entries {
-		switch e.Kind {
-		case KindReset:
-			flat = nil
-		default:
-			flat = append(flat, e.Model...)
-		}
-	}
-	if summary != nil {
-		flat = append(summary, flat...)
-	}
-	if head != nil {
-		flat = append(head, flat...)
-	}
+	flat, _ := flatWithSeqs(entries, head, summary)
 	msgs, err := Normalize(flat)
 	if err != nil {
 		return nil, err

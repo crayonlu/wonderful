@@ -921,3 +921,10 @@ Worked the gap boards in `REVIEW.md` order, one commit per board, gate green aft
 - **Board 8 (subagent, found during the confirming pass)** — a panicking runner leaked a quota slot; bookkeeping moved into a defer.
 
 New issues `0310`, `0311`; `0604` closed; `0003` advanced to in-progress. Deferred with callbacks: `BF-0003-DOCTOR`, `BF-0003-SCHEMA`, `BF-0003-RETENTION`, `BF-0604-CLI`, `BF-0106-EXOTIC`.
+
+## 2026-12-25 — prompt assembly defaults & runtime-context dedup fixes
+
+- Fixed `wfprompt.LoadConfig` dropping `include_memory` / `include_tool_schemas` defaults via TOML bool zero values (`*bool` override struct).
+- Defaulted `include_tool_schemas` to false now that native `Request.Tools` carries tool schemas on wire; text block remains opt-in.
+- Deduplicated injected `<runtime-context>` user messages in `Session.Context()` projection (log stays immutable); aligned `firstKeptSeq` via shared `flatWithSeqs` and excluded `runtime-context` from compaction head selection.
+- Added unit and `wfrun` end-to-end regression tests; verified two key fixes with mutation testing.

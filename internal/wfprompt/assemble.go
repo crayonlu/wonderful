@@ -16,7 +16,10 @@ type SegmentConfig struct {
 	TemplateFile string `toml:"template_file"`
 }
 
-// Config is the context.prompt configuration.
+// Config is the context.prompt configuration. IncludeToolSchemas defaults to
+// false because native tool declarations already ride on the provider request
+// (Request.Tools); enabling it injects them a second time as text. Set it only
+// for targets without native tool support.
 type Config struct {
 	InstructionFiles   []string                 `toml:"instruction_files"`
 	MaxImportDepth     int                      `toml:"max_import_depth"`
@@ -31,7 +34,7 @@ func DefaultConfig() Config {
 	return Config{
 		InstructionFiles:   append([]string(nil), DefaultInstructionFiles...),
 		MaxImportDepth:     4,
-		IncludeToolSchemas: true,
+		IncludeToolSchemas: false,
 		IncludeMemory:      true,
 		BoundaryOrder:      1000,
 	}

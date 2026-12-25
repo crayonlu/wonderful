@@ -180,7 +180,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 			// Tag the injected context so continue does not mistake it for the
 			// user's request.
 			if _, err := sess.AppendUserMessage(ctx, conv, message.ItemUser{
-				ID: "runtime-context", Content: []message.Content{{Type: "text", Text: dyn}},
+				ID: wfdurable.RuntimeContextID, Content: []message.Content{{Type: "text", Text: dyn}},
 			}); err != nil {
 				return wfcli.HeadlessResponse{}, err
 			}

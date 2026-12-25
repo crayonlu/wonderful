@@ -42,7 +42,9 @@ func assemble(t *testing.T, cfg wfprompt.Config, cx *wfprompt.Context) *wfprompt
 // Segments are ordered and the digest is the hash of the frozen prefix.
 func TestSegmentsInCanonicalOrder(t *testing.T) {
 	ws := t.TempDir()
-	asm := assemble(t, wfprompt.DefaultConfig(), ctxFor(ws))
+	cfg := wfprompt.DefaultConfig()
+	cfg.IncludeToolSchemas = true
+	asm := assemble(t, cfg, ctxFor(ws))
 	var kinds []wfprompt.Kind
 	for _, s := range asm.Segments {
 		kinds = append(kinds, s.Kind)
@@ -197,7 +199,15 @@ func TestImportDepthCycleAndDigest(t *testing.T) {
 // the enabled set.
 func TestToolSchemaSegment(t *testing.T) {
 	ws := t.TempDir()
+	// Native tool declarations are the default; opt into the text block explicitly.
 	asm := assemble(t, wfprompt.DefaultConfig(), ctxFor(ws))
+	if strings.Contains(asm.Prefix(), "### read") {
+		t.Fatal("default config must not duplicate native tool declarations in text")
+	}
+
+	optIn := wfprompt.DefaultConfig()
+	optIn.IncludeToolSchemas = true
+	asm = assemble(t, optIn, ctxFor(ws))
 	prefix := asm.Prefix()
 	ri := strings.Index(prefix, "### read")
 	wi := strings.Index(prefix, "### write")
@@ -210,7 +220,7 @@ func TestToolSchemaSegment(t *testing.T) {
 
 	cx := ctxFor(ws)
 	cx.Tools = []wfcore.ToolDoc{{Name: "read", Schema: json.RawMessage(`{"type":"object"}`)}}
-	asm2 := assemble(t, wfprompt.DefaultConfig(), cx)
+	asm2 := assemble(t, optIn, cx)
 	if asm2.Digest == asm.Digest {
 		t.Fatal("changing the tool set did not change the prefix digest")
 	}

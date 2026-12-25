@@ -152,8 +152,12 @@ func TestRunResumesSameSession(t *testing.T) {
 	if len(bodies) != 2 {
 		t.Fatalf("requests = %d", len(bodies))
 	}
-	if strings.Count(bodies[1], `"role":"user"`) < 4 {
-		t.Fatalf("second request did not replay history: %s", bodies[1])
+	// Two user prompts plus one deduplicated runtime-context block.
+	if got := strings.Count(bodies[1], `"role":"user"`); got != 3 {
+		t.Fatalf("second request user messages = %d, want 3 (2 prompts + 1 runtime-context): %s", got, bodies[1])
+	}
+	if strings.Count(bodies[1], `\u003cruntime-context\u003e`) != 1 || !strings.Contains(bodies[1], `"content":"one"`) {
+		t.Fatalf("second request lost history or kept stale runtime-context: %s", bodies[1])
 	}
 }
 

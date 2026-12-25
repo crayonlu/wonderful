@@ -162,3 +162,11 @@ template = "{{WF_TOOL_SCHEMAS}}"
 ## 10. 风险与回滚
 
 冻结前缀会牺牲"每轮动态重排提示"的灵活性：动态信息必须放到 boundary 之后，否则会破坏 AC-205-01。导入文件 digest 变化会导致缓存 miss 一次，这是预期成本。回滚方式：在配置中禁用 `context.prompt` 并显式启用内置的无缓存装配实现（同一 `PromptAssembler` interface 的另一实现）；不得静默退化到"随便拼一段系统提示"。后续项：把 #0206 的技能摘要段接入 boundary 后的动态区，避免技能目录变化影响冻结前缀。
+
+## 11. 实现修正（review 后修复）
+
+1. **TOML 默认值丢失**：`LoadConfig` 原先直接解码到 `Config` 值类型，只要存在 TOML 文件，`include_memory` 与 `include_tool_schemas` 就会因 bool 零值变成 `false`，导致 `MEMORY.md` 实际未注入。改为指针字段覆盖 `DefaultConfig()`，未设置的键保留默认值，显式 `false` 仍生效。
+2. **工具 schema 文本块默认关闭**：引擎已通过 `Request.Tools` 原生下发工具声明，文本 `## Tools` 块改为默认关闭（`include_tool_schemas = false`），仅供无原生工具支持的目标显式开启，避免重复下发两份。
+3. **`runtime-context` 去重**：durable 日志不可变，仍保留每次运行追加的 `<runtime-context>` 条目用于审计；`Session.Context()` 投影只保留最新一份（`ID == "runtime-context"`），`RecordCompaction` 的 `firstKeptSeq` 复用同一扁平化函数，保证压缩边界索引与发送视图一致。保留的首条 user `head` 跳过 `runtime-context`。
+
+新增回归测试：`TestLoadConfigPreservesDefaultsOverTOML`、`TestAssembleFromTOMLInjectsMemoryWithoutToolDuplication`、`TestRuntimeContextDeduplicatedAcrossRuns`、`TestRunInjectsMemoryAndDeduplicatesDynamicContext`（前三个已做变异测试验证能抓到回退）。
