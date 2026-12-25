@@ -30,11 +30,51 @@ type Prompter func(ctx context.Context, sessionID string, text string, emit func
 // or (on the SDK surface) a typed message. ACP uses MapEvent.
 
 type sessionState struct {
-	mu     sync.Mutex // one in-flight prompt per session
+	// Prompts run in arrival order: the reader loop issues a ticket before
+	// spawning the goroutine, and each goroutine serves only when its ticket is
+	// current. A plain mutex let a later prompt win the race (ACP requires
+	// per-session prompts to be serialized in the order they arrive).
+	mu      sync.Mutex
+	cond    *sync.Cond
+	issued  int64
+	serving int64
+
 	mu2    sync.Mutex // guards gen/cancelFn
 	gen    int64
 	cancel context.CancelFunc
 	closed bool
+}
+
+func newSessionState() *sessionState {
+	st := &sessionState{}
+	st.cond = sync.NewCond(&st.mu)
+	return st
+}
+
+// ticket claims the next position in this session's prompt order.
+func (s *sessionState) ticket() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	t := s.issued
+	s.issued++
+	return t
+}
+
+// wait blocks until this ticket is being served.
+func (s *sessionState) wait(t int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for s.serving != t {
+		s.cond.Wait()
+	}
+}
+
+// done releases the next ticket.
+func (s *sessionState) done() {
+	s.mu.Lock()
+	s.serving++
+	s.cond.Broadcast()
+	s.mu.Unlock()
 }
 
 func (s *sessionState) nextGen() int64 {
@@ -135,11 +175,22 @@ func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 			}
 			continue
 		case "session/prompt":
+			var p struct {
+				SessionID string `json:"sessionId"`
+			}
+			_ = json.Unmarshal(req.Params, &p)
+			s.mu.Lock()
+			st := s.sessions[p.SessionID]
+			s.mu.Unlock()
+			ticket := int64(0)
+			if st != nil {
+				ticket = st.ticket()
+			}
 			wg.Add(1)
-			go func() {
+			go func(st *sessionState, ticket int64) {
 				defer wg.Done()
-				s.handlePrompt(ctx, req)
-			}()
+				s.handlePrompt(ctx, req, st, ticket)
+			}(st, ticket)
 		default:
 			res, code, msg := s.handleSync(req)
 			if isNotification {
@@ -179,7 +230,7 @@ func (s *Server) handleSync(req rpcRequest) (json.RawMessage, int, string) {
 	case "session/new":
 		s.mu.Lock()
 		id := fmt.Sprintf("sess-%d", s.nextSession.Add(1))
-		s.sessions[id] = &sessionState{}
+		s.sessions[id] = newSessionState()
 		s.mu.Unlock()
 		return rawJSON(map[string]any{"sessionId": id}), 0, ""
 	case "session/close":
@@ -200,15 +251,25 @@ func (s *Server) handleSync(req rpcRequest) (json.RawMessage, int, string) {
 		st.mu2.Unlock()
 		return rawJSON(map[string]any{}), 0, ""
 	case "session/prompt":
-		// Used only through the goroutine path; sync calls run one prompt.
-		return s.runPrompt(context.Background(), req.Params)
+		var p struct {
+			SessionID string `json:"sessionId"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		s.mu.Lock()
+		st := s.sessions[p.SessionID]
+		s.mu.Unlock()
+		ticket := int64(0)
+		if st != nil {
+			ticket = st.ticket()
+		}
+		return s.runPrompt(context.Background(), req.Params, st, ticket)
 	default:
 		return nil, CodeMethod, "method not found: " + req.Method
 	}
 }
 
-func (s *Server) handlePrompt(ctx context.Context, req rpcRequest) {
-	res, code, msg := s.runPrompt(ctx, req.Params)
+func (s *Server) handlePrompt(ctx context.Context, req rpcRequest, st *sessionState, ticket int64) {
+	res, code, msg := s.runPrompt(ctx, req.Params, st, ticket)
 	if code != 0 {
 		s.replyError(req.ID, code, msg)
 		return
@@ -216,7 +277,7 @@ func (s *Server) handlePrompt(ctx context.Context, req rpcRequest) {
 	s.replyResult(req.ID, res)
 }
 
-func (s *Server) runPrompt(ctx context.Context, params json.RawMessage) (json.RawMessage, int, string) {
+func (s *Server) runPrompt(ctx context.Context, params json.RawMessage, st *sessionState, ticket int64) (json.RawMessage, int, string) {
 	var p struct {
 		SessionID string `json:"sessionId"`
 		Prompt    []struct {
@@ -227,9 +288,6 @@ func (s *Server) runPrompt(ctx context.Context, params json.RawMessage) (json.Ra
 	if err := json.Unmarshal(params, &p); err != nil {
 		return nil, CodeParams, "invalid session/prompt params"
 	}
-	s.mu.Lock()
-	st := s.sessions[p.SessionID]
-	s.mu.Unlock()
 	if st == nil {
 		return nil, CodeInternal, "unknown sessionId: " + p.SessionID
 	}
@@ -242,9 +300,9 @@ func (s *Server) runPrompt(ctx context.Context, params json.RawMessage) (json.Ra
 		text += part.Text
 	}
 
-	// Serialize prompts on the same session.
-	st.mu.Lock()
-	defer st.mu.Unlock()
+	// Serve prompts on the same session in arrival order.
+	st.wait(ticket)
+	defer st.done()
 	g := st.nextGen()
 	runCtx, cancel := context.WithCancel(ctx)
 	st.setCancel(cancel)
