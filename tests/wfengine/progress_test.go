@@ -17,7 +17,9 @@ type progTool struct {
 	fn func(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error)
 }
 
-func (t progTool) Schema() json.RawMessage { return json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`) }
+func (t progTool) Schema() json.RawMessage {
+	return json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`)
+}
 func (progTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 	return wfcore.ParallelSafe
 }
