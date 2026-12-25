@@ -170,3 +170,4 @@ template = "{{WF_TOOL_SCHEMAS}}"
 3. **`runtime-context` 去重**：durable 日志不可变，仍保留每次运行追加的 `<runtime-context>` 条目用于审计；`Session.Context()` 投影只保留最新一份（`ID == "runtime-context"`），`RecordCompaction` 的 `firstKeptSeq` 复用同一扁平化函数，保证压缩边界索引与发送视图一致。保留的首条 user `head` 跳过 `runtime-context`。
 
 新增回归测试：`TestLoadConfigPreservesDefaultsOverTOML`、`TestAssembleFromTOMLInjectsMemoryWithoutToolDuplication`、`TestRuntimeContextDeduplicatedAcrossRuns`、`TestRunInjectsMemoryAndDeduplicatesDynamicContext`（前三个已做变异测试验证能抓到回退）。
+4. **真实 MITM 网关验证与 grok 对照**：本地 Node 网关转发真实 qiniu 请求并抓包发现 canonical 1:1 映射把 assistant 文本与每个 tool call 拆成多条相邻 assistant 消息（goai 只在 Anthropic/Bedrock 做合并）。`ToGoAIMessages` 现在合并同 turn 的 assistant 文本/工具调用、分组 tool results 并丢弃空/纯思考 assistant 气泡；`<runtime-context>` 在 `Context()` 投影里固定为 system 之后第一条（最新一份），最后一条 user 始终是真实 prompt。借鉴 grok `neutralize_reminder_tags` 增加 `neutralizeHarnessTags` 防止 AGENTS.md 内联闭合标签注入。详见 `docs/015-prompt-wire-and-grok-comparison.md`。

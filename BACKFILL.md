@@ -50,7 +50,7 @@ Rules:
 | BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
 | BF-REF-BIN | pi/claude/codex reference binaries | external | build/obtain binaries | available | same-scenario comparison in results |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
-
+| BF-0205-DATE-ROLLOVER | Date inside `<runtime-context>` only refreshes when a new run appends a block; grok uses one-shot rollover `<system-reminder>` after midnight | prompt | 0205 | When a session spans local midnight | Test with injected clock crossing midnight emits exactly one rollover reminder and keeps prefix digest unchanged || BF-0205-REMINDER-KIND | Synthetic user messages identified by ad-hoc `ID` checks instead of a `SyntheticReason` tag (`SystemReminder`/`RuntimeContext`/`Compaction`) | durable/prompt | 0105 | When adding further reminder producers | All injected non-task user items carry typed reason; `wfcontinue` and compaction skip by reason || BF-0205-TODO-GATE | Turn stops on plain text even with pending todos (grok TodoGate nudges and forces another turn, capped per prompt) | engine/plan | 0305, 0102 | When todo gate flag/config is designed | Pure gate unit tests + engine stop-loop e2e proving nudge then stop and cap behaviour |
 ## Closed entries
 
 | ID | Closed | Evidence |

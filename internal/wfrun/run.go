@@ -173,8 +173,9 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	if err := checkpoint(ctx, running, uint64(userEntry)); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
-	// Dynamic context is a second user message: it may change per turn without
-	// touching messages[0] (the frozen prefix).
+	// Dynamic context rides as a tagged user message; Context() pins the newest
+	// one right after system so the prefix stays frozen and the latest user
+	// input remains the tail of the conversation.
 	if asm != nil {
 		if dyn := asm.DynamicText(); dyn != "" {
 			// Tag the injected context so continue does not mistake it for the

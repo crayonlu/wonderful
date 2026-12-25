@@ -2,6 +2,7 @@ package message
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 
 	"github.com/zendev-sh/goai/provider"
@@ -62,8 +63,14 @@ func contentFromGoAIPart(p provider.Part) Content {
 }
 
 // ToGoAIMessages converts canonical messages to goai's unified wire input.
-// It is the outbound half of the same thin field mapping; no provider-specific
-// JSON is built here.
+// Adjacent canonical items that belong to the same assistant/tool turn are
+// merged: an assistant message plus its tool calls becomes ONE assistant
+// message with text/reasoning parts before tool-call parts, and consecutive
+// tool results share one tool-role carrier (goai expands each PartToolResult
+// into its own tool result). User messages stay separate on OpenAI-compatible
+// wires; goai's Anthropic/Bedrock path already merges adjacent user roles.
+// Pure-reasoning/empty assistant bubbles are dropped so strict gateways never
+// see an empty assistant object.
 func ToGoAIMessages(msgs []Message) ([]provider.Message, error) {
 	out := make([]provider.Message, 0, len(msgs))
 	for _, it := range msgs {
@@ -71,9 +78,42 @@ func ToGoAIMessages(msgs []Message) ([]provider.Message, error) {
 		if err != nil {
 			return nil, err
 		}
+		switch it.(type) {
+		case ItemAssistant, ItemToolCall:
+			if len(out) > 0 && out[len(out)-1].Role == provider.RoleAssistant {
+				out[len(out)-1].Content = append(out[len(out)-1].Content, pm.Content...)
+				continue
+			}
+		case ItemToolResult:
+			if len(out) > 0 && out[len(out)-1].Role == provider.RoleTool {
+				out[len(out)-1].Content = append(out[len(out)-1].Content, pm.Content...)
+				continue
+			}
+		}
 		out = append(out, pm)
 	}
-	return out, nil
+	kept := out[:0]
+	for _, m := range out {
+		if m.Role == provider.RoleAssistant && !assistantWireNonEmpty(m.Content) {
+			continue
+		}
+		kept = append(kept, m)
+	}
+	return kept, nil
+}
+
+func assistantWireNonEmpty(parts []provider.Part) bool {
+	for _, p := range parts {
+		switch p.Type {
+		case provider.PartToolCall, provider.PartImage, provider.PartFile:
+			return true
+		case provider.PartText:
+			if p.Text != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ToGoAIMessage maps one canonical item to one goai provider.Message.
@@ -102,8 +142,12 @@ func ToGoAIMessage(it Message) (provider.Message, error) {
 		}
 		return provider.Message{Role: provider.RoleAssistant, Content: parts}, nil
 	case ItemToolCall:
+		args := v.Arguments
+		if len(args) == 0 {
+			args = json.RawMessage(`{}`)
+		}
 		return provider.Message{Role: provider.RoleAssistant, Content: []provider.Part{{
-			Type: provider.PartToolCall, ToolCallID: string(v.ID), ToolName: v.Name, ToolInput: v.Arguments,
+			Type: provider.PartToolCall, ToolCallID: string(v.ID), ToolName: v.Name, ToolInput: args,
 		}}}, nil
 	case ItemToolResult:
 		textParts := make([]provider.Part, 0, len(v.Content))

@@ -928,3 +928,11 @@ New issues `0310`, `0311`; `0604` closed; `0003` advanced to in-progress. Deferr
 - Defaulted `include_tool_schemas` to false now that native `Request.Tools` carries tool schemas on wire; text block remains opt-in.
 - Deduplicated injected `<runtime-context>` user messages in `Session.Context()` projection (log stays immutable); aligned `firstKeptSeq` via shared `flatWithSeqs` and excluded `runtime-context` from compaction head selection.
 - Added unit and `wfrun` end-to-end regression tests; verified two key fixes with mutation testing.
+
+## 2026-12-25 — MITM gateway wire verification & grok prompt comparison
+
+- Ran `wf run` against a local Node.js logging gateway forwarding to real qiniu (`qiniu/conatus-free`); verified real HTTP request bodies for tool turns, cross-process resume, parallel tool calls, and plan mode.
+- Fixed `ToGoAIMessages` splitting assistant text and tool calls into adjacent assistant messages: now merges assistant + tool calls (text/reasoning before tool-call parts), groups consecutive tool results, drops empty/pure-reasoning assistant bubbles, and defaults empty tool-call arguments to `{}`.
+- Pinned the single newest `<runtime-context>` block immediately after system in `Session.Context()` so the last user message is always the real prompt; aligned `firstKeptSeq` with the same flattening helper.
+- Added `neutralizeHarnessTags` in `wfprompt` (borrowing grok-build's `neutralize_reminder_tags`) to escape inline/case-variant harness tags in instruction files.
+- Documented grok prompt assembly comparison in `docs/015-prompt-wire-and-grok-comparison.md`; logged `BF-0205-DATE-ROLLOVER`, `BF-0205-REMINDER-KIND`, `BF-0205-TODO-GATE`.

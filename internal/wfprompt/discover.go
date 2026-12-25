@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -175,7 +176,19 @@ func expandFile(path, root string, depth, maxDepth int, stack map[string]bool) (
 		out.WriteString(escapeLeadingLT(line))
 		out.WriteString("\n")
 	}
-	return strings.TrimRight(out.String(), "\n"), files, nil
+	return neutralizeHarnessTags(strings.TrimRight(out.String(), "\n")), files, nil
+}
+
+// harnessTagRE matches open/close tags the harness itself uses for context
+// framing, in either hyphen or underscore form and any case. Borrowed from
+// grok-build's neutralize_reminder_tags: escaping only leading '<' lets an
+// inline </system-reminder> or <runtime-context> forge a harness block.
+var harnessTagRE = regexp.MustCompile(`(?i)</?(system-reminder|system_reminder|runtime-context|runtime_context)>`)
+
+func neutralizeHarnessTags(s string) string {
+	return harnessTagRE.ReplaceAllStringFunc(s, func(tag string) string {
+		return "&lt;" + tag[1:]
+	})
 }
 
 // resolveImport keeps imports inside the workspace root.

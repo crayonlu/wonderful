@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zendev-sh/goai/provider"
+
 	_ "github.com/crayonlu/wonderful/internal/plugins/all"
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -152,9 +154,30 @@ func TestRunResumesSameSession(t *testing.T) {
 	if len(bodies) != 2 {
 		t.Fatalf("requests = %d", len(bodies))
 	}
-	// Two user prompts plus one deduplicated runtime-context block.
+	// Runtime-context pinned first + two real user prompts on wire.
 	if got := strings.Count(bodies[1], `"role":"user"`); got != 3 {
-		t.Fatalf("second request user messages = %d, want 3 (2 prompts + 1 runtime-context): %s", got, bodies[1])
+		t.Fatalf("second request user messages = %d, want 3 (context + 2 prompts): %s", got, bodies[1])
+	}
+	if strings.Count(bodies[1], `\u003cruntime-context\u003e`) != 1 {
+		t.Fatalf("expected exactly one runtime-context block: %s", bodies[1])
+	}
+	var decoded struct {
+		Messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.Unmarshal([]byte(bodies[1]), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	lastUser := ""
+	for _, m := range decoded.Messages {
+		if m.Role == "user" {
+			lastUser = m.Content
+		}
+	}
+	if lastUser != "again" {
+		t.Fatalf("last user message = %q, want real prompt %q", lastUser, "again")
 	}
 	if strings.Count(bodies[1], `\u003cruntime-context\u003e`) != 1 || !strings.Contains(bodies[1], `"content":"one"`) {
 		t.Fatalf("second request lost history or kept stale runtime-context: %s", bodies[1])
@@ -290,21 +313,48 @@ func TestReplayEqualsRecordedRequest(t *testing.T) {
 	}
 }
 
-// canonicalSignatures flattens the durable context to role/text/tool markers.
+// canonicalSignatures runs the durable context through the same ToGoAIMessages
+// grouping used on the wire, then projects it to role/text/tool markers.
 func canonicalSignatures(msgs []message.Message) []string {
+	wire, err := message.ToGoAIMessages(msgs)
+	if err != nil {
+		return []string{"ERR:" + err.Error()}
+	}
+	return goaiSignatures(wire)
+}
+
+func goaiSignatures(wire []provider.Message) []string {
 	var out []string
-	for _, m := range msgs {
-		switch v := m.(type) {
-		case message.ItemUser:
-			out = append(out, "user:"+textOf(v.Content))
-		case message.ItemAssistant:
-			if txt := assistantText(v); txt != "" {
-				out = append(out, "assistant:"+txt)
+	for _, m := range wire {
+		switch m.Role {
+		case provider.RoleUser:
+			var parts []string
+			for _, p := range m.Content {
+				if p.Type == provider.PartText {
+					parts = append(parts, p.Text)
+				}
 			}
-		case message.ItemToolCall:
-			out = append(out, "call:"+string(v.ID)+":"+v.Name)
-		case message.ItemToolResult:
-			out = append(out, "result:"+string(v.ID))
+			out = append(out, "user:"+strings.Join(parts, "\n"))
+		case provider.RoleAssistant:
+			var texts, calls []string
+			for _, p := range m.Content {
+				switch p.Type {
+				case provider.PartText:
+					texts = append(texts, p.Text)
+				case provider.PartToolCall:
+					calls = append(calls, "call:"+p.ToolCallID+":"+p.ToolName)
+				}
+			}
+			if len(texts) > 0 {
+				out = append(out, "assistant:"+strings.Join(texts, "\n"))
+			}
+			out = append(out, calls...)
+		case provider.RoleTool:
+			for _, p := range m.Content {
+				if p.Type == provider.PartToolResult {
+					out = append(out, "result:"+p.ToolCallID)
+				}
+			}
 		}
 	}
 	return out

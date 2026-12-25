@@ -86,7 +86,7 @@ func (f instructionFactory) Build(_ context.Context, cx *Context) ([]Segment, er
 	}
 	out := make([]Segment, 0, len(files))
 	for i, file := range files {
-		text := fmt.Sprintf("## Instructions from %s\n\n%s", file.Rel, file.Text)
+		text := fmt.Sprintf("## Instructions from %s\n\n%s", neutralizeHarnessTags(file.Rel), file.Text)
 		out = append(out, Segment{
 			Name: "instruction:" + file.Rel, Kind: KindInstruction,
 			Order: uint16(100 + i), Text: text,

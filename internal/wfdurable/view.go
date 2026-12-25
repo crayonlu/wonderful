@@ -69,23 +69,34 @@ func IsRuntimeContext(m message.Message) bool {
 	return ok && u.ID == RuntimeContextID
 }
 
-// flatWithSeqs flattens entries (honouring KindReset) with the compaction head
-// and summary prepended, and drops all but the newest <runtime-context> block.
-// Earlier blocks are kept in the immutable log for audit, but never sent to the
-// model twice. seqs[i] is the source entry Seq for msgs[i] (0 for synthetic
-// summary/head/runtime-state items).
+// flatWithSeqs flattens entries (honouring KindReset) and keeps at most one
+// <runtime-context> block — the newest — pinned as the first message after
+// system so the latest user turn always ends with the real user input (grok's
+// <user_info> preamble placement). Older blocks stay in the immutable log.
+// Compaction head/summary follow the runtime context. seqs[i] is the source
+// entry Seq for msgs[i] (0 for synthetic summary/head/runtime-state items).
 func flatWithSeqs(entries []Entry, head []message.Message, summary []message.Message) ([]message.Message, []Seq) {
 	var msgs []message.Message
 	var seqs []Seq
+	var ctxMsg message.Message
+	var ctxSeq Seq
 	for _, e := range entries {
 		if e.Kind == KindReset {
-			msgs, seqs = nil, nil
+			msgs, seqs, ctxMsg, ctxSeq = nil, nil, nil, 0
 			continue
 		}
-		msgs = append(msgs, e.Model...)
-		for range e.Model {
+		for _, m := range e.Model {
+			if IsRuntimeContext(m) {
+				ctxMsg, ctxSeq = m, e.Seq
+				continue
+			}
+			msgs = append(msgs, m)
 			seqs = append(seqs, e.Seq)
 		}
+	}
+	if ctxMsg != nil {
+		msgs = append([]message.Message{ctxMsg}, msgs...)
+		seqs = append([]Seq{ctxSeq}, seqs...)
 	}
 	if summary != nil {
 		msgs = append(append([]message.Message(nil), summary...), msgs...)
@@ -95,20 +106,7 @@ func flatWithSeqs(entries []Entry, head []message.Message, summary []message.Mes
 		msgs = append(append([]message.Message(nil), head...), msgs...)
 		seqs = append(make([]Seq, len(head)), seqs...)
 	}
-	lastCtx := -1
-	for i, m := range msgs {
-		if IsRuntimeContext(m) {
-			lastCtx = i
-		}
-	}
-	out, outSeqs := msgs[:0], seqs[:0]
-	for i, m := range msgs {
-		if i != lastCtx && IsRuntimeContext(m) {
-			continue
-		}
-		out, outSeqs = append(out, m), append(outSeqs, seqs[i])
-	}
-	return out, outSeqs
+	return msgs, seqs
 }
 
 // applyCompaction returns the entries from the last compaction boundary on,

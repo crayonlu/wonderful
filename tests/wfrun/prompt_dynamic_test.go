@@ -80,4 +80,13 @@ func TestRunInjectsMemoryAndDeduplicatesDynamicContext(t *testing.T) {
 	if strings.Count(bodies[1], `\u003cruntime-context\u003e`) != 1 {
 		t.Fatalf("stale runtime-context accumulated across runs: %s", bodies[1])
 	}
+	var lastUser string
+	for _, m := range r1.Messages {
+		if m.Role == "user" {
+			lastUser = m.Content
+		}
+	}
+	if lastUser != "task two" {
+		t.Fatalf("last user message = %q, want the real latest prompt", lastUser)
+	}
 }
