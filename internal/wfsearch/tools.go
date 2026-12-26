@@ -125,3 +125,11 @@ func searchResult(code wfcore.WFCode, msg string) *wfcore.ToolResult {
 	}
 	return &wfcore.ToolResult{Content: fmt.Sprintf("%s: %s", code, msg), IsError: true}
 }
+
+func (GrepTool) Description() string { return "Search file contents by regex." }
+
+func (GlobTool) Description() string { return "List workspace files matching a glob pattern." }
+
+func (ListDirTool) Description() string { return "List the entries of a directory." }
+
+func (FilenameSearchTool) Description() string { return "Find files by name pattern." }

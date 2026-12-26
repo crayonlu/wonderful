@@ -276,13 +276,13 @@ payload or document is walked for strings before it is marshalled. That covers
 the custom appends that never touched `redactMessages` — team board events,
 `wf op` arguments, rewind markers, recovery entries and plan/todo documents.
 
-Two egresses are left open on purpose, both documented rather than silent:
-`memory`'s `inbox.jsonl` holds text the user asked to remember, so redacting it
-would corrupt user-authored knowledge (`BF-0203-REDACT`); and the continue
-snapshot stores the exact outbound request so it can be redelivered, which a
-redacted copy could not be — it bypasses this choke point through
-`Tx.PutDocumentRaw` and lives in the 0600 session database
-(`BF-0404-SNAPSHOT`).
+Both former exceptions are now closed (2026-12-26): `memory`'s model-originated
+proposals pass through the redactor before `inbox.jsonl` is written
+(`TestModelProposalRedactsSecretsBeforeDisk`, BF-0203-REDACT), and the continue
+snapshot stores only request parameters via the normal redacting `PutDocument`,
+rebuilding messages from the durable context (`TestSnapshotRoundtrip` and
+`TestSnapshotRedactsStoredParameters`). `Tx.PutDocumentRaw` has been deleted so
+no caller can bypass redaction again.
 
 Evidence: `TestLogRedactsSecretsOnWrite`, `TestRecordCompactionIsRedacted` and
 `TestEntryPayloadAndDocumentAreRedacted` (scan the whole session directory

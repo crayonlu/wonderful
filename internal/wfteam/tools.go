@@ -130,3 +130,11 @@ func (t updateTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.T
 	}
 	return &wfcore.ToolResult{Content: string(body) + warnings}, nil
 }
+
+func (createTool) Description() string {
+	return "Create a team task with optional dependencies and write scopes. Input: subject, description, blocked_by, write_scopes."
+}
+func (listTool) Description() string { return "List team tasks with their revision and status." }
+func (updateTool) Description() string {
+	return "Update a team task with compare-and-swap on its revision. Input: id, expected_revision and fields to change."
+}

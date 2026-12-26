@@ -211,3 +211,5 @@ func (t Tool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolRes
 	}
 	return &wfcore.ToolResult{Content: body.Markdown}, nil
 }
+
+func (Tool) Description() string { return "Load the full body of a skill by name. Input: name." }

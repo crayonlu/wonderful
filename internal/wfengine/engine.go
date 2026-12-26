@@ -395,7 +395,7 @@ func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []mess
 		key := signature(calls[i], tr)
 		r.guard[key]++
 		if r.guard[key] == e.cfg.LoopGuardThreshold {
-			reminder = message.ItemUser{ID: "guard", Gen: gen, Content: []message.Content{{Type: "text", Text: "A tool keeps failing with the same error. Change approach."}}}
+			reminder = message.ItemUser{ID: "guard", Gen: gen, SyntheticReason: message.SyntheticSystemReminder, Content: []message.Content{{Type: "text", Text: "A tool keeps failing with the same error. Change approach."}}}
 		}
 		if r.guard[key] >= 2*e.cfg.LoopGuardThreshold {
 			return &wfcore.ExitReason{Kind: wfcore.ExitPausedByGuard, Code: wfcore.WF9002}, nil

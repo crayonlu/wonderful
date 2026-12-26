@@ -48,3 +48,7 @@ func askResult(code wfcore.WFCode, msg string) *wfcore.ToolResult {
 	}
 	return &wfcore.ToolResult{Content: fmt.Sprintf("%s: %s", code, msg), IsError: true}
 }
+
+func (AskTool) Description() string {
+	return "Ask the user a structured question (headless policy applies when no human is attached)."
+}

@@ -65,8 +65,9 @@ func runWithStopHooks(ctx context.Context, engine wfcore.TurnEngine, sess *wfdur
 			reason = "the Stop hook asked for another turn"
 		}
 		if _, aerr := sess.AppendUserMessage(ctx, conv, message.ItemUser{
-			ID:      message.MessageID("hook-stop-" + reasonID(round)),
-			Content: []message.Content{{Type: "text", Text: "[hook] " + reason}},
+			ID:              message.MessageID("hook-stop-" + reasonID(round)),
+			SyntheticReason: message.SyntheticSystemReminder,
+			Content:         []message.Content{{Type: "text", Text: "[hook] " + reason}},
 		}); aerr != nil {
 			return out, nil
 		}

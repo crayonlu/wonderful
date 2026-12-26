@@ -231,7 +231,6 @@ max_summary_tokens = 1024
 		}
 	}
 	proxy.RequireStrictClean(t)
-	wftestkit.PersistCaptures(proxy, t.TempDir(), "compaction-loop")
 
 	sawSummary := false
 	for _, body := range proxy.RequestBodies() {

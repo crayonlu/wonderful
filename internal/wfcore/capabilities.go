@@ -97,6 +97,10 @@ type TurnCtx struct {
 	// CompactHook, when set, gates compaction: PreCompact may refuse, and
 	// PostCompact fires only when a compaction actually happened (0601).
 	CompactHook CompactHook
+	// TodoGate, when set, may nudge the model once more when it ends a turn
+	// with plain text while todo items remain unfinished. The engine bounds
+	// its use by MaxTurns; the gate bounds it per turn.
+	TodoGate TodoGate
 }
 
 // ModelHook runs around each provider request (0601).
@@ -127,6 +131,19 @@ type TurnLog interface {
 	RecordTurnEnd(gen message.Generation, reason ExitReason) error
 	// RecordCompaction appends the compaction event; the projection applies it.
 	RecordCompaction(gen message.Generation, ev CompactionEvent) error
+}
+
+// TodoGate decides whether a plain-text turn end should be nudged back into
+// work because todo items are still open (issue 0205).
+type TodoGate interface {
+	Nudge() (string, bool)
+}
+
+// UserLogger is the optional TurnLog extension for injecting a harness user
+// message (a todo-gate nudge) into durable storage. Persisting it is what keeps
+// replay equal to what was sent after a resume.
+type UserLogger interface {
+	RecordUser(msg message.ItemUser) error
 }
 
 // FollowUpLogger is the optional TurnLog extension for tool follow-ups. The

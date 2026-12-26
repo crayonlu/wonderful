@@ -106,6 +106,7 @@ func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 	// The state dir default keeps telemetry out of the project tree.
 	if svc.store != nil && cfg.RetentionDays > 0 {
 		_ = prune(svc.store.Path(), cfg.RetentionDays)
+		_, _ = svc.store.PruneOlderThan(time.Now().AddDate(0, 0, -cfg.RetentionDays))
 	}
 	p.svc = svc
 	wfcore.Provide[wfcore.TelemetrySink](cx, svc)

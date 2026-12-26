@@ -136,3 +136,13 @@ func (l *ConversationLog) RecordTurnEnd(gen message.Generation, reason wfcore.Ex
 	})
 	return err
 }
+
+// RecordUser persists an injected user message on the log's conversation so a
+// nudge is part of the durable transcript (replay == sent).
+func (l *ConversationLog) RecordUser(m message.ItemUser) error {
+	_, err := l.S.Commit(context.Background(), func(tx *Tx) error {
+		tx.Append(l.Conv, KindUser, m.Gen, l.S.redactMessages([]message.Message{m}), nil)
+		return nil
+	})
+	return err
+}

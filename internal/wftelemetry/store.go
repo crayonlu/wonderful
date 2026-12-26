@@ -23,8 +23,9 @@ type Store struct {
 	q    chan Event
 	done chan struct{}
 
-	dropped atomic.Int64
-	written atomic.Int64
+	dropped     atomic.Int64
+	written     atomic.Int64
+	attrDropped atomic.Int64
 
 	mu      sync.Mutex
 	closeIn bool
@@ -115,6 +116,28 @@ func (s *Store) Path() string { return s.path }
 // Dropped is the number of events discarded (queue full or store closed).
 func (s *Store) Dropped() int64 { return s.dropped.Load() }
 
+// DroppedAttrs is the number of attribute keys removed because they are outside
+// the event kind's schema. `Emit` is deliberately unchecked; callers that hand
+// it a non-whitelisted key are counted here (issue 0003 AC-9).
+func (s *Store) DroppedAttrs() int64 { return s.attrDropped.Load() }
+
+// PruneOlderThan deletes rows whose event start is older than cutoff and returns
+// the number deleted. Retention is per row, not per database file, so a
+// long-lived database does not accumulate years of spans (issue 0003 retention).
+func (s *Store) PruneOlderThan(cutoff time.Time) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closeIn {
+		return 0, fmt.Errorf("store closed")
+	}
+	res, err := s.db.Exec(`DELETE FROM spans WHERE ts_ms < ?`, cutoff.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return n, err
+}
+
 func (s *Store) loop() {
 	defer close(s.done)
 	batch := make([]Event, 0, 64)
@@ -161,7 +184,10 @@ func (s *Store) write(batch []Event) error {
 	}
 	defer stmt.Close()
 	for _, e := range batch {
-		attrs, _ := sanitize(e)
+		attrs, droppedAttrs := sanitize(e)
+		if droppedAttrs > 0 {
+			s.attrDropped.Add(int64(droppedAttrs))
+		}
 		doc := make(map[string]any, len(attrs))
 		for k, v := range attrs {
 			doc[k] = attrJSON(v)
@@ -194,8 +220,41 @@ func attrJSON(v Attr) any {
 	}
 }
 
+// StoredSpan is one persisted telemetry row.
+type StoredSpan struct {
+	Kind  string
+	Name  string
+	Attrs map[string]any
+}
+
+// Spans reads back persisted spans (for inspection and the schema contract).
+func (s *Store) Spans() ([]StoredSpan, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rows, err := s.db.Query(`SELECT kind, name, attrs_json FROM spans ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []StoredSpan
+	for rows.Next() {
+		var st StoredSpan
+		var raw string
+		if err := rows.Scan(&st.Kind, &st.Name, &raw); err != nil {
+			return nil, err
+		}
+		st.Attrs = map[string]any{}
+		if err := json.Unmarshal([]byte(raw), &st.Attrs); err != nil {
+			return nil, err
+		}
+		out = append(out, st)
+	}
+	return out, rows.Err()
+}
+
 // Summary is what `wf doctor` reports.
 type Summary struct {
+	Sessions     int64            `json:"sessions"`
 	Spans        int64            `json:"spans"`
 	Events       int64            `json:"events"`
 	DBBytes      int64            `json:"db_bytes"`
@@ -241,6 +300,7 @@ func summaryOf(db *sql.DB, path string, dropped int64) (Summary, error) {
 		out.Spans += n
 	}
 	rows.Close()
+	_ = db.QueryRow(`SELECT COUNT(DISTINCT session_id) FROM spans`).Scan(&out.Sessions)
 	if st, err := os.Stat(path); err == nil {
 		out.DBBytes = st.Size()
 	}

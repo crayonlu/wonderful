@@ -83,7 +83,6 @@ func (s searchTool) Invoke(_ context.Context, args json.RawMessage) (*wfcore.Too
 func (r *Registry) search(query string, limit int) ([]wfcore.ToolDoc, int) {
 	terms := strings.Fields(strings.ToLower(query))
 	r.mu.Lock()
-	defer r.mu.Unlock()
 
 	type scored struct {
 		name  string
@@ -110,11 +109,56 @@ func (r *Registry) search(query string, limit int) ([]wfcore.ToolDoc, int) {
 		cand = cand[:limit]
 	}
 	out := make([]wfcore.ToolDoc, 0, len(cand))
+	names := make([]string, 0, len(cand))
 	for _, c := range cand {
 		r.activated[c.name] = true
+		names = append(names, c.name)
 		out = append(out, r.docLocked(c.name))
 	}
+	hook := r.activationHook
+	all := make([]string, 0, len(r.activated))
+	for name := range r.activated {
+		all = append(all, name)
+	}
+	sort.Strings(all)
+	r.mu.Unlock()
+	if hook != nil && len(names) > 0 {
+		hook(all)
+	}
 	return out, total
+}
+
+// ActivatedNames returns the sorted names of externally-sourced tools that the
+// model has retrieved. The caller persists them so a resumed session keeps them
+// visible without another search_tools round (issue 1101 activation tail).
+func (r *Registry) ActivatedNames() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	out := make([]string, 0, len(r.activated))
+	for name := range r.activated {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// RestoreActivated marks previously retrieved tools as active. Unknown or
+// built-in names are ignored so a stale document cannot inject phantom tools.
+func (r *Registry) RestoreActivated(names []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, name := range names {
+		if _, ok := r.tools[name]; ok && r.sources[name] != "" {
+			r.activated[name] = true
+		}
+	}
+}
+
+// SetActivationHook installs a callback fired after new tools are activated.
+func (r *Registry) SetActivationHook(h func([]string)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.activationHook = h
 }
 
 // scoreTool ranks a deferred tool against query terms. Name hits outweigh

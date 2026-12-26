@@ -41,7 +41,7 @@ func ViewFromSession(sess *wfdurable.Session, conv wfdurable.ConversationID, ses
 			case message.ItemUser:
 				text := itemText(it.Content)
 				// Harness-injected context is not the user's request.
-				if it.ID == "runtime-context" || strings.HasPrefix(text, "<runtime-context>") {
+				if message.IsSyntheticUser(it) || strings.HasPrefix(text, "<runtime-context>") {
 					continue
 				}
 				if text != "" {

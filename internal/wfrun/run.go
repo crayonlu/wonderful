@@ -100,6 +100,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	if red, ok := wfcore.Get[*wfredact.Redactor](running.Ctx(wfredact.PluginID)); ok && red != nil && !red.Disabled() {
 		sess.SetRedactor(red.Redact)
 	}
+	wireToolActivation(ctx, running, sess)
 	if err := recordPolicy(ctx, sess, pol); err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
@@ -165,8 +166,9 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		// UserPromptSubmit may advise; only PreToolUse can block (0601).
 		if o := hooksEngine.UserPromptSubmit(ctx, req.Prompt); len(o.AdditionalContext) > 0 {
 			_, _ = sess.AppendUserMessage(ctx, conv, message.ItemUser{
-				ID:      "hook-context",
-				Content: []message.Content{{Type: "text", Text: strings.Join(o.AdditionalContext, "\n")}},
+				ID:              "hook-context",
+				SyntheticReason: message.SyntheticSystemReminder,
+				Content:         []message.Content{{Type: "text", Text: strings.Join(o.AdditionalContext, "\n")}},
 			})
 		}
 	}
@@ -180,9 +182,8 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		if dyn := asm.DynamicText(); dyn != "" {
 			// Tag the injected context so continue does not mistake it for the
 			// user's request.
-			if _, err := sess.AppendUserMessage(ctx, conv, message.ItemUser{
-				ID: wfdurable.RuntimeContextID, Content: []message.Content{{Type: "text", Text: dyn}},
-			}); err != nil {
+			today := time.Now().Format("2006-01-02")
+			if err := AppendRuntimeContext(ctx, sess, conv, dyn, today); err != nil {
 				return wfcli.HeadlessResponse{}, err
 			}
 		}
@@ -207,6 +208,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 				_ = wfcontinue.SaveSnapshot(ctx, sess, conv, snap)
 			}
 		},
+		TodoGate:    buildTodoNudger(running, os.Getenv("WF_CONFIG")),
 		ModelHook:   hooksModel(hooksEngine),
 		CompactHook: hooksCompact(hooksEngine),
 	}

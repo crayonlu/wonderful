@@ -10,6 +10,7 @@ import (
 
 type funcTool struct {
 	name   string
+	desc   string
 	schema string
 	run    func(ctx context.Context, args json.RawMessage) (string, error)
 }
@@ -21,6 +22,9 @@ func (t funcTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 func (t funcTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (t funcTool) IsReadOnly() bool                          { return false }
 func (t funcTool) RequiresUserInteraction() bool             { return false }
+
+// Description exposes the tool's summary to the registry catalog and search_tools.
+func (t funcTool) Description() string { return t.desc }
 func (t funcTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.ToolResult, error) {
 	out, err := t.run(ctx, args)
 	if err != nil {
@@ -32,7 +36,7 @@ func (t funcTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.Too
 // NewTools returns the five subagent tools bound to one Runtime.
 func NewTools(r *Runtime) map[string]wfcore.Tool {
 	return map[string]wfcore.Tool{
-		"spawn_task": funcTool{name: "spawn_task", schema: spawnSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
+		"spawn_task": funcTool{name: "spawn_task", desc: "Spawn a child subagent with its own prompt and budget. Input: prompt, optional kind, name, worktree, timeout_ms, max_tokens.", schema: spawnSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var a struct {
 				Kind      string `json:"kind"`
 				Prompt    string `json:"prompt"`
@@ -61,7 +65,7 @@ func NewTools(r *Runtime) map[string]wfcore.Tool {
 			b, _ := json.Marshal(map[string]string{"id": id})
 			return string(b), nil
 		}},
-		"wait_task": funcTool{name: "wait_task", schema: waitSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
+		"wait_task": funcTool{name: "wait_task", desc: "Wait for subagent ids to finish and return their outputs. Input: ids.", schema: waitSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var a struct {
 				IDs []string `json:"ids"`
 			}
@@ -80,7 +84,7 @@ func NewTools(r *Runtime) map[string]wfcore.Tool {
 			b, _ := json.Marshal(map[string]any{"results": out})
 			return string(b), nil
 		}},
-		"send_task": funcTool{name: "send_task", schema: sendSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
+		"send_task": funcTool{name: "send_task", desc: "Send a follow-up message to a running subagent. Input: id, message.", schema: sendSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var a struct {
 				ID      string `json:"id"`
 				Message string `json:"message"`
@@ -93,7 +97,7 @@ func NewTools(r *Runtime) map[string]wfcore.Tool {
 			}
 			return `{"ok":true}`, nil
 		}},
-		"stop_task": funcTool{name: "stop_task", schema: stopSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
+		"stop_task": funcTool{name: "stop_task", desc: "Stop a running subagent. Input: id.", schema: stopSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			var a struct {
 				ID string `json:"id"`
 			}
@@ -105,7 +109,7 @@ func NewTools(r *Runtime) map[string]wfcore.Tool {
 			}
 			return `{"ok":true}`, nil
 		}},
-		"list_tasks": funcTool{name: "list_tasks", schema: listSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
+		"list_tasks": funcTool{name: "list_tasks", desc: "List subagents owned by this runtime with their status.", schema: listSchema, run: func(ctx context.Context, args json.RawMessage) (string, error) {
 			b, err := json.Marshal(r.List())
 			return string(b), err
 		}},

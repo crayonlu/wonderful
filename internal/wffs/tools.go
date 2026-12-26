@@ -128,3 +128,15 @@ func itoa(n int) string {
 	}
 	return string(b[i:])
 }
+
+func (ReadTool) Description() string {
+	return "Read a text file from the workspace. Input: path (relative or absolute), optional offset/limit."
+}
+
+func (WriteTool) Description() string {
+	return "Write (create or overwrite) a file in the workspace. Input: path, content."
+}
+
+func (EditTool) Description() string {
+	return "Replace an exact string in a file. Input: path, old_string, new_string."
+}

@@ -17,9 +17,19 @@ import (
 
 // Store is the memory.markdown-fts implementation. It is goroutine-safe.
 type Store struct {
-	cfg Config
-	idx *index
-	mu  sync.Mutex
+	cfg    Config
+	idx    *index
+	mu     sync.Mutex
+	redact func(string) string
+}
+
+// SetRedactor installs the secret redactor applied to model-originated memory
+// proposals before they touch disk (issue 0203 proposal redaction tail). Human
+// writes through Remember stay verbatim: the user asked for that exact text.
+func (s *Store) SetRedactor(f func(string) string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redact = f
 }
 
 // Open creates the layout and index.
@@ -183,6 +193,13 @@ func (s *Store) Propose(ctx context.Context, p Proposal) (string, error) {
 	}
 	if p.Action != ActionDelete && strings.TrimSpace(p.Text) == "" {
 		return "", &wfcore.WFError{Code: wfcore.WF4302, Op: "empty_text", Msg: "proposal text is empty"}
+	}
+	s.mu.Lock()
+	rf := s.redact
+	s.mu.Unlock()
+	if rf != nil {
+		p.Text = rf(p.Text)
+		p.Reason = rf(p.Reason)
 	}
 	if p.Target != "" && !ValidSlug(p.Target) {
 		return "", &wfcore.WFError{Code: wfcore.WF4302, Op: "invalid_name", Msg: "target must be a slug: " + p.Target}

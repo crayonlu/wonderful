@@ -47,8 +47,9 @@ type Registry struct {
 	sources map[string]string
 	descs   map[string]string
 	// activated holds folded tools the model retrieved via search_tools.
-	activated map[string]bool
-	searcher  wfcore.Tool
+	activated      map[string]bool
+	activationHook func([]string)
+	searcher       wfcore.Tool
 	// searchSchema is the compiled search_tools schema, resolved by lookup.
 	searchSchema *jsonschema.Schema
 	opts         Options
@@ -163,13 +164,7 @@ func (r *Registry) foldActiveLocked() bool {
 	if r.opts.FoldThreshold < 0 {
 		return false
 	}
-	n := 0
-	for _, src := range r.sources {
-		if src != "" {
-			n++
-		}
-	}
-	return n >= r.foldThreshold()
+	return r.deferredCountLocked() >= r.foldThreshold()
 }
 
 // visibleLocked reports whether a tool appears in a folded catalog.

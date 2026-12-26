@@ -66,7 +66,7 @@ const RuntimeContextID = "runtime-context"
 // message rather than a real user turn.
 func IsRuntimeContext(m message.Message) bool {
 	u, ok := m.(message.ItemUser)
-	return ok && u.ID == RuntimeContextID
+	return ok && (u.SyntheticReason == message.SyntheticRuntimeContext || u.ID == RuntimeContextID)
 }
 
 // flatWithSeqs flattens entries (honouring KindReset) and keeps at most one
@@ -156,7 +156,7 @@ func applyCompaction(entries []Entry) ([]Entry, []message.Message, []message.Mes
 	injected := []message.Message{message.ItemSummary{FirstKept: int(cut), Text: data.Summary}}
 	if data.RuntimeState != "" {
 		injected = append(injected, message.ItemUser{
-			ID:      "runtime-state",
+			ID: "runtime-state", SyntheticReason: message.SyntheticCompaction,
 			Gen:     0,
 			Content: []message.Content{{Type: "text", Text: data.RuntimeState}},
 		})

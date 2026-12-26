@@ -186,3 +186,7 @@ func loadConfig(path string) config {
 	}
 	return cfg.withDefaults()
 }
+
+func (t *Tool) Description() string {
+	return "Run a JavaScript snippet that calls other tools; only the printed result enters context. Input: code."
+}

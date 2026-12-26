@@ -166,3 +166,11 @@ func result(code wfcore.WFCode, msg string) *wfcore.ToolResult {
 	}
 	return &wfcore.ToolResult{Content: string(code) + ": " + msg, IsError: true}
 }
+
+func (RunShellTool) Description() string {
+	return "Run a shell command and return its stdout/stderr. Input: command, optional cwd, timeout_s."
+}
+
+func (WaitJobTool) Description() string { return "Wait for a background shell job to finish." }
+
+func (StopJobTool) Description() string { return "Stop a running background shell job." }

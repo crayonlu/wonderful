@@ -196,3 +196,7 @@ func loadConfig(path string) config {
 	}
 	return cfg
 }
+
+func (*Tool) Description() string {
+	return "Run a command on the configured remote host over ssh. Input: command, optional timeout_s."
+}

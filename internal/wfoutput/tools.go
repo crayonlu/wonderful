@@ -43,3 +43,7 @@ func (t RecallTool) Invoke(ctx context.Context, args json.RawMessage) (*wfcore.T
 	}
 	return &wfcore.ToolResult{Content: text}, nil
 }
+
+func (RecallTool) Description() string {
+	return "Recall a previously spilled large tool output by token."
+}

@@ -92,6 +92,13 @@ func (p *memoryPlugin) Init(cx *wfcore.PluginCtx) error {
 	if err != nil {
 		return err
 	}
+	// redact.default may initialise after this plugin; resolve it per write.
+	s.SetRedactor(func(text string) string {
+		if r, ok := wfcore.Get[wfcore.SecretRedactor](cx); ok && r != nil {
+			return r.Redact(text)
+		}
+		return text
+	})
 	p.s = s
 	if reg, ok := wfcore.Get[wfcore.ToolRegistrar](cx); ok {
 		if err := reg.Register(ToolName, Tool{S: s}); err != nil {
@@ -142,3 +149,5 @@ func LoadConfig(path string) (Config, error) {
 	}
 	return cfg.withDefaults(), nil
 }
+
+func (Tool) Description() string { return "Read, propose or manage workspace memory." }

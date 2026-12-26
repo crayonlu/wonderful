@@ -154,6 +154,30 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 					follow = true
 					break
 				}
+				// TodoGate (grok parity): ending with plain text while todos are
+				// still open nudges the model back into work, capped per turn.
+				if cx.TodoGate != nil {
+					if nudge, ok := cx.TodoGate.Nudge(); ok && nudge != "" {
+						u := message.ItemUser{
+							ID: message.MessageID("todo-nudge"), Gen: gen,
+							SyntheticReason: message.SyntheticSystemReminder,
+							Content:         []message.Content{{Type: "text", Text: nudge}},
+						}
+						if cx.Log != nil {
+							ul, ok := cx.Log.(wfcore.UserLogger)
+							if !ok {
+								return nil, &wfcore.WFError{Code: wfcore.WF7003, Op: "user_log_unsupported",
+									Msg: "the turn log cannot persist todo-gate nudges"}
+							}
+							if err := ul.RecordUser(u); err != nil {
+								return nil, err
+							}
+						}
+						msgs = append(msgs, u)
+						r.transition(StateTurnEnd)
+						continue
+					}
+				}
 				r.transition(StateIdle)
 				return exit(chain, gen, wfcore.ExitStop, usage), nil
 			}

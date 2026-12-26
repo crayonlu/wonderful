@@ -8,7 +8,10 @@
 // reorders, compresses or summarises: those belong to later issues (0202 ...).
 package message
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // MessageID is the stable id of a turn-level message.
 type MessageID string
@@ -68,6 +71,28 @@ type ItemUser struct {
 	// downscaled, encoded form that was sent to the provider, so replay can
 	// rebuild the exact image parts without touching the original file.
 	Attachments []ImageRef `json:"attachments,omitempty"`
+	// SyntheticReason marks harness-injected user messages that are not a user
+	// task (runtime context, system reminders, compaction metadata). Producers
+	// set it instead of relying on ad-hoc IDs, so consumers like continue and
+	// compaction can skip them uniformly (issue 0205 reminder-kind tail).
+	SyntheticReason string `json:"synthetic_reason,omitempty"`
+}
+
+// SyntheticReason values for ItemUser.
+const (
+	SyntheticRuntimeContext = "RuntimeContext"
+	SyntheticSystemReminder = "SystemReminder"
+	SyntheticCompaction     = "Compaction"
+)
+
+// IsSyntheticUser reports whether u was injected by the harness rather than
+// typed by the user. It accepts both the typed reason and the legacy IDs of
+// persisted logs written before SyntheticReason existed.
+func IsSyntheticUser(u ItemUser) bool {
+	if u.SyntheticReason != "" {
+		return true
+	}
+	return u.ID == "runtime-context" || u.ID == "runtime-state" || u.ID == "guard" || strings.HasPrefix(string(u.ID), "hook-")
 }
 
 // ImageRef is one persisted image attachment (issue 0207).

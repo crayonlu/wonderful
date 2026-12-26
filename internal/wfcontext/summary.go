@@ -57,6 +57,10 @@ func (s *ProviderSummarizer) Summarize(ctx context.Context, msgs []message.Messa
 		defer cancel()
 	}
 	user := RenderTranscript(msgs)
+	if strings.TrimSpace(user) == "" && prev == "" {
+		return SummaryOut{}, &wfcore.WFError{Code: wfcore.WF4204, Op: "empty_prefix",
+			Msg: "refusing to summarise an empty conversation prefix"}
+	}
 	if prev != "" {
 		user = "Previous summary (older history, already compacted):\n" + prev + "\n\n---\n\n" + user
 	}

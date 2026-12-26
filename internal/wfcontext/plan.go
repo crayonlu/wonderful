@@ -100,7 +100,7 @@ func CutPoint(msgs []message.Message, meter Meter, tailKeep int) (int, bool) {
 	if best < 0 {
 		// Even the whole history is under the tail budget: cut right after the
 		// head, keeping everything else.
-		for i := firstUser + 1; i < len(msgs); i++ {
+		for i := firstUser + 2; i < len(msgs); i++ {
 			if isCutCandidate(msgs, i) {
 				best = i
 				break
@@ -161,7 +161,7 @@ func checkNoSplit(msgs []message.Message, cut int) error {
 
 func firstUserIndex(msgs []message.Message) int {
 	for i, m := range msgs {
-		if u, ok := m.(message.ItemUser); ok && u.ID != "runtime-state" {
+		if u, ok := m.(message.ItemUser); ok && !message.IsSyntheticUser(u) {
 			return i
 		}
 	}
@@ -176,6 +176,13 @@ func BuildPlan(msgs []message.Message, meter Meter, cfg Config) (*Plan, error) {
 			Msg: "no valid compaction cut point", Hint: "keep more tail or extend the window"}
 	}
 	headIdx := firstUserIndex(msgs)
+	if headIdx < 0 || cut <= headIdx+1 {
+		// Head is preserved separately and excluded from the summary; cutting
+		// right after it would summarise an empty prefix and send an empty
+		// summariser request (caught by the strict proxy wire oracle).
+		return nil, &wfcore.WFError{Code: wfcore.WF4204, Op: "no_cut_point",
+			Msg: "cut point leaves an empty summary prefix", Hint: "keep more tail or extend the window"}
+	}
 	head := msgs[headIdx].(message.ItemUser)
 	p := &Plan{
 		Head:      &head,
@@ -244,7 +251,7 @@ func protectedStart(prefix []message.Message, turns, protectTokens int) int {
 	seen, total := 0, 0
 	for i := len(prefix) - 1; i >= 0; i-- {
 		total += 4 + tokensOf(itemText(prefix[i]))
-		if _, ok := prefix[i].(message.ItemUser); ok {
+		if u, ok := prefix[i].(message.ItemUser); ok && !message.IsSyntheticUser(u) {
 			seen++
 		}
 		if seen >= turns && total >= protectTokens {
@@ -282,7 +289,7 @@ func ApplyPlan(p *Plan, summary string, runtimeState string) []message.Message {
 	}
 	if runtimeState != "" {
 		out = append(out, message.ItemUser{
-			ID:      "runtime-state",
+			ID: "runtime-state", SyntheticReason: message.SyntheticCompaction,
 			Content: []message.Content{{Type: "text", Text: runtimeState}},
 		})
 	}

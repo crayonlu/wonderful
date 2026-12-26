@@ -107,3 +107,11 @@ func webResult(code wfcore.WFCode, msg string) *wfcore.ToolResult {
 	}
 	return &wfcore.ToolResult{Content: fmt.Sprintf("%s: %s", code, msg), IsError: true}
 }
+
+func (FetchTool) Description() string {
+	return "Fetch a web page and return readable markdown. Input: url."
+}
+
+func (SearchTool) Description() string {
+	return "Search the web via a configured provider. Input: query."
+}

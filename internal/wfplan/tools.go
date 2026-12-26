@@ -146,3 +146,15 @@ func planResult(code wfcore.WFCode, msg string) *wfcore.ToolResult {
 	}
 	return &wfcore.ToolResult{Content: string(code) + ": " + msg, IsError: true}
 }
+
+func (TodoTool) Description() string {
+	return "Manage the task list. Input: items with content and status."
+}
+
+func (EnterPlanModeTool) Description() string {
+	return "Enter plan mode to propose a plan before making changes."
+}
+
+func (ExitPlanModeTool) Description() string { return "Submit the current plan for approval." }
+
+func (PlanStatusTool) Description() string { return "Show current plan mode status." }

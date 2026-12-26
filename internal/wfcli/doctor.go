@@ -25,6 +25,7 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	cfg := wftelemetry.LoadConfig(os.Getenv("WF_CONFIG"))
+	_ = cfg.RetentionDays
 	store, err := wftelemetry.OpenStore(cfg.Dir, wftelemetry.Options{})
 	if err != nil {
 		fmt.Fprintf(stderr, "wf doctor: %v\n", err)
@@ -37,7 +38,15 @@ func runDoctor(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if asJSON {
-		writeJSON(stdout, sum)
+		// AC-7 field set. usd_total stays 0 by decision: this harness accounts
+		// tokens, not prices (see BACKFILL BF-0201-COST for the decision).
+		doc := map[string]any{
+			"sessions": sum.Sessions, "spans": sum.Spans, "events": sum.Events,
+			"db_bytes": sum.DBBytes, "retention_days": cfg.RetentionDays, "exporter": cfg.Exporter,
+			"p95_llm_ms": sum.P95LLMMs, "top_tools": sum.TopTools, "cache_hit_ratio": sum.CacheHitRate,
+			"usd_total": 0, "dropped_events": sum.Dropped,
+		}
+		writeJSON(stdout, doc)
 		return 0
 	}
 	fmt.Fprintf(stdout, "telemetry: %s\n", cfg.Dir)

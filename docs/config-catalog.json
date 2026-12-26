@@ -207,7 +207,7 @@
         "fs_read",
         "fs_write"
       ],
-      "schema": "{}"
+      "schema": "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{\"todo_gate_nudges\":{\"type\":\"integer\"}}}"
     },
     {
       "id": "tool.web",
