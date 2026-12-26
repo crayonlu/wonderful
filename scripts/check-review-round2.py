@@ -48,9 +48,13 @@ if missing_tests:
 
 bfs = set(re.findall(r"`(BF-[A-Za-z0-9.\-]+)`", section))
 backfill = (root / "BACKFILL.md").read_text()
-missing_bf = sorted(b for b in bfs if b not in backfill)
+# Completed BACKFILL entries are pruned from the ledger; their closure evidence
+# remains in the append-only WORKLOG.md. A cited BF is therefore satisfied if it
+# is either still tracked in BACKFILL.md or recorded as closed in WORKLOG.md.
+worklog = (root / "WORKLOG.md").read_text()
+missing_bf = sorted(b for b in bfs if b not in backfill and b not in worklog)
 if missing_bf:
-    print(f"check-review-round2: deferred rows missing from BACKFILL.md: {missing_bf}")
+    print(f"check-review-round2: deferrals missing from both BACKFILL.md and WORKLOG.md: {missing_bf}")
     sys.exit(1)
 
 print(

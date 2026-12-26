@@ -17,6 +17,20 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T00:45+08:00 — WorkBuddy — prune completed entries from BACKFILL.md
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: removed all 81 `## Closed entries` rows from `BACKFILL.md` per the user's request; the ledger
+  now contains only `## Open entries` (empty), `## External blockers` (5) and `## Declined` (3).
+  Updated `scripts/check-backfill.py` (pruned-completed contract, summary line) and
+  `scripts/check-review-round2.py` (a cited BF is satisfied by BACKFILL.md or its closure evidence
+  in WORKLOG.md) plus `docs/scorecard-status.md` D9.1.
+- Verified: `check-backfill.py` OK (5 external-blocked, 0 open), `check-review-round2.py` OK,
+  `check-issues.sh`, `check-docs.sh`, `check-file-size.sh` OK.
+- Next: push and verify CI.
+
+---
+
 ## 2026-12-27T00:40+08:00 — WorkBuddy — reconcile BACKFILL ledger and scorecard status
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

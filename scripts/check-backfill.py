@@ -7,9 +7,12 @@ Sections and their contracts:
 - `## External blockers` — items that cannot be closed inside this repo. Each row
   must name a concrete blocker (not "—" or "none") and a callback trigger, and at
   least one non-`✅` AC row in `issues/` must cite the BF id.
-- `## Closed entries` — closed items; each row must name at least one real
-  `func Test...` / `func Benchmark...` in `tests/` (or in `third_party/goai` for
-  fork fixes), and must NOT be cited by a non-`✅` AC row in any issue.
+- `## Declined` — items the user explicitly declined; not open work, kept for
+  auditability.
+- Completed entries are pruned from this file once closed (their test names and
+  evidence live in `WORKLOG.md` and `tests/`). If a `## Closed entries` section is
+  present, each row must name a real `func Test...` / `func Benchmark...` in
+  `tests/` (or `third_party/goai`) and must NOT be cited by a non-`✅` AC row.
 
 Also checks: no BF id appears twice anywhere; no issue's non-`✅` AC row cites a BF
 id that lives under `Closed entries` or is absent from the ledger entirely.
@@ -134,10 +137,12 @@ def main():
     if errors:
         print(f"check-backfill: FAIL ({len(errors)} problems)")
         return 1
-    print(
-        f"check-backfill: OK ({len(closed_rows)} closed with tests, "
-        f"{len(ext_rows)} external-blocked, 0 open)"
-    )
+    parts = []
+    if closed_rows:
+        parts.append(f"{len(closed_rows)} closed with tests")
+    parts.append(f"{len(ext_rows)} external-blocked")
+    parts.append("0 open")
+    print("check-backfill: OK (" + ", ".join(parts) + ")")
     return 0
 
 
