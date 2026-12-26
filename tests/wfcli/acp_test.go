@@ -108,6 +108,112 @@ func TestAcpCLIEndToEnd(t *testing.T) {
 	}
 }
 
+// BF-0501-FRONTEND: `wf acp` forwards approval tickets to the client as
+// session/approval notifications and unblocks the engine when the client
+// answers with session/approval_resolve.
+func TestAcpCLIApprovalRoundTrip(t *testing.T) {
+	prev := wfcli.HeadlessRun
+	defer func() { wfcli.HeadlessRun = prev }()
+	answers := make(chan bool, 1)
+	wfcli.HeadlessRun = func(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
+		if req.ApprovalSink == nil {
+			return wfcli.HeadlessResponse{}, io.ErrUnexpectedEOF
+		}
+		req.ApprovalSink(7, "fs_write", "/tmp/x", func(allow bool) { answers <- allow })
+		select {
+		case allow := <-answers:
+			if req.Sink != nil {
+				text := "denied"
+				if allow {
+					text = "allowed"
+				}
+				_ = req.Sink.OnAgent(ctx, wfcore.TextDelta{Text: text})
+			}
+			return wfcli.HeadlessResponse{Exit: wfcore.ExitStop}, nil
+		case <-ctx.Done():
+			return wfcli.HeadlessResponse{}, ctx.Err()
+		}
+	}
+
+	pr, pw := io.Pipe()
+	var out bytes.Buffer
+	var outMu sync.Mutex
+	syncOut := &syncWriter{w: &out, mu: &outMu}
+	prevStdin := wfcli.Stdin
+	wfcli.Stdin = pr
+	defer func() { wfcli.Stdin = prevStdin }()
+	done := make(chan int, 1)
+	go func() {
+		var errb bytes.Buffer
+		done <- wfcli.Run([]string{"acp"}, syncOut, &errb)
+	}()
+	send := func(line string) { _, _ = pw.Write([]byte(line + "\n")) }
+	waitMatch := func(pred func(map[string]any) bool, timeout time.Duration) map[string]any {
+		deadline := time.Now().Add(timeout)
+		for time.Now().Before(deadline) {
+			outMu.Lock()
+			snapshot := out.String()
+			outMu.Unlock()
+			sc := bufio.NewScanner(strings.NewReader(snapshot))
+			for sc.Scan() {
+				var m map[string]any
+				if json.Unmarshal(sc.Bytes(), &m) != nil {
+					continue
+				}
+				if pred(m) {
+					return m
+				}
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		return nil
+	}
+
+	send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`)
+	if waitMatch(func(m map[string]any) bool { return fmtID(m["id"]) == "1" }, 2*time.Second) == nil {
+		t.Fatal("no initialize response")
+	}
+	send(`{"jsonrpc":"2.0","id":2,"method":"session/new","params":{}}`)
+	m := waitMatch(func(m map[string]any) bool { return fmtID(m["id"]) == "2" }, 2*time.Second)
+	if m == nil {
+		t.Fatal("no session/new response")
+	}
+	sid := m["result"].(map[string]any)["sessionId"].(string)
+	send(`{"jsonrpc":"2.0","id":3,"method":"session/prompt","params":{"sessionId":"` + sid + `","prompt":[{"type":"text","text":"go"}]}}`)
+	note := waitMatch(func(m map[string]any) bool { return m["method"] == "session/approval" }, 2*time.Second)
+	if note == nil {
+		t.Fatalf("no session/approval notification, out=%s", out.String())
+	}
+	params := note["params"].(map[string]any)
+	if params["sessionId"] != sid || params["kind"] != "fs_write" || params["target"] != "/tmp/x" || fmtID(params["ticket"]) != "7" {
+		t.Fatalf("approval params = %v", params)
+	}
+	send(`{"jsonrpc":"2.0","id":4,"method":"session/approval_resolve","params":{"ticket":7,"allow":true}}`)
+	rr := waitMatch(func(m map[string]any) bool { return fmtID(m["id"]) == "4" }, 2*time.Second)
+	if rr == nil || rr["result"].(map[string]any)["ok"] != true {
+		t.Fatalf("resolve response = %v", rr)
+	}
+	pm := waitMatch(func(m map[string]any) bool { return fmtID(m["id"]) == "3" }, 2*time.Second)
+	if pm == nil || pm["result"].(map[string]any)["stopReason"] != "end_turn" {
+		t.Fatalf("prompt response = %v", pm)
+	}
+	outMu.Lock()
+	final := out.String()
+	outMu.Unlock()
+	if !strings.Contains(final, `"allowed"`) {
+		t.Fatalf("engine did not receive allow=true, out=%s", final)
+	}
+	_ = pw.Close()
+	select {
+	case code := <-done:
+		if code != 0 {
+			t.Fatalf("wf acp exit = %d", code)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("wf acp did not exit after stdin closed")
+	}
+}
+
 func fmtID(v any) string {
 	switch x := v.(type) {
 	case float64:

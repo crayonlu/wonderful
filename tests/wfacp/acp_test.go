@@ -23,6 +23,7 @@ type stream struct {
 	t   *testing.T
 	pw  *io.PipeWriter
 	col *syncCollector
+	srv *wfacp.Server
 }
 
 type syncCollector struct {
@@ -66,7 +67,7 @@ func startStream(t *testing.T, p wfacp.Prompter) *stream {
 		<-done
 		_ = outR.Close()
 	})
-	return &stream{t: t, pw: pw, col: col}
+	return &stream{t: t, pw: pw, col: col, srv: srv}
 }
 
 func (s *stream) send(line string) {
@@ -133,8 +134,17 @@ func TestInitializeCapabilities(t *testing.T) {
 		t.Fatalf("capabilities = %v", caps)
 	}
 	sm := res["x_wf"].(map[string]any)["sessionMethods"].([]any)
-	if len(sm) != 4 {
+	if len(sm) != 5 {
 		t.Fatalf("sessionMethods = %v", sm)
+	}
+	var sawResolve bool
+	for _, m := range sm {
+		if m == "session/approval_resolve" {
+			sawResolve = true
+		}
+	}
+	if !sawResolve {
+		t.Fatalf("sessionMethods missing session/approval_resolve: %v", sm)
 	}
 }
 
@@ -365,5 +375,59 @@ func TestSDKControlSharesDispatch(t *testing.T) {
 	m2 := parseLineT(t, lines[2])
 	if m2["error"] == nil || !strings.Contains(m2["error"].(map[string]any)["message"].(string), "WF8101") {
 		t.Fatalf("expected WF8101 through SDK, got %v", m2)
+	}
+}
+
+// BF-0501-FRONTEND: a prompter can ask the ACP client to approve an action via
+// a session/approval notification and block until session/approval_resolve
+// answers the ticket.
+func TestApprovalRoundTrip(t *testing.T) {
+	var srv *wfacp.Server
+	answers := make(chan bool, 1)
+	p := func(ctx context.Context, sid string, text string, emit func(wfcore.AgentEvent)) (wfcore.ExitKind, error) {
+		srv.RequestApproval(sid, 7, "fs.write", "/tmp/x", func(allow bool) { answers <- allow })
+		if <-answers {
+			emit(wfcore.TextDelta{Text: "allowed"})
+			return wfcore.ExitStop, nil
+		}
+		emit(wfcore.TextDelta{Text: "denied"})
+		return wfcore.ExitStop, nil
+	}
+	st := startStream(t, p)
+	srv = st.srv
+	sid := st.newSession()
+	st.send(promptReq(50, sid, "do it"))
+	note := st.waitFor(func(m map[string]any) bool { return m["method"] == "session/approval" }, 2*time.Second)
+	if note == nil {
+		t.Fatalf("no session/approval notification: %v", st.all())
+	}
+	params := note["params"].(map[string]any)
+	if params["sessionId"] != sid || params["kind"] != "fs.write" || params["target"] != "/tmp/x" || fmtAny(params["ticket"]) != "7" {
+		t.Fatalf("approval params = %v", params)
+	}
+	st.send(`{"jsonrpc":"2.0","id":51,"method":"session/approval_resolve","params":{"ticket":7,"allow":true}}`)
+	rr := st.waitFor(func(m map[string]any) bool { return fmtAny(m["id"]) == "51" }, 2*time.Second)
+	if rr == nil || rr["result"].(map[string]any)["ok"] != true {
+		t.Fatalf("resolve response = %v", rr)
+	}
+	pr := st.waitFor(func(m map[string]any) bool { return fmtAny(m["id"]) == "50" }, 2*time.Second)
+	if pr == nil || pr["result"].(map[string]any)["stopReason"] != "end_turn" {
+		t.Fatalf("prompt response = %v", pr)
+	}
+	// A second resolve for the same ticket is rejected: it is no longer open.
+	st.send(`{"jsonrpc":"2.0","id":52,"method":"session/approval_resolve","params":{"ticket":7,"allow":false}}`)
+	r2 := st.waitFor(func(m map[string]any) bool { return fmtAny(m["id"]) == "52" }, 2*time.Second)
+	if r2 == nil || r2["error"] == nil {
+		t.Fatalf("second resolve should fail, got %v", r2)
+	}
+	if m := st.waitFor(func(m map[string]any) bool {
+		if m["method"] != "session/update" {
+			return false
+		}
+		u, _ := m["params"].(map[string]any)["update"].(map[string]any)
+		c, _ := u["content"].(map[string]any)
+		return c["text"] == "allowed"
+	}, 2*time.Second); m == nil {
+		t.Fatalf("allowed text never streamed: %v", st.all())
 	}
 }

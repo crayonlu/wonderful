@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-26T15:55Z — WorkBuddy — close BF-0501-FRONTEND: approval frontend channel (ApprovalSink + ACP session/approval)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented the approval frontend channel. `wfapproval.SetFrontendHook` lets an in-process
+  frontend open Broker tickets without a tty and routes each `ApprovalRequested` to the hook;
+  `wfrun.Run` installs/restores the hook when `HeadlessRequest.ApprovalSink` is set; `wfacp.Server`
+  gained `RequestApproval` (`session/approval` notification) and the `session/approval_resolve`
+  RPC (drives `Broker.Resolve`); `wf acp` wires `ApprovalSink` to `RequestApproval`. Issue 0501
+  contract updated (item 8/10 + AC-06).
+- Verified: `go build ./...`; `go test ./tests/wfapproval ./tests/wfacp ./tests/wfcli ./tests/wfrun`
+  — `TestFrontendHookAllowsWithoutTTY`, `TestFrontendHookDenyBlocksTool`,
+  `TestNoFrontendHookKeepsHeadlessDeny`, `TestApprovalRoundTrip`, `TestAcpCLIApprovalRoundTrip`,
+  `TestRunApprovalSinkAllowsWrite`, `TestRunApprovalSinkDeniesWrite` all pass.
+- Next: BF-0502-LANDLOCK, BF-0502-NET-PERHOST, BF-0601-EVENTS, BF-0204-VECTOR, BF-0106-EXOTIC.
+
+---
+
 ## 2026-12-26 — Grok — plugin system: on-demand tool retrieval, permissions, plan/info/manifest
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

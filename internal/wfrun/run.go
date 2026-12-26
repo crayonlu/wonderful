@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/crayonlu/wonderful/internal/wfapproval"
 	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcontext"
@@ -65,6 +66,21 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 		os.Setenv("WF_SESSION_ID", req.SessionID)
 	}
 
+	if req.ApprovalSink != nil {
+		// A frontend (wf acp) supplied an approval channel: with the hook
+		// installed the approval.policy plugin opens tickets without a tty
+		// and each ApprovalRequested is routed to the frontend (BF-0501-FRONTEND).
+		restoreApproval := wfapproval.SetFrontendHook(func(ticket uint64, kind, target string, answer func(wfcore.Answer)) {
+			req.ApprovalSink(ticket, kind, target, func(allow bool) {
+				a := wfcore.AnswerNo
+				if allow {
+					a = wfcore.AnswerYes
+				}
+				answer(a)
+			})
+		})
+		defer restoreApproval()
+	}
 	g, err := wfcore.NewResolvedGraph(enabledPlugins())
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err

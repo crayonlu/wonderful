@@ -117,6 +117,43 @@ type Server struct {
 
 	sessions    map[string]*sessionState
 	nextSession atomic.Int64
+
+	// approvals maps a pending approval ticket to the resolver that delivers
+	// the client's session/approval_resolve answer (BF-0501-FRONTEND).
+	apMu      sync.Mutex
+	approvals map[uint64]func(bool)
+}
+
+// RequestApproval asks the client to approve one action: it writes a
+// session/approval notification and keeps resolve until session/approval_resolve
+// answers the ticket. Safe to call from the prompt goroutine.
+func (s *Server) RequestApproval(sessionID string, ticket uint64, kind, target string, resolve func(bool)) {
+	s.apMu.Lock()
+	if s.approvals == nil {
+		s.approvals = map[uint64]func(bool){}
+	}
+	s.approvals[ticket] = resolve
+	s.apMu.Unlock()
+	s.writeLine(map[string]any{
+		"jsonrpc": "2.0", "method": "session/approval",
+		"params": map[string]any{"sessionId": sessionID, "ticket": ticket, "kind": kind, "target": target},
+	})
+}
+
+// ResolveApproval delivers a client's answer for ticket. It reports whether
+// the ticket was still open.
+func (s *Server) ResolveApproval(ticket uint64, allow bool) bool {
+	s.apMu.Lock()
+	f, ok := s.approvals[ticket]
+	if ok {
+		delete(s.approvals, ticket)
+	}
+	s.apMu.Unlock()
+	if !ok {
+		return false
+	}
+	f(allow)
+	return true
 }
 
 // New builds a server with the given prompter.
@@ -138,7 +175,7 @@ type rpcError struct {
 
 // SupportedMethods lists the ACP methods this server implements.
 func SupportedMethods() []string {
-	return []string{"session/new", "session/prompt", "session/cancel", "session/close"}
+	return []string{"session/new", "session/prompt", "session/cancel", "session/close", "session/approval_resolve"}
 }
 
 // Serve reads JSON-RPC lines until EOF.
@@ -250,6 +287,16 @@ func (s *Server) handleSync(req rpcRequest) (json.RawMessage, int, string) {
 		st.closed = true
 		st.mu2.Unlock()
 		return rawJSON(map[string]any{}), 0, ""
+	case "session/approval_resolve":
+		var p struct {
+			Ticket uint64 `json:"ticket"`
+			Allow  bool   `json:"allow"`
+		}
+		_ = json.Unmarshal(req.Params, &p)
+		if !s.ResolveApproval(p.Ticket, p.Allow) {
+			return nil, CodeParams, "unknown or already resolved approval ticket"
+		}
+		return rawJSON(map[string]any{"ok": true}), 0, ""
 	case "session/prompt":
 		var p struct {
 			SessionID string `json:"sessionId"`

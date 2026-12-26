@@ -27,6 +27,12 @@ type HeadlessRequest struct {
 	// PdfPages selects PDF pages, "N" or "N-M" (1-indexed).
 	PdfPages string
 	Sink     wfcore.EventSink
+	// ApprovalSink, when set, is called for every approval ticket the
+	// approval.policy plugin opens during this call (BF-0501-FRONTEND): a
+	// frontend (e.g. `wf acp`) surfaces (ticket, kind, target) to a human and
+	// calls resolve(true/false) once answered. Without it the run falls back
+	// to its existing stdin/headless-default behavior.
+	ApprovalSink func(ticket uint64, kind, target string, resolve func(allow bool))
 	// Resend redelivers the stored last request instead of starting a turn.
 	Resend bool
 	// TrustProject lets this run load project-owned resources (0602). Without

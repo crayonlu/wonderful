@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/mattn/go-isatty"
 
@@ -14,6 +15,37 @@ import (
 
 // PluginID is the built-in approval policy plugin.
 const PluginID wfcore.PluginID = "approval.policy"
+
+// frontendHook, when set for the duration of a run, lets an in-process
+// frontend (e.g. `wf acp`) receive approval tickets without a tty
+// (BF-0501-FRONTEND). The frontend calls answer(wfcore.AnswerYes/AnswerNo)
+// once a human replies. Set through SetFrontendHook.
+var (
+	frontendMu   sync.Mutex
+	frontendHook func(ticket uint64, kind, target string, answer func(wfcore.Answer))
+)
+
+// SetFrontendHook installs the approval frontend channel and returns a
+// restore function. With a hook installed an interactive Ask policy opens a
+// Broker (tickets) even without a tty, and each ApprovalRequested is routed
+// to the hook instead of the stdin answerer.
+func SetFrontendHook(h func(ticket uint64, kind, target string, answer func(wfcore.Answer))) func() {
+	frontendMu.Lock()
+	prev := frontendHook
+	frontendHook = h
+	frontendMu.Unlock()
+	return func() {
+		frontendMu.Lock()
+		frontendHook = prev
+		frontendMu.Unlock()
+	}
+}
+
+func currentFrontendHook() func(uint64, string, string, func(wfcore.Answer)) {
+	frontendMu.Lock()
+	defer frontendMu.Unlock()
+	return frontendHook
+}
 
 type approvalPlugin struct {
 	policy Policy
@@ -52,6 +84,11 @@ func (p *approvalPlugin) Init(cx *wfcore.PluginCtx) error {
 			ask.Broker = NewBroker()
 			p.queue = make(chan uint64, 8)
 			p.startStdinAnswerer(ask)
+		} else if currentFrontendHook() != nil {
+			// A frontend (wf acp) attached an approval channel: open tickets
+			// even without a tty; the hook carries them to the human.
+			ask.HasTTY = true
+			ask.Broker = NewBroker()
 		}
 		policy = ask
 	}
@@ -85,16 +122,24 @@ func (p *approvalPlugin) sinkFor(cx *wfcore.PluginCtx) func(wfcore.CapabilityEve
 		if bus != nil {
 			bus.PublishCapability(ev)
 		}
-		if p.queue == nil {
+		req, ok := ev.(wfcore.ApprovalRequested)
+		if !ok {
 			return
 		}
-		if req, ok := ev.(wfcore.ApprovalRequested); ok {
+		if p.queue != nil {
 			select {
 			case p.queue <- req.Ticket:
 			default:
 				// A full queue means nobody is reading prompts; the guard will
 				// time out on the ticket rather than hang forever.
 			}
+			return
+		}
+		if hook := currentFrontendHook(); hook != nil {
+			ticket := req.Ticket
+			hook(ticket, req.Kind, req.Target, func(a wfcore.Answer) {
+				_ = p.OnAnswer(context.Background(), ticket, a)
+			})
 		}
 	}
 }

@@ -124,6 +124,7 @@ commands = ["git status"]
 | AC-03 | 非 tty、白名单为空时 `write`/`edit`/`run_shell` 全部 `WF6002`，退出码稳定；白名单命中才放行 | `TestE2ENoTtyDeniesWithoutAllowlist`、`TestHeadlessDeniesWriteEditShell`、`TestE2ENoTtyAllowlistExecutes`、`TestHeadlessAllowlistExecutes` | ✅ |
 | AC-04 | 每次决策恰好一条终结事件，ticket 在 run 内严格递增 | `TestTicketMonotonic`、`TestApprovalEventsPairWithToolCalls` | ✅ |
 | AC-05 | 判定开销 < 10 µs | `BenchmarkDecide`（4.5 ns/op） | ✅ |
+| AC-06 | 无 tty 时 JSON-RPC/ACP 前端可经 `ApprovalSink` 收到 ticket，`session/approval_resolve` 驱动 `Broker.Resolve`：allow 放行、deny 以 `WF6001` 拒绝 | `TestFrontendHookAllowsWithoutTTY`、`TestFrontendHookDenyBlocksTool`、`TestNoFrontendHookKeepsHeadlessDeny`、`TestApprovalRoundTrip`、`TestAcpCLIApprovalRoundTrip`、`TestRunApprovalSinkAllowsWrite`、`TestRunApprovalSinkDeniesWrite` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -165,6 +166,6 @@ commands = ["git status"]
 5. **事件语义**：每次决策恰好一条终结事件——允许是 `ApprovalResolved{Decision:allow}`，拒绝是 `ApprovalDenied`，ask 在答案落定时发 `ApprovalResolved{Ticket, Decision, Answer}`；`ApprovalRequested` 只在 ask 时、阻塞前发出，用来给前端提示。ticket 在同一进程内严格递增。
 6. **guard 必须组合而不是替换**：`wfplan` 之前用 `SetWriteGuard` 会清掉别的 guard。落地时 `tool.todo` 改用 `AddWriteGuard`，审批与 plan gate 同时生效——这个 bug 是 e2e 测试发现的（headless preset 含 `tool.todo`，它的 Init 在审批之后执行，把审批 guard 覆盖了）。
 7. **白名单用 doublestar**：`paths`/`commands` 支持 `**`，`tools` 是精确工具名。命令按原始字符串匹配（不做 shell 解析）。
-8. **内置的交互答案器只有 stdin**：当 stdin 是 tty（或 `WF_APPROVAL_TTY=1`）时，插件启动一个 goroutine 读 `y`/`n`。JSON-RPC 前端可以直接用 `Broker.Resolve(ticket, answer)` 或 `ApprovalPolicy.OnAnswer`，不需要改策略。
+8. **交互答案器：stdin 与 JSON-RPC/ACP 前端**：当 stdin 是 tty（或 `WF_APPROVAL_TTY=1`）时，插件启动一个 goroutine 读 `y`/`n`。无 tty 时，in-process 前端可通过 `wfapproval.SetFrontendHook`（由 `wfrun.Run` 的 `ApprovalSink` 安装）接收 `ApprovalRequested` 的 ticket 并回答；`wf acp` 把它映射为 `session/approval` 通知与 `session/approval_resolve` 方法（BF-0501-FRONTEND）。策略本身不变，仍经 `Broker.Resolve` / `ApprovalPolicy.OnAnswer` 落答案。
 9. **`yolo` 永不默认**：默认是 `ask` + `headless_default=deny`。托管层（#0602）可以把 `[approval] mode` 与 `headless_default` 锁死，这样项目配置无法把 deny 改成 allow。
-10. **遗留**：审批答案不跨 session 持久化（issue §10 已把这条留给 #0602）；没有 JSON-RPC 审批前端；`readOnlyHint` 之类的工具注解未参与判定（审批只看 action kind）。
+10. **遗留**：审批答案不跨 session 持久化（issue §10 已把这条留给 #0602）；`readOnlyHint` 之类的工具注解未参与判定（审批只看 action kind）。

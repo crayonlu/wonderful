@@ -26,7 +26,11 @@ func runAcp(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "wf: acp: no engine wired")
 		return 1
 	}
-	srv := wfacp.New(acpPrompter)
+	var srv *wfacp.Server
+	prompter := func(ctx context.Context, sessionID, text string, emit func(wfcore.AgentEvent)) (wfcore.ExitKind, error) {
+		return acpPrompter(ctx, srv, sessionID, text, emit)
+	}
+	srv = wfacp.New(prompter)
 	if err := srv.Serve(context.Background(), stdin, stdout); err != nil && err != io.EOF {
 		fmt.Fprintf(stderr, "wf: acp: %v\n", err)
 		return 1
@@ -37,12 +41,21 @@ func runAcp(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 // acpPrompter adapts HeadlessRun (the same engine entry point `wf run` and
 // `wf continue` use) to wfacp.Prompter: one prompt call, its AgentEvents
 // forwarded live via emit instead of buffered for a single headless result.
-func acpPrompter(ctx context.Context, sessionID, text string, emit func(wfcore.AgentEvent)) (wfcore.ExitKind, error) {
-	resp, err := HeadlessRun(ctx, HeadlessRequest{
+// With an approval channel attached (BF-0501-FRONTEND) each approval ticket is
+// forwarded to the ACP client via session/approval, answered by
+// session/approval_resolve.
+func acpPrompter(ctx context.Context, srv *wfacp.Server, sessionID, text string, emit func(wfcore.AgentEvent)) (wfcore.ExitKind, error) {
+	req := HeadlessRequest{
 		Prompt:    text,
 		SessionID: sessionID,
 		Sink:      acpEventSink{emit: emit},
-	})
+	}
+	if srv != nil {
+		req.ApprovalSink = func(ticket uint64, kind, target string, resolve func(bool)) {
+			srv.RequestApproval(sessionID, ticket, kind, target, resolve)
+		}
+	}
+	resp, err := HeadlessRun(ctx, req)
 	if err != nil {
 		return wfcore.ExitError, err
 	}
