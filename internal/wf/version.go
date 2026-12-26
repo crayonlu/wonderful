@@ -3,4 +3,4 @@
 package wf
 
 // Version is the semantic version of the harness, exposed for `wf --version`.
-const Version = "0.0.0"
+var Version = "0.0.0" // overridable via -ldflags -X for releases (1001)

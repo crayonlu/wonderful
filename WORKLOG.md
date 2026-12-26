@@ -17,6 +17,20 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T00:25+08:00 — WorkBuddy — close BF-0201-COUNTTOKENS-LIVE: local Anthropic gateway over qiniu
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: added `internal/wftestkit/anthropic_gateway.go`, an OpenAI-compatible → Anthropic Messages /
+  count_tokens gateway (stateless, no secrets logged; 429 backoff for the free tier). Added
+  `tests/wfprovider/count_live_gateway_test.go:TestLiveCountTokensViaAnthropicGateway`: configures
+  `kind=anthropic` pointing at the gateway, runs a real Anthropic-wire generation and then the real
+  `POST /v1/messages/count_tokens` on the same prompt via `wfcore.TokenCounter`.
+- Verified: with `WF_LIVE_BASE_URL=https://api.qnaigc.com/v1`, `WF_LIVE_MODEL=qiniu/conatus-free`
+  and the stored qiniu key: `count=40 prompt_usage=40 ratio=1.00 text="pong"` (PASS).
+- Next: 1001 release engineering (BF-D9.4), remaining external-blocker ledger rows.
+
+---
+
 ## 2026-12-27T00:15+08:00 — WorkBuddy — close BF-0106-EXOTIC and BF-0103-LIVE13: exotic wire adapters + 13-family fixture matrix
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

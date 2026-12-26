@@ -2,6 +2,8 @@ module github.com/crayonlu/wonderful
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.0
 	github.com/bmatcuk/doublestar/v4 v4.10.7
