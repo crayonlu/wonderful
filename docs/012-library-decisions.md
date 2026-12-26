@@ -89,3 +89,21 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 - Exact OpenAI/Anthropic SDK versions and usage (before 0103 implementation).
 - Sandbox (0502): Linux Landlock (`golang.org/x/sys/unix`) and macOS `sandbox-exec` invocation.
 - Image decode/scale (0207): `golang.org/x/image`.
+
+## TUI / Client-Server UI (M7, ADR 0007 / ADR 0008 / ADR 0009，2026-12-27)
+
+以下为 M7 选型候选（**尚未写入任何 `go.mod`**，实现对应 issue 时才引入，并须通过 `govulncheck` 与 `go-licenses` 复核传递依赖）。
+版本、许可证与模块路径于 2026-12-27 经 pkg.go.dev 与 GitHub `go.mod`/`LICENSE`（@ tag）核实：
+
+| 用途 | 选定候选（精确版本） | 许可证 / 要求 | 排除的候选与原因 |
+|---|---|---|---|
+| TUI 事件循环 | `charm.land/bubbletea/v2` v2.4.1 | MIT；`go 1.26.0`（我们 1.27.5 满足）；纯 Go 无 CGO | `github.com/charmbracelet/bubbletea` v1.3.11 已废弃；`github.com/.../bubbletea/v2` 非正式路径且 beta |
+| 布局与样式 | `charm.land/lipgloss/v2` v2.1.1 | MIT；含 `Width`/`Place`/`JoinHorizontal` | tview（README 推荐 `@master`、非纯函数状态投影） |
+| 输入框/列表组件 | `charm.land/bubbles/v2` v2.2.2 | MIT；复用 `sahilm/fuzzy`、`go-runewidth`、`uniseg` | 自写模糊匹配/编辑缓冲 |
+| Markdown 渲染 | `charm.land/glamour/v2` v2.1.0 | MIT（goldmark + chroma，MIT 族，引入前复核全部传递许可） | `github.com/charmbracelet/glamour` v1.0.1 已废弃 |
+| ANSI 安全截断 | `github.com/charmbracelet/x/ansi` v0.12.2 | MIT（仓库根 LICENSE 已核实） | 手写按字节截断（会破坏转义序列） |
+| 底层屏幕缓冲（备选） | `github.com/gdamore/tcell/v2` v2.13.10 | Apache-2.0；仅在 bubbletea 后端出现阻塞缺陷时经适配层引入 | — |
+| 模糊匹配 | 复用 `bubbles` 内置或已有 `github.com/sahilm/fuzzy` v0.1.3 | MIT（已在根 `go.mod`） | 自写打分器 |
+| PTY 测试 | 复用已有 `github.com/creack/pty` v1.1.24 | MIT（已在根 `go.mod`） | Node/expect 外部依赖 |
+| JSON Schema 校验 | 复用 `github.com/santhosh-tekuri/jsonschema/v6`（协议 schema 校验） | Apache-2.0（已在根 `go.mod`） | 自写 JSON 解析/校验 |
+| Workspace SQLite | 复用 `modernc.org/sqlite` | BSD-3-Clause（已在根 `go.mod`） | 自写 SQL/存储格式 |

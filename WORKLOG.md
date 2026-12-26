@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T01:30+08:00 — WorkBuddy — C/S Server & TUI 全流程调研、选型 ADR 与 31 个 M7 规格 issue（无实现代码）
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: 按用户要求先做调研与全流程可验收交付设计、不开发代码。撰写 ADR 0007（C/S 拓扑与双独立 module 边界）、
+  ADR 0008（ACP v1 子集 + 官方 `_`/`_meta` 反向 DNS 扩展 + 4 字节长度前缀帧）、ADR 0009（bubbletea v2 / lipgloss v2 /
+  bubbles v2 选型，实测版本与许可证，排除已废弃 bubbletea v1 与 tview @master）、ADR 0010（RuntimeScope 消除进程级 env
+  串扰、TurnDriver/AskBridge/SessionApprovalBridge 显式插入点）。更新 `docs/011`、`docs/008`（M7）、`docs/012`、
+  `specs/SPEC_LOCK.json`（ACP 官方页 2026-12-27 检索）与 `AGENTS.md` 约束 4（core 仍零 UI）。新建 issues `0803`–`0833`
+  共 31 个十节规格（127 条可机械核对 AC、depends-on 无环、引用行号全部经本地校验），更新 `issues/index.md`、
+  deferred 指引和 `scripts/create-issues.sh`（M7 milestone 与 `area:server` label）。
+- Verified: `check-issues.sh` OK (80 issues, 596 named AC tests)；`check-docs.sh` OK (840 citations)；
+  `check-file-size.sh` OK；`check-backfill.py` OK；已用 `create-issues.sh`（新增可选文件参数以避免标题漂移旧 issue 重复建）在 GitHub 创建 #48–#78 共 31 个 issue，milestone `M7 Server and UI`。
+- Next: 等用户审阅 M7 规格与选型后按 `depends-on` 顺序进入实现（首期 0803–0809 + 0811）。
+
+---
+
 ## 2026-12-27T00:45+08:00 — WorkBuddy — prune completed entries from BACKFILL.md
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

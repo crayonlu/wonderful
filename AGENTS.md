@@ -42,10 +42,11 @@ For any task, read its issue (`issues/NNNN-*.md`) — the issue is the spec.
 3. **Files not too large** — Go source ≤ 400 lines (hard cap 600, CI-enforced); `main.go`/`doc.go`
    ≤ 200 lines; issue specs ≤ 400 lines; split a file/package when over the soft limit
    (`scripts/check-file-size.sh` enforces). No "one file does everything".
-4. **Scope = core + extensions; no UI design** — no TUI/GUI/IDE plugin/theme/keybindings/slash
-   parsing; a UI is a future external plugin that consumes `wf.event.v1` + `wf.control.v1` only.
-   `issues/deferred/0801`, `0802` are not part of the SOTA gate. See
-   `docs/011-scope-and-boundaries.md`.
+4. **Scope = zero-UI core + decoupled C/S server & UI modules (M7)** — `internal/` engine/plugins
+   and the headless `wf` binary stay zero-UI (no TUI/GUI libs, themes, keybindings or slash parsing).
+   Since 2026-12-27, C/S Server (`server/` module) and TUI (`tui/` module) are in scope under
+   `docs/011` + ADR 0007–0010 (issues 0803–0833); UI is not part of the `docs/006` SOTA gate. Server
+   touches agent internals ONLY via explicit seams (0806–0809); TUI never imports `internal/` or `server`.
 3a. **Tests live in a separate folder** — all tests go in the top-level `tests/` tree mirroring packages (`tests/wfcore/...`, `tests/wfcli/...`); never put `*_test.go` next to source.
 5. **Follow the latest specs** — protocol behaviour must cite the current official docs (OpenAI /
    Anthropic / MCP / ACP / JSON-RPC / JSON Schema / SSE) with URL + retrieval date; re-check before
@@ -80,7 +81,7 @@ For any task, read its issue (`issues/NNNN-*.md`) — the issue is the spec.
 
 ## Don't
 
-- No TUI/GUI. No slash-command syntax in core. Do not treat `ui.*` as a core task.
+- No TUI/GUI or slash-command syntax in `internal/` core. M7 UI lives only in `server/` and `tui/` modules.
 - No hand-written protocol parsing, no big copy-paste blocks, no `panic` for control flow, no
   1000-line files.
 - Do not start implementing before the user approves.

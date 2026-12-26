@@ -1,6 +1,6 @@
 # Backlog — one plugin, one issue
 
-> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 49 active issues + 2 deferred (2026-12-26).
+> Filed on GitHub: <https://github.com/crayonlu/wonderful/issues> — 80 active issues + 2 deferred (2026-12-27).
 > GitHub issue numbers are creation order, not file ids (e.g. #40 = `0802`); the issue title starts with the file id.
 
 Every row is a spec (`issues/NNNN-*.md`) per `docs/004-spec-driven-development.md`. Status is tracked
@@ -96,8 +96,49 @@ keys (`kind.name`).
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
 |---|---|---|---|---|---|
-| 0801 | `ui.tui` | TUI (deferred, out-of-core) | — | 0701 | grok TUI crates; pi `packages/tui` |
-| 0802 | `ui.commands` | TUI slash commands & palette (deferred, out-of-core) | — | 0801, 0004 | grok slash; pi |
+| 0801 | `ui.tui` | TUI early reference design (superseded by M7 `0803`–`0833` implementation specs) | — | 0701 | grok TUI crates; pi `packages/tui` |
+| 0802 | `ui.commands` | TUI slash early reference design (superseded by M7 `0829` which maps to `core.control`) | — | 0801, 0004 | grok slash; pi |
+
+
+## Server & UI (08xx, M7 — C/S architecture & decoupled TUI)
+
+> Scope update 2026-12-27 (`docs/011` + ADR 0007–0010): 用户批准启动 UI 开发，选择 TUI 优先、GUI 未来平级接入。
+> 已同步到 GitHub Issues **#48–#78**（milestone `M7 Server and UI`）。
+> Core（`internal/` 与 `wf`）保持零 UI 且不计这些项进 `docs/006` SOTA gate；Server 与 TUI 各自独立 `go.mod`，M7 门禁见 `docs/008`。
+
+| ID | Plugin id | Issue | Milestone | depends | primary refs |
+|---|---|---|---|---|---|
+| 0803 | `server.wire` | C/S wire contract: JSON-RPC 2.0 + ACP v1 subset + `_` extensions & length-prefixed frames | M7 | — | grok leader `protocol.rs`; ACP extensibility |
+| 0804 | `server.arch` | Module boundaries & import-graph gate (`server/` and `tui/` separate modules) | M7 | — | pi `packages/tui`; ADR 0007 |
+| 0805 | `tui.toolkit` | TUI stack foundation: bubbletea v2 / lipgloss v2 / bubbles v2, Theme, CJK width safety | M7 | 0804 | grok theme; pi `pi-tui`; ADR 0009 |
+| 0806 | `core.runtime-scope` | Per-session runtime Scope context (remove process-global env cross-talk) | M7 | — | ADR 0010; grok leader |
+| 0807 | `core.turn-driver` | Persistent Session Runtime & `TurnDriver` seam (multi-turn, steer, interrupt, compact) | M7 | 0806 | pi RPC; grok leader |
+| 0808 | `core.ask-bridge` | Remote `ask_user` Handler explicit seam for NeedsInput | M7 | 0806, 0807 | grok leader interactions; dsh sdk |
+| 0809 | `core.approval-bridge` | Per-session approval seam + ACP `session/request_permission` mapping | M7 | 0806, 0807 | ACP tool-calls permission; `wfapproval` |
+| 0810 | `server.event-hub` | EventHub fan-out, replay/live isolation, seq catch-up & slow-consumer lag | M7 | 0803, 0807 | grok leader `server.rs` load buffering |
+| 0811 | `server.transport` | Unix socket transport, flock single-instance, 0700/0600 & token/UID auth | M7 | 0803 | grok leader `lock.rs`/`protocol.rs` |
+| 0812 | `server.roster` | Global session registry & 6-state roster merge state machine | M7 | 0807, 0808, 0809, 0810 | grok `roster.rs`; `dashboard/state.rs` |
+| 0813 | `server.session-lifecycle` | Session lifecycle (new/load/resume/close/delete), disconnect & ownership | M7 | 0807, 0810, 0811, 0812 | ACP session-setup; grok dashboard |
+| 0814 | `server.interactions` | Shared multi-client interactions, first-answer-wins & resolved broadcast | M7 | 0808, 0809, 0810 | grok `server.rs` shared modals |
+| 0815 | `server.subagents` | Subagent ACP `subagent_update` bridge & late-attach route backfill | M7 | 0810, 0813 | ACP subagents; grok `server.rs` |
+| 0816 | `server.workspace-store` | Dashboard workspace metadata SQLite store (pin/rank/capacity/safe open) | M7 | 0804 | grok `xai-grok-dashboard-store` |
+| 0817 | `server.control-bridge` | `wf.control.v1` bridge (`_com.wonderful/op/call`) & per-session capability checks | M7 | 0803, 0807, 0813 | dsh sdk protocol; pi RPC |
+| 0818 | `server.daemon-lifecycle` | Connect-or-spawn, idle reap, graceful drain upgrade & zombie reclaim | M7 | 0811, 0813 | grok leader `mod.rs`/`protocol.rs` |
+| 0819 | `tui.client-transport` | TUI protocol client, auto-reconnect & generation isolation | M7 | 0804, 0805 | grok `leader_bridge.rs`; pi rpc |
+| 0820 | `tui.reducer` | Pure-function state reducer & multi-session transcript model | M7 | 0805, 0819 | ACP tool_call_update rules |
+| 0821 | `tui.transcript-view` | Transcript detail view, virtualized viewport & key priority | M7 | 0820 | grok keyboard docs; pi `pi-tui` |
+| 0822 | `tui.dashboard-view` | Agent Dashboard list view (grouping, fold rules, pin, search) | M7 | 0820 | grok `23-dashboard.md` |
+| 0823 | `tui.dashboard-ux` | Dashboard peek panel, detail switching, Esc ladder & row actions | M7 | 0822, 0824 | grok `23-dashboard.md` key table |
+| 0824 | `tui.prompt-interaction` | Multi-line prompt, per-session draft & permission/ask_user modals | M7 | 0808, 0809, 0814, 0820 | ACP permission security; pi editor |
+| 0825 | `tui.inline-diff` | Inline diff (ACP `diff` content producer + DiffHunk rendering & timeout) | M7 | 0807, 0820, 0821 | grok `xai-grok-pager-diff`; ACP tool-calls |
+| 0826 | `tui.plan-approval` | Plan preview & review modal (Preview/Prompt/Commenting, empty-plan fallback) | M7 | 0814, 0824 | grok `plan_approval_view.rs` |
+| 0827 | `tui.rewind-view` | Rewind checkpoint UI & explicit server Rewind seam | M7 | 0807, 0820 | grok `rewind.rs`; `wfrewind.Store` |
+| 0828 | `tui.theme-status-keys` | Theme quantization, configurable status bar & Simple/Vim keymap contexts | M7 | 0805, 0820, 0821 | grok theme / status-line / keyboard docs |
+| 0829 | `tui.commands` | TUI slash command palette & `@` file completion (via `core.control`) | M7 | 0817, 0821 | grok slash; pi `autocomplete.ts`/`fuzzy.ts` |
+| 0830 | `tui.subagent-panel` | Subagent cards & read-only child session view | M7 | 0815, 0820, 0821 | ACP subagents; grok `16-subagents.md` |
+| 0831 | `testkit.cs` | C/S & TUI PTY harness, virtual screen grid & chaos fault matrix | M7 | 0803, 0805, 0811, 0819 | grok `xai-grok-pager-pty-harness` |
+| 0832 | `bench.cs` | Server & TUI performance budgets & benchmark JSON evidence | M7 | 0831, 0821, 0810, 0813 | 1002 bench rules; `docs/005` |
+| 0833 | `release.cs` | Server/TUI packaging, CI matrix & `verify-m7.sh` E2E delivery gate | M7 | 0804, 0818, 0831, 0832 | 1001 release; grok PTY harness |
 
 ## Quality & process (09xx/10xx)
 

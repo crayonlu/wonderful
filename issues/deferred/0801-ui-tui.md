@@ -1,6 +1,8 @@
 # 0801 — ui.tui: TUI（消费事件流，不拥有引擎逻辑）
 
 > **deferred — out-of-core（2026-12-20）**：本仓库范围是 core + extensions，不做 UI（`docs/011-scope-and-boundaries.md`）。本 issue 保留作未来 **外部 UI 插件** 的参考设计，不计入 `docs/006` SOTA 门禁。
+> **2026-12-27 更新**：用户已批准启动 UI 开发；本稿保留作早期设计参考，正式实现与验收规格由 M7 issue `0803`–`0830`（C/S server 与 TUI 各模块） 承接（`docs/011` 与 ADR 0007 已更新范围）。
+
 
 | 字段 | 值 |
 |---|---|

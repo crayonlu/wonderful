@@ -2,13 +2,83 @@
   "$comment": "Authoritative external specifications we build against. Re-fetch and re-hash at every milestone exit; see docs/010-spec-tracking.md.",
   "snapshot_date": "2026-12-20",
   "specs": [
-    {"name": "openai-api", "url": "https://platform.openai.com/docs/api-reference", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "anthropic-messages", "url": "https://docs.anthropic.com/en/api/messages", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "mcp", "url": "https://modelcontextprotocol.io/specification", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "acp", "url": "https://agentclientprotocol.com/", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "jsonrpc-2.0", "url": "https://www.jsonrpc.org/specification", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "json-schema-2020-12", "url": "https://json-schema.org/draft/2020-12", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "whatwg-sse", "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html", "retrieved_at": "2026-12-20", "sha256": null},
-    {"name": "agents-md", "url": "https://agents.md/", "retrieved_at": "2026-12-20", "sha256": null}
+    {
+      "name": "openai-api",
+      "url": "https://platform.openai.com/docs/api-reference",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "anthropic-messages",
+      "url": "https://docs.anthropic.com/en/api/messages",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "mcp",
+      "url": "https://modelcontextprotocol.io/specification",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "acp",
+      "url": "https://agentclientprotocol.com/",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "jsonrpc-2.0",
+      "url": "https://www.jsonrpc.org/specification",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "json-schema-2020-12",
+      "url": "https://json-schema.org/draft/2020-12",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "whatwg-sse",
+      "url": "https://html.spec.whatwg.org/multipage/server-sent-events.html",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "agents-md",
+      "url": "https://agents.md/",
+      "retrieved_at": "2026-12-20",
+      "sha256": null
+    },
+    {
+      "name": "acp-v1-overview",
+      "url": "https://agentclientprotocol.com/protocol/overview",
+      "retrieved_at": "2026-12-27",
+      "sha256": null
+    },
+    {
+      "name": "acp-v1-extensibility",
+      "url": "https://agentclientprotocol.com/protocol/v1/extensibility",
+      "retrieved_at": "2026-12-27",
+      "sha256": null
+    },
+    {
+      "name": "acp-v1-tool-calls",
+      "url": "https://agentclientprotocol.com/protocol/v1/tool-calls",
+      "retrieved_at": "2026-12-27",
+      "sha256": null
+    },
+    {
+      "name": "acp-v1-subagents",
+      "url": "https://agentclientprotocol.com/protocol/v1/subagents",
+      "retrieved_at": "2026-12-27",
+      "sha256": null
+    },
+    {
+      "name": "acp-v1-session-setup",
+      "url": "https://agentclientprotocol.com/protocol/v1/session-setup",
+      "retrieved_at": "2026-12-27",
+      "sha256": null
+    }
   ]
 }

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Bootstrap labels, milestones, and file one GitHub issue per issues/NNNN-*.md.
 # Idempotent: labels are force-updated; existing issues (matched by title) are skipped.
+# Optional args: pass specific issue spec paths to file only those (e.g. M7 08xx specs).
 # Requires `gh auth status` to be green. Written for bash 3.2 (macOS default).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -21,6 +22,7 @@ LABELS=(
   "area:extensibility|c2e0c6|Hooks, policy, MCP"
   "area:interop|006b75|Headless contract, ACP, SDK"
   "area:ux|f9d0c4|TUI, slash commands"
+  "area:server|006b75|C/S server, session runtime, daemon protocols"
   "area:quality|ededed|Testkit, docs lint, benchmarks"
   "area:release|000000|Release engineering"
   "priority:P0|b60205|Blocks the spine / must ship first"
@@ -43,10 +45,11 @@ ms_title() {
     M4) echo "M4 Multi-agent & orchestration" ;;
     M5) echo "M5 Safety, recovery & interop" ;;
     M6) echo "M6 Quality, UX & SOTA proof" ;;
+    M7) echo "M7 Server and UI" ;;
   esac
 }
 existing_ms=$(gh api "repos/$REPO/milestones?state=all&per_page=100" --jq '.[].title' 2>/dev/null || true)
-for k in M1 M2 M3 M4 M5 M6; do
+for k in M1 M2 M3 M4 M5 M6 M7; do
   title="$(ms_title "$k")"
   if ! printf '%s\n' "$existing_ms" | grep -qxF "$title"; then
     gh api "repos/$REPO/milestones" -f title="$title" >/dev/null 2>&1 || true
@@ -55,6 +58,9 @@ done
 echo "milestones ok"
 
 area_for() {
+  case "$1" in
+    0803|0804|0806|0807|0808|0809|0810|0811|0812|0813|0814|0815|0816|0817|0818|0831|0832|0833) echo area:server; return;;
+  esac
   case "${1:0:2}" in
     00) echo area:kernel;; 01) echo area:runtime;; 02) echo area:context;;
     03) echo area:tools;; 04) echo area:orchestration;; 05) echo area:safety;;
@@ -63,14 +69,19 @@ area_for() {
   esac
 }
 type_for() {
-  case "$1" in 0901|0902|1001|1002) echo type:meta;; *) echo type:plugin;; esac
+  case "$1" in 0803|0804|0831|0832|0833|0901|0902|1001|1002) echo type:meta;; *) echo type:plugin;; esac
 }
 
 existing_titles=$(gh issue list --repo "$REPO" --state all --limit 500 --json title --jq '.[].title' 2>/dev/null || true)
 
 created=0; skipped=0
 shopt -s nullglob
-for f in issues/[0-9][0-9][0-9][0-9]-*.md; do
+if [ "$#" -gt 0 ]; then
+  files=("$@")
+else
+  files=(issues/[0-9][0-9][0-9][0-9]-*.md)
+fi
+for f in "${files[@]}"; do
   num=$(basename "$f" | cut -d- -f1)
   title=$(head -1 "$f" | sed -E 's/^# //')
   if [ -z "$title" ]; then echo "skip (no title): $f"; continue; fi
