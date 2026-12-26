@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T00:15+08:00 — WorkBuddy — close BF-0106-EXOTIC and BF-0103-LIVE13: exotic wire adapters + 13-family fixture matrix
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented the last two wire families in the local goai fork:
+  `third_party/goai/provider/googleinteractions` (stateless `interactions:createPerUserQuota`,
+  typed steps, `step.*`/`interaction.completed` SSE, usage `total_input - cached` /
+  `total_output + thought`) and `third_party/goai/provider/pi` (`POST /messages`,
+  `{model,context,options}`, `text/thinking/toolcall_*`/`done` SSE, pi message/toolResult
+  replay). `internal/wfprovider/config.go:Configure` passes the resolved wire to `Build`;
+  `google` accepts `google-interactions` and `compat` accepts `pi-messages`. Added
+  `tests/wfprovider/wire_fixtures_test.go:TestWireFixtures` covering all 13 wire families
+  through `Configure -> Stream` with canonical text/usage/user-message assertions.
+- Verified: `cd third_party/goai && go test ./...` exit 0; `go test ./tests/wfprovider/`
+  green including `TestWireFixtures` (13/13 subtests). Docs 012 and issue 0106 updated
+  (AC-2/AC-5 ✅, status done).
+- Next: BF-0201-COUNTTOKENS-LIVE (local Anthropic gateway), remaining ledger rows.
+
+---
+
 ## 2026-12-26T17:45Z — WorkBuddy — close BF-0204-VECTOR: optional memory vector retrieval adapter
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

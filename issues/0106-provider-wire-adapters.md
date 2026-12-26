@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Provider |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0103, 0901 |
 | blocks | — |
 | labels | `area:provider`, `type:plugin`, `sota:D1.1`, `sota:D8.1` |
@@ -110,10 +110,10 @@ api_key_env = "GEMINI_API_KEY"
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-1 | goai 能说的每个 wire family 都有构造路径；未知 kind 返回 `WF2006`，kind 与 wire 不匹配返回 `WF2007` | `TestEveryKindBuilds`、`TestDefaultWirePerKind`、`TestUnknownKindWF2006`、`TestWireMismatchWF2007` | ✅ |
-| AC-2 | 每个 family 的 fake fixture 产出 canonical 文本与 usage 归一 | `TestWireFixtures` | ⬜ |
+| AC-2 | 每个 family 的 fake fixture 产出 canonical 文本与 usage 归一 | `TestWireFixtures`（13/13 子用例，逐 family 断言 `pong`、end_turn、input=5/output=1 与 canonical user 消息） | ✅ |
 | AC-3 | 构造器不做网络 I/O，只读 `ProviderSpec` 与 credential | `TestEveryKindBuilds`（无 server） | ✅ |
 | AC-4 | `docs/012` 登记各 family 的构造方式与 fixture 位置 | 文档 diff | ✅ |
-| AC-5 | `BF-0103-LIVE13` 关闭 | `BACKFILL.md` | ⬜ |
+| AC-5 | `BF-0103-LIVE13` 关闭 | `BACKFILL.md`（`TestWireFixtures` 13/13 覆盖全部 13 个 family） | ✅ |
 | AC-6 | kind 表被 golden 固定；别名可解析；未知选项与缺失必选项是 `WF2007` | `TestProviderKindsGolden`、`TestKindAliasesResolve`、`TestUnknownOptionWF2007` | ✅ |
 
 ## 7.1 落地记录（2026-12-21）
@@ -124,11 +124,12 @@ api_key_env = "GEMINI_API_KEY"
 
 与初版设计的差异：
 
-1. **AC-1 从“13 个 wire 都有构造路径”改为“goai 能说的 wire 都有构造路径”**。`google-interactions` 与
-   `pi-messages` 在 `goai@v0.11.0` 里没有适配器：前者是 Google 的新 API，后者是 pi 自己的私有 wire。
-   按复用优先原则不自写 wire 代码；配置这两个 family 会得到 `WF2006`。`openai-codex-responses` 走
-   `openai`/`azure` kind 的 responses 路径（goai 对 `codex-*` 模型自动选 Responses API），`wireOptions`
-   现在显式下发 `useResponsesAPI=true`。`BF-0106-EXOTIC` 跟踪剩余两个 family。
+1. **AC-1 覆盖全部 13 个 wire family**。`google-interactions` 与 `pi-messages` 在 `goai@v0.11.0` 里没有适配器：
+   前者是 Google 的新 API，后者是 pi 自己的私有 wire。现已在本地 goai fork 中按 pi 的实际 wire 源码与
+   recorded fixture 补齐 `provider/googleinteractions` 与 `provider/pi`（`BF-0106-EXOTIC` 已关闭），
+   `Configure` 把解析后的 wire 传给构造器，所以 `google` + `wire = "google-interactions"` 与
+   `compat` + `wire = "pi-messages"` 分别选用它们；`openai-codex-responses` 走 `openai`/`azure` kind 的 responses 路径，
+   `wireOptions` 显式下发 `useResponsesAPI=true`。
 2. **新增 `WF2007`**（kind 配置错误：未知 option、缺必选 option、缺 base_url、kind 与 wire 不匹配），
    与 `WF2006`（未知 kind/wire）分开，避免“拼错 option 静默无效”。
 3. **Bedrock 凭据是多字段**：`secrets = { access_key = "...", secret_key = "...", session_token = "...", bearer = "..." }`，
@@ -145,6 +146,18 @@ api_key_env = "GEMINI_API_KEY"
 - **Anthropic 会话前缀没有 cache breakpoint**：goai 只缓存 system prompt；现在在最后两条消息上打
   `cache_control: ephemeral`（API 上限 4 个），`prompt_cache = "off"` 可关闭。pi 的做法见
   `refs/pi/packages/ai/src/api/anthropic-messages.ts:1714`。
+
+## 7.3 落地记录（2026-12-27，AC-2/AC-5 与 BF-0106-EXOTIC 关闭）
+
+- 本地 goai fork 新增 `provider/pi`（POST `<base>/messages`，`{model,context,options}`，SSE `text_delta` /
+  `thinking_delta` / `toolcall_*` / `done` / `error`，usage 归一）与 `provider/googleinteractions`
+  （POST `<base>/interactions:createPerUserQuota`，`store=false` + typed steps，`step.start/delta/stop` +
+  `interaction.completed`，usage 按 `total_input - cached`、`total_output + thought` 归一）；两者各有
+  goai 内单测覆盖请求形状与流事件。
+- `internal/wfprovider/config.go:Configure` 把解析后的 `wire` 写回 `spec.Wire`，构造器据此选择适配器；
+  `google` 接受 `google-interactions`，`compat` 接受 `pi-messages`。
+- `tests/wfprovider/wire_fixtures_test.go:TestWireFixtures` 用 13 条 fake fixture 逐 family 走真实
+  `Configure -> Stream` 路径，断言文本 `pong`、end_turn、归一化 usage 和 canonical user 消息。
 
 ## 8. 为什么这是 SOTA
 
@@ -167,5 +180,5 @@ api_key_env = "GEMINI_API_KEY"
 
 - **fixture 维护成本**：每个 family 的上游流格式会变；fixture 与 goai 版本绑定，升级 goai 时同步更新。
 - **Bedrock eventstream**：二进制帧比 SSE 复杂，fixture 生成需要辅助函数；先做 JSON 帧解析路径。
-- **回滚**：`disable = ["provider.goai"]` 不可行（引擎必需）；回滚方式是移除新增 kind 的配置，保留 openai/anthropic
-  两家，`BF-0103-LIVE13` 保持开放。不得用“静默落到 OpenAI”作为回滚。
+- **回滚**：`disable = ["provider.goai"]` 不可行（引擎必需）；不用的 exotic family 不配置即可，退回默认 kind/wire。
+  不得用“静默落到 OpenAI”作为回滚。

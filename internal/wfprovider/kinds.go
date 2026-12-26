@@ -31,7 +31,6 @@ import (
 	"github.com/zendev-sh/goai/provider/fireworks"
 	"github.com/zendev-sh/goai/provider/fptcloud"
 	"github.com/zendev-sh/goai/provider/google"
-	"github.com/zendev-sh/goai/provider/googleinteractions"
 	"github.com/zendev-sh/goai/provider/groq"
 	"github.com/zendev-sh/goai/provider/heabsy"
 	"github.com/zendev-sh/goai/provider/llamacpp"
@@ -43,7 +42,6 @@ import (
 	"github.com/zendev-sh/goai/provider/openrouter"
 	"github.com/zendev-sh/goai/provider/opper"
 	"github.com/zendev-sh/goai/provider/perplexity"
-	"github.com/zendev-sh/goai/provider/pi"
 	"github.com/zendev-sh/goai/provider/requesty"
 	"github.com/zendev-sh/goai/provider/runcrate"
 	"github.com/zendev-sh/goai/provider/runpod"
@@ -219,17 +217,7 @@ func buildVertex(b BuildInput) (provider.LanguageModel, error) {
 
 func buildGoogle(b BuildInput) (provider.LanguageModel, error) {
 	if b.Spec.Wire == message.WireGoogleInteractions {
-		var opts []googleinteractions.Option
-		if b.Key != "" {
-			opts = append(opts, googleinteractions.WithAPIKey(b.Key))
-		}
-		if b.Spec.BaseURL != "" {
-			opts = append(opts, googleinteractions.WithBaseURL(b.Spec.BaseURL))
-		}
-		if len(b.Spec.Headers) > 0 {
-			opts = append(opts, googleinteractions.WithHeaders(b.Spec.Headers))
-		}
-		return googleinteractions.Chat(b.Spec.Model, opts...), nil
+		return buildGoogleInteractions(b)
 	}
 	var opts []google.Option
 	if b.Key != "" {
@@ -489,15 +477,7 @@ var kinds = []KindInfo{
 		Options:         []string{"base_url", "use_max_completion_tokens"},
 		Build: func(b BuildInput) (provider.LanguageModel, error) {
 			if b.Spec.Wire == message.WirePiMessages {
-				var opts []pi.Option
-				if b.Key != "" {
-					opts = append(opts, pi.WithAPIKey(b.Key))
-				}
-				opts = append(opts, pi.WithBaseURL(b.Spec.BaseURL))
-				if len(b.Spec.Headers) > 0 {
-					opts = append(opts, pi.WithHeaders(b.Spec.Headers))
-				}
-				return pi.Chat(b.Spec.Model, opts...), nil
+				return buildPiMessages(b)
 			}
 			var opts []compat.Option
 			if b.Key != "" {
