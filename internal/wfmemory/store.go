@@ -17,10 +17,11 @@ import (
 
 // Store is the memory.markdown-fts implementation. It is goroutine-safe.
 type Store struct {
-	cfg    Config
-	idx    *index
-	mu     sync.Mutex
-	redact func(string) string
+	cfg      Config
+	idx      *index
+	mu       sync.Mutex
+	redact   func(string) string
+	embedder Embedder
 }
 
 // SetRedactor installs the secret redactor applied to model-originated memory
@@ -47,6 +48,10 @@ func Open(cfg Config) (*Store, error) {
 	}
 	s := &Store{cfg: cfg, idx: &index{db: db}}
 	if err := s.ensureScopeDirs(); err != nil {
+		db.Close()
+		return nil, err
+	}
+	if err := s.initVector(); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -350,11 +355,38 @@ func (s *Store) ListInbox(_ context.Context, scope *Scope) ([]Proposal, error) {
 	return out, nil
 }
 
-// Search queries the FTS index.
+// Search queries the FTS index; with the vector adapter enabled it also adds
+// semantically close rows FTS could not match lexically (BF-0204-VECTOR).
 func (s *Store) Search(ctx context.Context, q string, scope *Scope, limit int) ([]Hit, error) {
+	if limit <= 0 {
+		limit = 20
+	}
 	// Session rows are always filtered by this store's session, so an
 	// unscoped search cannot see another session's memory.
-	return s.idx.search(ctx, q, scope, s.cfg.SessionID, limit)
+	hits, err := s.idx.search(ctx, q, scope, s.cfg.SessionID, limit)
+	if !s.vectorEnabled() {
+		return hits, err
+	}
+	vecHits, verr := s.vectorSearch(ctx, q, scope, limit)
+	if verr != nil || len(vecHits) == 0 {
+		return hits, err
+	}
+	seen := map[string]bool{}
+	for _, h := range hits {
+		seen[hitKey(h)] = true
+	}
+	out := append([]Hit(nil), hits...)
+	for _, h := range vecHits {
+		if seen[hitKey(h)] {
+			continue
+		}
+		seen[hitKey(h)] = true
+		out = append(out, h)
+	}
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, err
 }
 
 // Events returns the audit trail, newest first.
@@ -412,9 +444,11 @@ func (s *Store) reindexScopeLocked(ctx context.Context, scope Scope, dir string)
 		if err != nil {
 			continue
 		}
-		if err := s.idx.replaceFile(ctx, scope, s.indexSession(scope), filepath.ToSlash(rel), parsed); err != nil {
+		ids, err := s.idx.replaceFile(ctx, scope, s.indexSession(scope), filepath.ToSlash(rel), parsed)
+		if err != nil {
 			return files, entries, err
 		}
+		s.indexVectors(ctx, ids, parsed)
 		files++
 		entries += len(parsed)
 	}
@@ -431,9 +465,11 @@ func (s *Store) reindexFilesLocked(ctx context.Context, scope Scope, rels []stri
 		if err != nil {
 			return err
 		}
-		if err := s.idx.replaceFile(ctx, scope, s.indexSession(scope), filepath.ToSlash(rel), parsed); err != nil {
+		ids, err := s.idx.replaceFile(ctx, scope, s.indexSession(scope), filepath.ToSlash(rel), parsed)
+		if err != nil {
 			return err
 		}
+		s.indexVectors(ctx, ids, parsed)
 	}
 	return nil
 }

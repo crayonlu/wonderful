@@ -38,7 +38,7 @@
 - **memory 索引**：`memory_fts(path UNINDEXED, scope UNINDEXED, name UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')`，命中 `ORDER BY rank LIMIT ?`；查询词先转义双引号成短语。**CJK 回退**：查询含非 ASCII 且 FTS 零命中（或查询本身报错）时改用 `content LIKE '%q%' OR name LIKE '%q%'`。
 - **session 索引**：`session_docs(session_id, cwd, title, content, content_hash, updated_at)` + content-synced `session_docs_fts(title, content, content='session_docs', content_rowid='rowid')` + 三个触发器；`bm25(session_docs_fts, 10.0, 1.0)` 排序，并 `ORDER BY rank ASC, updated_at DESC, session_id ASC`；UUID/≥8 hex 前缀走 session_id 子串。
 - **重建**：`Reindex` 是**增量 reconcile**：先 stat 每个会话文件，`mtime+size` 未变的直接跳过；变化的文件解出内容哈希，哈希相同只刷新 source stamp，哈希不同才 upsert 一行；会话文件消失则删行。全部变更在单事务内完成。`Rebuild` 是显式全量路径（损坏恢复/诊断）。`reindex_claim` 租约防止多进程同时重建（300s 过期）。`index.sqlite` 损坏时：移到 `index.sqlite.corrupt.<ts>`，新建空库并重建一次。
-- **不建向量索引**：`VectorIndex` interface 留作可选适配器（`nil` 即纯 FTS）；默认关闭，配置 `vector.enabled=false`。
+- **可选向量适配器（默认关闭）**：`Embedder` 接口（`Embed(ctx, texts) ([][]float32, error)`）+ 内置 `HTTPEmbedder`（OpenAI 兼容 `POST /embeddings`，`model`/`input` 批量，`api_key_env` 解析 Bearer）。`vector.enabled=true` 时 `Open` 才建 `entries_vec(entry_id, dim, vec)` 表并对每个被索引文件调 `Embed` 写入向量；查询时 FTS 结果照旧在前，向量命中（cosine ≥ `min_score`，默认 0.2，`Rank=round(sim*1000)`）去重后补在后面。默认 `vector.enabled=false`：不建向量表、不发任何 embedding 请求。embedding 失败 fail-open，FTS 仍回答。
 
 错误码：`WF44xx`：`WF4401 EmptyQuery`、`WF4402 IndexCorrupt`（隔离失败）、`WF4403 ReindexInProgress`（租约被他人持有）。
 
@@ -51,7 +51,11 @@ limit_max = 100
 cjk_fallback = true          # LIKE 回退
 session_title_weight = 10.0  # bm25 权重
 [memory.search.vector]
-enabled = false              # 适配器接口预留，默认关
+enabled = false              # 向量适配器，默认关
+endpoint = ""                # OpenAI 兼容 /embeddings URL
+model = ""
+api_key_env = ""
+min_score = 0.2
 ```
 
 ## 4. 接口与契约
@@ -132,6 +136,7 @@ type SearchIndex interface {
 | AC-7 | 默认不建向量索引（`vector.enabled=false` 时 `chunks_vec` 不存在）；启用适配器才创建 | `TestNoVectorTableByDefault` | ✅ |
 | AC-8 | UUID/≥8 hex 前缀作为查询时按 `session_id` 子串命中，而非 FTS | `TestSessionIDPrefixMatches` | ✅ |
 | AC-9 | 增量重建：未变会话只做一次 stat、不重写；单会话追加只更新一行；删除会话移除行；全量重建与增量集合一致 | `TestIncrementalReindexSkipsUnchanged`、`TestIncrementalReindexUpdatesOneSession`、`TestIncrementalReindexDeletesRemovedSession`、`TestRebuildMatchesIncremental` | ✅ |
+| AC-10 | 向量适配器默认关闭（无向量表、无请求）；启用后同义改写查询召回 FTS 命不中的记忆（召回对比 FTS 0/3 → 向量 3/3）；embedding 故障 fail-open 保留 FTS 结果；HTTP embedder 按 OpenAI 兼容格式发 model/input 与 Bearer key | `TestVectorAdapterDisabledByDefault`、`TestVectorSearchFindsSemanticMatch`、`TestVectorRecallComparison`、`TestVectorDegradesToFTSOnEmbedderFailure`、`TestHTTPEmbedderRoundTrip` | ✅ |
 
 ### 实现差异（2026-12-21）
 
@@ -143,7 +148,7 @@ type SearchIndex interface {
 - **租约**：`reindex_claim` 单行表，TTL 300 秒；持有者释放或过期后其他进程可接管。
 - **`updated_at`**：取会话数据库文件 mtime；同一 mtime 时按 `session_id ASC`。
 - **增量 reconcile**：`mtime+size` 先过滤，内容哈希再确认；未变会话零提取、零写入，单会话追加只 upsert 一行，删除文件移除一行。`Rebuild` 保留为显式全量路径。`wf search` 默认先做一次增量 reconcile，因此结果总是跟上最新会话。
-- **向量适配器**：默认关闭且未实现接口，已记 `BF-0204-VECTOR`，避免留下没有实现的空接口。
+- **向量适配器（BF-0204-VECTOR 已关闭）**：落在 `internal/wfmemory/vector.go`；配置走共享表 `[plugins.options.memory.search.vector]`（`wfmemory.Config.Search.Vector`）。`SetEmbedder` 供测试/宿主注入；`TestVectorRecallComparison` 用确定性 toy embedder 做召回对比：同义改写查询 FTS-only 召回 0/3，启用向量 3/3。
 
 ## 8. 为什么这是 SOTA
 
@@ -174,4 +179,4 @@ type SearchIndex interface {
 - **`rank` 符号误解**：FTS5 rank 越负越好（`search.rs:228`），接口 `score` 取 `-rank`，测试固化。
 - **并发重建**：`reindex_claim` 到期即抢占；被抢占后的旧写者以 `updated_at`/hash 检查让路。
 - **回滚**：`disable=["memory.search"]` 后 `memory`/`session` 检索工具返回不可用，0203 的存储与真源不受影响；索引文件可直接删除重建。
-- **后续**：向量适配器（embedding）另立 issue；push 式索引更新（0105 事件钩子）可在增量 reconcile 之上进一步省掉 stat 扫描，留给 0105 的扩展点。
+- **后续**：push 式索引更新（0105 事件钩子）可在增量 reconcile 之上进一步省掉 stat 扫描，留给 0105 的扩展点。

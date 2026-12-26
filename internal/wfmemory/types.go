@@ -63,6 +63,26 @@ type Config struct {
 	MaxBytes     int   `toml:"max_bytes"`
 	InboxTTLDays int   `toml:"inbox_ttl_days"`
 	ScopeDefault Scope `toml:"scope_default"`
+
+	// Search carries the vector adapter switch from the shared
+	// [plugins.options.memory.search] table (BF-0204-VECTOR).
+	Search SearchConfig `toml:"search"`
+}
+
+// VectorConfig configures the optional vector retrieval adapter. Disabled by
+// default: the index then has no vector table and no embedding request is made.
+type VectorConfig struct {
+	Enabled   bool    `toml:"enabled"`
+	Endpoint  string  `toml:"endpoint"` // OpenAI-compatible /embeddings URL
+	Model     string  `toml:"model"`
+	APIKeyEnv string  `toml:"api_key_env"`
+	MinScore  float64 `toml:"min_score"` // cosine floor; default 0.2
+}
+
+// SearchConfig is the [plugins.options.memory.search] table as seen by the
+// memory store; memory.search reads its own keys from the same table.
+type SearchConfig struct {
+	Vector VectorConfig `toml:"vector"`
 }
 
 // DefaultConfig returns the issue defaults.
@@ -97,6 +117,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.ProjectDir == "" && c.Root != "" {
 		c.ProjectDir = filepath.Join(c.Root, "project")
+	}
+	if c.Search.Vector.MinScore == 0 {
+		c.Search.Vector.MinScore = 0.2
 	}
 	return c
 }

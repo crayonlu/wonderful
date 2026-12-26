@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-26T17:45Z — WorkBuddy — close BF-0204-VECTOR: optional memory vector retrieval adapter
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: `internal/wfmemory/vector.go` adds the `Embedder` seam, an OpenAI-compatible `HTTPEmbedder`
+  (`POST /embeddings`, model/input batch, bearer from `api_key_env`), the `entries_vec` table
+  created only when `[plugins.options.memory.search.vector] enabled = true`, vector upsert on
+  every `replaceFile`, and cosine recall merged after FTS hits in `Store.Search` (fail-open on
+  embedder errors; default off keeps zero vector objects in the index). Issue 0204 contract
+  updated (AC-10).
+- Verified: `go test ./tests/wfmemory ./tests/wfsessearch ./tests/wfsearch ./tests/wfconfig`
+  green; recall comparison `TestVectorRecallComparison` (FTS-only 0/3 → vector 3/3),
+  `TestVectorAdapterDisabledByDefault`, `TestVectorSearchFindsSemanticMatch`,
+  `TestVectorDegradesToFTSOnEmbedderFailure`, `TestHTTPEmbedderRoundTrip`.
+- Next: BF-0106-EXOTIC, BF-0103-LIVE13.
+
+---
+
 ## 2026-12-26T17:20Z — WorkBuddy — close BF-0601-EVENTS: wire the seven missing hook event producers
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

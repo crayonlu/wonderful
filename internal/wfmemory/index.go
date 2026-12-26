@@ -73,36 +73,43 @@ func quarantine(path string) error {
 	return os.Rename(path, fmt.Sprintf("%s.corrupt-%d", path, time.Now().Unix()))
 }
 
-// replaceFile swaps every index row for one Markdown file.
-func (x *index) replaceFile(ctx context.Context, scope Scope, session, path string, entries []Entry) error {
+// replaceFile swaps every index row for one Markdown file and returns the new
+// entry ids so the caller can (re)embed them when the vector adapter is on.
+func (x *index) replaceFile(ctx context.Context, scope Scope, session, path string, entries []Entry) ([]int64, error) {
 	tx, err := x.db.BeginTx(ctx, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer tx.Rollback()
 	rows, err := tx.QueryContext(ctx, `SELECT id FROM entries WHERE scope=? AND session=? AND path=?`, string(scope), session, path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
 		if err := rows.Scan(&id); err != nil {
 			rows.Close()
-			return err
+			return nil, err
 		}
 		ids = append(ids, id)
 	}
 	rows.Close()
 	for _, id := range ids {
 		if _, err := tx.ExecContext(ctx, `DELETE FROM entries_fts WHERE rowid=?`, id); err != nil {
-			return err
+			return nil, err
+		}
+		if x.vec {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM entries_vec WHERE entry_id=?`, id); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM entries WHERE scope=? AND session=? AND path=?`, string(scope), session, path); err != nil {
-		return err
+		return nil, err
 	}
 	now := time.Now().UTC().Format(time.RFC3339Nano)
+	inserted := make([]int64, 0, len(entries))
 	for _, e := range entries {
 		norm := e.Norm
 		if norm == "" {
@@ -112,17 +119,21 @@ func (x *index) replaceFile(ctx context.Context, scope Scope, session, path stri
 			`INSERT INTO entries(scope,session,path,line,title,body,norm_sha,updated_at) VALUES(?,?,?,?,?,?,?,?)`,
 			string(scope), session, path, e.Line, e.Title, e.Body, norm, now)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		id, err := res.LastInsertId()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO entries_fts(rowid,title,body) VALUES(?,?,?)`, id, e.Title, e.Body); err != nil {
-			return err
+			return nil, err
 		}
+		inserted = append(inserted, id)
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return inserted, nil
 }
 
 func (x *index) search(ctx context.Context, q string, scope *Scope, session string, limit int) ([]Hit, error) {
@@ -232,6 +243,11 @@ func (x *index) clear(ctx context.Context) error {
 	if _, err := x.db.ExecContext(ctx, `DELETE FROM entries_fts`); err != nil {
 		return err
 	}
+	if x.vec {
+		if _, err := x.db.ExecContext(ctx, `DELETE FROM entries_vec`); err != nil {
+			return err
+		}
+	}
 	_, err := x.db.ExecContext(ctx, `DELETE FROM entries`)
 	return err
 }
@@ -266,4 +282,8 @@ func (x *index) events(ctx context.Context, limit int) ([]Event, error) {
 	return out, rows.Err()
 }
 
-type index struct{ db *sql.DB }
+type index struct {
+	db *sql.DB
+	// vec is true when the vector adapter created entries_vec (BF-0204-VECTOR).
+	vec bool
+}
