@@ -80,9 +80,10 @@
 | AC-1002-1 | `scripts/bench.sh` 对 `wf` 与至少一个真实参考跑同一脚本场景并产出结果 | `TestRunWithEchoBinary`、`scripts/bench.sh` | ✅ |
 | AC-1002-2 | 结果文件含 `git_sha`、`host`（os/cpu/mem/go_version）与各指标数值/单位 | `TestResultValidate` | ✅ |
 | AC-1002-3 | `wf` 冷启动 < 100 ms、TTFT overhead < 30 ms（宽松上限，记录趋势） | `TestRunWithEchoBinary` + `benchmarks/results/2026-12-20-253d4e3.json`（4.18 ms / 0.10 ms） | ✅ |
-| AC-1002-4 | 采集 50 回合峰值 RSS 与并发退化点（1→N 子代理 p95 倍率） | `bench::test_peak_rss_and_concurrency` | ⬜ |
-| AC-1002-5 | scorecard 每条 D5 beat 都引用一个存在的 `benchmarks/results/*.json` | `bench::test_scorecard_beats_cite_results` | ⬜ |
+| AC-1002-4 | 采集 50 回合峰值 RSS 与并发退化点（1→N 子代理 p95 倍率）；D5.4 的 RSS ≤ 参考值仍需参考 harness 二进制（用户已排除 claude/codex/pi-go 二进制，见 BF-D5.4） | `bench::test_peak_rss_and_concurrency`、`TestFiftyTurnMemoryBound`、`benchmarks/results/2026-12-21-p95.json` | ⬜ |
+| AC-1002-5 | scorecard 每条 D5 beat 都引用一个存在的 `benchmarks/results/*.json`（D5.4 参考数缺失，见 BF-1002-05） | `bench::test_scorecard_beats_cite_results` | ⬜ |
 | AC-1002-6 | 目标不可用时记 `skipped`+原因，不使脚本失败 | `TestRunWithEchoBinary`（缺失目标记 `skipped`） | ✅ |
+| AC-1002-7 | 每次发布附带可复现基准结果并公开发布（工具链已就绪，公开发布需人工确认，见 BF-D9.5） | `scripts/release.sh`、`benchmarks/results/2026-12-27-7642b15.json` | ⬜ |
 
 ## 8. 为什么这是 SOTA
 

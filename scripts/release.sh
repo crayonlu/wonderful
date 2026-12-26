@@ -35,8 +35,19 @@ fi
 mkdir -p dist
 bin="wf-${version}-$(go env GOOS)-$(go env GOARCH)"
 cp "$tmp/a" "dist/$bin"
+# D9.5: every release carries a reproducible benchmark result alongside the
+# binary. Set WF_RELEASE_SKIP_BENCH=1 only for local tooling smoke tests.
+if [[ "${WF_RELEASE_SKIP_BENCH:-0}" != "1" ]]; then
+  before="$(ls -1 benchmarks/results/*.json 2>/dev/null | sort | tail -1 || true)"
+  ./scripts/bench.sh
+  after="$(ls -1 benchmarks/results/*.json | sort | tail -1)"
+  if [[ "$after" != "$before" ]]; then
+    cp "$after" "dist/benchmarks-${version}.json"
+  fi
+fi
 sums="dist/${bin}.SHA256SUMS"
-(cd dist && sha256sum "$bin" > "${bin}.SHA256SUMS")
+(cd dist && sha256sum "$bin" > "${bin}.SHA256SUMS"
+ if [[ -f "benchmarks-${version}.json" ]]; then sha256sum "benchmarks-${version}.json" >> "${bin}.SHA256SUMS"; fi)
 
 # Use WF_RELEASE_KEY / WF_RELEASE_PUB if supplied; otherwise generate a keypair
 # for this local release so the artifact is always signed and verifiable.

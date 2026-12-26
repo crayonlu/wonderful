@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T00:40+08:00 — WorkBuddy — reconcile BACKFILL ledger and scorecard status
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: closed the implementable backlog (approval frontend, Linux Landlock + per-host seccomp net,
+  hook event producers, memory vector adapter, google-interactions/pi-messages wire adapters,
+  13-family fixtures, Anthropic count_tokens via local qiniu gateway, reproducible signed release).
+  Moved the 5 genuinely external-blocked items (`BF-D1.4`, `BF-0207-TUI`, `BF-D5.4`, `BF-1002-05`,
+  `BF-D9.5`) into `## External blockers` with concrete blockers + callback triggers and matching
+  non-green issue ACs; recorded user-declined items (`BF-0103-CATALOG`, `BF-0201-COST`, `BF-REF-KEYS`)
+  in `## Declined`. Updated `docs/scorecard-status.md` to 42 green / 2 red, 7/9 dimensions green.
+- Verified: `python3 scripts/check-backfill.py` OK (81 closed with tests, 5 external-blocked, 0 open);
+  `check-issues.sh`, `check-docs.sh`, `check-file-size.sh`, `check-review-round2.py` all OK.
+- Next: full gate set, Linux R9000P verification, push to origin and CI check-runs.
+
+---
+
 ## 2026-12-27T00:30+08:00 — WorkBuddy — close BF-D9.4: reproducible signed release engineering (1001)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
