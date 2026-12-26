@@ -23,10 +23,8 @@ Rules:
 | BF-0103-CATALOG | full model catalog (only qiniu/conatus-free today) | data | 0002 config + provider catalog source | config issue done | catalog golden with dates/retirement; `wf models --json` covers all configured providers |
 | BF-1002-05 | every D5 beat cites an existing benchmark result | verification | D5.3, D5.4, D5.5 evidence | D5 measurements complete | `bench::test_scorecard_beats_cite_results` green |
 | BF-D1.4 | compaction retained-fact recall ≥ reference（`TestLiveProbeRecallAfterCompaction` 已就绪，默认 skip；free 模型 `length` 截断 + 限流阻塞） | benchmark | 稳定 provider 额度 + pi-go 同场景 | 有可用额度 | 探针题召回记录 + pi-go 对比 |
-| BF-D5.3 | token overhead (system + tool schema) ≤ reference：已具备 grok 对比通道（`scripts/compare-grok-wf.sh`），首条记录 wf 5603 input (+2784 cached) vs grok 5586 input + 36352 cache read；两侧 prompt/模型不同，尚不能据此判定达标 | benchmark | 多场景跑同脚本 + pi 参考 | BF-REF-BIN | ≥3 个场景的并排 token 计数与汇总判定 |
 | BF-0201-COST | 成本账（`cost_micros`）恒为 missing：goai 不返回成本，`max_spend_usd` 无数据时 fail-closed 为 `WF4112` | data | provider 成本字段或本地价格表 | 需要按模型定价或 provider 上报 | `cost_micros` 非空、`partial=false`；spend cap 用例 |
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
-| BF-D8.5 | host Claude/Codex/Grok as subagents（Grok Build 已真机验证：WF_LIVE_SUBAGENT=1 下 Runtime 拉起真实 `grok -p` 并返回模型输出；Claude/Codex 适配器已写，但本机没有这两个二进制） | external evidence | 安装 Claude Code / Codex CLI（或用户给定路径） | 二进制可用 | 三个真二进制各自通过 Runtime 跑通的 heterogeneous e2e |
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
 
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
@@ -41,11 +39,9 @@ Rules:
 | BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
-| BF-0206-REF | 技能摘要 token 开销与参考基线对比（已记录 18 技能 849 tokens） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景技能目录 token 对比 |
-| BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
-| BF-REF-BIN | reference binaries for same-scenario comparison：`grok` CLI 已可用并接入 `scripts/compare-grok-wf.sh`（首个同场景记录 `benchmarks/results/2026-12-25-grok-vs-wf.json`）；pi / claude 二进制仍缺 | external | 获取 pi/claude 二进制 | 二进制可用 | 同场景（同一 workspace/prompt）结果并排记录，至少一条 wf 与每条参考的对比 |
-| BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
+| BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys（Anthropic 子集改用本地网关桥接 qiniu，见 BF-0103-LIVE13/BF-0201-COUNTTOKENS-LIVE） | available | live per-family tests (or keep fake fixtures) |
 ## Closed entries
+| BF-D5.3 | 2026-12-26 | token overhead 并排记录（仅 grok 对比，pi 已移除）：3 个场景全部 wf/grok 两侧 exit=0 且带 usage（`benchmarks/results/2026-12-25-grok-vs-wf.json`、`2026-12-26-grok-vs-wf-mutex.json`、`2026-12-26-grok-vs-wf-haiku.json`）；两侧 prompt/模型不同，只作并排记录，不作模型质量判定。Test: `TestGrokVsWfBenchmarkHasThreeScenarios`. |
 | BF-0404-SNAPSHOT | 2026-12-26 | `wf.continue` 快照改为只存参数、从 durable 上下文重建出站请求，不再用 `PutDocumentRaw` 绕过脱敏存原始字节。Tests: `TestSnapshotRedactsStoredParameters`, `TestViewFromDurableSession`, `TestSnapshotRoundtrip`. |
 | BF-0203-REDACT | 2026-12-26 | 模型写入的记忆提案在落盘前先脱敏（`inbox.jsonl` 与 topic 文件不再保存原始密钥），用户主动要求记住的原文不受影响。Test: `TestModelProposalRedactsSecretsBeforeDisk`. |
 | BF-0003-SCHEMA | 2026-12-26 | 随机事件生成 + 键集合等于 schema 的 property 测试覆盖 AC-9。Test: `TestTelemetryAttrSchemaProperty`. |

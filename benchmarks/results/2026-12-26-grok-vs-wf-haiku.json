@@ -1,0 +1,40 @@
+{
+  "schema": "wf.bench.v1",
+  "date": "2026-12-26",
+  "prompt": "write a haiku about autumn",
+  "runs": [
+    {
+      "harness": "wf",
+      "exit_code": 0,
+      "duration_s": 1.473,
+      "usage": {
+        "input_tokens": 2777,
+        "output_tokens": 16,
+        "total_tokens": 2793,
+        "cached_tokens": 2777
+      },
+      "output_chars": 71,
+      "output_head": "Autumn leaves drift down,\nQuiet river carries them\u2014\nWinter waits ahead."
+    },
+    {
+      "harness": "grok",
+      "exit_code": 0,
+      "duration_s": 7.362,
+      "usage": {
+        "input_tokens": 7582,
+        "cache_read_input_tokens": 66997,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 27,
+        "reasoning_tokens": 0,
+        "total_tokens": 74606,
+        "inputTokens": 7582,
+        "outputTokens": 27,
+        "cacheReadTokens": 66997,
+        "cacheWriteTokens": 0
+      },
+      "output_chars": 19,
+      "output_head": "\u843d\u53f6\u8f7b\u98d8\u843d\n\u79cb\u98ce\u5e26\u8d70\u590f\u65e5\u70ed\n\u6ee1\u5730\u662f\u91d1\u9ec4"
+    }
+  ],
+  "note": "different models/backends; timing is harness-overhead context, not model quality"
+}

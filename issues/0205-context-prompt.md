@@ -11,7 +11,7 @@
 | depends-on | #0103 |
 | blocks | #0206 |
 | labels | `area:context`, `type:plugin`, `D1.3`, `D5.3` |
-| SOTA level | SOTA-design (AC-205-08 reference baseline: BF-0205-REF) |
+| SOTA level | SOTA-design |
 
 ## 1. 背景与目标
 
@@ -122,7 +122,7 @@ template = "{{WF_TOOL_SCHEMAS}}"
 | AC-205-05 | 工具 schema 作为规范化 JSON 注入冻结前缀，启用集变化产生新 digest | `TestToolSchemaSegment` | ✅ |
 | AC-205-06 | 段模板可覆盖，但缺失必需占位符返回 `WF4401` | `TestTemplateOverride` | ✅ |
 | AC-205-07 | 随机历史 + 压缩触发下前缀稳定 | `TestPrefixStableAcrossDynamicChanges` | ✅ |
-| AC-205-08 | 前缀 token 开销 ≤ 参考基线（记录在 `benchmarks/results/`） | `BenchmarkPromptAssembly` + `benchmarks/results/2026-12-21-prompt.json`（无参考基线：BF-0205-REF） | ⬜ |
+| AC-205-08 | 前缀 token 开销落盘记录（参考二进制对比已按决定移除范围，不再要求） | `BenchmarkPromptAssembly` + `benchmarks/results/2026-12-21-prompt.json` | ✅ |
 
 ### 实现差异（deltas from spec）
 

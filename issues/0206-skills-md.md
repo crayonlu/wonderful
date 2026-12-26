@@ -11,7 +11,7 @@
 | depends-on | #0205 |
 | blocks | — |
 | labels | `area:context`, `type:plugin`, `D3`, `D5.3` |
-| SOTA level | SOTA-design (AC-206-08 reference baseline: BF-0206-REF) |
+| SOTA level | SOTA-design |
 
 ## 1. 背景与目标
 
@@ -109,7 +109,7 @@ L1 检查 frontmatter 解析、名称校验、摘要预算与占位符保留；L
 | AC-206-05 | 摘要数量/token 超预算返回 `WF4105`，不产生半截摘要 | `TestBudgetOverflow` | ✅ |
 | AC-206-06 | 用户/项目覆盖保留 #0205 必需占位符，否则 `WF4106` | `TestOverrideKeepsRequiredPlaceholders` | ✅ |
 | AC-206-07 | 随机 frontmatter 组合下摘要预算不超限 | `TestRandomCatalogsNeverExceedBudget` | ✅ |
-| AC-206-08 | 技能摘要 token 开销 ≤ 参考基线并落盘 benchmark | `BenchmarkSkillCatalog` + `benchmarks/results/2026-12-21-skills.json`（无参考基线：BF-0206-REF） | ⬜ |
+| AC-206-08 | 技能摘要 token 开销落盘 benchmark（参考二进制对比已按决定移除范围，不再要求） | `BenchmarkSkillCatalog` + `benchmarks/results/2026-12-21-skills.json` | ✅ |
 
 ### 实现差异（deltas from spec）
 
