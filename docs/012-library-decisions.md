@@ -21,8 +21,11 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
   (`internal/wfprovider/kinds.go`) covering every provider package goai publishes (31 kinds), each
   declaring its default wire, accepted wires, accepted option keys, required options and builder.
   Adding a vendor means adding a table row; a typo'd option is `WF2007` instead of a silent no-op.
-  Two wire families have no goai adapter (`google-interactions`, `pi-messages`) and are deliberately
-  unsupported (`WF2006`, tracked as `BF-0106-EXOTIC`) rather than hand-written.
+  The two exotic wire families (`google-interactions`, `pi-messages`) are now implemented in the
+  local goai fork (`third_party/goai/provider/googleinteractions`, `third_party/goai/provider/pi`)
+  from pi's protocol source and recorded fixtures; `google` + `wire = "google-interactions"` and
+  `compat` + `wire = "pi-messages"` select them. All 13 wire families have fake fixtures asserting
+  canonical text and normalized usage (`tests/wfprovider/wire_fixtures_test.go:TestWireFixtures`).
 - **Prompt caching is the caller's job on Anthropic.** goai caches the system prompt automatically;
   conversation breakpoints must be requested. `provider.goai` marks the two most recent messages with
   `cache_control: ephemeral` (API limit is four per request) unless `prompt_cache = "off"`.

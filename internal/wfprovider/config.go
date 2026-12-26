@@ -207,6 +207,9 @@ func Configure(ctx context.Context, cfg *ProviderConfig, store wfcore.Credential
 			}
 			secrets[slot] = v
 		}
+		// Pass the resolved wire to the builder so a kind can choose its
+		// adapter (e.g. google-generative-ai vs google-interactions).
+		spec.Wire = wire
 		in := BuildInput{Spec: spec, Key: key, Secrets: secrets}
 		if err := info.Validate(in); err != nil {
 			return err
