@@ -11,7 +11,7 @@
 | depends-on | 0201, 0105 |
 | blocks | 0404 |
 | labels | `area:context`, `type:plugin`, `type:compactor`, `sota:D1.3`, `sota:D1.4`, `sota:D3.4`, `sota:D4.3` |
-| SOTA level | SOTA-design (AC-10 live/pi-go evidence: BF-0202-RECALL) |
+| SOTA level | SOTA-design (AC-10 live/pi-go evidence: BF-D1.4) |
 
 ## 1. 背景与目标
 
@@ -142,7 +142,7 @@ max_summary_tokens = 8192
 | AC-7 | 取消摘要不追加任何事件，日志字节不变 | `TestCancelLeavesNoEvent` | ✅ |
 | AC-8 | 连续失败 3 次后该会话不再自动触发压缩 | `TestBreakerTripsAfterThreeFailures` | ✅ |
 | AC-9 | 固定会话 replay 得到同一 `CompactionEvent` 与同一请求序列（D1.1） | `TestCompactionIsDeterministic`、`TestCompactionProjectionAndReopen` | ✅ |
-| AC-10 | 探针题召回 ≥ pi-go 同场景，且请求 ≤ 窗口（D1.4） | `TestLiveProbeRecallAfterCompaction`（live，默认 skip；BF-0202-RECALL） | ⬜ |
+| AC-10 | 探针题召回 ≥ pi-go 同场景，且请求 ≤ 窗口（D1.4） | `TestLiveProbeRecallAfterCompaction`（live，默认 skip；BF-D1.4） | ⬜ |
 
 ### 实现差异（deltas from spec）
 

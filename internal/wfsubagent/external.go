@@ -78,7 +78,12 @@ func (r *ExternalRunner) Run(ctx context.Context, req SpawnReq) (Result, error) 
 		return Result{}, err
 	}
 	cmd := exec.Command(path, args...)
-	if r.Dir != "" {
+	switch {
+	case req.Cwd != "":
+		// Per-spawn worktree takes priority so a worktree-isolated subagent's
+		// writes land there even when the runner has a static Dir configured.
+		cmd.Dir = req.Cwd
+	case r.Dir != "":
 		cmd.Dir = r.Dir
 	}
 	// Own process group so a timeout kills the agent and any tool children it

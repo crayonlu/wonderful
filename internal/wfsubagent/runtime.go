@@ -70,11 +70,15 @@ func (f FuncRunner) Run(ctx context.Context, req SpawnReq) (Result, error) { ret
 
 // SpawnReq is one spawn request.
 type SpawnReq struct {
-	Kind      Kind
-	Prompt    string
-	Parent    string
-	Name      string
-	Worktree  bool
+	Kind     Kind
+	Prompt   string
+	Parent   string
+	Name     string
+	Worktree bool
+	// Cwd is set by the runtime to the per-spawn worktree directory when
+	// Worktree is true; a Runner must honor it so child writes stay isolated
+	// from the parent workspace. Empty means inherit the parent's cwd.
+	Cwd       string
 	MaxTokens int
 	Timeout   time.Duration
 	Backend   Backend
@@ -238,6 +242,9 @@ func (r *Runtime) run(ctx context.Context, act *activation, req SpawnReq) {
 	if runner == nil {
 		res = Result{StopReason: StopError, Output: "no subagent runner configured"}
 		return
+	}
+	if act.info.Worktree != "" {
+		req.Cwd = act.info.Worktree
 	}
 	got, err := runner.Run(ctx, req)
 	res = got

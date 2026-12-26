@@ -1,8 +1,10 @@
 package wfsubagent_test
 
 import (
+	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -160,5 +162,58 @@ func TestQuotaNeverExceededRandom(t *testing.T) {
 				rt.Wait(ctx, ids...)
 			}
 		}
+	}
+}
+
+// TestWorktreeIsolatesParentWorkspace proves a worktree-spawned subagent's
+// writes land only in its scratch dir: the parent repo tree is byte-identical
+// before and after the run (BF-0401-WORKTREE).
+func TestWorktreeIsolatesParentWorkspace(t *testing.T) {
+	parent := t.TempDir()
+	marker := filepath.Join(parent, "marker.txt")
+	if err := os.WriteFile(marker, []byte("untouched"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var gotCwd string
+	rt := wfsubagent.New(wfsubagent.Options{
+		Runner: wfsubagent.FuncRunner(func(_ context.Context, req wfsubagent.SpawnReq) (wfsubagent.Result, error) {
+			gotCwd = req.Cwd
+			if req.Cwd == "" {
+				t.Fatal("runner did not receive a worktree cwd")
+			}
+			if err := os.WriteFile(filepath.Join(req.Cwd, "sub.txt"), []byte("child write"), 0o644); err != nil {
+				return wfsubagent.Result{}, err
+			}
+			return wfsubagent.Result{Output: "ok"}, nil
+		}),
+	})
+	id, err := rt.Spawn(context.Background(), wfsubagent.SpawnReq{Parent: "p", Prompt: "x", Worktree: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rt.Wait(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	if gotCwd == parent {
+		t.Fatal("worktree cwd must not be the parent dir itself")
+	}
+	after, err := os.ReadFile(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatalf("parent file changed: before=%q after=%q", before, after)
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "marker.txt" {
+		t.Fatalf("parent dir gained entries from the child: %v", entries)
 	}
 }
