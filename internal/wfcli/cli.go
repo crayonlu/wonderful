@@ -52,6 +52,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runWorkflow(args[1:], stdout, stderr)
 	case "schedule":
 		return runSchedule(args[1:], stdout, stderr)
+	case "mcp":
+		return runMcp(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
