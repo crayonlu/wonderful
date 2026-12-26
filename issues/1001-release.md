@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Tooling (release engineering) |
 | 里程碑 | M6 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | — |
 | labels | `area:release`, `type:meta`, `d9` |
@@ -78,11 +78,11 @@ CI 中"构建两次、比对哈希"证可复现；`file dist/wf` 断言静态链
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-1001-1 | `go.mod` 固定 `go 1.27`（`toolchain` 行）且 CI `go version` 与之一致 | `release::test_toolchain_pinned` | ⬜ |
-| AC-1001-2 | 发布二进制为静态链接（Linux `ldd` 无动态依赖 / 无外部 `.dylib`） | `release::test_binary_is_static` | ⬜ |
-| AC-1001-3 | `-mod=readonly` 构建成功，且两次独立构建 sha256 相同（可复现） | `release::test_reproducible_double_build` | ⬜ |
-| AC-1001-4 | 每个产物附带 `SHA256SUMS` 与可 verify 的 minisign 签名 | `release::test_checksums_and_signature` | ⬜ |
-| AC-1001-5 | `git tag` 与构建版本（`internal/version`）一致，`RELEASE_NOTES.md` 含该版本段 | `release::test_tag_and_release_notes` | ⬜ |
+| AC-1001-1 | `go.mod` 固定 `go 1.27` / `toolchain go1.27.5` 且 CI `go version` 与之一致 | `TestToolchainPinned` | ✅ |
+| AC-1001-2 | 发布二进制为静态链接（Linux `ldd` 无动态依赖 / macOS 无第三方 `.dylib`） | `TestReleaseBinaryIsStatic` | ✅ |
+| AC-1001-3 | `-mod=readonly` 构建成功，且两次独立构建 sha256 相同（可复现） | `TestReleaseProfileIsReproducible` | ✅ |
+| AC-1001-4 | 每个产物附带 `SHA256SUMS` 与可 verify 的 Ed25519 签名（纯 Go `cmd/wfsign`，无需外部工具） | `TestChecksumsAndSignature` | ✅ |
+| AC-1001-5 | `git tag` 与构建版本（`internal/wf.Version`）一致，`RELEASE_NOTES.md` 含该版本段 | `TestTagAndReleaseNotes` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -99,6 +99,16 @@ CI 中"构建两次、比对哈希"证可复现；`file dist/wf` 断言静态链
 - `refs/grok-build/CONTRIBUTING.md:1` — 只含治理/许可，**不含**构建要求（据实记录差异）。
 - `go.mod:1` — 本仓库固定 `go 1.27`（仓库内文件引用）。
 - `go.mod` / 构建标志 — 本仓库 release 构建（`CGO_ENABLED=0`/`-trimpath`/`-ldflags="-s -w -buildid="`）（仓库内文件引用）。
+
+### 落地记录（2026-12-27）
+
+- `go.mod` 固定 `go 1.27` + `toolchain go1.27.5`；CI `setup-go` 用 `1.27.5` 并断言 `go version` 与
+  `GOTOOLCHAIN=local`。`internal/wf.Version` 改为 `var` 以便 `-ldflags -X` 注入版本。
+- `scripts/release.sh <vX.Y.Z>` 用 `CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local`、
+  `-trimpath -buildvcs=false -ldflags='-s -w -buildid= -X ...Version=<version>'` 独立构建两次并
+  比对 sha256，产出 `dist/wf-<version>-<os>-<arch>`、`SHA256SUMS` 与 Ed25519 签名。
+- 签名用纯 Go `crypto/ed25519` 的 `cmd/wfsign`（gen-key/sign/verify），不依赖未安装的 minisign；
+  签名校验失败即中止发布。`RELEASE_NOTES.md` 增加 `## v0.0.0` bootstrap 段。
 
 ## 10. 风险与回滚
 

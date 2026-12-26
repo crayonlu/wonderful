@@ -17,6 +17,19 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T00:30+08:00 — WorkBuddy — close BF-D9.4: reproducible signed release engineering (1001)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: pinned `go 1.27.5` in `go.mod` + CI (`GOTOOLCHAIN=local`, `go version` gate); made
+  `internal/wf.Version` injectable; added `scripts/release.sh` (locked flags, reproducible double
+  build with sha256 comparison, `SHA256SUMS`, Ed25519 signature, release-notes/tag checks) and
+  pure-Go `cmd/wfsign` (gen-key/sign/verify); added `RELEASE_NOTES.md` bootstrap section.
+- Verified: `go test ./tests/wfrelease/` 5/5 pass; `./scripts/release.sh v0.0.0` end-to-end
+  produced `dist/wf-v0.0.0-darwin-arm64`, `SHA256SUMS`, `.sig`, `.pub` and verified the signature.
+- Next: reconcile remaining benchmark/reference external-blocker rows and final gates.
+
+---
+
 ## 2026-12-27T00:25+08:00 — WorkBuddy — close BF-0201-COUNTTOKENS-LIVE: local Anthropic gateway over qiniu
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
