@@ -50,7 +50,7 @@ jobs:
       - name: "Sandbox probe matrix, shell and wf run e2e"
         run: >-
           go test -count=1 -v ./tests/wfsandbox/ ./tests/wfrun/
-          -run "TestConformance|TestShellRunConfined|TestE2ERunShellSandboxed|TestOffRequires|TestPolicyFrom|TestNetDenyAllDefault|TestBackendFailure"
+          -run "TestConformance|TestShellRunConfined|TestE2ERunShellSandboxed|TestOffRequires|TestPolicyFrom|TestNetDenyAllDefault|TestBackendFailure|TestLandlock|TestBwrapArgsStack|TestNetAllowlistPolicy"
 
   specs:
     runs-on: ubuntu-latest

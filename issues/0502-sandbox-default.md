@@ -95,6 +95,7 @@ deny_all_else = true
 - **L4 真二进制 e2e**：`TestE2ERunShellSandboxed`（在 macOS 与 Linux 上均跑通）。
 - **L5 确定性**：同 policy 同探针结果一致（`TestConformanceBackendProbeMatrix` 重复可重放）。
 - **L6 故障注入**：`TestBackendFailureNeverRunsUnsandboxed`（注入 WF6102，断言命令未启动、发出 SandboxDenied）、`TestLoadConfigRejectsUnknownProfile`。
+- **Linux 第二层（`//go:build linux`）**：`TestLandlockWrapperConfinesWrites`、`TestLandlockWrapperSecondRoot`、`TestBwrapArgsStackLandlockWrapper`、`TestConformanceNetAllowlistPerHost`、`TestConformanceNetAllowlistResolvesHostname`、`TestNetAllowlistPolicyAcceptedOnLinux`。
 - **L7 property**：`TestProptestPolicyIsMonotoneInCaps`（200 组随机 mask 组合）。
 - **L8 benchmark**：`BenchmarkConfine` —— macOS 17.7 µs/op，Linux 159 µs/op（目标 < 5 ms）。
 
@@ -103,10 +104,11 @@ deny_all_else = true
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
 | AC-01 | macOS Seatbelt 与 Linux bwrap 对同一组探针路径给出一致的 allow/deny（工作区内可写、区外拒绝）；`wf run` 的 `run_shell` 端到端逃逸失败 | `TestConformanceBackendProbeMatrix`、`TestConformanceFsRootsMatch`、`TestConformanceReadOnlyDeniesInsideWrites`、`TestShellRunConfinedBySandbox`、`TestE2ERunShellSandboxed`（本机 macOS + R9000P Linux 实测通过） | ✅ |
-| AC-02 | 网络默认全拒，由真实连接验证；`net.allow` 之外的连接不可用；无法强制 per-host allowlist 的后端拒绝执行而不是静默放行 | `TestConformanceNetDenyBlocksOutbound`、`TestNetDenyAllDefault` | ✅ |
+| AC-02 | 网络默认全拒，由真实连接验证；`net.allow` 之外的连接不可用；无法强制 per-host allowlist 的后端拒绝执行而不是静默放行 | `TestConformanceNetDenyBlocksOutbound`、`TestNetDenyAllDefault`、`TestConformanceNetAllowlistPerHost`、`TestConformanceNetAllowlistResolvesHostname`、`TestNetAllowlistPolicyAcceptedOnLinux` | ✅ |
 | AC-03 | 后端不可用 / confine 失败时返回 `WF6102` 且目标子进程启动数为 0，并发出 `SandboxDenied` | `TestBackendFailureNeverRunsUnsandboxed` | ✅ |
 | AC-04 | 未声明 `fs-write` 就没有可写根；`off` 且非 yolo 启动失败 `WF6101`；策略对能力掩码单调 | `TestPolicyFromCapabilityMask`、`TestOffRequiresYolo`、`TestProptestPolicyIsMonotoneInCaps` | ✅ |
 | AC-05 | 每次 confine 开销 < 5 ms，CI 在 macOS 与 Linux 双平台跑沙箱矩阵 | `BenchmarkConfine`（macOS 17.7 µs、Linux 159 µs）、`.github/workflows/ci.yml` 的 `sandbox` 矩阵 job | ✅ |
+| AC-06 | Linux 后端在 bwrap 内叠加 Landlock 第二层：wrapper 单独运行时写可写根之外被拒、读仍开放，bwrap 参数走 wrapper + `--landlock` | `TestLandlockWrapperConfinesWrites`、`TestLandlockWrapperSecondRoot`、`TestBwrapArgsStackLandlockWrapper` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -141,11 +143,12 @@ deny_all_else = true
 - **开发体验回退**：默认 workspace 写限制会打断需要写 `/tmp` 之外路径的工具；缓解：`[sandbox.net]` / writable roots 显式配置并事件披露，禁止隐式放宽。
 - **macOS 网络**：若 OS 层无法强制 net deny，必须在请求发出前由前置检查拒绝并写 `SandboxDenied` 事件；否则视为 AC-02 失败。
 - **回滚**：`profile = "off"` + `approval.mode = "yolo"` 可完整关闭沙箱（CI 配置 lint 会告警）；更细粒度回滚可只关闭 `net` 限制。遗留项：Windows 后端不在本 issue 范围；容器/microVM 属于替换能力，不是本 seam（`refs/deepseek-harness/packages/sandbox/README.md:12`）。
+- **seccomp user-notif 的 TOCTOU**：`SECCOMP_USER_NOTIF_FLAG_CONTINUE` 按内核文档本身不是安全边界——多线程 tracee 可在 supervisor 检查 sockaddr 之后、内核继续 `connect` 之前改写内存。本实现对 per-host 放行仍是"尽力而为的 unprivileged 强制"：被拒目的地稳定 `EPERM`，绕过需要主动的竞态攻击；`io_uring_setup` 被过滤器拒绝、32 位 compat syscall 被 `KILL_PROCESS`，堵住两条不经过过滤器的旁路。需要强保证时用 `deny_all_else = true`（netns 隔离）。
 
 ## 11. 实现差异与遗留
 
-1. **Linux 落地是 bwrap，没有叠加 Landlock**：bwrap 通过 mount namespace（`--ro-bind / /` + 仅对工作区 `--bind` 读写）与 network namespace（`--unshare-net`）已经强制了 AC-01/AC-02 探针，且不需要内核特性探测。叠加 Landlock 需要在受限子进程 exec 前运行一段 Rust/Go 代码，当前没有实现，登记为 `BF-0502-LANDLOCK`。**这是对原设计里"Landlock+bwrap"的一处降级，已在 BACKFILL 追踪，AC-01 文字同步改为 bwrap。**
-2. **per-host 网络 allowlist 只有 macOS 真强制**：macOS 用 SBPL `(allow network-outbound (remote ip ...))` 按解析后的 IP 放行。Linux 的 bwrap 只能整体开关网络，无法按主机过滤：当配置了 `net.allow`（非空）时，bwrap 后端返回 `WF6100` 拒绝执行，而不是放开全网。记 `BF-0502-NET-PERHOST`。默认 `deny_all_else = true`（全拒）两端都是真实强制。
+1. **Linux 叠加 Landlock 第二层（bwrap → wrapper → 命令）**：bwrap 没有 pre-exec 钩子，所以 `confine` 把当前二进制只读绑定到 bwrap 内的 `/tmp/.__wf_sandbox_exec` 并以 `__wf_sandbox_exec` 模式 re-exec：wrapper 锁 OS 线程后 `landlock_create_ruleset` + `landlock_add_rule`（`/`、`/proc`、`/sys`、`/run` 只读，`/dev`、`/tmp` 与策略可写根读写）+ `landlock_restrict_self`，再 `execve` 真实命令。处理的访问位按内核 ABI 推导（ABI1 基础 13 位；ABI≥2 `REFER`、≥3 `TRUNCATE`、≥5 `IOCTL_DEV`），内核无 Landlock（ABI 0）时退回纯 bwrap。Landlock 是 per-thread 属性，wrapper 用 `runtime.LockOSThread` 固定在执行 `execve` 的线程上。证据：`TestLandlockWrapperConfinesWrites`、`TestLandlockWrapperSecondRoot`（不经 bwrap 单独跑 wrapper，证明 Landlock 自身拒绝可写根之外的写、读仍开放）、`TestBwrapArgsStackLandlockWrapper`（bwrap 参数确实走 wrapper + `--landlock`），R9000P（kernel 7.0，ABI 8）实测。
+2. **Linux per-host 网络 allowlist 用 seccomp user-notification supervisor**：`net.allow` 非空时不再 `WF6100` 拒绝，而是保留共享网络命名空间并由 wrapper 监督：child（`__wf_sandbox_child`）安装 `SECCOMP_RET_USER_NOTIF` 过滤器（拦截 `connect`/`sendto`/`sendmsg`，拒绝 `io_uring_setup`，非本机架构 `KILL_PROCESS`），把 listener fd 号经 socketpair 交给父 supervisor（`pidfd_open`+`pidfd_getfd` 取 fd），supervisor 用 `process_vm_readv` 读 tracee 的 sockaddr，对解析后的 `ip:port` 集合（`net.allow` 在 confine 时 `net.LookupIP` 解析，语义同 macOS SBPL）回 `CONTINUE`，其余回 `-EPERM`；AF_UNIX/NETLINK/UNSPEC 本地族放行。内核缺 `SECCOMP_RET_USER_NOTIF`（`SECCOMP_GET_ACTION_AVAIL` 探测）时 fail-closed 返回 `WF6100`；`deny_all_else = true` 与 `net.allow` 同时出现也返回 `WF6100`。默认 `deny_all_else = true`（全拒）两端仍是 netns / SBPL 真实强制。证据：`TestConformanceNetAllowlistPerHost`、`TestConformanceNetAllowlistResolvesHostname`、`TestNetAllowlistPolicyAcceptedOnLinux`（R9000P 实测）。残余风险见 §10 的 CONTINUE TOCTOU。
 3. **可写根会先做符号链接解析**：macOS 的 `/tmp` 是 `/private/tmp` 的软链，Seatbelt 按解析后的路径匹配；`confine` 对任何入口传来的 root 都统一 `EvalSymlinks`。
 4. **后端不可用时 fail closed**：`fail_if_unavailable` 默认 true，Init 直接失败；`Confine` 失败时 shell 返回错误，`run_shell` 不会退化成无沙箱执行（`TestBackendFailureNeverRunsUnsandboxed`）。
 5. **`proc-spawn` 未做内核级限制**：shell 本身就要 fork/exec，Seatbelt 与 bwrap 也不提供"禁止 exec"的实用开关，因此策略里不限制进程创建，只用 `fs-write` 与网络两个维度收窄。

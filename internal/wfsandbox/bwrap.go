@@ -3,6 +3,7 @@
 package wfsandbox
 
 import (
+	"os"
 	"os/exec"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -10,6 +11,8 @@ import (
 
 // backend is bwrap on Linux: read-only root, writable session roots, fresh
 // /dev and /proc, unshared network namespace when the policy denies network.
+// Landlock and the seccomp net supervisor are stacked on top through a re-exec
+// wrapper (see exec_linux.go).
 func backend() wfcore.BackendName { return wfcore.BackendBwrap }
 
 // available reports whether bwrap exists. A kernel without unprivileged user
@@ -29,6 +32,18 @@ func confine(cmd *exec.Cmd, p wfcore.SandboxPolicy) error {
 	if err := available(); err != nil {
 		return err
 	}
+	useLandlock := landlockABI() >= 1
+	useNet := len(p.NetAllow) > 0
+	if useNet && p.NetDenyAll {
+		return &wfcore.WFError{Code: wfcore.WF6100, Op: "sandbox_policy",
+			Msg:  "net.deny_all_else = true conflicts with a non-empty net.allow",
+			Hint: "set deny_all_else = false to use the per-host allowlist"}
+	}
+	if useNet && !seccompUserNotifAvailable() {
+		return &wfcore.WFError{Code: wfcore.WF6100, Op: "sandbox_policy",
+			Msg:  "this kernel lacks seccomp user notification, so a per-host net allowlist cannot be enforced",
+			Hint: "use deny_all_else = true for a strict sandbox, or approve the net policy"}
+	}
 	args := []string{"bwrap",
 		"--die-with-parent",
 		"--ro-bind", "/", "/",
@@ -41,20 +56,38 @@ func confine(cmd *exec.Cmd, p wfcore.SandboxPolicy) error {
 	}
 	if p.NetDenyAll {
 		args = append(args, "--unshare-net")
-	} else if len(p.NetAllow) > 0 {
-		// bwrap can deny all networking but cannot filter by host; running with
-		// network enabled would silently allow hosts outside the allowlist.
-		return &wfcore.WFError{Code: wfcore.WF6100, Op: "sandbox_policy",
-			Msg:  "a per-host net allowlist cannot be enforced by bwrap",
-			Hint: "use deny_all_else = true for a strict sandbox, or approve the net policy"}
 	}
-	args = append(args, "--")
 	orig := append([]string(nil), cmd.Args...)
 	if len(orig) == 0 {
 		orig = []string{cmd.Path}
 	}
+	if useLandlock || useNet {
+		exe, err := os.Executable()
+		if err != nil {
+			return &wfcore.WFError{Code: wfcore.WF6102, Op: "sandbox_backend",
+				Msg: "cannot locate the sandbox wrapper binary: " + err.Error()}
+		}
+		// /tmp is a fresh tmpfs inside bwrap, so the wrapper binary is bound
+		// there explicitly (a ro-bind root cannot get a new file at /).
+		args = append(args, "--ro-bind", exe, wrapperInBwrap,
+			"--", wrapperInBwrap, wrapperMode)
+		if useLandlock {
+			args = append(args, "--landlock")
+		}
+		for _, root := range p.WritableRoots {
+			args = append(args, "--rw", root)
+		}
+		for _, allow := range p.NetAllow {
+			args = append(args, "--allow", allow)
+		}
+		args = append(args, "--")
+		args = append(args, orig...)
+	} else {
+		args = append(args, "--")
+		args = append(args, orig...)
+	}
 	cmd.Path, _ = exec.LookPath("bwrap")
-	cmd.Args = append(args, orig...)
+	cmd.Args = args
 	return nil
 }
 

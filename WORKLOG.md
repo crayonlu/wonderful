@@ -17,6 +17,27 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-26T16:40Z — WorkBuddy — close BF-0502-LANDLOCK + BF-0502-NET-PERHOST: Linux sandbox stacks Landlock and a seccomp per-host net supervisor
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: Linux sandbox parity with the 0502 design. `internal/wfsandbox/landlock_linux.go`
+  applies a Landlock ruleset (read `/`, `/proc`, `/sys`, `/run`; write `/dev`, `/tmp` and the
+  policy's writable roots; handled bits derived from the kernel ABI); `seccomp_linux.go` adds a
+  `SECCOMP_RET_USER_NOTIF` filter on `connect`/`sendto`/`sendmsg` (plus `io_uring_setup` → EPERM,
+  foreign arch → KILL) whose supervisor reads the tracee sockaddr with `process_vm_readv` and
+  answers CONTINUE only for allowlisted `ip:port`; `exec_linux.go` re-execs the binary as
+  `__wf_sandbox_exec` (bound to `/tmp/.__wf_sandbox_exec` inside bwrap) with a
+  `__wf_sandbox_child` handshake via `pidfd_getfd`; `bwrap.go` wires both layers and fails closed
+  (`WF6100`) when seccomp user-notif is unavailable.
+- Verified: R9000P (kernel 7.0, Landlock ABI 8): `go test -count=1 ./tests/wfsandbox/` green
+  (`TestLandlockWrapperConfinesWrites`, `TestLandlockWrapperSecondRoot`,
+  `TestBwrapArgsStackLandlockWrapper`, `TestConformanceNetAllowlistPerHost`,
+  `TestConformanceNetAllowlistResolvesHostname`, `TestNetAllowlistPolicyAcceptedOnLinux`);
+  `go test -run 'TestE2ERunShellSandboxed|TestE2ENoTtyDeniesWithoutAllowlist|TestE2ENoTtyAllowlistExecutes' ./tests/wfrun/` green.
+- Next: BF-0601-EVENTS, BF-0204-VECTOR, BF-0106-EXOTIC.
+
+---
+
 ## 2026-12-26T15:55Z — WorkBuddy — close BF-0501-FRONTEND: approval frontend channel (ApprovalSink + ACP session/approval)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
