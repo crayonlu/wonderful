@@ -28,8 +28,6 @@ Rules:
 | BF-D5.4 | 50-turn peak RSS ≤ reference | benchmark | 0102/0105 + 1002 | engine/session done | RSS result JSON |
 | BF-D8.5 | host Claude/Codex/Grok as subagents（Grok Build 已真机验证：WF_LIVE_SUBAGENT=1 下 Runtime 拉起真实 `grok -p` 并返回模型输出；Claude/Codex 适配器已写，但本机没有这两个二进制） | external evidence | 安装 Claude Code / Codex CLI（或用户给定路径） | 二进制可用 | 三个真二进制各自通过 Runtime 跑通的 heterogeneous e2e |
 | BF-D9.4 | reproducible signed release | implementation | 1001 | M6 | release evidence |
-| BF-1101-ACTIVATION | `search_tools` activation is per-process: a resumed session re-folds tools the model had already retrieved, costing one extra search per tool | implementation | — | a resumed run is observed paying repeated searches | activation ids persisted in a `wf.tools` document and replayed into the registry |
-| BF-1101-TOOL-DESC | built-in tool descriptions live in `wfprovider`'s map, not on the tools, so `ToolDoc.Description` is empty for built-ins (wire output is unaffected; it falls back to that map) | implementation | — | `wf plugins manifest` or search needs built-in descriptions | `Description()` on the built-in tools, map deleted |
 
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
@@ -39,10 +37,6 @@ Rules:
 | BF-0502-NET-PERHOST | Linux bwrap 无法按主机过滤网络；配置了 `net.allow` 时拒绝执行 | implementation | 无（需代理或 cgroup/eBPF） | 需要 Linux 细粒度网络放行 | per-host allowlist 通过、allow 外被拒 |
 | BF-0501-FRONTEND | 审批的交互答案器只有 stdin；没有 JSON-RPC/ACP 前端驱动 `Broker.Resolve` | implementation | 无 | 需要前端审批通道时 | 前端接 `ApprovalPolicy.OnAnswer` 的端到端测试 |
 | BF-0604-CLI | 没有 `wf mcp auth <server>` 子命令：交互式授权目前只能借 `wf run` 所在终端完成，且未从 401 的 `WWW-Authenticate` 反推 metadata | implementation | 无 | 需要独立授权流程时 | CLI 完成 `wf mcp auth` 并把 token 写入凭据库 |
-| BF-0404-SNAPSHOT | `wf.continue` 快照必须保存原始出站请求字节才能原样重发，因此绕过脱敏（`PutDocumentRaw`，0600 会话库） | implementation | 无 | 需要加密或按引用存储时 | 快照改为凭据引用 + 重建 |
-| BF-0203-REDACT | `memory` 的 `inbox.jsonl` 与 topic 文件按设计保存用户要求记住的原文，模型写入的提案若含密钥会落盘；脱敏会破坏用户知识 | implementation | 无 | 出现真实泄漏场景 | 提案落盘前脱敏，或 accept 时提示 |
-| BF-0003-SCHEMA | AC-9 的属性键 property 测试未做（当前用 `allowedAttrs` 白名单丢弃未知键） | implementation | 无 | 事件种类继续增加时 | 随机事件生成 + 键集合等于 schema 的 property 测试 |
-| BF-0003-RETENTION | retention 只按库文件 mtime 删除，没有逐行 TTL | implementation | 无 | 单库长期累积时 | 按 ts 删除旧行并断言行数 |
 | BF-0603-INSPECT | 没有 `wf mcp list`：原始 server/tool 名只在 `McpServerReady` 事件里 | implementation | 无 | 需要人工排查 server 工具时 | CLI 列出 server/协议版本/工具原名 |
 | BF-0601-EVENTS | `Notification`/`PostToolUseFailure`/`TeammateIdle`/`TaskCreated`/`TaskCompleted`/`SubagentStart`/`SubagentStop` 已在事件集内可派发，但上游生产点未接 | implementation | 通知 sink / 团队板 / subagent 运行时 | 生产点落地 | 每个事件一条端到端断言 |
 | BF-0204-VECTOR | 向量检索适配器（当前只有 FTS5 + CJK LIKE 回退，默认无向量表） | implementation | embedding provider + 检索评测 | 需要向量召回时 | 适配器接口 + 召回对比 + 默认关闭仍成立 |
@@ -51,8 +45,16 @@ Rules:
 | BF-0205-REF | 前缀 token 开销与参考基线对比（本地无 pi-go 二进制；已记录 1069 / 6870 bytes） | benchmark | 参考二进制 | BF-REF-BIN closed | 同场景前缀 token 对比 |
 | BF-REF-BIN | reference binaries for same-scenario comparison：`grok` CLI 已可用并接入 `scripts/compare-grok-wf.sh`（首个同场景记录 `benchmarks/results/2026-12-25-grok-vs-wf.json`）；pi / claude 二进制仍缺 | external | 获取 pi/claude 二进制 | 二进制可用 | 同场景（同一 workspace/prompt）结果并排记录，至少一条 wf 与每条参考的对比 |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys | available | live per-family tests (or keep fake fixtures) |
-| BF-0205-DATE-ROLLOVER | Date inside `<runtime-context>` only refreshes when a new run appends a block; grok uses one-shot rollover `<system-reminder>` after midnight | prompt | 0205 | When a session spans local midnight | Test with injected clock crossing midnight emits exactly one rollover reminder and keeps prefix digest unchanged || BF-0205-REMINDER-KIND | Synthetic user messages identified by ad-hoc `ID` checks instead of a `SyntheticReason` tag (`SystemReminder`/`RuntimeContext`/`Compaction`) | durable/prompt | 0105 | When adding further reminder producers | All injected non-task user items carry typed reason; `wfcontinue` and compaction skip by reason || BF-0205-TODO-GATE | Turn stops on plain text even with pending todos (grok TodoGate nudges and forces another turn, capped per prompt) | engine/plan | 0305, 0102 | When todo gate flag/config is designed | Pure gate unit tests + engine stop-loop e2e proving nudge then stop and cap behaviour |
 ## Closed entries
+| BF-0404-SNAPSHOT | 2026-12-26 | `wf.continue` 快照改为只存参数、从 durable 上下文重建出站请求，不再用 `PutDocumentRaw` 绕过脱敏存原始字节。Tests: `TestSnapshotRedactsStoredParameters`, `TestViewFromDurableSession`, `TestSnapshotRoundtrip`. |
+| BF-0203-REDACT | 2026-12-26 | 模型写入的记忆提案在落盘前先脱敏（`inbox.jsonl` 与 topic 文件不再保存原始密钥），用户主动要求记住的原文不受影响。Test: `TestModelProposalRedactsSecretsBeforeDisk`. |
+| BF-0003-SCHEMA | 2026-12-26 | 随机事件生成 + 键集合等于 schema 的 property 测试覆盖 AC-9。Test: `TestTelemetryAttrSchemaProperty`. |
+| BF-0003-RETENTION | 2026-12-26 | `Store.PruneOlderThan` 按 `ts_ms` 逐行删除过期 span，不再按整库文件 mtime 处理。Test: `TestTelemetryPrunePerRowTTL`. |
+| BF-0205-DATE-ROLLOVER | 2026-12-26 | `<runtime-context>` 过午夜后注入一次性 `<system-reminder>` 回滚提醒，不等下一个真实 run 才刷新日期。Test: `TestDateRolloverEmitsOneReminder`. |
+| BF-0205-REMINDER-KIND | 2026-12-26 | 注入的非任务 user 消息统一携带类型化 `SyntheticReason`（`SystemReminder`/`RuntimeContext`/`Compaction`），`wfcontinue` 与压缩按原因跳过，不再用 ad-hoc `ID` 判断。Test: `TestSyntheticReasonDeduplicatesArbitraryIDs`. |
+| BF-0205-TODO-GATE | 2026-12-26 | engine 在还有未完成 todo 时对纯文本回合先 nudge 再停，带每 prompt 封顶，避免模型提前收尾。Tests: `TestTodoGateNudgesThenStops`, `TestTodoGateStopsWhenTodosDone`. |
+| BF-1101-ACTIVATION | 2026-12-26 | `search_tools` 激活态持久化：`Registry.SetActivationHook` 在激活新工具后把名字写入 `wf.tools` 文档，恢复会话时 `RestoreActivated` 重放，避免重复 search。Test: `TestActivationPersistsAcrossSessions`. |
+| BF-1101-TOOL-DESC | 2026-12-26 | 内置工具的 `Description()` 直接挂在工具本身，`wfprovider` 的名字到描述映射表已删除。Tests: `TestBuiltinToolsDescribeThemselves`, `TestProviderHasNoToolDescriptionTable`. |
 
 | ID | Closed | Evidence |
 |---|---|---|
