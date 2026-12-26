@@ -54,6 +54,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runSchedule(args[1:], stdout, stderr)
 	case "mcp":
 		return runMcp(args[1:], stdout, stderr)
+	case "acp":
+		return runAcp(args[1:], Stdin, stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0

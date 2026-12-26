@@ -29,7 +29,6 @@ Rules:
 
 | BF-D9.5 | public benchmark on every release | verification | 1002 full + release | M6 | release result JSON |
 | BF-0207-TUI | TUI 对 live/resumed 附件渲染占位行（headless 契约与文本占位已实现） | implementation | 0801（deferred UI） | 0801 落地 | PTY 断言两种路径的占位行 |
-| BF-0702-WFRUN | ACP server 的 `Prompter` 尚未接到真实 engine（无 `wf acp` 子命令） | implementation | 无 | 需要编辑器直连时 | 新增 `wf acp` 入口并用 fake provider 跑通 session/new→prompt |
 | BF-0004-SEAMS | 0004 中依赖运行态 seam 的 op（turn/plan/memory/schedule/workflow/skill/usage/context.compact）未挂载时返回 WF8103 | implementation | 无 | 接入真实 runtime 时 | 每个 op 一条真执行测试 |
 | BF-0502-LANDLOCK | Linux 沙箱只有 bwrap，没有按设计叠加 Landlock 第二层（AC-01 文字已改为 bwrap） | implementation | 无（本可在受限子进程 exec 前施加） | 需要内核级纵深防御时 | Landlock 规则 + 受限子进程探针测试 |
 | BF-0502-NET-PERHOST | Linux bwrap 无法按主机过滤网络；配置了 `net.allow` 时拒绝执行 | implementation | 无（需代理或 cgroup/eBPF） | 需要 Linux 细粒度网络放行 | per-host allowlist 通过、allow 外被拒 |
@@ -39,6 +38,7 @@ Rules:
 | BF-0201-COUNTTOKENS-LIVE | 真实 Anthropic `count_tokens` 端点验证（当前用假 SSE/HTTP 服务器覆盖协议） | external evidence | Anthropic key（BF-0103-LIVE13） | 有 Anthropic 额度 | 真实请求返回 input_tokens 且与 usage 同量级 |
 | BF-REF-KEYS | real provider keys beyond qiniu | external | user-supplied keys（Anthropic 子集改用本地网关桥接 qiniu，见 BF-0103-LIVE13/BF-0201-COUNTTOKENS-LIVE） | available | live per-family tests (or keep fake fixtures) |
 ## Closed entries
+| BF-0702-WFRUN | 2026-12-26 | 新增 `wf acp` 子命令（`internal/wfcli/acp.go`）：在 stdin/stdout 上跑 ACP JSON-RPC server，`Prompter` 接到真实引擎——复用 `wf run`/`wf continue` 共用的 `HeadlessRun` 注入点（`cmd/wf/main.go` 里是 `wfrun.Run`），把 `HeadlessRequest.Sink` 接成一个把每个 `AgentEvent` 转发给 ACP emit 回调的适配器，使 session/update 在真实引擎下也能流式推送。Test: `TestAcpCLIEndToEnd`（initialize→session/new→session/prompt 全链路，含 session/update 通知断言）。 |
 | BF-0603-INSPECT | 2026-12-26 | 新增 `wf mcp list [--json]`（`internal/wfcli/mcp.go`）：逐个连接配置的 server，报告协议版本与真实（未加命名空间）工具名；单个 server 失败只记录该行，不影响其余 server。Test: `TestMcpListReportsProtocolAndTools`、`TestMcpListReportsUnreachableServer`、`TestMcpListNoServers`。 |
 | BF-0604-CLI | 2026-12-26 | 新增 `wf mcp auth <server>` 子命令：对配置了 `oauth` 的 server 独立驱动 PKCE 授权流程（复用 `wfoauth.Source`/`ServerSpec.SpecWithStore`），headless 打印完整授权 URL 并从 stdin 读取粘贴的 code，token 写入凭据库；非 oauth server 或未知 server 名立即报错，不再要求必须在 `wf run` 所在终端完成。未反推 401 `WWW-Authenticate`（现有发现链路已直接从 server URL 发现 metadata，见 0604 落地记录）。Test: `TestMcpAuthRejectsNonOAuthServer`、`TestMcpAuthUnknownServer`。 |
 | BF-D5.3 | 2026-12-26 | token overhead 并排记录（仅 grok 对比，pi 已移除）：3 个场景全部 wf/grok 两侧 exit=0 且带 usage（`benchmarks/results/2026-12-25-grok-vs-wf.json`、`2026-12-26-grok-vs-wf-mutex.json`、`2026-12-26-grok-vs-wf-haiku.json`）；两侧 prompt/模型不同，只作并排记录，不作模型质量判定。Test: `TestGrokVsWfBenchmarkHasThreeScenarios`. |
