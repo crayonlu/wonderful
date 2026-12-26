@@ -95,10 +95,16 @@ type Service struct {
 	cfg     Config
 	handler Handler
 	seq     atomic.Uint64
+	notify  func(kind, message string)
 }
 
 // SetAgentSink attaches the event sink. Call it before the first Ask.
 func (s *Service) SetAgentSink(sink wfcore.EventSink) { s.cfg.Sink = sink }
+
+// SetNotifier installs the notification callback fired when a question needs
+// a human answer (the Notification hook producer, BF-0601-EVENTS). Call it
+// before the first Ask.
+func (s *Service) SetNotifier(fn func(kind, message string)) { s.notify = fn }
 
 func New(cfg Config, handler Handler) *Service {
 	return &Service{cfg: cfg.withDefaults(), handler: handler}
@@ -128,6 +134,13 @@ func (s *Service) Ask(ctx context.Context, qs []Question, intent string) (AskOut
 	}
 	callID := fmt.Sprintf("ask-%d", s.seq.Add(1))
 	s.emit(wfcore.QuestionAsked{CallID: callID, Count: len(qs)})
+	if s.notify != nil {
+		msg := qs[0].Question
+		if msg == "" {
+			msg = qs[0].Header
+		}
+		s.notify("question", msg)
+	}
 	out, err := s.resolve(ctx, qs, intent)
 	if err == nil {
 		s.emit(wfcore.QuestionAnswered{CallID: callID, Outcome: outcomeName(out)})

@@ -96,6 +96,7 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 	if hooksEngine != nil {
 		hooksEngine.SessionStart(ctx)
 		defer hooksEngine.SessionEnd(ctx)
+		wireHookEvents(ctx, running, hooksEngine)
 	}
 
 	if running.Ctx(wfprovider.PluginID) == nil {

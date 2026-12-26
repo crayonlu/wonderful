@@ -17,6 +17,23 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-26T17:20Z — WorkBuddy — close BF-0601-EVENTS: wire the seven missing hook event producers
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: `wfhooks.Engine` gained PostToolUseFailure/Notification/TaskCreated/TaskCompleted/
+  TeammateIdle/SubagentStart/SubagentStop; the hooks plugin fires PostToolUseFailure for
+  `IsError` results (PostToolUse stays success-only); `wfask.Service.SetNotifier` fires
+  Notification on ask_user; `wfteam.Board.SetObserver` + durable post-commit fire
+  TaskCreated/TaskCompleted/TeammateIdle (board Create/Update moved to `update.go`, notices in
+  `notify.go`); `wfsubagent.Runtime.SetSink` fires SubagentStart/Stop; `wfrun.wireHookEvents`
+  connects all three in the orchestration layer. Issue 0601 contract updated (item 8 + AC-06).
+- Verified: `go test ./tests/wfhooks ./tests/wfask ./tests/wfsubagent ./tests/wfteam` green;
+  `TestE2EPostToolUseFailureFires`, `TestE2ENotificationFiresOnAskUser`,
+  `TestE2ETeamBoardHooksFire`, `TestE2ESubagentHooksFire` pass in `tests/wfrun`.
+- Next: BF-0204-VECTOR, BF-0106-EXOTIC.
+
+---
+
 ## 2026-12-26T16:40Z — WorkBuddy — close BF-0502-LANDLOCK + BF-0502-NET-PERHOST: Linux sandbox stacks Landlock and a seccomp per-host net supervisor
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

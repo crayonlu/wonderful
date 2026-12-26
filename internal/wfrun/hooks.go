@@ -4,10 +4,13 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfhooks"
+	"github.com/crayonlu/wonderful/internal/wfsubagent"
+	"github.com/crayonlu/wonderful/internal/wfteam"
 )
 
 // maxStopBlocks caps how many times a Stop hook may ask for another turn, so a
@@ -21,6 +24,48 @@ func newHooksEngine(running *wfcore.Running, sessionID string) *wfhooks.Engine {
 		}
 	}
 	return nil
+}
+
+// wireHookEvents connects the remaining hook producers to the hooks engine
+// (BF-0601-EVENTS): ask_user questions fire Notification, team board
+// mutations fire TaskCreated/TaskCompleted/TeammateIdle, and the subagent
+// runtime fires SubagentStart/SubagentStop. PostToolUseFailure is emitted by
+// the hooks plugin's own post-tool seam.
+func wireHookEvents(ctx context.Context, running *wfcore.Running, e *wfhooks.Engine) {
+	if e == nil {
+		return
+	}
+	if cx := running.Ctx(wfask.PluginID); cx != nil {
+		if svc, ok := wfcore.Get[*wfask.Service](cx); ok && svc != nil {
+			svc.SetNotifier(func(kind, msg string) { e.Notification(ctx, kind, msg) })
+		}
+	}
+	if cx := running.Ctx(wfteam.PluginID); cx != nil {
+		if b, ok := wfcore.Get[*wfteam.Board](cx); ok && b != nil {
+			b.SetObserver(func(n wfteam.Notice) {
+				switch n.Kind {
+				case wfteam.NoticeCreated:
+					e.TaskCreated(ctx, n.Task.ID, n.Task.Subject)
+				case wfteam.NoticeCompleted:
+					e.TaskCompleted(ctx, n.Task.ID, n.Task.Subject)
+				case wfteam.NoticeIdle:
+					e.TeammateIdle(ctx, n.Member)
+				}
+			})
+		}
+	}
+	if cx := running.Ctx(wfsubagent.PluginID); cx != nil {
+		if rt, ok := wfcore.Get[*wfsubagent.Runtime](cx); ok && rt != nil {
+			rt.SetSink(func(ev wfsubagent.Event) {
+				switch ev.Type {
+				case "start":
+					e.SubagentStart(ctx, ev.ID, ev.Name, string(ev.Kind))
+				case "stop":
+					e.SubagentStop(ctx, ev.ID, ev.Name, string(ev.StopReason))
+				}
+			})
+		}
+	}
 }
 
 // hooksModel avoids a typed-nil interface when hooks are disabled.

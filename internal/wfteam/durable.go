@@ -62,6 +62,7 @@ func (d *Durable) Create(ctx context.Context, subject, description string, block
 		return Task{}, err
 	}
 	d.b.replaceFrom(committed)
+	d.b.fire([]Notice{{Kind: NoticeCreated, Task: out}})
 	return out, nil
 }
 
@@ -69,6 +70,7 @@ func (d *Durable) Create(ctx context.Context, subject, description string, block
 func (d *Durable) Update(ctx context.Context, caller, id string, expected uint64, act Action) (Result, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	prev, _ := d.b.Get(id)
 	var out Result
 	var committed *Board
 	_, err := d.sess.Commit(ctx, func(tx *wfdurable.Tx) error {
@@ -85,6 +87,7 @@ func (d *Durable) Update(ctx context.Context, caller, id string, expected uint64
 		return Result{}, err
 	}
 	d.b.replaceFrom(committed)
+	d.b.fire(d.b.NoticesForUpdate(caller, prev, out, act))
 	return out, nil
 }
 

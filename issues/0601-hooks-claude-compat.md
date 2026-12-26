@@ -106,6 +106,7 @@ command = "bin/notify.sh"
 - **L2 一致性**（`Hook` conformance）：`TestConformanceOnlyPreToolCanDeny`、`TestConformanceErrorFailsOpen`、`TestConformanceAllEventsFireInOrder`。
 - **L3 引擎/工具集成**：`TestEnginePreCompactRefusalSkipsPostCompact`、`TestEngineAllowedCompactionFiresPostCompact`、`TestEngineModelHookBracketsRequests`、`TestE2EUpdatedInputReachesTool`。
 - **L4 二进制 e2e**：`TestE2EPreToolUseDenyBlocksWrite`、`TestE2ETOMLHookLoaded`、`TestE2EHookCrashFailsOpen`、`TestE2EHookReasonIsRedacted`。
+- **L4 事件生产点 e2e**：`TestE2EPostToolUseFailureFires`、`TestE2ENotificationFiresOnAskUser`、`TestE2ETeamBoardHooksFire`、`TestE2ESubagentHooksFire`。
 - **L5 确定性**：`TestConformanceAllEventsFireInOrder`（同一事件内按注册顺序，payload 的 `hook_event_name` 稳定）。
 - **L6 故障注入**：`TestHookCrashFailsOpen`、`TestHookTimeoutWF6401`、`TestInvalidJSONFailsOpen`。
 - **L7 property**：`TestProptestAliasBijection`、`TestMatcherFiltersTools`。
@@ -120,6 +121,7 @@ command = "bin/notify.sh"
 | AC-03 | hook 崩溃/超时/非法 JSON 均产生 `HookFailed` 并放行；无 run 级错误；拒绝理由经脱敏后才进模型 | `TestConformanceErrorFailsOpen`、`TestHookCrashFailsOpen`、`TestHookTimeoutWF6401`、`TestInvalidJSONFailsOpen`、`TestE2EHookCrashFailsOpen`、`TestE2EHookReasonIsRedacted` | ✅ |
 | AC-04 | 链式 `updatedInput` 按顺序累积并通过工具 schema；camelCase/PascalCase/snake 等价；Claude JSON 与 TOML 两种配置都能加载 | `TestChainUpdatedInputOrder`、`TestE2EUpdatedInputReachesTool`、`TestEventNameAliasesResolve`、`TestProptestAliasBijection`、`TestLoadClaudeJSONAndTOML`、`TestE2ETOMLHookLoaded` | ✅ |
 | AC-05 | 单次 dispatch < 2 ms；无 hook 时零额外工作 | `BenchmarkDispatch`（2.19 µs） | ✅ |
+| AC-06 | 七类原缺生产点的事件由真实上游触发：`PostToolUseFailure`（失败工具）、`Notification`（ask_user）、`TaskCreated`/`TaskCompleted`/`TeammateIdle`（团队板）、`SubagentStart`/`SubagentStop`（subagent 运行时） | `TestE2EPostToolUseFailureFires`、`TestE2ENotificationFiresOnAskUser`、`TestE2ETeamBoardHooksFire`、`TestE2ESubagentHooksFire` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
@@ -165,7 +167,7 @@ command = "bin/notify.sh"
 5. **插件默认不在 `headless` preset 里**：从 `~/.claude/settings.json` 加载 hook 等于执行任意命令，默认开启会让 `wf run` 在用户不知情时跑别人的脚本。`coding` preset 含它，或显式 `enable = ["hooks.claude-compat"]`。
 6. **项目级 hooks 需要信任**：`<cwd>/.claude/settings.json` 只在 `WF_TRUST_PROJECT=1` 时加载（`wf run --trust-project` 设置并恢复该变量），与 `0602` 的信任范围一致。
 7. **`Stop` 续跑上限 3 次**：由 `wf run` 的循环执行，超限即停；每次续跑追加一条 `[hook] <reason>` 用户消息并累加 usage。
-8. **尚未接线的事件**：`Notification`、`PostToolUseFailure`、`TeammateIdle`、`TaskCreated`、`TaskCompleted`、`SubagentStart`/`SubagentStop` 已在事件集内、可被 `Dispatcher.Run` 触发，但产生这些事件的上游（通知 sink、tool 失败路径、团队板、subagent 运行时）还没有调用点，登记为 `BF-0601-EVENTS`。
+8. **七个事件的生产点（BF-0601-EVENTS 已关闭）**：`PostToolUseFailure` 由 hooks 插件自身的 post-tool 接缝在 `ToolResult.IsError` 时触发（成功仍走 `PostToolUse`）；`Notification` 由 `wfask.Service` 的 notifier 在 `ask_user` 提问时触发（`kind=question`）；`TaskCreated`/`TaskCompleted`/`TeammateIdle` 由团队板 `wfteam.Board` 的 lifecycle observer 触发（`TeammateIdle` 语义：非 lead 成员在一次变更后名下不再有 `in_progress` 任务）；`SubagentStart`/`SubagentStop` 由 `wfsubagent.Runtime` 的 sink 在准入/结算时触发。`wfrun.wireHookEvents` 在编排层把这些通用回调接到 `wfhooks.Engine`，插件之间不互相 import。
 
 ## 12. Dogfooding 修正（真实 Claude 配置）
 

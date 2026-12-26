@@ -105,8 +105,14 @@ func (p *hooksPlugin) postTool(ctx context.Context, call wfcore.ToolCall, res *w
 	if res == nil {
 		return nil
 	}
+	// A failed tool call is PostToolUseFailure; a successful one is PostToolUse
+	// (BF-0601-EVENTS). Both are advisory: their context is appended below.
+	name := PostToolUse
+	if res.IsError {
+		name = PostToolUseFailure
+	}
 	out := p.dispatcher.Run(ctx, &Event{
-		Name: PostToolUse, ToolName: call.Name, ToolInput: call.Args,
+		Name: name, ToolName: call.Name, ToolInput: call.Args,
 		ToolOutput: res.Content, SessionID: os.Getenv("WF_SESSION_ID"), Cwd: cwd(),
 	})
 	if len(out.AdditionalContext) == 0 {

@@ -213,8 +213,8 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnReq) (string, error) {
 	r.perPar[req.Parent]++
 	r.mu.Unlock()
 
-	if r.opts.Sink != nil {
-		r.opts.Sink(Event{Type: "start", ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name})
+	if sink := r.sink(); sink != nil {
+		sink(Event{Type: "start", ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name})
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	if req.Timeout > 0 {
@@ -279,8 +279,8 @@ func (r *Runtime) finish(act *activation, req SpawnReq, res Result) {
 	}
 	r.mu.Unlock()
 
-	if r.opts.Sink != nil {
-		r.opts.Sink(Event{Type: "stop", ID: act.info.ID, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, StopReason: res.StopReason})
+	if sink := r.sink(); sink != nil {
+		sink(Event{Type: "stop", ID: act.info.ID, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, StopReason: res.StopReason})
 	}
 	if r.opts.Tasks != nil && act.taskID != "" {
 		if res.StopReason == StopCompleted || res.StopReason == StopMaxTokens {
@@ -297,6 +297,20 @@ func (r *Runtime) SetRunner(runner Runner) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.opts.Runner = runner
+}
+
+// SetSink installs the SubagentStart/SubagentStop observer after construction
+// (the host binds it to the hooks engine, BF-0601-EVENTS).
+func (r *Runtime) SetSink(sink func(Event)) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.opts.Sink = sink
+}
+
+func (r *Runtime) sink() func(Event) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.opts.Sink
 }
 
 func (r *Runtime) runner() Runner {
