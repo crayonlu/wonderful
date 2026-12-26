@@ -318,3 +318,17 @@ func BenchmarkPromptAssembly(b *testing.B) {
 	}
 	b.ReportMetric(float64(size), "prefix-bytes")
 }
+
+// 0205 date rollover: WF_DATE must use the same local calendar date as
+// wfrun's rollover check, otherwise a false rollover reminder is injected
+// whenever local and UTC dates differ.
+func TestDynamicDateUsesLocalCalendarDate(t *testing.T) {
+	got, err := wfprompt.Render("date: {{WF_DATE}}", &wfprompt.Context{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "date: " + time.Now().Format("2006-01-02")
+	if got != want {
+		t.Fatalf("WF_DATE = %q, want %q", got, want)
+	}
+}

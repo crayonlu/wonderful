@@ -91,9 +91,13 @@ func (c *Context) workspace() string {
 
 func (c *Context) now() time.Time {
 	if c == nil || c.Now.IsZero() {
-		return time.Now().UTC()
+		// Local date is the contract: 0205's date-rollover reminder in
+		// wfrun compares against time.Now().Format("2006-01-02"). Using
+		// UTC here would emit a false rollover reminder whenever local and
+		// UTC calendar dates differ.
+		return time.Now()
 	}
-	return c.Now.UTC()
+	return c.Now
 }
 
 func (c *Context) varValue(key string) (string, bool) {
