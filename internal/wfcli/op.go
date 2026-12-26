@@ -79,6 +79,7 @@ func runOpCall(args []string, stdout, stderr io.Writer) int {
 		Surface: wfcontrol.SurfaceCLI,
 		Caps:    wfcore.CapFSWrite | wfcore.CapNetEgress | wfcore.CapProcSpawn | wfcore.CapSecrets,
 	}
+	wireRealSeams(cx)
 	cleanup := attachSessionForOp(cx, stderr)
 	defer cleanup()
 	res, err := wfcontrol.Dispatch(context.Background(), id, json.RawMessage(raw), cx)
@@ -132,6 +133,7 @@ func runOpServe(stdout, stderr io.Writer) int {
 		Surface: wfcontrol.SurfaceSDK,
 		Caps:    wfcore.CapFSWrite | wfcore.CapNetEgress | wfcore.CapProcSpawn,
 	}
+	wireRealSeams(cx)
 	if err := wfcontrol.ServeJSONLines(context.Background(), os.Stdin, stdout, func() *wfcontrol.ControlCtx { return cx }); err != nil {
 		fmt.Fprintf(stderr, "wf op serve: %v\n", err)
 		return 1
