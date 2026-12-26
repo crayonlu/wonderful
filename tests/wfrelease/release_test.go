@@ -95,7 +95,8 @@ func TestReleaseBinaryIsStatic(t *testing.T) {
 	case "linux":
 		cmd := exec.Command("ldd", bin)
 		out, err := cmd.CombinedOutput()
-		if err != nil || !strings.Contains(string(out), "not a dynamic executable") {
+		// ldd exits 1 on static binaries while printing "not a dynamic executable".
+		if !strings.Contains(string(out), "not a dynamic executable") {
 			t.Fatalf("ldd: %v\n%s", err, out)
 		}
 	case "darwin":
