@@ -69,6 +69,7 @@ const (
 	WF7002 WFCode = "WF7002" // durable storage failure
 	WF7003 WFCode = "WF7003" // durable record invalid
 	WF7007 WFCode = "WF7007" // durable commit outcome unknown
+	WF7010 WFCode = "WF7010" // durable schema ahead of this binary
 	WF7012 WFCode = "WF7012" // durable commit queue full
 
 	WF2001 WFCode = "WF2001" // provider: quota/billing fail-fast

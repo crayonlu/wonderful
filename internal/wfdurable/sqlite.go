@@ -3,66 +3,17 @@ package wfdurable
 import (
 	"database/sql"
 	"encoding/json"
-	"fmt"
-	"github.com/crayonlu/wonderful/internal/wfdb"
 	"sort"
 
 	_ "modernc.org/sqlite"
 
-	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfdb"
 )
 
 // SQLiteStorage is the primary durable backend: one database file, WAL, and one
 // transaction per commit spanning the commit log and the materialized tables.
 type SQLiteStorage struct {
 	db *sql.DB
-}
-
-const schemaVersion = 1
-
-// migrations[v] upgrades the store from v to v+1. Each step must be
-// idempotent only in the sense that it runs once inside a transaction.
-var migrations = []func(*sql.Tx) error{
-	func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT OR REPLACE INTO wf_meta(key,value) VALUES('schema_version',1)`)
-		return err
-	},
-}
-
-var schema = []string{
-	`CREATE TABLE IF NOT EXISTS wf_meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL)`,
-	`CREATE TABLE IF NOT EXISTS wf_commits (seq INTEGER PRIMARY KEY, ts INTEGER NOT NULL, payload BLOB NOT NULL)`,
-	`CREATE TABLE IF NOT EXISTS wf_entries (
-		id INTEGER PRIMARY KEY, conv INTEGER NOT NULL, kind TEXT NOT NULL,
-		gen INTEGER NOT NULL, seq INTEGER NOT NULL, model BLOB, data BLOB, by_task TEXT)`,
-	`CREATE INDEX IF NOT EXISTS wf_entries_conv_seq ON wf_entries(conv, seq, id)`,
-	`CREATE TABLE IF NOT EXISTS wf_documents (
-		conv INTEGER NOT NULL, kind TEXT NOT NULL, version INTEGER NOT NULL,
-		value BLOB NOT NULL, updated_seq INTEGER NOT NULL, PRIMARY KEY(conv, kind))`,
-	`CREATE TABLE IF NOT EXISTS wf_submissions (
-		id INTEGER PRIMARY KEY, conv INTEGER NOT NULL, request_id TEXT, kind TEXT NOT NULL,
-		content TEXT NOT NULL, status TEXT NOT NULL, seq INTEGER NOT NULL)`,
-	`CREATE INDEX IF NOT EXISTS wf_submissions_request ON wf_submissions(conv, request_id)`,
-}
-
-// migrate applies the v->schemaVersion chain in one transaction. Migration
-// touches only metadata, so already-stored entries stay byte-identical.
-func migrate(db *sql.DB, from int) error {
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	for v := from; v < schemaVersion; v++ {
-		if v < 0 || v >= len(migrations) {
-			return &wfcore.WFError{Code: wfcore.WF7001, Op: "migration_missing",
-				Msg: fmt.Sprintf("no migration from schema %d", v)}
-		}
-		if err := migrations[v](tx); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
 }
 
 // OpenSQLite opens (or creates) a session database.
@@ -85,32 +36,9 @@ func OpenSQLite(path string) (*SQLiteStorage, error) {
 		}
 	}
 	wfdb.SecureSidecars(path)
-	for _, stmt := range schema {
-		if _, err := db.Exec(stmt); err != nil {
-			db.Close()
-			return nil, err
-		}
-	}
-	var v int
-	err = db.QueryRow(`SELECT value FROM wf_meta WHERE key='schema_version'`).Scan(&v)
-	switch {
-	case err == sql.ErrNoRows:
-		if _, err := db.Exec(`INSERT INTO wf_meta(key,value) VALUES('schema_version',?)`, schemaVersion); err != nil {
-			db.Close()
-			return nil, err
-		}
-	case err != nil:
+	if err := migrateSchema(db); err != nil {
 		db.Close()
 		return nil, err
-	case v > schemaVersion:
-		db.Close()
-		return nil, &wfcore.WFError{Code: wfcore.WF7001, Op: "schema_ahead",
-			Msg: fmt.Sprintf("database schema %d is newer than this binary (%d)", v, schemaVersion)}
-	case v < schemaVersion:
-		if err := migrate(db, v); err != nil {
-			db.Close()
-			return nil, err
-		}
 	}
 	return &SQLiteStorage{db: db}, nil
 }

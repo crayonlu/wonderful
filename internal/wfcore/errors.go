@@ -64,6 +64,7 @@ const (
 	WF7002 = wferr.WF7002
 	WF7003 = wferr.WF7003
 	WF7007 = wferr.WF7007
+	WF7010 = wferr.WF7010
 	WF7012 = wferr.WF7012
 
 	WF2001 = wferr.WF2001
