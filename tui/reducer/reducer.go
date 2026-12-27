@@ -111,8 +111,82 @@ func applyServerUpdate(next *UiState, m ServerUpdateMsg) {
 		}
 		sm.LastSeq = m.Seq
 	}
+	var head struct {
+		SessionUpdate string `json:"sessionUpdate"`
+	}
+	_ = json.Unmarshal(m.Update, &head)
+	if head.SessionUpdate == "subagent_update" {
+		applySubagentUpdate(next, sm, m.Update, m.Seq)
+		return
+	}
 	applyUpdate(sm, m.Update, m.Seq)
 }
+
+// applySubagentUpdate applies one ACP subagent_update to the receiving (parent)
+// session and creates the read-only child transcript (issue 0830).
+func applySubagentUpdate(next *UiState, parent *SessionModel, upd json.RawMessage, seq uint64) {
+	var u struct {
+		SessionID    string          `json:"sessionId"`
+		Title        *string         `json:"title"`
+		Description  *string         `json:"description"`
+		State        json.RawMessage `json:"state"`
+		Capabilities *struct {
+			Cancel bool `json:"cancel"`
+		} `json:"capabilities"`
+	}
+	if json.Unmarshal(upd, &u) != nil || u.SessionID == "" {
+		return
+	}
+	child := u.SessionID
+	if parent.Subagents == nil {
+		parent.Subagents = map[string]SubagentView{}
+	}
+	v, ok := parent.Subagents[child]
+	if !ok {
+		v = SubagentView{ID: child, ParentID: parent.SessionID}
+		parent.SubagentIDs = append(parent.SubagentIDs, child)
+	}
+	if u.Title != nil {
+		v.Title = *u.Title
+	}
+	if u.Description != nil {
+		v.Description = *u.Description
+	}
+	if u.Capabilities != nil {
+		v.HasCancelCap = u.Capabilities.Cancel
+	}
+	// ACP patch semantics: an omitted state keeps the previous value, a JSON
+	// null means "unconfirmed" (unknown), and an object replaces both state and
+	// stopReason (so an absent stopReason clears the old one).
+	if len(u.State) > 0 {
+		if string(u.State) == "null" {
+			v.State = "unknown"
+			v.StopReason = ""
+		} else {
+			var st struct {
+				State      string `json:"state"`
+				StopReason string `json:"stopReason"`
+			}
+			if json.Unmarshal(u.State, &st) == nil {
+				if st.State != "" {
+					v.State = st.State
+				}
+				v.StopReason = st.StopReason
+			}
+		}
+	}
+	parent.Subagents[child] = v
+
+	cm := ensureSession(next, child)
+	if cm.ParentSessionID == "" {
+		cm.ParentSessionID = parent.SessionID
+	}
+	cm.IsChild = true
+}
+
+// CanPromptSession reports whether the detail view may send a prompt for this
+// session. Child subagent sessions are read-only observers (ACP rule).
+func CanPromptSession(sm *SessionModel) bool { return sm != nil && !sm.IsChild }
 
 func applyUpdate(sm *SessionModel, upd json.RawMessage, seq uint64) {
 	var u struct {

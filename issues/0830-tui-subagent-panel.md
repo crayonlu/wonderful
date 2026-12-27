@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Subagent Activity & Child Session Viewer |
 | 里程碑 | M7 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0815, 0820, 0821 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P2` |
@@ -83,10 +83,10 @@ func CanPromptSession(sm SessionModel) bool { return !sm.IsChild }
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0830-1 | `state` 省略/null/完整对象三种 patch 严格按 ACP 规则更新，null 显示 `unknown` 而非 `idle` | `TestSubagentStatePatchNullVsOmittedAndReplace` | ⬜ |
-| AC-0830-2 | 子会话事件独立流式更新到 `Sessions[childID]`，不混入父会话文本 | `TestChildEventsNeverMixIntoParentTranscript` | ⬜ |
-| AC-0830-3 | 子会话只读：`session/prompt` 永不发送；`session/cancel` 仅在声明能力时可用 | `TestChildSessionReadOnlyNeverSendsPrompt`、`TestChildCancelOnlyWithCapability` | ⬜ |
-| AC-0830-4 | 父详情内子代理卡片与多层嵌套逐级返回视图渲染正确 | `TestParentWithSubagentCardsAndChildDetailGolden` | ⬜ |
+| AC-0830-1 | `state` 省略/null/完整对象三种 patch 严格按 ACP 规则更新，null 显示 `unknown` 而非 `idle` | `TestSubagentStatePatchNullVsOmittedAndReplace` | ✅ |
+| AC-0830-2 | 子会话事件独立流式更新到 `Sessions[childID]`，不混入父会话文本 | `TestChildEventsNeverMixIntoParentTranscript` | ✅ |
+| AC-0830-3 | 子会话只读：`session/prompt` 永不发送；`session/cancel` 仅在声明能力时可用 | `TestChildSessionReadOnlyNeverSendsPrompt`、`TestChildCancelOnlyWithCapability` | ✅ |
+| AC-0830-4 | 父详情内子代理卡片与多层嵌套逐级返回视图渲染正确 | `TestParentWithSubagentCardsAndChildDetailGolden` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

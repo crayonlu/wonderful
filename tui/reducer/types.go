@@ -54,6 +54,18 @@ type SubagentInfo struct {
 	StopReason     string `json:"stopReason,omitempty"`
 }
 
+// SubagentView is the ACP subagent_update projection kept on the parent session
+// (issue 0830).
+type SubagentView struct {
+	ID           string `json:"id"`
+	ParentID     string `json:"parentId,omitempty"`
+	Title        string `json:"title,omitempty"`
+	Description  string `json:"description,omitempty"`
+	State        string `json:"state,omitempty"` // running | requires_action | idle | unknown
+	StopReason   string `json:"stopReason,omitempty"`
+	HasCancelCap bool   `json:"hasCancelCap,omitempty"`
+}
+
 // Entry is one row in a session transcript.
 type Entry struct {
 	ID         string         `json:"id"`
@@ -83,6 +95,11 @@ type SessionModel struct {
 	LastSeq        uint64  `json:"lastSeq,omitempty"`
 	LastGeneration uint64  `json:"lastGeneration,omitempty"`
 	NextEntry      int     `json:"nextEntry,omitempty"`
+	// Child subagent sessions are read-only: they never accept a prompt.
+	IsChild         bool                    `json:"isChild,omitempty"`
+	ParentSessionID string                  `json:"parentSessionId,omitempty"`
+	Subagents       map[string]SubagentView `json:"subagents,omitempty"`
+	SubagentIDs     []string                `json:"subagentIds,omitempty"`
 }
 
 // RosterRow mirrors one server roster entry.
