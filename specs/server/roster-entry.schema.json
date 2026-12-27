@@ -61,6 +61,14 @@
     "isSubagent": {
       "type": "boolean"
     },
+    "contextPercent": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "gitBranch": {
+      "type": "string"
+    },
     "_meta": {
       "type": "object",
       "propertyNames": {

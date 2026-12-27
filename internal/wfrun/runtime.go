@@ -51,6 +51,13 @@ type TurnDriver interface {
 	BindControlSeams(cx *wfcontrol.ControlCtx)
 }
 
+// ContextUsageReader is an optional read-only seam implemented by *runtime so
+// a host (C/S server) can read context occupancy without touching plugin
+// internals (issue 0835).
+type ContextUsageReader interface {
+	ContextUsage() (usedTokens, windowTokens int)
+}
+
 // SessionSeams carries optional remote interaction callbacks installed via
 // Scope at graph construction time (0808 / 0809).
 type SessionSeams struct {
@@ -114,6 +121,9 @@ type runtime struct {
 	onState     func(RuntimeState)
 	closeOnce   sync.Once
 	closeErr    error
+	// lastUsedTokens is the latest turn's authoritative context occupancy,
+	// guarded by stateMu (0835).
+	lastUsedTokens int
 }
 
 // OpenRuntime constructs a persistent runtime from a headless request.
@@ -467,6 +477,7 @@ func (r *runtime) executeTurn(ctx context.Context, req wfcli.HeadlessRequest) (w
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
+	r.recordUsage(out.Usage)
 	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
 	if idx, ok := wfcore.Get[*wfsessearch.Index](running.Ctx(wfsessearch.PluginID)); ok {
 		_ = idx.ReindexSession(ctx, r.sessionID)
@@ -508,6 +519,7 @@ func (r *runtime) Close() error {
 
 // Compile-time interface checks.
 var (
-	_ TurnDriver    = (*runtime)(nil)
-	_ wfask.Handler = askHandlerFunc(nil)
+	_ TurnDriver         = (*runtime)(nil)
+	_ ContextUsageReader = (*runtime)(nil)
+	_ wfask.Handler      = askHandlerFunc(nil)
 )

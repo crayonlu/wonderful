@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Runtime Seam & Roster Telemetry |
 | 里程碑 | M8 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | in-progress |
 | depends-on | 0807, 0812, 0828 |
 | blocks | — |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -73,9 +73,9 @@ func ReadGitBranch(cwd string) string
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0835-1 | `ReadGitBranch` 纯文件零子进程解析普通仓、子目录、detached HEAD（7 位 SHA）与 worktree `gitdir:` | `TestReadGitBranchRepoWorktreeDetachedAndMissing` | ⬜ |
-| AC-0835-2 | `RosterEntry` 的 `contextPercent`/`gitBranch` 通过 `specs/server/roster-entry.schema.json` 校验且兼容旧字段 | `TestRosterEntrySchemaAllowsContextPercentAndGitBranch` | ⬜ |
-| AC-0835-3 | 真实 `wf-server` 执行 turn 后 `roster/changed` 携带真实 `contextPercent`（1..100）与 `gitBranch` | `TestServerRosterBroadcastsContextPercentAndGitBranch` | ⬜ |
+| AC-0835-1 | `ReadGitBranch` 纯文件零子进程解析普通仓、子目录、detached HEAD（7 位 SHA）与 worktree `gitdir:` | `TestReadGitBranchRepoWorktreeDetachedAndMissing` | ✅ |
+| AC-0835-2 | `RosterEntry` 的 `contextPercent`/`gitBranch` 通过 `specs/server/roster-entry.schema.json` 校验且兼容旧字段 | `TestRosterEntrySchemaAllowsContextPercentAndGitBranch` | ✅ |
+| AC-0835-3 | 真实 `wf-server` 执行 turn 后 `roster/changed` 携带真实 `contextPercent`（1..100）与 `gitBranch` | `TestServerRosterBroadcastsContextPercentAndGitBranch` | ✅ |
 | AC-0835-4 | TUI 状态栏展示真实 `git:<branch>` 与 `<pct>% ctx`，且 `contextPercent >= 80` 时用 `NeedsInput` 语义色高亮 | `TestStatusLineShowsRealContextAlarmAndGitBranch` | ⬜ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)

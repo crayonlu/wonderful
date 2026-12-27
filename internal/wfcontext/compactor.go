@@ -58,6 +58,11 @@ func New(cfg Config, meter Meter, sum Summarizer) *Compactor {
 	return &Compactor{cfg: cfg.withDefaults(), meter: meter, sum: sum, cache: map[[32]byte]SummaryOut{}}
 }
 
+// WindowTokens returns the configured model context window in tokens (0835).
+func (c *Compactor) WindowTokens() int {
+	return c.cfg.WindowTokens
+}
+
 // SetSpiller installs the L0 spill sink.
 func (c *Compactor) SetSpiller(s Spiller) { c.spill = s }
 

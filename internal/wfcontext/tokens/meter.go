@@ -58,6 +58,11 @@ func New(cfg Config, ledger *Ledger) *Meter {
 	}
 }
 
+// ContextWindow returns the configured context window in tokens (0835).
+func (m *Meter) ContextWindow() int {
+	return m.cfg.ContextWindow
+}
+
 // SetClock injects the clock used for day keys, idle detection and TTL. Tests
 // use it; production keeps time.Now.
 func (m *Meter) SetClock(f func() time.Time) {
