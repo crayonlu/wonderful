@@ -151,14 +151,25 @@ func (c *ProviderConfig) DumpRedacted() *ProviderConfig {
 
 // InitFromEnv loads WF_CONFIG (if set) and configures the provider plugin using
 // the CredentialStore supplied by the credential plugin (never a concrete store).
+// Explicit config is authoritative: DiscoverFromEnv only runs when the loaded
+// config has zero providers, and WF_NO_AUTODISCOVER=1 disables that fallback.
 func InitFromEnv(ctx context.Context, store wfcore.CredentialStore) error {
 	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
-	if path == "" {
-		return nil
+	var cfg *ProviderConfig
+	if path != "" {
+		loaded, err := LoadProviderConfig(path)
+		if err != nil {
+			return err
+		}
+		cfg = loaded
+	} else {
+		cfg = &ProviderConfig{Providers: map[string]ProviderSpec{}}
 	}
-	cfg, err := LoadProviderConfig(path)
-	if err != nil {
-		return err
+	if len(cfg.Providers) == 0 {
+		cfg = DiscoverFromEnv(os.Getenv)
+	}
+	if cfg == nil || len(cfg.Providers) == 0 {
+		return nil
 	}
 	if store == nil {
 		return &wfcore.WFError{Code: wfcore.WF6300, Op: "credential_store_missing",

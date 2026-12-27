@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Local Install & Reliability Gate |
 | 里程碑 | M9 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0833, 0838, 0839, 0840 |
 | blocks | — |
 | labels | `type:meta`, `area:release`, `priority:P0` |
@@ -63,9 +63,9 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0843-1 | `scripts/install.sh --prefix <dir>` 与 `Makefile` 可一键编译并同级安装 `wf`/`wf-server`/`wf-tui` | `TestInstalledThreeBinariesColdStartSmoke` | ⬜ |
-| AC-0843-2 | `TestStopJobKillsProcessGroup` 修复空 PID 文件竞态后 `-count=20 -race` 100% 稳定通过 | `TestStopJobKillsProcessGroup` | ⬜ |
-| AC-0843-3 | 安装后的 `wf` 在无 `config.toml` 仅设 `OPENAI_API_KEY`/`OPENAI_BASE_URL` 下端到端完成真实 turn 且 `wf` 保持零 UI 依赖 | `TestInstalledThreeBinariesColdStartSmoke` | ⬜ |
+| AC-0843-1 | `scripts/install.sh --prefix <dir>` 与 `Makefile` 可一键编译并同级安装 `wf`/`wf-server`/`wf-tui` | `TestInstalledThreeBinariesColdStartSmoke` | ✅ |
+| AC-0843-2 | `TestStopJobKillsProcessGroup` 修复空 PID 文件竞态后 `-count=20 -race` 100% 稳定通过 | `TestStopJobKillsProcessGroup` | ✅ |
+| AC-0843-3 | 安装后的 `wf` 在无 `config.toml` 仅设 `OPENAI_API_KEY`/`OPENAI_BASE_URL` 下端到端完成真实 turn 且 `wf` 保持零 UI 依赖 | `TestInstalledThreeBinariesColdStartSmoke` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

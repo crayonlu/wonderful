@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcli"
@@ -220,32 +221,47 @@ func enabledPluginsFor(ctx context.Context) *wfcore.EnabledPlugins {
 	return loaded
 }
 
-// resolveModel picks the model from the flag, then the provider config.
+// resolveModelFor picks the model from the flag, then the provider config, then
+// deterministic environment autodiscovery. With no configuration at all it
+// returns a WF2001 hint that names the fastest ways to get started.
 func resolveModelFor(ctx context.Context, flag string) (string, error) {
 	if flag != "" {
 		return flag, nil
 	}
 	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
-	if path == "" {
-		return "", &wfcore.WFError{Code: wfcore.WF2006, Op: "no_model",
-			Msg: "no model selected", Hint: "pass --model or configure provider.goai in WF_CONFIG"}
-	}
-	cfg, err := wfprovider.LoadProviderConfig(path)
-	if err != nil {
-		return "", err
-	}
-	if cfg.DefaultModel != "" {
-		return cfg.DefaultModel, nil
-	}
-	for name, spec := range cfg.Providers {
-		if spec.Model != "" {
-			return spec.Model, nil
+	var cfg *wfprovider.ProviderConfig
+	if path != "" {
+		loaded, err := wfprovider.LoadProviderConfig(path)
+		if err != nil {
+			return "", err
 		}
-		_ = name
+		// Explicit providers are authoritative; autodiscover only fills a
+		// config that has no providers at all.
+		if len(loaded.Providers) > 0 {
+			cfg = loaded
+		}
 	}
-	return "", &wfcore.WFError{Code: wfcore.WF2006, Op: "no_model",
-		Msg:  "provider config has no default_model and no provider model",
-		Hint: "set default_model or a providers.<name>.model in WF_CONFIG"}
+	if cfg == nil {
+		cfg = wfprovider.DiscoverFromEnv(os.Getenv)
+	}
+	if cfg != nil {
+		if cfg.DefaultModel != "" {
+			return cfg.DefaultModel, nil
+		}
+		names := make([]string, 0, len(cfg.Providers))
+		for name := range cfg.Providers {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			if spec := cfg.Providers[name]; spec.Model != "" {
+				return spec.Model, nil
+			}
+		}
+	}
+	return "", &wfcore.WFError{Code: wfcore.WF2001, Op: "no_model",
+		Msg:  "no model selected",
+		Hint: "set OPENAI_API_KEY / ANTHROPIC_API_KEY or run 'wf init' (or pass --model)"}
 }
 
 func toHeadless(u wfcore.Usage) wfheadless.Usage {

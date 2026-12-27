@@ -138,10 +138,11 @@ func TestStopJobKillsProcessGroup(t *testing.T) {
 	}
 	bg := out.(*wfshell.Backgrounded)
 	var child int
-	for i := 0; i < 50; i++ {
+	for i := 0; i < 100; i++ {
 		if b, err := os.ReadFile(filepath.Join(s.Root(), "child.pid")); err == nil {
-			_, _ = fmt.Sscanf(strings.TrimSpace(string(b)), "%d", &child)
-			break
+			if _, err := fmt.Sscanf(strings.TrimSpace(string(b)), "%d", &child); err == nil && child > 0 {
+				break
+			}
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
