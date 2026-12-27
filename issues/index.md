@@ -150,6 +150,16 @@ keys (`kind.name`).
 | 0837 | `tui.op-feedback` | Decode `_com.wonderful/op/call` results into readable transcript notices & live header sync | M8 | 0817, 0829 | `server/app/control.go`; `0829` |
 | 0838 | `tui.ergonomics-and-cli` | Mouse wheel scroll, bracketed paste collapse, safe `Ctrl+C` ladder & `wf tui` launcher | M8 | 0805, 0824, 0828, 0833 | `tui/prompt`; `internal/wfcli/server.go` |
 
+## Real-World Usability & Daily-Driver Closure (0839–0843, M9)
+
+| ID | Plugin id | Issue | Milestone | depends | primary refs |
+|---|---|---|---|---|---|
+| 0839 | `provider.zero-config-and-init` | Zero-config env provider auto-discovery (7 vendors) & `wf init` onboarding wizard | M9 | 0002, 0103, 0505 | `internal/wfprovider/config.go`; `internal/wfconfig` |
+| 0840 | `tui.zero-friction-start` | Fix empty-dashboard `n`/typing dead-end, CLI `--new`/`--resume`/[prompt] & `WF2001` setup hint | M9 | 0822, 0823, 0831, 0839 | `tui/app/dashboard_ctl.go`; `tui/cmd/wf-tui/main.go` |
+| 0841 | `tui.interactive-pickers` | Interactive fuzzy `/model` & `/effort` picker modals | M9 | 0829, 0837 | `tui/app/modal_chrome.go`; `internal/wfcontrol` |
+| 0842 | `tui.session-power-tools` | In-session search (`Ctrl+F`), expand/collapse all tool cards (`Ctrl+O`) & `/copy` last reply | M9 | 0821, 0825, 0828 | `tui/transcript`; `tui/reducer` |
+| 0843 | `release.install-and-reliability` | One-command 3-binary `Makefile`/`scripts/install.sh`, fix `wfshell` CI flake & cold-start smoke | M9 | 0833, 0838, 0839, 0840 | `tests/wfshell/shell_test.go`; `internal/wfcli` |
+
 ## Quality & process (09xx/10xx)
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
