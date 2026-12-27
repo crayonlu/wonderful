@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Transcript & Scrollback View |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0820 |
 | blocks | 0823, 0825, 0828 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -83,10 +83,10 @@ func RenderDetail(m DetailModel, width, height int, theme Theme) string     // �
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0821-1 | 已完成条目布局有前缀稳定性，新 delta 到达不重排已完成历史 | `TestTranscriptPrefixStabilityOnAppend` | ⬜ |
-| AC-0821-2 | 上滚后新内容不抢滚屏位置（`Top` 不变），回到底部自动恢复 `FollowTail` | `TestViewportFollowAndUnfollowOnScroll` | ⬜ |
-| AC-0821-3 | 10,000 条历史下只排版视口附近少量条目，长工具输出默认折叠 | `TestVirtualViewportOnlyLaysOutVisibleWindow`、`TestToolCardCollapsesLongOutput` | ⬜ |
-| AC-0821-4 | 详情视图在 100 与 60 列宽度下每行宽度合规且渲染匹配 golden | `TestDetailViewGoldenSizes` | ⬜ |
+| AC-0821-1 | 已完成条目布局有前缀稳定性，新 delta 到达不重排已完成历史 | `TestTranscriptPrefixStabilityOnAppend` | ✅ |
+| AC-0821-2 | 上滚后新内容不抢滚屏位置（`Top` 不变），回到底部自动恢复 `FollowTail` | `TestViewportFollowAndUnfollowOnScroll` | ✅ |
+| AC-0821-3 | 10,000 条历史下只排版视口附近少量条目，长工具输出默认折叠 | `TestVirtualViewportOnlyLaysOutVisibleWindow`、`TestToolCardCollapsesLongOutput` | ✅ |
+| AC-0821-4 | 详情视图在 100 与 60 列宽度下每行宽度合规且渲染匹配 golden | `TestDetailViewGoldenSizes` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

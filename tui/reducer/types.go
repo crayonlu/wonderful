@@ -68,6 +68,7 @@ type Entry struct {
 	Diffs      []DiffItem     `json:"diffs,omitempty"`
 	Content    []ContentItem  `json:"content,omitempty"`
 	Children   []SubagentInfo `json:"children,omitempty"`
+	Expanded   bool           `json:"expanded,omitempty"`
 	UpdatedSeq uint64         `json:"updatedSeq,omitempty"`
 }
 
