@@ -140,6 +140,16 @@ keys (`kind.name`).
 | 0832 | `bench.cs` | Server & TUI performance budgets & benchmark JSON evidence | M7 | 0831, 0821, 0810, 0813 | 1002 bench rules; `docs/005` |
 | 0833 | `release.cs` | Server/TUI packaging, CI matrix & `verify-m7.sh` E2E delivery gate | M7 | 0804, 0818, 0831, 0832 | 1001 release; grok PTY harness |
 
+## Harness Full-Stack SOTA Polish (0834–0838, M8)
+
+| ID | Plugin id | Issue | Milestone | depends | primary refs |
+|---|---|---|---|---|---|
+| 0834 | `server.event-fidelity` | Full-fidelity live & replay ACP projection (thinking, streaming tool output, compaction, errors) | M8 | 0810, 0813, 0820 | ACP v1 tool-calls; `internal/wfshell` |
+| 0835 | `server.status-telemetry` | `TurnDriver.ContextUsage` seam, zero-subprocess `.git/HEAD` branch & status bar alarm | M8 | 0807, 0812, 0828 | `tui/status`; `specs/server/roster-entry.schema.json` |
+| 0836 | `tui.live-turn-control` | Live turn steer (`Enter`), follow-up queue (`Ctrl+J`) & `Ctrl+X` interrupt in session view | M8 | 0813, 0824, 0828 | `server/app/rpc_session.go`; `0102` |
+| 0837 | `tui.op-feedback` | Decode `_com.wonderful/op/call` results into readable transcript notices & live header sync | M8 | 0817, 0829 | `server/app/control.go`; `0829` |
+| 0838 | `tui.ergonomics-and-cli` | Mouse wheel scroll, bracketed paste collapse, safe `Ctrl+C` ladder & `wf tui` launcher | M8 | 0805, 0824, 0828, 0833 | `tui/prompt`; `internal/wfcli/server.go` |
+
 ## Quality & process (09xx/10xx)
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
