@@ -58,6 +58,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runAcp(args[1:], Stdin, stdout, stderr)
 	case "server":
 		return runServer(args[1:], stdout, stderr)
+	case "tui":
+		return runTui(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -72,7 +74,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `wf — wonderful headless harness (pre-development stub)
+	fmt.Fprint(w, `wf — wonderful agent harness
 
 Usage:
   wf plugins list [--json]
@@ -100,6 +102,7 @@ Usage:
   wf workflow validate|run --file F [--json]
   wf schedule add|list|remove <id>|tick
   wf server [wf-server flags...]
+  wf tui [wf-tui flags...]
   wf version
 
 `)
