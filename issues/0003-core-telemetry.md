@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | TelemetrySink（能力 trait；同时提供 `core.*` 的 `SpanRecorder` 服务） |
 | 里程碑 | M6 |
 | 优先级 | P2 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0001 |
 | blocks | 1002（bench 的指标采集） |
 | labels | `area:kernel`, `type:plugin`, `priority:P2`, `status:proposed` |
@@ -281,9 +281,9 @@ export_path     = "~/.wf/telemetry-export.jsonl"
 | AC-4 | 写库失败或已关闭时 session 仍完成、`dropped_events` 增加、`Emit` 不 panic；单次 `Emit` 194 ns | `TestClosedStoreIsFailOpen`、`TestQueueOverflowDropsAndCounts`、`BenchmarkEmit` | ✅ |
 | AC-5 | 默认 `exporter=none` 不产出任何导出；`jsonl` 只写 schema 属性（未知键被丢弃） | `TestDefaultExporterIsNone`、`TestJSONLOnlySchemaAttrs` | ✅ |
 | AC-6 | `go.mod` 不含 `go.opentelemetry.io/otel`；OTLP 映射由 golden 固定 | `TestNoOtelSDKDependency`、`TestOTLPMappingGolden` | ✅ |
-| AC-7 | `wf doctor --json` 输出 `sessions/spans/events/db_bytes/retention_days/exporter/p95_llm_ms/top_tools/cache_hit_ratio/usd_total/dropped_events` 字段，值与 fixture 相等 | `telemetry_cli::tests::doctor_json_reports_counts_and_p95` + `telemetry::golden::doctor_summary_fixture` | ⬜ |
+| AC-7 | `wf doctor --json` 输出 `sessions/spans/events/db_bytes/retention_days/exporter/p95_llm_ms/top_tools/cache_hit_ratio/usd_total/dropped_events` 字段，值与 fixture 相等 | `TestDoctorJSONReportsCountsAndP95`、`TestDoctorSummaryFixture` | ✅ |
 | AC-8 | 队列满时丢弃并计数且不阻塞 | `TestQueueOverflowDropsAndCounts` | ✅ |
-| AC-9 | 任意 `TelemetryEvent` 变体 emit 后 `attrs_json` 的键集合等于 schema 声明；`EmitUnchecked` 的未知属性被丢弃且计数 | `telemetry::prop::emitted_events_roundtrip_through_schema` + `telemetry::tests::schema_rejects_unknown_attr` | ⬜ |
+| AC-9 | 任意 `TelemetryEvent` 变体 emit 后 `attrs_json` 的键集合等于 schema 声明；`EmitUnchecked` 的未知属性被丢弃且计数 | `TestEmittedEventsRoundtripThroughSchema`、`TestSchemaRejectsUnknownAttr` | ✅ |
 | AC-10 | `enabled=false` 时 sink 为 no-op 且不创建 DB | `TestDisabledSinkIsNoop` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
@@ -356,3 +356,13 @@ export_path     = "~/.wf/telemetry-export.jsonl"
 5. **插件不在任何 preset 中**：默认不写用户磁盘，显式 `enable = ["core.telemetry"]` 才启用。
 
 `BenchmarkEmit` 194 ns/op（目标 < 2 µs）。
+
+### AC-7 / AC-9 收口（2026-12-27）
+
+- `wf doctor --json` 已输出 11 个契约字段；`TestDoctorJSONReportsCountsAndP95` 校验 CLI 输出，
+  `TestDoctorSummaryFixture` 与 `tests/testdata/telemetry/doctor-summary.json` 比对完整摘要。
+- `SchemaAttrs` / `Sanitize` 导出 schema 声明与校验；`Store.Emit` 做 eager schema 检查，
+  `Store.EmitUnchecked` 保留未检查入口并在写库时丢弃未知属性、递增 `DroppedAttrs`。
+  `TestEmittedEventsRoundtripThroughSchema`（确定性随机属性测试）与
+  `TestSchemaRejectsUnknownAttr` 覆盖所有事件变体的 `attrs_json` 键集合。
+
