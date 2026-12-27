@@ -208,39 +208,21 @@ func applyUpdate(sm *SessionModel, upd json.RawMessage, seq uint64) {
 	case "agent_thought_chunk":
 		appendText(sm, EntryThinking, textFromContent(u.Content), seq)
 	case "user_message_chunk":
-		appendText(sm, EntryUser, textFromContent(u.Content), seq)
+		text := textFromContent(u.Content)
+		if strings.HasPrefix(text, "[image:") {
+			// Keep the attachment placeholder on its own visible line when
+			// merging into a locally echoed or replayed user prompt.
+			if n := len(sm.Entries); n > 0 && sm.Entries[n-1].Kind == EntryUser &&
+				sm.Entries[n-1].Text != "" && !strings.HasSuffix(sm.Entries[n-1].Text, "\n") {
+				text = "\n" + text
+			}
+		}
+		appendText(sm, EntryUser, text, seq)
 	case "tool_call", "tool_call_update":
 		mergeToolCall(sm, u.ToolCallID, u.SessionUpdate, u.Title, u.Kind, u.Status, u.RawInput, u.Content, seq)
 	case "plan":
 		applyPlan(sm, u.Entries, seq)
 	}
-}
-
-func textFromContent(raw json.RawMessage) string {
-	if len(raw) == 0 || string(raw) == "null" {
-		return ""
-	}
-	var one struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &one) == nil && one.Text != "" {
-		return one.Text
-	}
-	var arr []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
-	if json.Unmarshal(raw, &arr) == nil {
-		var b strings.Builder
-		for _, it := range arr {
-			if it.Type == "text" || it.Type == "" {
-				b.WriteString(it.Text)
-			}
-		}
-		return b.String()
-	}
-	return ""
 }
 
 func appendText(sm *SessionModel, kind EntryKind, text string, seq uint64) {

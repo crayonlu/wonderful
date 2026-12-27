@@ -118,6 +118,8 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 	case env.Replay:
 		// Replay payloads produced by replayHistory are already session/update maps.
 		return wrapReplayMeta(env)
+	case ev.Type == "user_image_chunk" || env.Type == "user_image_chunk":
+		upd = map[string]any{"sessionUpdate": "user_message_chunk", "content": ev.Content}
 	case env.Type == "tool_content" || ev.Type == "tool_content":
 		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "content": ev.Content}
 	case ev.Type == "text_delta" || (ev.Type == "" && env.Type == "text_delta"):

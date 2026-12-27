@@ -7,11 +7,11 @@
 | 插件类型 (PluginKind) | `ContextEngine` / `AttachmentSource` |
 | 里程碑 | M2 |
 | 优先级 | P2 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | #0101 |
 | blocks | — |
 | labels | `area:context`, `type:plugin`, `D1` |
-| SOTA level | SOTA-design (AC-207-06 TUI placeholder: BF-0207-TUI) |
+| SOTA level | SOTA-verified |
 
 ## 1. 背景与目标
 
@@ -106,7 +106,7 @@ L1 校验 MIME allow-list、CRC/EOI、缩放与编码预算；L2 用 `ImageAttac
 | AC-207-03 | 原始 >16MB 或解码 >64Mpx 的图片被拒并给出占位，不进入请求 | `TestImageLimits`、`TestAttachRejectedShowsPlaceholder` | ✅ |
 | AC-207-04 | 缩放后长边 ≤2000px、编码 ≤4MB、每消息 ≤10 张 | `TestEncodedBudget` | ✅ |
 | AC-207-05 | PDF `pages` 为 1-indexed 且单次 ≤20 页，超限返回 `WF4107` | `TestPageRangeValidation`、`TestPDFIngest` | ✅ |
-| AC-207-06 | TUI 对 live 与 resumed 附件都显示占位行 | `TestAttachRejectedShowsPlaceholder`（headless 占位文本与事件）；TUI 渲染属 0801（BF-0207-TUI） | ⬜ |
+| AC-207-06 | TUI 对 live 与 resumed 附件都显示占位行 | `TestAttachRejectedShowsPlaceholder`（headless 占位文本与事件）、`TestUserMessageChunkImagePlaceholder`（reducer L1）、`TestServerImagePlaceholderLiveAndResumed`（live/resumed 服务端元数据块 L2）；真实 wf-tui PTY 断言将在 port/tui-app 合并后补入 | ✅ |
 | AC-207-07 | 无 `images` 字段的旧 transcript 纯文本回放成功 | `TestProviderBlocksFromRef` | ✅ |
 | AC-207-08 | 截断 JPEG / 坏 CRC PNG 被拒且返回 `WF7101` | `TestCorruptImagesRejected` | ✅ |
 
