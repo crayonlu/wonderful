@@ -1,0 +1,206 @@
+package app
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/textutil"
+	"github.com/crayonlu/wonderful/tui/theme"
+	"github.com/crayonlu/wonderful/tui/transcript"
+)
+
+var (
+	reHeading  = regexp.MustCompile(`^(#{1,3}\s+.*)$`)
+	reListItem = regexp.MustCompile(`^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$`)
+	reDiffLine = regexp.MustCompile(`^([ 0-9]*[0-9][ 0-9]*)([+-])( .*)$`)
+)
+
+// styleInline applies lightweight pure-Markdown inline styling: `code` in
+// accent and **bold** in bold. All other text keeps the theme's foreground.
+func styleInline(th theme.Theme, s string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	var out strings.Builder
+	for i := 0; i < len(s); {
+		if s[i] == '`' {
+			if j := strings.IndexByte(s[i+1:], '`'); j >= 0 {
+				end := i + 1 + j
+				out.WriteString(paint(th, "accent", false, s[i:end+1]))
+				i = end + 1
+				continue
+			}
+		}
+		if strings.HasPrefix(s[i:], "**") {
+			if j := strings.Index(s[i+2:], "**"); j >= 0 {
+				end := i + 2 + j
+				out.WriteString(paint(th, "", true, s[i:end+2]))
+				i = end + 2
+				continue
+			}
+		}
+		out.WriteByte(s[i])
+		i++
+	}
+	return out.String()
+}
+
+// styleTranscriptLines styles a visible window of transcript lines while
+// carrying fenced-code state across consecutive assistant lines.
+func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string) []string {
+	out := make([]string, 0, len(lines))
+	inCode := false
+	for _, l := range lines {
+		switch l.Kind {
+		case reducer.EntryAssistantText:
+			trimmed := strings.TrimSpace(l.Text)
+			if strings.HasPrefix(trimmed, "```") {
+				inCode = !inCode
+				out = append(out, paint(th, "muted", false, l.Text))
+				continue
+			}
+			if inCode {
+				out = append(out, paint(th, "muted", false, "│ ")+paint(th, "accent", false, l.Text))
+				continue
+			}
+			out = append(out, styleMarkdownLine(th, l.Text))
+		case reducer.EntryUser:
+			out = append(out, paint(th, "accent", true, "▎ ")+styleImageBadges(th, l.Text))
+		case reducer.EntryThinking:
+			out = append(out, paint(th, "muted", false, l.Text))
+		case reducer.EntryToolCall:
+			out = append(out, styleToolLine(th, l.Text, frame))
+		case reducer.EntryPlan:
+			out = append(out, stylePlanLine(th, l.Text))
+		case reducer.EntryError:
+			out = append(out, styleErrorLine(th, l.Text))
+		case reducer.EntryNotice, reducer.EntryCompaction, reducer.EntrySubagentRef:
+			out = append(out, paint(th, "muted", false, "· ")+styleInline(th, l.Text))
+		default:
+			out = append(out, styleInline(th, l.Text))
+		}
+	}
+	return out
+}
+
+func styleMarkdownLine(th theme.Theme, s string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	if reHeading.MatchString(s) {
+		return paint(th, "accent", true, s)
+	}
+	if m := reListItem.FindStringSubmatch(s); m != nil {
+		return paint(th, "muted", false, m[1]) + styleInline(th, m[2])
+	}
+	return styleInline(th, s)
+}
+
+// styleImageBadges renders [image: ...] placeholders as accented badge text.
+func styleImageBadges(th theme.Theme, s string) string {
+	if isMono(th) || !strings.Contains(s, "[image:") {
+		return styleInline(th, s)
+	}
+	var out strings.Builder
+	for {
+		start := strings.Index(s, "[image:")
+		if start < 0 {
+			out.WriteString(styleInline(th, s))
+			break
+		}
+		end := strings.IndexByte(s[start:], ']')
+		if end < 0 {
+			out.WriteString(styleInline(th, s))
+			break
+		}
+		end += start
+		out.WriteString(styleInline(th, s[:start]))
+		out.WriteString(paint(th, "accent", true, s[start:end+1]))
+		s = s[end+1:]
+	}
+	return out.String()
+}
+
+func styleToolLine(th theme.Theme, s, frame string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	glyph, rest := splitFirstRune(s)
+	switch glyph {
+	case "✓":
+		return paint(th, "success", true, glyph) + styleToolTitle(th, rest)
+	case "✗":
+		return paint(th, "danger", true, glyph) + styleToolTitle(th, rest)
+	case "◌", "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏":
+		_ = frame
+		return paint(th, "working", true, glyph) + styleToolTitle(th, rest)
+	}
+	if strings.HasPrefix(s, "  ± ") || strings.HasPrefix(s, "  …") {
+		return paint(th, "muted", false, s)
+	}
+	if strings.HasPrefix(s, "+++") || strings.HasPrefix(s, "---") {
+		return paint(th, "muted", false, s)
+	}
+	if m := reDiffLine.FindStringSubmatch(s); m != nil {
+		slot := "success"
+		if m[2] == "-" {
+			slot = "danger"
+		}
+		return paint(th, "muted", false, m[1]) + paint(th, slot, false, m[2]+m[3])
+	}
+	if strings.Contains(s, "  +") && strings.Contains(s, " -") {
+		return paint(th, "accent", false, s)
+	}
+	return paint(th, "muted", false, "│ ") + paint(th, "", false, s)
+}
+
+func styleToolTitle(th theme.Theme, s string) string {
+	if strings.HasPrefix(s, "[") {
+		if end := strings.IndexByte(s, ']'); end > 0 {
+			return paint(th, "muted", false, s[:end+1]) + paint(th, "", true, s[end+1:])
+		}
+	}
+	return paint(th, "", true, s)
+}
+
+func stylePlanLine(th theme.Theme, s string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	if s == "◆ plan" || strings.HasPrefix(s, "◆ plan ") {
+		return paint(th, "accent", true, "◆ plan") + styleInline(th, strings.TrimPrefix(s, "◆ plan"))
+	}
+	for _, mark := range []struct{ text, slot string }{
+		{"[x]", "success"}, {"[~]", "working"}, {"[ ]", "muted"},
+	} {
+		if strings.Contains(s, mark.text) {
+			parts := strings.SplitN(s, mark.text, 2)
+			return styleInline(th, parts[0]) + paint(th, mark.slot, true, mark.text) +
+				styleInline(th, parts[1])
+		}
+	}
+	return styleInline(th, s)
+}
+
+func styleErrorLine(th theme.Theme, s string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	if strings.HasPrefix(s, "! ") {
+		return paint(th, "danger", true, "▎ ! ") + paint(th, "danger", false, s[2:])
+	}
+	return paint(th, "danger", true, "▎ "+s)
+}
+
+func splitFirstRune(s string) (string, string) {
+	for i := range s {
+		return s[:i], s[i:]
+	}
+	return "", ""
+}
+
+// fitStyledLine truncates a styled line to width visible columns.
+func fitStyledLine(s string, width int) string {
+	return textutil.Truncate(s, width)
+}

@@ -7,7 +7,6 @@ import (
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/subagents"
 	"github.com/crayonlu/wonderful/tui/textutil"
-	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
 // childBanner is the read-only action bar shown in place of the prompt line.
@@ -30,39 +29,48 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 	if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
 		title = "wonderful / " + row.Title
 	}
-	lines := []string{textutil.Truncate(title, width)}
+	th := m.cfg.Theme
+	lines := m.sessionHeaderLines(title, width)
+	composer := m.renderComposerLines(sid, width)
+
 	var cards []string
 	if len(sm.SubagentIDs) > 0 {
-		cards = append(cards, textutil.Truncate("子代理活动 ("+strconv.Itoa(len(sm.SubagentIDs))+")", width))
+		cards = append(cards, paint(th, "accent", true, "子代理活动 ("+strconv.Itoa(len(sm.SubagentIDs))+")"))
 		for i, id := range sm.SubagentIDs {
 			v, ok := sm.Subagents[id]
 			if !ok {
 				continue
 			}
+			selected := i == m.subagentSelected
 			marker := "  "
-			if i == m.subagentSelected {
+			if selected {
 				marker = "› "
 			}
-			cards = append(cards, textutil.Truncate(marker+subagents.RenderCard(v), width))
+			cards = append(cards, paint(th, "accent", selected,
+				textutil.Truncate(marker+subagents.RenderCard(v), width)))
 		}
 	}
-	body := clampInt(height-3, 0, maxHeight)
+	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
 	cardLines := minInt(len(cards), body)
-	lines = append(lines, m.transcriptLines(sm, width, body-cardLines)...)
-	lines = append(lines, cards[:cardLines]...)
-	for len(lines) < height-2 {
+	lines = append(lines, m.styledViewport(sm, width, body-cardLines, m.scrollTop)...)
+	for len(lines) < height-len(composer)-1-cardLines {
 		lines = append(lines, "")
 	}
-	lines = append(lines, textutil.Truncate("> "+m.draftOf(sid), width))
-	lines = append(lines, textutil.Truncate("wf.server.v1", width))
-	return finalizeScreen(lines, width, height)
+	lines = append(lines, cards[:cardLines]...)
+	for len(lines) < height-len(composer)-1 {
+		lines = append(lines, "")
+	}
+	m.composerTop = len(lines)
+	lines = append(lines, composer...)
+	lines = append(lines, "")
+	return strings.Join(finalizeScreen(lines, width, height), "\n")
 }
 
 func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, height int) string {
+	th := m.cfg.Theme
 	v := m.parentSubagentView(sm)
 	banner := subagents.RenderChildBanner(sm, v)
-	lines := []string{textutil.Truncate(banner, width)}
-	lines = append(lines, m.transcriptLines(sm, width, clampInt(height-3, 0, maxHeight))...)
+	lines := m.sessionHeaderLines(banner, width)
 	action := childBanner
 	info := "read-only observer"
 	if v != nil {
@@ -71,9 +79,17 @@ func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, h
 		}
 		info += " · " + v.State
 	}
-	lines = append(lines, textutil.Truncate(action, width))
-	lines = append(lines, textutil.Truncate(info, width))
-	return finalizeScreen(lines, width, height)
+	composer := []string{
+		paint(th, "muted", false, strings.Repeat("─", width)),
+		paint(th, "accent", true, "› ") + paint(th, "", false, textutil.Truncate(action, width-2)),
+		paint(th, "muted", false, textutil.Truncate(info, width)),
+	}
+	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
+	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	m.composerTop = len(lines)
+	lines = append(lines, composer...)
+	lines = append(lines, "")
+	return strings.Join(finalizeScreen(lines, width, height), "\n")
 }
 
 func (m *Model) parentSubagentView(sm *reducer.SessionModel) *reducer.SubagentView {
@@ -89,42 +105,4 @@ func (m *Model) parentSubagentView(sm *reducer.SessionModel) *reducer.SubagentVi
 		return nil
 	}
 	return &v
-}
-
-func (m *Model) transcriptLines(sm *reducer.SessionModel, width, body int) []string {
-	out := make([]string, 0, body)
-	if body <= 0 {
-		return out
-	}
-	top := m.scrollTop
-	if m.followTail {
-		total := transcript.EstimateTotalHeight(sm, width, m.cache)
-		if t := total - body; t > 0 {
-			top = t
-		} else {
-			top = 0
-		}
-	}
-	res := transcript.RenderViewport(sm, width, body, top, m.cache)
-	for i := 0; i < body; i++ {
-		if i < len(res.Lines) {
-			out = append(out, res.Lines[i])
-		} else {
-			out = append(out, "")
-		}
-	}
-	return out
-}
-
-func finalizeScreen(lines []string, width, height int) string {
-	if len(lines) > height {
-		lines = lines[:height]
-	}
-	for len(lines) < height {
-		lines = append(lines, "")
-	}
-	for i := range lines {
-		lines[i] = textutil.Pad(lines[i], width)
-	}
-	return strings.Join(lines, "\n")
 }

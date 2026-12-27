@@ -17,6 +17,19 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T18:45+08:00 — Agent — SOTA UI/UX visual & interaction overhaul for wf-tui
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: completed a full visual hierarchy and interactive UX overhaul of `wf-tui` inside `tui/app/` (keeping low-level package goldens and 10k bench budgets intact).
+  - Visual chrome (`chrome.go`, `render_dashboard.go`, `render_session.go`, `render_markdown.go`, `modal_chrome.go`): themed all views strictly via `m.cfg.Theme` + `lipgloss/v2` with clean `Mono` fallback (zero hardcoded ANSI). Added bold accent `◆ wonderful / …` header with semantic `awaiting`/`working`/`idle` chips and `↑ Scrolled · End to follow` detached pill; replaced dead dashboard toolbar text with an honest key strip, centered empty state, semantic row/pin/activity badges, delete-arm danger banner, muted divider, and real dashboard footer shortcuts (removing irrelevant `0% ctx` from Dashboard). Styled session transcripts semantically by `EntryKind` (user `▎` gutter & `[image: …]` badge, lightweight Markdown headings/fenced code/inline code/bold/bullets, dimmed thinking, semantic tool status & green/red inline diff lines, colored plan checkboxes, danger errors), animated live `<spinner> Working… <N>s · Ctrl+X interrupt` bar, framed 1–4 line composer with visible `▏` cursor and focus-aware placeholders. Framed `/` and `@` palettes in rounded cards anchored strictly above the composer divider; centered rounded-border modals below the header without erasing the top bar.
+  - Interactions (`editor.go`, `help.go`, `keys.go`, `dashboard_ctl.go`, `update.go`): added CJK-safe per-session rune cursor editing (`←/→`, `Home`/`End`, `Ctrl+A/E/W/U/K`, `Backspace`/`Delete`, `Alt+Enter`/`Shift+Enter` newlines), real `?` / `/help` 2-column keybindings overlay (preserving literal `?` in `CtxPrompt`), `Tab` Dashboard peek toggle, and demand-driven 200ms working/delete-arm ticker (0% idle CPU).
+  - Fixed a viewport scrolling offset bug in `styledViewport` (now slices `[res.Top, res.Top+body)` from `offset=0`, covered by `TestAppLongTranscriptFollowTailAndScrollback`), fixed Dashboard footer duplication, modal backdrop header preservation, Help left-column padding, and Ask modal option highlighting.
+  - Added comprehensive UX tests in `tui/tests/app/ux_test.go`.
+- Verified: `(cd tui && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...)` (all 16 packages pass); `server/tests/boundary` pass; `./scripts/verify-m7.sh` → `M7-GATE: PASS (11 checks)`.
+- Next: push to `origin/main`.
+
+---
+
 ## 2026-12-27T17:45+08:00 — Agent — Full wf-tui SOTA C/S app wiring, 0207 TUI image placeholders & wf server launcher
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

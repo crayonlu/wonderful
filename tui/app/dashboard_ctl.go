@@ -91,6 +91,14 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		_ = m.Close()
 		return m, tea.Quit
 	}
+	if !m.dashSearch && isHelpKey(k) {
+		m.openHelp()
+		return m, nil
+	}
+	if !m.dashSearch && s == "tab" {
+		m.dashPeek = !m.dashPeek
+		return m, nil
+	}
 	if s == "ctrl+g" {
 		if m.dashGrouping == dashboard.GroupByState {
 			m.dashGrouping = dashboard.GroupByDir

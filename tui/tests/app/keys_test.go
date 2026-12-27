@@ -128,6 +128,9 @@ status_line = ["session-name", "turn-timer", "cwd"]
 
 	h.clock = h.clock.Add(7 * time.Second)
 	h.m.ApplyStatus(client.StatusEvent{State: client.ConnReady, Generation: 1})
+	// Configured status_line items render in session view; the dashboard footer
+	// shows navigation hints instead.
+	h.m.SelectSession("s1")
 	screen := h.screen()
 	for _, want := range []string{"[VIM]", "tokyo-night", "working-session", "7s", "work"} {
 		if !strings.Contains(screen, want) {

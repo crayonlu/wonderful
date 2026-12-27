@@ -79,7 +79,11 @@ func visibleCommands(query string, cmds []commands.CommandSpec, availableOps map
 }
 
 func (m *Model) effectiveCommands() []commands.CommandSpec {
-	return mergeSkills(commands.Builtin(), m.skills)
+	out := mergeSkills(commands.Builtin(), m.skills)
+	return append(out, commands.CommandSpec{
+		Name: "help", Aliases: []string{"?"}, Description: "Show keybindings help",
+		Action: commands.CommandAction{UIKind: "help"}, Source: "builtin", Category: "view",
+	})
 }
 
 func (m *Model) cwdOf(sid string) string {
@@ -151,6 +155,7 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 		name := "/" + item.Spec.Name
 		if execute {
 			m.setDraft(sid, name)
+			m.setCursor(sid, len([]rune(name)))
 			m.closePalette()
 			return m.submitPrompt(sid)
 		}
@@ -158,6 +163,7 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 			name += " "
 		}
 		m.setDraft(sid, name)
+		m.setCursor(sid, len([]rune(name)))
 		m.closePalette()
 		return nil
 	case paletteAt:
@@ -169,6 +175,7 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 		draft := m.draftOf(sid)
 		updated, _ := commands.ApplyFileCompletion(draft, len(draft), cand.Path, cand.IsDir)
 		m.setDraft(sid, updated)
+		m.setCursor(sid, len([]rune(updated)))
 		m.closePalette()
 		return nil
 	}
@@ -178,7 +185,8 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 
 func (m *Model) consumeDraft(sid string) {
 	m.drafts.Submit(sid)
-	m.reduce(reducer.DraftMsg{SessionID: sid, Text: ""})
+	m.setDraft(sid, "")
+	m.setCursor(sid, 0)
 }
 
 // submitPrompt resolves slash syntax first (0829): recognised commands always
@@ -188,6 +196,11 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	text := strings.TrimSpace(m.draftOf(sid))
 	m.closePalette()
 	if text == "" {
+		return nil
+	}
+	if _, ok := trimSlashHelp(text); ok {
+		m.consumeDraft(sid)
+		m.openHelp()
 		return nil
 	}
 	res := commands.ResolveSlashInput(text, m.effectiveCommands(), m.availableOps)

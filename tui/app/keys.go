@@ -14,6 +14,12 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		_ = m.Close()
 		return m, tea.Quit
 	}
+	if m.helpOpen {
+		if isHelpKey(k) || k.String() == "esc" || k.String() == "enter" {
+			m.closeHelp()
+		}
+		return m, nil
+	}
 	if m.perm != nil {
 		return m, m.handlePermissionKey(k)
 	}
@@ -58,12 +64,8 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.applyPalette(sid, k.String() == "enter")
 	case actCancel:
 		m.closePalette()
-	case actInsertRune:
-		m.insertRune(sid, printable(k))
-		m.refreshPalette(sid)
 	default:
-		if act == actBackspace || k.String() == "backspace" {
-			m.backspaceDraft(sid)
+		if m.editPromptKey(sid, k, act) {
 			m.refreshPalette(sid)
 		}
 	}
@@ -106,37 +108,21 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.setDraftFromHistory(sid, text)
 			m.refreshPalette(sid)
 		}
-	case actInsertRune:
-		m.insertRune(sid, printable(k))
-		m.refreshPalette(sid)
 	case actCancel:
 		// Esc unfocuses the prompt to CtxScrollback without clearing the draft.
 		m.promptFocused = false
 		m.closePalette()
-	case actBackspace:
-		m.backspaceDraft(sid)
-		m.refreshPalette(sid)
-	case actClearLine:
-		m.setDraft(sid, "")
-		m.closePalette()
+	default:
+		if m.editPromptKey(sid, k, act) {
+			m.refreshPalette(sid)
+		}
 	}
 	return m, nil
 }
 
-func (m *Model) insertRune(sid, text string) {
-	if text == "" {
-		return
-	}
-	m.setDraft(sid, m.draftOf(sid)+text)
-}
+func (m *Model) insertRune(sid, text string) { m.insertRuneAt(sid, text) }
 
-func (m *Model) backspaceDraft(sid string) {
-	r := []rune(m.draftOf(sid))
-	if len(r) == 0 {
-		return
-	}
-	m.setDraft(sid, string(r[:len(r)-1]))
-}
+func (m *Model) backspaceDraft(sid string) { m.backspaceAt(sid) }
 
 func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
@@ -146,6 +132,10 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// Child sessions are read-only: never focus the prompt or submit a prompt.
 	if sm != nil && sm.IsChild {
 		return m.handleChildDetailKey(k, sid)
+	}
+	if isHelpKey(k) {
+		m.openHelp()
+		return m, nil
 	}
 
 	// Parent subagent activity cards own Up/Down/Enter when cards are present.

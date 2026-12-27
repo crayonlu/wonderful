@@ -84,6 +84,14 @@ type Model struct {
 	followTail    bool
 	turnStart     map[string]time.Time
 
+	// Visual polish: per-session rune cursor, demand-driven spinner and overlays.
+	cursorPos    map[string]int
+	spinnerFrame int
+	tickRunning  bool
+	headless     bool
+	helpOpen     bool
+	composerTop  int
+
 	// 0829: per-session drafts/history and the server op/skill catalogue.
 	drafts          *prompt.DraftStore
 	availableOps    map[string]bool
@@ -169,8 +177,9 @@ func New(cfg Config) *Model {
 		acpReqIDs: map[string]json.RawMessage{}, done: make(chan struct{}),
 		vimMode: uiCfg.UI.VimMode, themeName: themeName, followTail: true,
 		turnStart: map[string]time.Time{}, drafts: prompt.NewDraftStore(),
-		dashCollapsed: map[string]bool{}, dashExpandedMore: map[string]bool{},
-		dashPinned: map[string]bool{}, subagentSelected: -1,
+		cursorPos: map[string]int{}, dashCollapsed: map[string]bool{},
+		dashExpandedMore: map[string]bool{}, dashPinned: map[string]bool{},
+		subagentSelected: -1,
 	}
 	if cfgErr != nil {
 		m.pushError(cfgErr)
@@ -260,9 +269,9 @@ func readTokenFile(sock string) string {
 	return tok
 }
 
-// Init starts the inbound and status pumps.
+// Init starts the inbound and status pumps plus the demand-driven spinner tick.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.waitStatus(), m.waitInbound())
+	return tea.Batch(m.waitStatus(), m.waitInbound(), m.spinnerTickCmd())
 }
 
 func (m *Model) waitStatus() tea.Cmd {

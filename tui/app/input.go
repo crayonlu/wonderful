@@ -50,11 +50,21 @@ const (
 	actNewline
 	actClearLine
 	actBackspace
+	actCursorLeft
+	actCursorRight
+	actCursorHome
+	actCursorEnd
+	actDeleteForward
+	actDeleteWord
+	actDeleteToEnd
 )
 
 // printable returns the printable text of one key press, including UTF-8/CJK
 // runes and multi-rune paste events. Control and named keys return "".
 func printable(k tea.KeyPressMsg) string {
+	if k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModSuper|tea.ModHyper) != 0 {
+		return ""
+	}
 	s := k.String()
 	for _, prefix := range []string{"ctrl+", "alt+", "meta+", "super+", "hyper+"} {
 		if strings.HasPrefix(s, prefix) {
@@ -87,6 +97,9 @@ func printable(k tea.KeyPressMsg) string {
 
 func keyStroke(k tea.KeyPressMsg) keymap.KeyStroke {
 	s := k.String()
+	if k.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModShift) != 0 {
+		s = k.Keystroke()
+	}
 	ks := keymap.KeyStroke{Key: strings.ToLower(s)}
 	if strings.HasPrefix(ks.Key, "ctrl+") {
 		ks.ModCtrl = true
@@ -145,6 +158,32 @@ func resolveKey(ks keymap.KeyStroke, ctx keymap.KeyContext, vimMode bool) keyAct
 			}
 		}
 	case keymap.CtxAutocomplete:
+		if ks.ModCtrl {
+			switch ks.Key {
+			case "a":
+				return actCursorHome
+			case "e":
+				return actCursorEnd
+			case "w":
+				return actDeleteWord
+			case "u":
+				return actClearLine
+			case "k":
+				return actDeleteToEnd
+			}
+		}
+		switch ks.Key {
+		case "left":
+			return actCursorLeft
+		case "right":
+			return actCursorRight
+		case "home":
+			return actCursorHome
+		case "end":
+			return actCursorEnd
+		case "delete":
+			return actDeleteForward
+		}
 		if ks.Rune != 0 && !ks.ModCtrl && !ks.ModAlt {
 			return actInsertRune
 		}
@@ -200,13 +239,37 @@ func resolveKey(ks keymap.KeyStroke, ctx keymap.KeyContext, vimMode bool) keyAct
 			return actInsertRune
 		}
 	case keymap.CtxPrompt:
+		if ks.ModCtrl {
+			switch ks.Key {
+			case "a":
+				return actCursorHome
+			case "e":
+				return actCursorEnd
+			case "w":
+				return actDeleteWord
+			case "u":
+				return actClearLine
+			case "k":
+				return actDeleteToEnd
+			}
+		}
 		switch ks.Key {
 		case "up":
 			return actMoveUp
 		case "down":
 			return actMoveDown
+		case "left":
+			return actCursorLeft
+		case "right":
+			return actCursorRight
+		case "home":
+			return actCursorHome
+		case "end":
+			return actCursorEnd
 		case "backspace":
 			return actBackspace
+		case "delete":
+			return actDeleteForward
 		}
 	case keymap.CtxScrollback:
 		if ks.Key == "backspace" {

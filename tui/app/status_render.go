@@ -6,6 +6,7 @@ import (
 
 	"github.com/crayonlu/wonderful/tui/commands"
 	"github.com/crayonlu/wonderful/tui/config"
+	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
 	"github.com/crayonlu/wonderful/tui/theme"
@@ -64,7 +65,22 @@ func (m *Model) renderStatusLine(width int) string {
 			st.TurnElapsed = time.Duration(m.turnSeconds(sid)) * time.Second
 		}
 	}
-	return status.RenderStatusLine(statusItems(m.uiConfig.UI.StatusLine), st, width)
+	items := statusItems(m.uiConfig.UI.StatusLine)
+	// A 0% context placeholder carries no information in this C/S client;
+	// the dashboard footer additionally omits model/session chrome.
+	filtered := items[:0]
+	for _, it := range items {
+		if it == status.ItemContext && st.ContextPercent == 0 {
+			continue
+		}
+		if m.state.View == reducer.ViewDashboard &&
+			(it == status.ItemModel || it == status.ItemContext) {
+			continue
+		}
+		filtered = append(filtered, it)
+	}
+	items = filtered
+	return status.RenderStatusLine(items, st, width)
 }
 
 // renderSlashPalette renders ranked slash palette entries using theme colours

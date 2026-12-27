@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/client"
@@ -71,6 +72,34 @@ type rewindPreviewMsg struct {
 type rewindResultMsg struct {
 	result rewind.RewindResultView
 	err    error
+}
+
+// tickMsg advances the demand-driven working spinner and turn timer.
+type tickMsg struct{}
+
+const tickInterval = 200 * time.Millisecond
+
+// hasActiveWork reports whether the UI needs a live 200ms tick.
+func (m *Model) hasActiveWork() bool {
+	if m.deleteArmedID != "" {
+		return true
+	}
+	for _, row := range m.state.Roster {
+		if row.Activity == "working" {
+			return true
+		}
+	}
+	return false
+}
+
+// spinnerTickCmd schedules at most one pending 200ms tick, and only while
+// there is active work or an armed delete confirmation.
+func (m *Model) spinnerTickCmd() tea.Cmd {
+	if m.headless || m.tickRunning || !m.hasActiveWork() {
+		return nil
+	}
+	m.tickRunning = true
+	return tea.Tick(tickInterval, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
 // Update implements tea.Model.
@@ -146,11 +175,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.rewind.ShowResult(v.result)
 		}
 		return m, nil
+	case tickMsg:
+		m.tickRunning = false
+		m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
+		return m, m.spinnerTickCmd()
 	case tea.KeyPressMsg:
 		m.notice = ""
-		return m.handleKey(v)
+		_, cmd := m.handleKey(v)
+		return m, tea.Batch(cmd, m.spinnerTickCmd())
 	}
-	return m, nil
+	return m, m.spinnerTickCmd()
 }
 
 // ApplyStatus applies one transport status transition and returns the sync
@@ -193,6 +227,9 @@ func (m *Model) RunCmd(cmd tea.Cmd) {
 	if cmd == nil {
 		return
 	}
+	prev := m.headless
+	m.headless = true
+	defer func() { m.headless = prev }()
 	msg := cmd()
 	if msg == nil {
 		return
@@ -318,11 +355,13 @@ func (m *Model) draftOf(sid string) string {
 
 func (m *Model) setDraft(sid, text string) {
 	m.drafts.Set(sid, text)
+	m.setCursor(sid, len([]rune(text)))
 	m.reduce(reducer.DraftMsg{SessionID: sid, Text: text})
 }
 
 func (m *Model) setDraftFromHistory(sid, text string) {
 	m.drafts.LoadHistory(sid, text)
+	m.setCursor(sid, len([]rune(text)))
 	m.reduce(reducer.DraftMsg{SessionID: sid, Text: text})
 }
 
