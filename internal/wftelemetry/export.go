@@ -35,7 +35,7 @@ func (j JSONL) Export(_ context.Context, events []Event) error {
 // Line is the exported form of one event: identifiers, timing and typed
 // attributes only.
 func Line(e Event) map[string]any {
-	attrs, _ := sanitize(e)
+	attrs, _ := Sanitize(e)
 	doc := map[string]any{}
 	for k, v := range attrs {
 		doc[k] = attrJSON(v)
@@ -116,7 +116,7 @@ func OTelSpan(e Event) map[string]any {
 		start = time.Unix(0, 0)
 	}
 	end := start.Add(e.Dur)
-	attrs, _ := sanitize(e)
+	attrs, _ := Sanitize(e)
 	keys := AttrKeys(attrs)
 	list := make([]any, 0, len(keys))
 	for _, k := range keys {

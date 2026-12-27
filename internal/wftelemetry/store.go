@@ -77,11 +77,34 @@ CREATE INDEX IF NOT EXISTS spans_session ON spans(session_id);
 CREATE INDEX IF NOT EXISTS spans_kind ON spans(kind);
 `
 
-// Emit queues one event. It never blocks.
+// Emit queues one schema-checked event. Unknown attributes are dropped and
+// counted; an undeclared kind is dropped outright. Emit never blocks and never
+// fails, because telemetry must not be able to break a run.
 func (s *Store) Emit(e Event) {
+	if _, ok := allowedAttrs[e.Kind]; !ok {
+		s.dropped.Add(1)
+		return
+	}
+	attrs, dropped := Sanitize(e)
+	if dropped > 0 {
+		s.attrDropped.Add(int64(dropped))
+	}
+	e.Attrs = attrs
+	s.enqueue(e)
+}
+
+// EmitUnchecked queues an event without eager schema filtering. Unknown
+// attributes are still dropped at write time by Sanitize and increment
+// DroppedAttrs, so attrs_json never contains a key outside the schema. It is
+// the escape hatch used to test the schema rejection path (AC-9).
+func (s *Store) EmitUnchecked(e Event) {
 	if e.Attrs == nil {
 		e.Attrs = map[string]Attr{}
 	}
+	s.enqueue(e)
+}
+
+func (s *Store) enqueue(e Event) {
 	s.mu.Lock()
 	closed := s.closeIn
 	s.mu.Unlock()
@@ -117,8 +140,8 @@ func (s *Store) Path() string { return s.path }
 func (s *Store) Dropped() int64 { return s.dropped.Load() }
 
 // DroppedAttrs is the number of attribute keys removed because they are outside
-// the event kind's schema. `Emit` is deliberately unchecked; callers that hand
-// it a non-whitelisted key are counted here (issue 0003 AC-9).
+// the event kind's schema. Both Emit and EmitUnchecked count them here
+// (issue 0003 AC-9).
 func (s *Store) DroppedAttrs() int64 { return s.attrDropped.Load() }
 
 // PruneOlderThan deletes rows whose event start is older than cutoff and returns
@@ -184,7 +207,7 @@ func (s *Store) write(batch []Event) error {
 	}
 	defer stmt.Close()
 	for _, e := range batch {
-		attrs, droppedAttrs := sanitize(e)
+		attrs, droppedAttrs := Sanitize(e)
 		if droppedAttrs > 0 {
 			s.attrDropped.Add(int64(droppedAttrs))
 		}

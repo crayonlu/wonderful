@@ -184,9 +184,24 @@ var allowedAttrs = map[Kind]map[string]bool{
 	KindTurn: {"reason": true},
 }
 
-// sanitize drops attributes outside the kind's schema. It returns the kept map
+// SchemaAttrs returns the sorted attribute keys declared for a kind. It is the
+// single source of truth for the schema check (AC-9) and for golden/property tests.
+func SchemaAttrs(kind Kind) []string {
+	allowed, ok := allowedAttrs[kind]
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(allowed))
+	for k := range allowed {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Sanitize drops attributes outside the kind's schema. It returns the kept map
 // and the number dropped.
-func sanitize(e Event) (map[string]Attr, int) {
+func Sanitize(e Event) (map[string]Attr, int) {
 	allowed, ok := allowedAttrs[e.Kind]
 	if !ok {
 		return nil, len(e.Attrs)
