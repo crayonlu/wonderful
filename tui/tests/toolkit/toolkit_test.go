@@ -253,7 +253,7 @@ func TestTuiBinaryPtyStartupQuit(t *testing.T) {
 	if !strings.Contains(s, "\x1b[?1049h") {
 		t.Errorf("alt-screen enter sequence not observed")
 	}
-	if !strings.Contains(s, "wonderful TUI") {
-		t.Errorf("initial view not rendered")
+	if !strings.Contains(s, "wonderful") {
+		t.Errorf("initial view not rendered:\n%s", s)
 	}
 }

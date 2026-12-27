@@ -53,34 +53,47 @@ must match or beat.
 
 ## Status
 
-This repository is at **day 0**: architecture, plugin taxonomy, and a research-grounded issue
-backlog are complete; the binary is a stub. Every capability below is specified as an issue with
-reference-analysis, a Go design, a verification plan, test plan, acceptance criteria, and sources.
+M1–M7 are implemented: the headless harness (`wf`), the C/S daemon (`wf-server`) and the terminal
+client (`wf-tui`). Every capability is specified as an issue with reference analysis, a Go design,
+a verification plan, acceptance criteria, and sources; `scripts/verify-m7.sh` is the one-shot
+delivery gate for the server + TUI milestone and CI runs it on Linux and macOS.
 
 ## Repository layout
 
 ```
 wonderful/
-├── go.mod                  # Go module (bootstrap)
-├── cmd/wf/                 # `wf` binary (stub until issues land)
-├── internal/wf/            # library root
-├── docs/                   # 000–012: vision, philosophy, architecture, plugin ABI, standards, ADRs
-├── issues/                 # one plugin = one issue (the backlog, 43 active)
-│   └── deferred/           # 0801/0802 UI specs (out-of-core, future external plugin)
-├── specs/                  # external spec lock (SPEC_LOCK.json)
+├── go.mod                  # root module: headless core + `wf`
+├── cmd/wf/                 # headless `wf` binary (zero UI dependencies)
+├── internal/               # zero-UI core: registry, engine, durable log, tools, providers
+├── server/                 # C/S daemon module (`wf-server`, ADR 0007/0008)
+├── tui/                    # TUI client module (`wf-tui`, ADR 0007/0009)
+├── docs/                   # vision, philosophy, architecture, plugin ABI, standards, ADRs
+├── issues/                 # one plugin = one issue (the backlog)
+├── specs/                  # external spec lock (SPEC_LOCK.json) + wf.server.v1 schemas
 ├── refs/                   # pinned reference sources (gitignored; see refs/README.md)
-├── scripts/                # repo automation (issue filing, lint, file-size gate)
+├── scripts/                # lint, file-size, release, benchmark and M7 delivery gates
 └── .github/                # CI, PR/issue templates
 ```
 
 ## Building
 
 ```sh
-./refs/clone.sh      # fetch pinned reference sources for analysis (optional for build)
-go build ./...       # build the stub binary
-go test ./...        # module tests
+./refs/clone.sh                    # fetch pinned reference sources for analysis (optional)
+go build ./...                     # headless core + `wf`
+go test ./...                      # core tests
 go run ./cmd/wf --version
+
+(cd server && go build ./...)      # wf-server daemon
+(cd tui && go build ./...)         # wf-tui client
+
+bash scripts/verify-m7.sh          # full server+TUI delivery gate (S1–S4)
+bash scripts/bench-server-tui.sh   # benchmark evidence JSON
 ```
+
+Running the TUI: `wf-tui` connects to `$WF_SERVER_SOCKET` (or `~/.wonderful/server/server.sock`)
+and spawns `wf-server --relay-on-demand` (from `--server-bin`, `$WF_SERVER_BIN`, a sibling binary,
+or `PATH`) when no server is running; `q`/`Ctrl+C` quits. `wf server [wf-server flags...]` is a
+thin launcher that forwards arguments, stdio and the exit code to `wf-server`.
 
 ## Contributing
 

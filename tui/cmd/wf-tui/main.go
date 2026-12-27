@@ -3,9 +3,11 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/app"
@@ -52,21 +54,61 @@ func (m standaloneModel) View() tea.View {
 }
 
 func main() {
-	socket := flag.String("socket", os.Getenv("WF_SERVER_SOCKET"), "wf-server Unix socket path")
-	token := flag.String("token", os.Getenv("WF_SERVER_TOKEN"), "wf-server auth token")
+	socket := flag.String("socket", "", "wf-server Unix socket path")
+	token := flag.String("token", "", "wf-server auth token")
+	serverBin := flag.String("server-bin", "", "wf-server binary to spawn on demand")
 	flag.Parse()
 
+	envSocket := os.Getenv("WF_SERVER_SOCKET")
+	envBin := os.Getenv("WF_SERVER_BIN")
+	sock := *socket
+	if sock == "" {
+		sock = envSocket
+	}
+	bin := *serverBin
+	if bin == "" {
+		bin = envBin
+	}
+	// An explicitly empty WF_SERVER_SOCKET (or --socket=) opts out of
+	// connect-or-spawn so hermetic PTY tests stay standalone.
+	optOut := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "socket" && *socket == "" {
+			optOut = true
+		}
+	})
+	if _, ok := os.LookupEnv("WF_SERVER_SOCKET"); ok && envSocket == "" && *socket == "" {
+		optOut = true
+	}
+
 	th := theme.Detect(os.Getenv, theme.DetectLevel(os.Getenv))
+	size := view.Size{Width: 80, Height: 24}
+	tok := *token
+	connected := false
+	if sock != "" || bin != "" || !optOut {
+		connected = true
+		// Connect or spawn eagerly so a fresh server is ready before the first
+		// frame; app.New also wires ConnectOrSpawn for later reconnects.
+		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+		s, t, err := app.ConnectOrSpawn(ctx, sock, bin)
+		cancel()
+		if err == nil {
+			sock = s
+			if *token == "" {
+				tok = t
+			}
+		}
+	}
+
 	var model tea.Model
-	if *socket != "" {
+	if connected {
 		cs := app.New(app.Config{
-			SocketPath: *socket, Token: *token, Theme: th,
-			Size: view.Size{Width: 80, Height: 24},
+			SocketPath: sock, Token: tok, ServerBin: bin, Theme: th, Size: size,
 		})
 		defer cs.Close()
 		model = cs
 	} else {
-		model = standaloneModel{size: view.Size{Width: 80, Height: 24}, theme: th}
+		model = standaloneModel{size: size, theme: th}
 	}
 	if _, err := tea.NewProgram(model).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

@@ -65,8 +65,9 @@ boundary tui/go.mod
 ( cd server && go test ./tests/boundary/ -count=1 >/dev/null ) && pass "S3 module boundary"
 ( cd tui && go test ./tests/acceptance/ -run 'TestHeadlessStillZeroUIAndCoreGreen' -count=1 >/dev/null ) && pass "S3 headless zero-UI + core green"
 
-# 4) S1/S2 acceptance scripts.
+# 4) S1/S2 acceptance scripts plus the real TUI app and PTY smoke tests.
 ( cd tui && go test ./tests/acceptance/ -run 'TestE2EScriptsS1ToS3' -count=1 >/dev/null ) && pass "S1/S2 acceptance"
+( cd tui && go test ./tests/app/ ./tests/toolkit/ -count=1 >/dev/null ) && pass "TUI app + PTY"
 
 # 5) Reproducible + signed artifacts (S4).
 ( cd tui && go test ./tests/acceptance/ -run 'TestM7ArtifactsReproducibleAndSigned' -count=1 >/dev/null ) && pass "S4 reproducible+signed"

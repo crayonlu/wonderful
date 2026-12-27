@@ -33,8 +33,11 @@ var themeCycle = []string{"wonderful-night", "wonderful-day", "tokyo-night", "te
 type Config struct {
 	SocketPath string
 	Token      string
-	Theme      theme.Theme
-	Size       view.Size
+	// ServerBin is an optional wf-server binary to spawn when no server is
+	// listening (defaults to WF_SERVER_BIN, a sibling wf-server, or PATH).
+	ServerBin string
+	Theme     theme.Theme
+	Size      view.Size
 	// Clock is an optional clock used for turn timers and delete confirmation;
 	// when nil, time.Now is used.
 	Clock func() time.Time
@@ -130,11 +133,14 @@ func New(cfg Config) *Model {
 		themeName = detectThemeName(cfg.Theme, os.Getenv)
 	}
 	cfg.SocketPath = resolveSocket(cfg.SocketPath)
-	explicitToken := cfg.Token
-	cfg.Token = ""
+	cfg.ServerBin = ResolveServerBin(cfg.ServerBin)
+	var tokenMu sync.Mutex
+	currentToken := cfg.Token
 	tokenFunc := func() string {
-		if explicitToken != "" {
-			return explicitToken
+		tokenMu.Lock()
+		defer tokenMu.Unlock()
+		if currentToken != "" {
+			return currentToken
 		}
 		return readTokenFile(cfg.SocketPath)
 	}
@@ -142,6 +148,20 @@ func New(cfg Config) *Model {
 		SocketPath: cfg.SocketPath,
 		TokenFunc:  tokenFunc,
 		Reconnect:  client.ReconnectPolicy{Base: 100 * time.Millisecond, Max: 2 * time.Second},
+		ConnectOrSpawn: func(ctx context.Context) (string, string, error) {
+			sock, tok, err := ConnectOrSpawn(ctx, cfg.SocketPath, cfg.ServerBin)
+			if err == nil {
+				tokenMu.Lock()
+				if sock != "" {
+					cfg.SocketPath = sock
+				}
+				if tok != "" {
+					currentToken = tok
+				}
+				tokenMu.Unlock()
+			}
+			return sock, tok, err
+		},
 	})
 	m := &Model{
 		cfg: cfg, uiConfig: uiCfg, tr: tr, state: reducer.NewState(),

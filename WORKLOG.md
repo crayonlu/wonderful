@@ -29,6 +29,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T18:10+08:00 — WorkBuddy — wire the real TUI app and close M7 CI
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: replaced the 0805 stub `wf-tui` with a working client: `tui/app` connects or spawns
+  `wf-server`, subscribes to the roster, reduces session updates, renders dashboard/detail,
+  sends prompts (slash input resolves to typed ops), and answers permission / ask_user modals;
+  `cmd/wf-tui` runs a raw-terminal loop with resize handling and an offline degraded mode.
+  Also fixed the last CI-only failures: race-aware render gate (allocation-free transcript
+  signatures, single-pass follow-tail render), hub slow-subscriber measurement (publish only),
+  usage-ledger SQLITE_BUSY retry, and checkpoint polling in the rewind busy test.
+- Verified: `go test -race ./...` green in root (926), server (79) and tui (88);
+  `scripts/verify-m7.sh` → `M7-GATE: PASS (10 checks)`; CI on `1e68e8e` all 10 jobs success.
+- Next: M7 complete; remaining backlog is the post-M7 roadmap.
+
+---
+
 ## 2026-12-27T17:30+08:00 — WorkBuddy — M7 TUI milestone implemented end to end (0812–0833)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
