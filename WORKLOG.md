@@ -17,6 +17,22 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T23:12+08:00 — Agent — M9 + M9.5 daily-driver usability & full-chain server↔TUI wire parity (0839–0845)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: audited the full cold-start & server↔TUI wire chain end-to-end and delivered all 7 M9/M9.5 issues (`0839`–`0845`, GitHub #84–#90), reaching 90/92 active issues `done` (0 open backfill items).
+  - `0839` (`provider.zero-config-and-init`): added deterministic 7-vendor env auto-discovery (`internal/wfprovider/autodiscover.go`, `WF_NO_AUTODISCOVER=1`, `*_BASE_URL`/`WF_MODEL`, `APIKeyEnv`-only, explicit `config.toml` wins) and `wf init` onboarding wizard (`internal/wfcli/init.go`, `0600` TOML, overwrite guard, validated).
+  - `0840` (`tui.zero-friction-start`): fixed Dashboard `n` and empty-Dashboard live `› <draft>▏` typing → auto `session/new` + `session/prompt`; added `wf-tui --new/--resume/--cwd [prompt...]` direct launch flags and actionable `WF2001` setup hints.
+  - `0841` (`tui.interactive-pickers`): added centered rounded fuzzy `pickerModal` (`tui/app/picker.go`) for bare `/model` (`model.list` → `model.set`) and bare `/effort` (`low/medium/high/max` → `effort.set`).
+  - `0842` (`tui.session-power-tools`): added pure `reducer.SetAllExpandedMsg` + `Ctrl+O` expand/collapse all tool & thinking cards, `Ctrl+F` inline transcript search & jump, and `/copy` (`/cp`) copying latest assistant reply via injectable `CopyFunc`.
+  - `0843` (`release.install-and-reliability`): added `Makefile` & `scripts/install.sh` (co-located `wf`/`wf-server`/`wf-tui`), fixed `tests/wfshell/shell_test.go:142` empty-PID race (`-count=20 -race` clean), and added `TestInstalledThreeBinariesColdStartSmoke`.
+  - `0844` (`cs.wire-parity-and-lifecycle`): fixed 8 real server↔TUI wire/lifecycle bugs (plan `outcome`/`decision` parity; immediate modal dismissal on local/remote close; real target/command in permission modal instead of `ToolCallID`; 15m `promptCtx()` for `session/prompt`; `_com.wonderful/workspace/pin` & `grouping` parity; clearing `failed` terminal state on new turn + 48-rune auto-title from first prompt; case-insensitive Rewind `S`/`F`/`U`, Confirm preview `Hint`, and automatic transcript reload via `ClearSessionEntriesMsg` + `session/load`) plus 3 rendering fixes in `tui/app/render_markdown.go` (`utf8.DecodeRuneInString` in `splitFirstRune`, leading space in `styleToolTitle`, no duplicate `· ·` prefix).
+  - `0845` (`testkit.real-server-tui-e2e`): added `tui/tests/app/real_server_e2e_test.go` running real `app.Model` over Unix socket against a real `wf-server` subprocess + fake OpenAI SSE provider (zero-config dispatch/auto-title/pin, permission target/dismissal/write, `/status` + recovery from HTTP 500; passes `-count=3 -race`).
+- Verified: `(cd tui && gofmt -l . && go vet ./... && go test -race -count=1 ./...)` (16 packages pass); `(cd server && gofmt -l . && go vet ./... && go test -race -count=1 ./...)` (9 packages pass); root `go test -race ./...` + 20x `TestStopJobKillsProcessGroup` pass; `./scripts/verify-m7.sh` → `M7-GATE: PASS (11 checks)`; `check-issues` (92), `check-docs` (840), `check-file-size` OK, `check-ac-tests` (827), `check-backfill` OK (0 open).
+- Next: push to `origin/main` and close GitHub Issues #84–#90.
+
+---
+
 ## 2026-12-27T21:20+08:00 — Agent — M8 full-stack SOTA polish complete (0834–0838)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

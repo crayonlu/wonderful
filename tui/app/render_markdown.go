@@ -3,6 +3,7 @@ package app
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/textutil"
@@ -76,7 +77,12 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 		case reducer.EntryError:
 			out = append(out, styleErrorLine(th, l.Text))
 		case reducer.EntryNotice, reducer.EntryCompaction, reducer.EntrySubagentRef:
-			out = append(out, paint(th, "muted", false, "· ")+styleInline(th, l.Text))
+			prefix, rest := splitTranscriptPrefix(l.Text)
+			if prefix == "" {
+				prefix = "· "
+				rest = l.Text
+			}
+			out = append(out, paint(th, "muted", false, prefix)+styleInline(th, rest))
 		default:
 			out = append(out, styleInline(th, l.Text))
 		}
@@ -155,10 +161,26 @@ func styleToolLine(th theme.Theme, s, frame string) string {
 	return paint(th, "muted", false, "│ ") + paint(th, "", false, s)
 }
 
+func splitTranscriptPrefix(s string) (string, string) {
+	for _, prefix := range []string{"· ", "⟳ ", "⎇ "} {
+		if strings.HasPrefix(s, prefix) {
+			return prefix, strings.TrimPrefix(s, prefix)
+		}
+	}
+	return "", s
+}
+
 func styleToolTitle(th theme.Theme, s string) string {
-	if strings.HasPrefix(s, "[") {
-		if end := strings.IndexByte(s, ']'); end > 0 {
-			return paint(th, "muted", false, s[:end+1]) + paint(th, "", true, s[end+1:])
+	lead := ""
+	rest := s
+	for strings.HasPrefix(rest, " ") {
+		lead += " "
+		rest = rest[1:]
+	}
+	if strings.HasPrefix(rest, "[") {
+		if end := strings.IndexByte(rest, ']'); end > 0 {
+			return paint(th, "", false, lead) + paint(th, "muted", false, rest[:end+1]) +
+				paint(th, "", true, rest[end+1:])
 		}
 	}
 	return paint(th, "", true, s)
@@ -194,10 +216,11 @@ func styleErrorLine(th theme.Theme, s string) string {
 }
 
 func splitFirstRune(s string) (string, string) {
-	for i := range s {
-		return s[:i], s[i:]
+	_, size := utf8.DecodeRuneInString(s)
+	if size == 0 {
+		return "", ""
 	}
-	return "", ""
+	return s[:size], s[size:]
 }
 
 // fitStyledLine truncates a styled line to width visible columns.

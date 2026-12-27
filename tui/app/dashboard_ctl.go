@@ -131,13 +131,15 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if s == "ctrl+g" {
+		mode := "state"
 		if m.dashGrouping == dashboard.GroupByState {
 			m.dashGrouping = dashboard.GroupByDir
+			mode = "cwd"
 		} else {
 			m.dashGrouping = dashboard.GroupByState
 		}
 		m.setNotice("")
-		return m, nil
+		return m, m.callCmd("_com.wonderful/workspace/grouping", map[string]any{"grouping": mode})
 	}
 	if s == "ctrl+t" {
 		sid := m.selectedDashboardSession()

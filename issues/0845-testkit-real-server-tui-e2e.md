@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Real Server↔TUI Integration Gate |
 | 里程碑 | M9 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0839, 0840, 0844 |
 | blocks | — |
 | labels | `type:meta`, `area:ux`, `priority:P0` |
@@ -64,9 +64,9 @@ func TestRealServerTUISlashFeedbackAndRecoveryFromFailure(t *testing.T)
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0845-1 | 真实 `app.Model` ↔ 真实 `wf-server` 仅凭 env 零配置完成空 Dashboard 直接打字开聊、自动标题与 `Ctrl+T` 置顶无报错 | `TestRealServerTUIZeroConfigDispatchAutoTitleAndPin` | ⬜ |
-| AC-0845-2 | 真实 `wf-server` 审批弹窗在 `app.Model` 屏幕显示真实目标路径/命令，批准后当帧清场且工具成功落盘 | `TestRealServerTUIPermissionShowsRealTargetAndExecutesTool` | ⬜ |
-| AC-0845-3 | 真实 `wf-server` 下 `/status` 回显可读转录、首轮失败后次轮成功将活动态从 `failed` 恢复为 `idle` | `TestRealServerTUISlashFeedbackAndRecoveryFromFailure` | ⬜ |
+| AC-0845-1 | 真实 `app.Model` ↔ 真实 `wf-server` 仅凭 env 零配置完成空 Dashboard 直接打字开聊、自动标题与 `Ctrl+T` 置顶无报错 | `TestRealServerTUIZeroConfigDispatchAutoTitleAndPin` | ✅ |
+| AC-0845-2 | 真实 `wf-server` 审批弹窗在 `app.Model` 屏幕显示真实目标路径/命令，批准后当帧清场且工具成功落盘 | `TestRealServerTUIPermissionShowsRealTargetAndExecutesTool` | ✅ |
+| AC-0845-3 | 真实 `wf-server` 下 `/status` 回显可读转录、首轮失败后次轮成功将活动态从 `failed` 恢复为 `idle` | `TestRealServerTUISlashFeedbackAndRecoveryFromFailure` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

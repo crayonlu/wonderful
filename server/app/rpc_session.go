@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcli"
@@ -235,6 +237,22 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 		}
 	}
 	s.lastActiveNow()
+	// 0844: auto-name untitled sessions from the first prompt so the dashboard
+	// shows a readable title instead of an opaque s-<timestamp> id.
+	if strings.TrimSpace(text) != "" {
+		_, title, _ := s.reg.Meta(p.SessionID)
+		if title == "" && !s.hasTitleOverride(p.SessionID) {
+			if auto := autoTitle(text); auto != "" {
+				s.reg.SetTitle(p.SessionID, auto)
+				if s.opts.Store != nil {
+					_ = s.opts.Store.SetTitleOverride(p.SessionID, auto)
+				}
+			}
+		}
+	}
+	// 0844: clear any prior terminal failure at the start of a new turn so a
+	// single error never poisons the session's activity forever.
+	s.reg.SetTerminal(p.SessionID, "")
 	s.recomputeRoster()
 	// Publish live image metadata before the turn starts so attached clients
 	// render the attachment placeholder immediately (0207 AC-207-06).
@@ -250,7 +268,9 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	resp, err := drv.SubmitPrompt(turnCtx, text, sessionSink{srv: s, sessionID: p.SessionID})
 	s.recomputeRoster()
 	if err != nil {
-		s.reg.SetTerminal(p.SessionID, "failed")
+		if !isTurnInterrupted(resp.Exit, err) {
+			s.reg.SetTerminal(p.SessionID, "failed")
+		}
 		s.recomputeRoster()
 		_ = c.Respond(m.ID, nil, asRPCError(err))
 		return
@@ -264,6 +284,44 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 		stop = "end_turn"
 	}
 	_ = c.Respond(m.ID, map[string]any{"stopReason": stop, "usage": resp.Usage}, nil)
+}
+
+// autoTitle collapses whitespace in the first user prompt into a single clean
+// one-line title of at most 48 runes (0844).
+func autoTitle(s string) string {
+	fields := strings.Fields(s)
+	if len(fields) == 0 {
+		return ""
+	}
+	r := []rune(strings.Join(fields, " "))
+	if len(r) > 48 {
+		r = r[:48]
+	}
+	return strings.TrimSpace(string(r))
+}
+
+func (s *Server) hasTitleOverride(sessionID string) bool {
+	if s.opts.Store == nil {
+		return false
+	}
+	snap, err := s.opts.Store.Snapshot()
+	if err != nil {
+		return false
+	}
+	for _, m := range snap.Members {
+		if m.SessionID == sessionID && m.TitleOverride != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func isTurnInterrupted(exit wfcore.ExitKind, err error) bool {
+	if exit == wfcore.ExitInterrupted || errors.Is(err, context.Canceled) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "interrupted") || strings.Contains(msg, "canceled") || strings.Contains(msg, "cancelled")
 }
 
 type sessionSink struct {
@@ -509,7 +567,7 @@ func (s *Server) handleWorkspaceOp(method string, raw json.RawMessage) (any, *pr
 	_ = json.Unmarshal(raw, &p)
 	var err error
 	switch method {
-	case "_com.wonderful/workspace/pin":
+	case "_com.wonderful/workspace/pin", "_com.wonderful/dashboard/pin":
 		err = s.opts.Store.SetPinned(p.SessionID, p.Pinned)
 	case "_com.wonderful/workspace/title":
 		err = s.opts.Store.SetTitleOverride(p.SessionID, p.Title)

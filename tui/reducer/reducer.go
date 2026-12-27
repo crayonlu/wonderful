@@ -74,6 +74,13 @@ func Reduce(st *UiState, msg Msg) (*UiState, []Effect) {
 				sm.Entries[i].Expanded = m.Expanded
 			}
 		}
+	case ClearSessionEntriesMsg:
+		if old := next.Sessions[m.SessionID]; old != nil {
+			c := *old
+			c.Entries = nil
+			c.LastSeq = 0
+			next.Sessions[m.SessionID] = &c
+		}
 	}
 	return next, nil
 }

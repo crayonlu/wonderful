@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/client"
@@ -120,9 +121,10 @@ func (m *Model) handlePermissionRequest(id json.RawMessage, raw json.RawMessage)
 	var p struct {
 		SessionID string `json:"sessionId"`
 		ToolCall  struct {
-			ToolCallID string `json:"toolCallId"`
-			Title      string `json:"title"`
-			Kind       string `json:"kind"`
+			ToolCallID string          `json:"toolCallId"`
+			Title      string          `json:"title"`
+			Kind       string          `json:"kind"`
+			RawInput   json.RawMessage `json:"rawInput"`
 			Locations  []struct {
 				Path string `json:"path"`
 			} `json:"locations"`
@@ -142,9 +144,15 @@ func (m *Model) handlePermissionRequest(id json.RawMessage, raw json.RawMessage)
 	for _, loc := range p.ToolCall.Locations {
 		paths = append(paths, loc.Path)
 	}
+	metaTarget, _ := p.Meta["com.wonderful/target"].(string)
+	cmdText := firstNonEmpty(metaTarget, rawInputText(p.ToolCall.RawInput), p.ToolCall.Title)
+	if cmdText == "" && len(paths) > 0 {
+		cmdText = paths[0]
+	}
+	cmdText = firstNonEmpty(cmdText, p.ToolCall.ToolCallID)
 	payload, _ := json.Marshal(map[string]any{
 		"kind": p.ToolCall.Kind, "title": p.ToolCall.Title,
-		"target": p.ToolCall.ToolCallID, "options": p.Options,
+		"target": cmdText, "toolCallId": p.ToolCall.ToolCallID, "options": p.Options,
 	})
 	inter := reducer.Interaction{
 		ID: interID, SessionID: p.SessionID, Kind: "permission",
@@ -155,12 +163,25 @@ func (m *Model) handlePermissionRequest(id json.RawMessage, raw json.RawMessage)
 		m.perm = &prompt.PermissionModalModel{
 			InteractionID: interID, SessionID: p.SessionID,
 			ToolCallID: p.ToolCall.ToolCallID, Title: p.ToolCall.Title,
-			Kind: p.ToolCall.Kind, CommandText: p.ToolCall.ToolCallID,
+			Kind: p.ToolCall.Kind, CommandText: cmdText,
 			Locations: paths, Options: p.Options,
 		}
 	}
 	m.reduce(reducer.InteractionRequestedMsg{Interaction: inter})
 	return nil
+}
+
+// rawInputText extracts a human-readable target from an ACP rawInput field,
+// never exposing opaque ToolCallIDs as commands (0844).
+func rawInputText(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return strings.TrimSpace(string(raw))
 }
 
 func (m *Model) openInteraction(inter reducer.Interaction, acpID json.RawMessage) []tea.Cmd {
@@ -221,23 +242,32 @@ func (m *Model) handleInteractionResolved(raw json.RawMessage) []tea.Cmd {
 	if json.Unmarshal(raw, &p) != nil || p.InteractionID == "" {
 		return nil
 	}
+	matched := false
 	if m.perm != nil && m.perm.InteractionID == p.InteractionID {
-		m.perm.CloseByRemote()
+		m.perm = nil
+		matched = true
 	}
 	if m.ask != nil && m.ask.InteractionID == p.InteractionID {
-		m.ask.CloseByRemote()
+		m.ask = nil
+		matched = true
 	}
 	if m.plan != nil && m.plan.InteractionID == p.InteractionID {
-		m.plan.CloseByRemote()
+		m.plan = nil
+		matched = true
+	}
+	if matched {
+		m.setNotice("Interaction resolved by another client")
 	}
 	delete(m.acpReqIDs, p.InteractionID)
 	m.reduce(reducer.InteractionResolvedMsg{InteractionID: p.InteractionID})
 	return nil
 }
 
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
 	}
-	return b
+	return ""
 }

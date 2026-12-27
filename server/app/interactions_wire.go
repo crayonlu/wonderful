@@ -198,23 +198,30 @@ func (s *Server) resolveClientInteraction(sessionID, id string, raw json.RawMess
 	var obj struct {
 		OptionID string                `json:"optionId"`
 		Outcome  json.RawMessage       `json:"outcome"`
+		Decision json.RawMessage       `json:"decision"`
 		Answers  []wfrun.AskAnswerView `json:"answers"`
 		Reason   string                `json:"reason"`
 		Comment  string                `json:"comment"`
 	}
 	_ = json.Unmarshal(raw, &obj)
 	res := interactionResult{Outcome: "answered", OptionID: obj.OptionID, Answers: obj.Answers, Reason: obj.Reason, Comment: obj.Comment}
-	// ACP nested {outcome:{outcome:"selected", optionId}} or flat outcome string.
-	if len(obj.Outcome) > 0 {
+	// ACP nested {outcome:{outcome:"selected", optionId}} or flat outcome
+	// string; plan approvals send "decision" for backwards compatibility (0844).
+	for _, candidate := range []json.RawMessage{obj.Outcome, obj.Decision} {
+		if len(candidate) == 0 {
+			continue
+		}
 		var str string
-		if json.Unmarshal(obj.Outcome, &str) == nil {
-			res.Outcome = str
+		if json.Unmarshal(candidate, &str) == nil {
+			if str != "" {
+				res.Outcome = str
+			}
 		} else {
 			var nested struct {
 				Outcome  string `json:"outcome"`
 				OptionID string `json:"optionId"`
 			}
-			if json.Unmarshal(obj.Outcome, &nested) == nil {
+			if json.Unmarshal(candidate, &nested) == nil {
 				if nested.Outcome != "" {
 					res.Outcome = nested.Outcome
 				}
@@ -222,6 +229,9 @@ func (s *Server) resolveClientInteraction(sessionID, id string, raw json.RawMess
 					res.OptionID = nested.OptionID
 				}
 			}
+		}
+		if len(obj.Outcome) > 0 {
+			break // explicit "outcome" wins over legacy "decision"
 		}
 	}
 	if obj.OptionID != "" {
@@ -266,6 +276,7 @@ func permissionToACP(sessionID, interactionID string, p wfrun.PermissionPrompt) 
 		"toolCallId": firstNonEmpty(p.ToolCallID, p.Title),
 		"title":      firstNonEmpty(p.Title, p.Kind+" "+p.Target),
 		"kind":       toolKind,
+		"rawInput":   p.Target,
 	}
 	if p.Kind == "fs_write" || p.Kind == "fs_edit" {
 		tc["locations"] = []map[string]any{{"path": p.Target}}
@@ -277,6 +288,7 @@ func permissionToACP(sessionID, interactionID string, p wfrun.PermissionPrompt) 
 		"_meta": map[string]any{
 			"com.wonderful/interactionId": interactionID,
 			"com.wonderful/scope":         p.Scope,
+			"com.wonderful/target":        p.Target,
 		},
 	}
 }

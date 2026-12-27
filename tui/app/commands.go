@@ -256,7 +256,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	m.consumeDraft(sid)
 	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
 	return func() tea.Msg {
-		ctx, cancel := callCtx()
+		ctx, cancel := m.promptCtx()
 		defer cancel()
 		err := m.tr.Call(ctx, "session/prompt", map[string]any{
 			"sessionId": sid,

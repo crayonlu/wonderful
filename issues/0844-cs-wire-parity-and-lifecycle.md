@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Full-Chain Wire Parity & UX Fixes |
 | 里程碑 | M9 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0813, 0814, 0824, 0826, 0827 |
 | blocks | 0845 |
 | labels | `type:bug`, `area:server`, `area:ux`, `priority:P0` |
@@ -70,11 +70,11 @@ func (m *Model) promptCtx() (context.Context, context.CancelFunc) // 15m bound t
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0844-1 | Plan 审批（Approve / Request changes）服务端与 TUI 线协议一致且答完/远端关闭后弹窗立即消失（无残影） | `TestPlanApproveWireParityAndModalDismissal` | ⬜ |
-| AC-0844-2 | 权限弹窗展示真实命令/文件路径而非 `ToolCallID`，且本地答复或远端关闭后立即清场 | `TestPermissionModalShowsRealCommandAndDismissesImmediately` | ⬜ |
-| AC-0844-3 | `session/prompt` 使用长回合 `promptCtx`（≥15m 且随关闭取消），`Ctrl+T` 置顶使用 `_com.wonderful/workspace/pin` | `TestPromptCtxExceedsTenSecondsAndPinUsesWorkspaceMethod` | ⬜ |
-| AC-0844-4 | 无标题会话首条 prompt 自动生成可读标题；单次失败后下一次成功 turn 恢复 `idle` | `TestServerAutoTitleAndFailedSessionRecovery` | ⬜ |
-| AC-0844-5 | Rewind 支持大小写 `S`/`F`/`U`、Confirm 阶段展示受影响文件提示、回退成功后自动重载转录 | `TestRewindUppercaseKeysConfirmPreviewAndTranscriptReload` | ⬜ |
+| AC-0844-1 | Plan 审批（Approve / Request changes）服务端与 TUI 线协议一致且答完/远端关闭后弹窗立即消失（无残影） | `TestPlanApproveWireParityAndModalDismissal` | ✅ |
+| AC-0844-2 | 权限弹窗展示真实命令/文件路径而非 `ToolCallID`，且本地答复或远端关闭后立即清场 | `TestPermissionModalShowsRealCommandAndDismissesImmediately` | ✅ |
+| AC-0844-3 | `session/prompt` 使用长回合 `promptCtx`（≥15m 且随关闭取消），`Ctrl+T` 置顶使用 `_com.wonderful/workspace/pin` | `TestPromptCtxExceedsTenSecondsAndPinUsesWorkspaceMethod` | ✅ |
+| AC-0844-4 | 无标题会话首条 prompt 自动生成可读标题；单次失败后下一次成功 turn 恢复 `idle` | `TestServerAutoTitleAndFailedSessionRecovery` | ✅ |
+| AC-0844-5 | Rewind 支持大小写 `S`/`F`/`U`、Confirm 阶段展示受影响文件提示、回退成功后自动重载转录 | `TestRewindUppercaseKeysConfirmPreviewAndTranscriptReload` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

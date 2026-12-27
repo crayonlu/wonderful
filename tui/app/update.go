@@ -214,6 +214,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.rewind != nil {
 			m.rewind.ShowResult(v.result)
 		}
+		if v.result.Success {
+			sid := m.rewindID
+			m.reduce(reducer.ClearSessionEntriesMsg{SessionID: sid})
+			return m, m.syncSession(sid)
+		}
 		return m, nil
 	case tickMsg:
 		m.tickRunning = false

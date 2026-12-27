@@ -99,7 +99,7 @@ func (m *Model) togglePin(sid string, pinned bool) tea.Cmd {
 	if sid == "" {
 		return nil
 	}
-	return m.callCmd("_com.wonderful/dashboard/pin", map[string]any{
+	return m.callCmd("_com.wonderful/workspace/pin", map[string]any{
 		"sessionId": sid, "pinned": pinned,
 	})
 }

@@ -63,11 +63,15 @@ func TestAppDashboardGroupingAndPin(t *testing.T) {
 	if !strings.Contains(h.screen(), "/tmp/alpha") || !strings.Contains(h.screen(), "/tmp/beta") {
 		t.Fatalf("Ctrl+G did not group by directory:\n%s", h.screen())
 	}
+	groups := h.rpc.callsOf("_com.wonderful/workspace/grouping")
+	if len(groups) != 1 || groups[0].Params["grouping"] != "cwd" {
+		t.Fatalf("Ctrl+G did not persist grouping: %+v", groups)
+	}
 	h.key("down")
 	h.key("ctrl+t")
-	pins := h.rpc.callsOf("_com.wonderful/dashboard/pin")
+	pins := h.rpc.callsOf("_com.wonderful/workspace/pin")
 	if len(pins) != 1 || pins[0].Params["pinned"] != true {
-		t.Fatalf("Ctrl+T did not call dashboard/pin: %+v", pins)
+		t.Fatalf("Ctrl+T did not call workspace/pin: %+v", pins)
 	}
 	if !strings.Contains(h.screen(), "pinned") {
 		t.Fatalf("pinned group not shown:\n%s", h.screen())

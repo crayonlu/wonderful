@@ -182,6 +182,9 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		}
 		lines = append(lines, "scope: "+string(s.Scope))
 		lines = append(lines, fmt.Sprintf("force overwrite: %v", s.Force))
+		if s.Hint != "" {
+			lines = append(lines, textutil.Truncate(s.Hint, width))
+		}
 		lines = append(lines, "S scope · F force · Enter run · Esc back")
 	case PhaseResult:
 		r := s.Result

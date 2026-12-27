@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
@@ -50,6 +51,9 @@ func (m *Model) handlePermissionKey(k tea.KeyPressMsg) tea.Cmd {
 	if ans == nil {
 		return nil
 	}
+	if next.Closed {
+		m.perm = nil
+	}
 	return m.resolvePermission(&next, ans)
 }
 
@@ -97,6 +101,9 @@ func (m *Model) handleAskKey(k tea.KeyPressMsg) tea.Cmd {
 	if sub.Cancelled {
 		params["outcome"] = "cancelled"
 	}
+	if next.Closed {
+		m.ask = nil
+	}
 	m.reduce(reducer.InteractionResolvedMsg{InteractionID: next.InteractionID})
 	return func() tea.Msg {
 		ctx, cancel := callCtx()
@@ -142,10 +149,14 @@ func (m *Model) handlePlanKey(k tea.KeyPressMsg) tea.Cmd {
 	params := map[string]any{
 		"sessionId":     next.SessionID,
 		"interactionId": next.InteractionID,
+		"outcome":       decision.Decision,
 		"decision":      decision.Decision,
 	}
 	if decision.Comment != "" {
 		params["comment"] = decision.Comment
+	}
+	if next.Closed {
+		m.plan = nil
 	}
 	m.reduce(reducer.InteractionResolvedMsg{InteractionID: next.InteractionID})
 	return m.callCmd("_com.wonderful/interaction/resolve", params)
@@ -227,14 +238,14 @@ func (m *Model) handleRewindKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch s.Phase {
 	case rewind.PhaseConfirm:
-		switch printable(k) {
+		switch strings.ToLower(printable(k)) {
 		case "s":
 			s.CycleScope()
 		case "f":
 			s.ToggleForce()
 		}
 	case rewind.PhaseResult:
-		if s.CanUndo && printable(k) == "u" {
+		if s.CanUndo && strings.ToLower(printable(k)) == "u" {
 			return m.rewindUndo(m.rewindID)
 		}
 	}

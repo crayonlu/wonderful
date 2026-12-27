@@ -24,6 +24,10 @@ import (
 	"github.com/crayonlu/wonderful/tui/view"
 )
 
+// PromptTimeout is the long-turn budget for session/prompt (0844): clients must
+// not cut off a server turn at the short control-RPC deadline.
+const PromptTimeout = 15 * time.Minute
+
 // themeCycle is the closed set of named palettes cycled by /theme.
 var themeCycle = []string{"wonderful-night", "wonderful-day", "tokyo-night", "terminal"}
 
@@ -229,6 +233,20 @@ func (m *Model) now() time.Time {
 		return m.cfg.Clock()
 	}
 	return time.Now()
+}
+
+// promptCtx bounds a long-lived session/prompt turn (15m, matching the server's
+// turn budget) and cancels it immediately when the client closes (0844).
+func (m *Model) promptCtx() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), PromptTimeout)
+	go func() {
+		select {
+		case <-m.done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }
 
 // Init starts the inbound and status pumps plus the demand-driven spinner tick.

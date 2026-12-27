@@ -252,6 +252,12 @@ type SetAllExpandedMsg struct {
 
 func (SetAllExpandedMsg) msgKind() string { return "set_all_expanded" }
 
+// ClearSessionEntriesMsg drops cached transcript entries before a reload after
+// a successful rewind (0844).
+type ClearSessionEntriesMsg struct{ SessionID string }
+
+func (ClearSessionEntriesMsg) msgKind() string { return "clear_session_entries" }
+
 // Effect is an intent the caller may perform after Reduce.
 type Effect interface{ isEffect() }
 
