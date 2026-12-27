@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T17:30+08:00 — WorkBuddy — M7 TUI milestone implemented end to end (0812–0833)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: completed the C/S server + TUI milestone (0812–0833): server roster/lifecycle/subagents/control/daemon,
+  TUI transport/reducer/transcript/dashboard/prompt/diff/plan/rewind/theme/commands/subagent panel, the C/S + PTY
+  testkit with chaos F1–F7, performance budgets and the release/acceptance gate.
+  - Real bugs fixed along the way: server gate judged transitive edges; `transport.Dial` tied conn lifetime to the
+    dial ctx; provider Init dropped the Scope config path; roster never broadcast `working`; concurrent `Conn.Call`
+    reused ids; `session/list` didn't recompute the roster; `tool_id` vs `toolId` event decode; rewind shadow store
+    read the session id from the process env instead of Scope; hub property test misused `Subscribe` for CatchUp.
+  - Delivery: `scripts/release-server-tui.sh` (double-build reproducibility + Ed25519 signature),
+    `scripts/verify-m7.sh` (isolated HOME, builds/lints/S1–S4, prints `M7-GATE: PASS (n checks)`),
+    `scripts/bench-server-tui.sh`; CI gains `server`, `tui` and `m7-gate` matrix jobs.
+- Verified: `M7-GATE: PASS (10 checks)` locally; server module `go test ./...` 79 passed / 18 packages;
+  tui module 79 passed / 35 packages; chaos suite incl. 5s fuzz (160k execs); all four repo lints green.
+- Next: push and confirm the new CI jobs are green (0833 AC-5).
+
+---
+
 ## 2026-12-27T16:00+08:00 — WorkBuddy — M7 Wave C complete: 0812/0813/0815/0817/0818 green with real integration tests
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

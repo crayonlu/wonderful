@@ -54,6 +54,75 @@ jobs:
           go test -count=1 -v ./tests/wfsandbox/ ./tests/wfrun/
           -run "TestConformance|TestShellRunConfined|TestE2ERunShellSandboxed|TestOffRequires|TestPolicyFrom|TestNetDenyAllDefault|TestBackendFailure|TestLandlock|TestBwrapArgsStack|TestNetAllowlistPolicy"
 
+  # M7: the C/S server and the TUI are separate modules (ADR 0007). Both are
+  # built, vetted and tested on Linux and macOS (issue 0833).
+  server:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            server/go.sum
+      - name: Install bubblewrap (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: go version | grep -q "go1.27.5"
+      - run: cd server && go env -w GOTOOLCHAIN=local && go build ./... && go vet ./... && go test -race ./...
+
+  tui:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            tui/go.sum
+      - run: go version | grep -q "go1.27.5"
+      - name: "TUI unit/integration/PTY tests (acceptance runs in m7-gate)"
+        run: >-
+          cd tui && go env -w GOTOOLCHAIN=local && go build ./... && go vet ./...
+          && go test -race $(go list ./... | grep -v /tests/acceptance)
+      - name: Fuzz smoke (virtual screen grid)
+        run: cd tui && go test ./tests/chaos/ -run '^$' -fuzz FuzzScreenGridNoPanic -fuzztime 15s
+
+  # One-shot M7 delivery gate: builds, lints, S1–S4 acceptance scripts,
+  # reproducible + signed artifacts (issue 0833).
+  m7-gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.27.5"
+          cache: true
+          cache-dependency-path: |
+            go.sum
+            server/go.sum
+            tui/go.sum
+      - name: Install bubblewrap (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: bash scripts/verify-m7.sh
+
   specs:
     runs-on: ubuntu-latest
     steps:
