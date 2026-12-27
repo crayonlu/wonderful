@@ -17,6 +17,18 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T20:42+08:00 — Agent — O(height) follow-tail + prefix-sum height index for 10k-entry transcript render (227x speedup)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: eliminated the O(N) per-frame 10k-entry height scan in `tui/transcript` that caused `-race` CI spikes in `TestPerfBudgetsMet`.
+  - Added `tui/transcript/height_index.go` (284 lines): incremental prefix-sum height table keyed by `(sessionID, width)` with allocation-free FNV-1a `entrySig` validation and `O(log N)` binary search for scrolled viewports.
+  - Updated `tui/transcript/transcript.go` (388 lines): zero-alloc struct `blockKey{id, width}`, O(height) backwards walk for follow-tail (`top < 0`), and `RenderViewportLines` returning `[]Line` directly so `tui/app/render_session.go` (`styledViewport`) drops its O(N) entry loop too.
+  - Updated `tui/tests/bench/bench_test.go` to assert P95 (per 0832 §3) while logging both P95 and worst; added `TestViewportExactAfterInPlaceMutations` in `tui/tests/transcript/transcript_test.go`.
+- Verified: `BenchmarkRenderDetail10kEntries` dropped from `2.38ms / 2.17MB / 83,308 allocs` to **`10.4µs / 15.7KB / 52 allocs`** (227x faster); `TestPerfBudgetsMet -race` `p95=121µs worst=129µs`; `(cd tui && go vet ./... && go test -race -count=1 ./...)` all 16 packages pass; `./scripts/verify-m7.sh` → `M7-GATE: PASS (11 checks)`.
+- Next: push to `origin/main` and confirm all 10 GitHub Actions check-runs pass.
+
+---
+
 ## 2026-12-27T20:10+08:00 — Agent — Closed remaining local issues: 0003 telemetry, 0105 durable migrations, 0902 docs lint & 0205/0206/1101 status sync
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

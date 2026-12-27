@@ -72,30 +72,14 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	if m.followTail {
 		reqTop = -1
 	}
-	res := transcript.RenderViewport(sm, width, body, reqTop, m.cache)
-	var visible []transcript.Line
-	offset := 0
-	for i := range sm.Entries {
-		one := reducer.SessionModel{Entries: sm.Entries[i : i+1]}
-		block := transcript.LayoutTranscript(&one, width, m.cache)
-		if offset+len(block) <= res.Top {
-			offset += len(block)
-			continue
-		}
-		if offset >= res.Top+body {
-			break
-		}
-		start := maxInt(0, res.Top-offset)
-		end := minInt(len(block), res.Top+body-offset)
-		visible = append(visible, block[start:end]...)
-		offset += len(block)
-	}
+	res := transcript.RenderViewportLines(sm, width, body, reqTop, m.cache)
+	visible := res.Lines
 	if len(visible) > body {
 		visible = visible[:body]
 	}
 	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame))
 	for len(out) < body && len(out) < len(res.Lines) {
-		out = append(out, paint(m.cfg.Theme, "", false, res.Lines[len(out)]))
+		out = append(out, paint(m.cfg.Theme, "", false, res.Lines[len(out)].Text))
 	}
 	for len(out) < body {
 		out = append(out, "")

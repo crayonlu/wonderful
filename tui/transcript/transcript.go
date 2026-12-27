@@ -3,10 +3,7 @@
 package transcript
 
 import (
-	"encoding/binary"
 	"fmt"
-	"hash/fnv"
-	"strconv"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -27,58 +24,40 @@ type Line struct {
 	Kind    reducer.EntryKind
 }
 
+type blockKey struct {
+	id    string
+	width int
+}
+
 type cachedBlock struct {
-	sig   string
+	sig   entrySig
 	lines []Line
 }
 
-// RenderCache memoizes per-entry layouts keyed by (entryID, width) and
-// invalidated by an entry content signature.
+// RenderCache memoizes per-entry layouts keyed by (entryID, width) plus
+// incremental prefix-sum height tables keyed by (sessionID, width).
 type RenderCache struct {
-	blocks      map[string]cachedBlock
+	blocks      map[blockKey]cachedBlock
+	heights     map[heightKey]*heightIndex
 	LayoutCalls int
 }
 
 // NewRenderCache returns an empty cache.
 func NewRenderCache() *RenderCache {
-	return &RenderCache{blocks: map[string]cachedBlock{}}
+	return &RenderCache{
+		blocks:  map[blockKey]cachedBlock{},
+		heights: map[heightKey]*heightIndex{},
+	}
 }
 
 // CachedEntries returns how many entry blocks are currently memoized.
 func (c *RenderCache) CachedEntries() int { return len(c.blocks) }
 
-func entrySig(e *reducer.Entry) string {
-	h := fnv.New64a()
-	var buf [8]byte
-	put := func(v uint64) {
-		binary.LittleEndian.PutUint64(buf[:], v)
-		_, _ = h.Write(buf[:])
-	}
-	put(uint64(len(e.Text)))
-	put(uint64(e.UpdatedSeq))
-	put(uint64(len(e.RawOutput)))
-	put(uint64(len(e.RawInput)))
-	put(uint64(len(e.Diffs)))
-	if e.Expanded {
-		put(1)
-	} else {
-		put(0)
-	}
-	// Content bytes detect same-length edits; fmt.Fprintf here dominated the
-	// per-frame cost on 10k-entry transcripts.
-	_, _ = h.Write([]byte(e.Text))
-	_, _ = h.Write([]byte(e.RawOutput))
-	_, _ = h.Write([]byte(e.Title))
-	_, _ = h.Write([]byte(e.ToolStatus))
-	_, _ = h.Write([]byte(e.ToolKind))
-	return strconv.FormatUint(h.Sum64(), 16)
-}
-
 // block returns the rendered lines for e, re-laying out only when the entry
 // content or width changed. LayoutCalls counts real layout computations.
 func (c *RenderCache) block(e *reducer.Entry, width int) []Line {
-	key := e.ID + "|" + strconv.Itoa(width)
-	sig := entrySig(e)
+	key := blockKey{id: e.ID, width: width}
+	sig := computeEntrySig(e)
 	if b, ok := c.blocks[key]; ok && b.sig == sig {
 		return b.lines
 	}
@@ -86,17 +65,6 @@ func (c *RenderCache) block(e *reducer.Entry, width int) []Line {
 	lines := layoutEntry(e, width)
 	c.blocks[key] = cachedBlock{sig: sig, lines: lines}
 	return lines
-}
-
-// height returns the cached line count for e at width when the cached block is
-// still current (no layout work).
-func (c *RenderCache) height(e *reducer.Entry, width int) (int, bool) {
-	key := e.ID + "|" + strconv.Itoa(width)
-	sig := entrySig(e)
-	if b, ok := c.blocks[key]; ok && b.sig == sig {
-		return len(b.lines), true
-	}
-	return 0, false
 }
 
 // LayoutTranscript lays out every entry of sm (reusing cached blocks).
@@ -268,94 +236,18 @@ func wrapLines(text string, width int) []Line {
 // virtualized viewport
 // ---------------------------------------------------------------------------
 
-// estimateEntryHeight is a cheap upper estimate (no wrapping allocations per
-// line beyond counting). It lets RenderViewport locate the visible entries
-// without laying out the whole transcript.
-func estimateEntryHeight(e *reducer.Entry, width int) int {
-	if width < 1 {
-		width = 1
-	}
-	switch e.Kind {
-	case reducer.EntryToolCall:
-		h := 1
-		if e.Expanded && len(e.Diffs) > 0 {
-			h += len(diffCardLines(e, width))
-		} else {
-			h += len(e.Diffs)
-		}
-		if e.RawOutput != "" {
-			n := wrappedLineCount(e.RawOutput, width)
-			if e.Expanded || n <= toolCollapseLines {
-				h += n
-			} else {
-				h += toolCollapseLines + 1
-			}
-		}
-		return h
-	case reducer.EntryThinking:
-		if !e.Expanded {
-			return 1
-		}
-		return wrappedLineCount(e.Text, width)
-	case reducer.EntryUser:
-		avail := width - textutil.Width("› ")
-		if avail < 1 {
-			avail = 1
-		}
-		return wrappedLineCount(e.Text, avail)
-	case reducer.EntryPlan:
-		return 1 + wrappedLineCount(e.Text, width)
-	default:
-		return wrappedLineCount(e.Text, width)
-	}
-}
-
-func wrappedLineCount(text string, width int) int {
-	if width < 1 {
-		width = 1
-	}
-	n := 0
-	for _, raw := range strings.Split(text, "\n") {
-		if raw == "" {
-			n++
-			continue
-		}
-		n += len(strings.Split(ansi.Hardwrap(raw, width, true), "\n"))
-	}
-	if n == 0 {
-		n = 1
-	}
-	return n
-}
-
-// EstimateTotalHeight returns the total line count of a transcript, using
-// cached block heights when available.
-func EstimateTotalHeight(sm *reducer.SessionModel, width int, cache *RenderCache) int {
-	if sm == nil {
-		return 0
-	}
-	total := 0
-	for i := range sm.Entries {
-		h := 0
-		if cache != nil {
-			if n, ok := cache.height(&sm.Entries[i], width); ok {
-				h = n
-			}
-		}
-		if h < 1 {
-			h = estimateEntryHeight(&sm.Entries[i], width)
-		}
-		if h < 1 {
-			h = 1
-		}
-		total += h
-	}
-	return total
-}
-
 // ViewportResult is the outcome of one virtual viewport render.
 type ViewportResult struct {
 	Lines   []string
+	Top     int
+	Total   int
+	Layouts int
+}
+
+// ViewportLinesResult is the outcome of one virtual viewport render with each
+// line's semantic Kind preserved for themed rendering.
+type ViewportLinesResult struct {
+	Lines   []Line
 	Top     int
 	Total   int
 	Layouts int
@@ -365,11 +257,26 @@ type ViewportResult struct {
 // returning their text lines (at most height). A negative top follows the tail
 // (top = total-height). cache may be nil.
 func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportResult {
+	r := viewportLines(sm, width, height, top, cache)
+	out := make([]string, len(r.Lines))
+	for i, l := range r.Lines {
+		out[i] = l.Text
+	}
+	return ViewportResult{Lines: out, Top: r.Top, Total: r.Total, Layouts: r.Layouts}
+}
+
+// RenderViewportLines is RenderViewport with semantic Line values preserved so
+// callers can style the visible window without re-laying out the transcript.
+func RenderViewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportLinesResult {
+	return viewportLines(sm, width, height, top, cache)
+}
+
+func viewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportLinesResult {
 	if cache == nil {
 		cache = NewRenderCache()
 	}
 	if sm == nil {
-		return ViewportResult{}
+		return ViewportLinesResult{}
 	}
 	if width < 1 {
 		width = 1
@@ -378,114 +285,104 @@ func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *Ren
 		height = 1
 	}
 	before := cache.LayoutCalls
-	ests := make([]int, len(sm.Entries))
-	total := 0
-	for i := range sm.Entries {
-		h := 0
-		if n, ok := cache.height(&sm.Entries[i], width); ok {
-			h = n
-		}
-		if h < 1 {
-			h = estimateEntryHeight(&sm.Entries[i], width)
-		}
-		if h < 1 {
-			h = 1
-		}
-		ests[i] = h
-		total += h
-	}
-	follow := top < 0
-	if follow {
-		if maxTop := total - height; maxTop > 0 {
-			top = maxTop
-		} else {
-			top = 0
-		}
-	}
 	if top < 0 {
-		top = 0
+		return cache.renderTail(sm, width, height, before)
 	}
-	if maxTop := total - height; maxTop < 0 {
-		top = 0
-	} else if top > maxTop {
+	idx := cache.heightIndexFor(sm, width, true)
+	total := idx.prefix[len(idx.prefix)-1]
+	maxTop := total - height
+	if maxTop < 0 {
+		maxTop = 0
+	}
+	if top > maxTop {
 		top = maxTop
 	}
-	idx := 0
-	offset := top
-	for idx < len(sm.Entries) && offset >= ests[idx] {
-		offset -= ests[idx]
-		idx++
-	}
-	var out []string
-	for i := idx; i < len(sm.Entries) && len(out) < height; i++ {
+	start := idx.sortSearchEntry(top)
+	offset := top - idx.prefix[start]
+	var out []Line
+	for i := start; i < len(sm.Entries) && len(out) < height; i++ {
 		block := cache.block(&sm.Entries[i], width)
-		total += len(block) - ests[i]
+		if len(block) != idx.ests[i] {
+			idx.ests[i] = len(block)
+			for k := i; k < len(idx.ests); k++ {
+				idx.prefix[k+1] = idx.prefix[k] + idx.ests[k]
+			}
+		}
 		skip := 0
-		if i == idx {
+		if i == start {
 			skip = offset
 		}
 		for j := skip; j < len(block) && len(out) < height; j++ {
-			out = append(out, block[j].Text)
+			out = append(out, block[j])
 		}
 	}
-	if total < 0 {
-		total = 0
-	}
-	return ViewportResult{Lines: out, Top: top, Total: total, Layouts: cache.LayoutCalls - before}
-}
-
-// Viewport tracks the scroll offset and tail-follow flag of one transcript.
-type Viewport struct {
-	Top        int
-	FollowTail bool
-	Height     int
-}
-
-// NewViewport starts at the tail of the transcript.
-func NewViewport() Viewport { return Viewport{FollowTail: true} }
-
-func (v *Viewport) maxTop(total int) int {
-	if total < 0 {
-		total = 0
-	}
-	h := v.Height
-	if h < 0 {
-		h = 0
-	}
-	m := total - h
-	if m < 0 {
-		m = 0
-	}
-	return m
-}
-
-// ContentChanged reconciles Top with a new total line count: while FollowTail
-// is true the viewport stays pinned to the bottom; otherwise Top is only
-// clamped so content never scrolls away from under the reader.
-func (v *Viewport) ContentChanged(total int) {
-	m := v.maxTop(total)
-	if v.FollowTail {
-		v.Top = m
-		return
-	}
-	if v.Top > m {
-		v.Top = m
+	return ViewportLinesResult{
+		Lines:   out,
+		Top:     top,
+		Total:   idx.prefix[len(idx.prefix)-1],
+		Layouts: cache.LayoutCalls - before,
 	}
 }
 
-// ScrollBy moves the viewport by delta lines (negative scrolls up).
-// Reaching the bottom re-enables FollowTail.
-func (v *Viewport) ScrollBy(delta, total int) {
-	m := v.maxTop(total)
-	next := v.Top + delta
-	if next < 0 {
-		next = 0
+// renderTail follows the transcript tail by walking backwards from the last
+// entry until at least height exact lines are collected. It touches only the
+// entries overlapping the visible window: O(height) even for 10k entries, and
+// 100% exact for in-place Expanded/Text mutations anywhere in the transcript.
+func (c *RenderCache) renderTail(sm *reducer.SessionModel, width, height, before int) ViewportLinesResult {
+	idx := c.heightIndexFor(sm, width, false)
+	n := len(sm.Entries)
+	var exactHeights []int
+	collected := 0
+	start := n
+	for i := n - 1; i >= 0; i-- {
+		block := c.block(&sm.Entries[i], width)
+		exactHeights = append(exactHeights, len(block))
+		collected += len(block)
+		start = i
+		if collected >= height {
+			break
+		}
 	}
-	if next >= m {
-		next = m
-		v.FollowTail = true
-	} else {
-		v.FollowTail = false
+	// Keep the tail portion of the prefix index exact across streaming appends.
+	dirty := false
+	for i := start; i < n; i++ {
+		h := exactHeights[n-1-i]
+		idx.sigs[i] = computeEntrySig(&sm.Entries[i])
+		if idx.ests[i] != h {
+			idx.ests[i] = h
+			dirty = true
+		}
 	}
-	v.Top = next
+	if dirty {
+		for i := start; i < n; i++ {
+			idx.prefix[i+1] = idx.prefix[i] + idx.ests[i]
+		}
+	}
+	total := idx.prefix[n]
+	skip := collected - height
+	if skip < 0 {
+		skip = 0
+	}
+	var out []Line
+	for i := start; i < n && len(out) < height; i++ {
+		block := c.block(&sm.Entries[i], width)
+		if skip >= len(block) {
+			skip -= len(block)
+			continue
+		}
+		for j := skip; j < len(block) && len(out) < height; j++ {
+			out = append(out, block[j])
+		}
+		skip = 0
+	}
+	top := total - height
+	if top < 0 {
+		top = 0
+	}
+	return ViewportLinesResult{
+		Lines:   out,
+		Top:     top,
+		Total:   total,
+		Layouts: c.LayoutCalls - before,
+	}
 }

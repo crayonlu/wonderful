@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -260,6 +261,90 @@ func TestDetailViewGoldenSizes(t *testing.T) {
 			t.Errorf("golden mismatch %s:\n--- want ---\n%s\n--- got ---\n%s", name, string(want), got)
 		}
 	}
+}
+
+// TestViewportExactAfterInPlaceMutations checks that the prefix-sum height
+// index and the reverse tail walk stay exact when entries are mutated in place
+// (Expanded toggles and streaming text deltas), for both follow-tail and
+// scrolled views.
+func TestViewportExactAfterInPlaceMutations(t *testing.T) {
+	sm := mixedSession(120)
+	width, height := 80, 24
+	cache := transcript.NewRenderCache()
+
+	renderAndCheck := func(label string, top int) {
+		t.Helper()
+		full := transcript.LayoutTranscript(sm, width, nil)
+		total := len(full)
+		wantTop := total - height
+		if wantTop < 0 {
+			wantTop = 0
+		}
+		if top >= 0 {
+			if top > wantTop {
+				top = wantTop
+			}
+			wantTop = top
+		}
+		want := full[wantTop:minInt(wantTop+height, total)]
+		res := transcript.RenderViewport(sm, width, height, top, cache)
+		resLines := transcript.RenderViewportLines(sm, width, height, top, cache)
+		if !slices.Equal(toStrings(want), res.Lines) {
+			t.Fatalf("%s: RenderViewport lines diverged from full layout", label)
+		}
+		if !linesEqual(want, resLines.Lines) {
+			t.Fatalf("%s: RenderViewportLines diverged from full layout", label)
+		}
+		if got := transcript.EstimateTotalHeight(sm, width, cache); got != total {
+			t.Fatalf("%s: EstimateTotalHeight=%d, want %d", label, got, total)
+		}
+	}
+
+	renderAndCheck("initial follow-tail", -1)
+	renderAndCheck("initial scrolled", 40)
+
+	// Toggle Expanded on an early and a late entry, and append a streaming
+	// delta to the trailing entry, all without recreating the cache.
+	sm.Entries[7].Expanded = true
+	sm.Entries[7].Text += "\nextra thinking line"
+	sm.Entries[110].Expanded = true
+	sm.Entries[110].RawOutput += "\nmore tool output"
+	sm.Entries[len(sm.Entries)-1].Text += " …more"
+	renderAndCheck("after in-place mutations follow-tail", -1)
+	renderAndCheck("after in-place mutations scrolled", 40)
+
+	// Same-length edits must also be detected by the signature.
+	sm.Entries[3].Text = "ANSWER 0000003"
+	sm.Entries[119].Text = "ANSWER 0119000"
+	renderAndCheck("after same-length edits follow-tail", -1)
+	renderAndCheck("after same-length edits scrolled", 40)
+
+	// Appending entries extends the prefix index incrementally.
+	for i := 120; i < 130; i++ {
+		sm.Entries = append(sm.Entries, reducer.Entry{ID: fmt.Sprintf("a%d", i), Kind: reducer.EntryAssistantText, Text: fmt.Sprintf("answer %d", i)})
+	}
+	renderAndCheck("after append follow-tail", -1)
+	renderAndCheck("after append scrolled", 40)
+
+	// Shrinking the transcript rebuilds the index.
+	sm.Entries = sm.Entries[:15]
+	renderAndCheck("after shrink follow-tail", -1)
+	renderAndCheck("after shrink scrolled", 10)
+}
+
+func toStrings(lines []transcript.Line) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = l.Text
+	}
+	return out
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }
 
 func BenchmarkDetailViewRender10kEntries(b *testing.B) {

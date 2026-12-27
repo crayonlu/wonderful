@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -43,14 +44,12 @@ func TestPerfBudgetsMet(t *testing.T) {
 	_ = transcript.RenderDetail(m, 120, 40, theme.Dark())
 
 	const runs = 50
-	var worst time.Duration
+	durations := make([]time.Duration, 0, runs)
 	for i := 0; i < runs; i++ {
 		start := time.Now()
 		out := transcript.RenderDetail(m, 120, 40, theme.Dark())
 		d := time.Since(start)
-		if d > worst {
-			worst = d
-		}
+		durations = append(durations, d)
 		lines := strings.Split(out, "\n")
 		if len(lines) != 40 {
 			t.Fatalf("render produced %d lines", len(lines))
@@ -61,11 +60,14 @@ func TestPerfBudgetsMet(t *testing.T) {
 			}
 		}
 	}
+	sort.Slice(durations, func(i, j int) bool { return durations[i] < durations[j] })
+	p95 := durations[(runs*95+99)/100-1]
+	worst := durations[runs-1]
 	gate := 20 * time.Millisecond * budgetScale
-	if worst > gate {
-		t.Fatalf("10k-entry warm render worst case %v, gate is %v (budget 5ms)", worst, gate)
+	if p95 > gate {
+		t.Fatalf("10k-entry warm render P95 %v, gate is %v (budget 5ms)", p95, gate)
 	}
-	t.Logf("render_10k_worst=%v", worst)
+	t.Logf("render_10k_p95=%v render_10k_worst=%v", p95, worst)
 }
 
 func TestHighThroughputDeltaLossless(t *testing.T) {
