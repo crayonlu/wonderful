@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Dashboard List View |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0820 |
 | blocks | 0823 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -97,10 +97,10 @@ func RenderDashboard(m DashboardModel, width, height int, theme Theme, nowMS int
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0822-1 | 状态分组严格按 6 状态优先级排列，pinned 置顶且不受活动时间影响 | `TestBuildDashboardRowsGroupingOrderAndPinnedFirst` | ⬜ |
-| AC-0822-2 | `Idle` 只显示最新 8 个与 1 小时内活跃项、其余折为 `N more` 且组计数为真值；`Inactive` 默认折叠 | `TestBuildDashboardRowsIdleFoldRule`、`TestBuildDashboardRowsInactiveCollapsedByDefault` | ⬜ |
-| AC-0822-3 | 搜索/过滤激活时解除折叠且只显示匹配项 | `TestBuildDashboardRowsFilterSuspendsFolding` | ⬜ |
-| AC-0822-4 | 宽/窄屏渲染结构含状态计数、actions row、dispatch 框，宽度不溢出且 golden 一致 | `TestDashboardViewGoldenWideAndNarrow`、`TestProptestDashboardRowsNeverOverflowWidth` | ⬜ |
+| AC-0822-1 | 状态分组严格按 6 状态优先级排列，pinned 置顶且不受活动时间影响 | `TestBuildDashboardRowsGroupingOrderAndPinnedFirst` | ✅ |
+| AC-0822-2 | `Idle` 只显示最新 8 个与 1 小时内活跃项、其余折为 `N more` 且组计数为真值；`Inactive` 默认折叠 | `TestBuildDashboardRowsIdleFoldRule`、`TestBuildDashboardRowsInactiveCollapsedByDefault` | ✅ |
+| AC-0822-3 | 搜索/过滤激活时解除折叠且只显示匹配项 | `TestBuildDashboardRowsFilterSuspendsFolding` | ✅ |
+| AC-0822-4 | 宽/窄屏渲染结构含状态计数、actions row、dispatch 框，宽度不溢出且 golden 一致 | `TestDashboardViewGoldenWideAndNarrow`、`TestProptestDashboardRowsNeverOverflowWidth` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

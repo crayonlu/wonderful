@@ -1,0 +1,20 @@
+/ws/app · main         ● 1 awaiting · ⋮ 1 working · ○ 2 idle
++ New Agent  Open Previous  worktree: off                   
+── pinned (2)                                               
+  Fix login bug · needs_input · waiting for approval      1m
+  Docs update · idle                                      2m
+── working (1)                                              
+  Refactor parser · working · running tests              now
+── idle (1)                                                 
+  Release notes · idle                                    1h
+── inactive (1)                                             
+                                                            
+                                                            
+                                                            
+                                                            
+                                                            
+── preview: Docs update ──                                  
+  last: updated README                                      
+  tools: read ✓                                             
+> type a new task…                                          
+↑/↓ select · Enter open · Ctrl+T pin · / search · ? help    

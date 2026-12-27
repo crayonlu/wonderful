@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Dashboard Interaction & Peek Controller |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0822, 0824 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -94,10 +94,10 @@ const (
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0823-1 | Esc 严格按「搜索→peek→filter→焦点→取消选中→返回/退出」一次退一步，且草稿全程不变 | `TestEscLadderSixStepsAndNeverClearsDraft` | ⬜ |
-| AC-0823-2 | 非运行行删除需 2 秒内二次确认，超时或按其他键取消确认 | `TestDeleteArmedWindowAndOtherKeyCancel` | ⬜ |
-| AC-0823-3 | `working` 行 `Ctrl+X` 只取消 turn 绝不删除 session | `TestWorkingRowCtrlXOnlyCancelsTurn` | ⬜ |
-| AC-0823-4 | 详情视图支持 `‹ N/M ›` 循环切换与 `Ctrl+\`/`Esc` 回到 dashboard 原选中位置 | `TestDetailCycleFollowsVisibleOrder` | ⬜ |
+| AC-0823-1 | Esc 严格按「搜索→peek→filter→焦点→取消选中→返回/退出」一次退一步，且草稿全程不变 | `TestEscLadderSixStepsAndNeverClearsDraft` | ✅ |
+| AC-0823-2 | 非运行行删除需 2 秒内二次确认，超时或按其他键取消确认 | `TestDeleteArmedWindowAndOtherKeyCancel` | ✅ |
+| AC-0823-3 | `working` 行 `Ctrl+X` 只取消 turn 绝不删除 session | `TestWorkingRowCtrlXOnlyCancelsTurn` | ✅ |
+| AC-0823-4 | 详情视图支持 `‹ N/M ›` 循环切换与 `Ctrl+\`/`Esc` 回到 dashboard 原选中位置 | `TestDetailCycleFollowsVisibleOrder` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
