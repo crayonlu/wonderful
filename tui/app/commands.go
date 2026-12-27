@@ -1,0 +1,268 @@
+package app
+
+import (
+	"os"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/commands"
+	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/theme"
+)
+
+// skillSpec is a user-invocable skill discovered via skill.list.
+type skillSpec struct {
+	Name        string   `json:"name"`
+	Category    string   `json:"category"`
+	Description string   `json:"description"`
+	ArgHint     string   `json:"argHint"`
+	Aliases     []string `json:"aliases"`
+}
+
+// rankedCommand is one fuzzy-ranked slash palette entry.
+type rankedCommand struct {
+	Spec      commands.CommandSpec
+	Score     int
+	Available bool
+}
+
+func normaliseCommand(s string) string {
+	return strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(s), "/")))
+}
+
+// mergeSkills appends skill commands to the builtin catalogue. Builtins keep
+// their bare names; a colliding skill is namespaced as <category>:<name>.
+func mergeSkills(builtins []commands.CommandSpec, skills []skillSpec) []commands.CommandSpec {
+	out := append([]commands.CommandSpec(nil), builtins...)
+	reserved := make(map[string]bool, len(builtins)*2)
+	for _, b := range builtins {
+		reserved[normaliseCommand(b.Name)] = true
+		for _, a := range b.Aliases {
+			reserved[normaliseCommand(a)] = true
+		}
+	}
+	for _, s := range skills {
+		name := normaliseCommand(s.Name)
+		if name == "" {
+			continue
+		}
+		cat := strings.Trim(strings.TrimSpace(s.Category), "/")
+		if cat == "" {
+			cat = "skill"
+		}
+		spec := commands.CommandSpec{
+			Name:        name,
+			Aliases:     append([]string(nil), s.Aliases...),
+			Description: s.Description,
+			ArgHint:     s.ArgHint,
+			Source:      "skill",
+			Category:    cat,
+		}
+		if reserved[name] {
+			spec.Name = cat + ":" + name
+		}
+		out = append(out, spec)
+	}
+	return out
+}
+
+// visibleCommands ranks the command catalogue for query and annotates op
+// availability against the server's op.list result.
+func visibleCommands(query string, cmds []commands.CommandSpec, availableOps map[string]bool) []rankedCommand {
+	found := commands.VisibleCommands(query, cmds, 15)
+	out := make([]rankedCommand, 0, len(found))
+	for _, spec := range found {
+		available := spec.Action.OpID == "" || availableOps == nil || availableOps[spec.Action.OpID]
+		out = append(out, rankedCommand{Spec: spec, Available: available})
+	}
+	return out
+}
+
+func (m *Model) effectiveCommands() []commands.CommandSpec {
+	return mergeSkills(commands.Builtin(), m.skills)
+}
+
+func (m *Model) cwdOf(sid string) string {
+	if row, ok := m.state.Roster[sid]; ok && row.Cwd != "" {
+		return row.Cwd
+	}
+	return commands.CWD()
+}
+
+func (m *Model) closePalette() {
+	m.paletteKind = paletteNone
+	m.palette = nil
+	m.atCands = nil
+	m.paletteSelected = 0
+}
+
+// refreshPalette recomputes the live slash or @ completion overlay for the
+// current prompt draft.
+func (m *Model) refreshPalette(sid string) {
+	if !m.promptFocused || m.state.View != reducer.ViewSession || sid == "" {
+		m.closePalette()
+		return
+	}
+	draft := m.draftOf(sid)
+	if strings.HasPrefix(draft, "/") && !strings.ContainsAny(draft, " \t\r\n") {
+		q := strings.TrimPrefix(draft, "/")
+		m.palette = visibleCommands(q, m.effectiveCommands(), m.availableOps)
+		m.paletteKind = paletteSlash
+		m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.palette)-1, 0))
+		m.atCands = nil
+		return
+	}
+	if token, _, ok := commands.CompletionToken(draft, len(draft)); ok {
+		q := strings.TrimPrefix(token, commands.ATTrigger)
+		cands, err := commands.FileCandidates(m.cwdOf(sid), q, commands.MaxFileResults)
+		if err == nil {
+			m.atCands = cands
+			m.paletteKind = paletteAt
+			m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.atCands)-1, 0))
+			m.palette = nil
+			return
+		}
+	}
+	m.closePalette()
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// applyPalette completes the highlighted item. When execute is true, a slash
+// command is also submitted immediately.
+func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
+	switch m.paletteKind {
+	case paletteSlash:
+		if m.paletteSelected < 0 || m.paletteSelected >= len(m.palette) {
+			m.closePalette()
+			return nil
+		}
+		item := m.palette[m.paletteSelected]
+		if !item.Available {
+			m.setNotice("WF0829: unavailable op " + item.Spec.Action.OpID)
+			m.closePalette()
+			return nil
+		}
+		name := "/" + item.Spec.Name
+		if execute {
+			m.setDraft(sid, name)
+			m.closePalette()
+			return m.submitPrompt(sid)
+		}
+		if item.Spec.ArgHint != "" {
+			name += " "
+		}
+		m.setDraft(sid, name)
+		m.closePalette()
+		return nil
+	case paletteAt:
+		if m.paletteSelected < 0 || m.paletteSelected >= len(m.atCands) {
+			m.closePalette()
+			return nil
+		}
+		cand := m.atCands[m.paletteSelected]
+		draft := m.draftOf(sid)
+		updated, _ := commands.ApplyFileCompletion(draft, len(draft), cand.Path, cand.IsDir)
+		m.setDraft(sid, updated)
+		m.closePalette()
+		return nil
+	}
+	m.closePalette()
+	return nil
+}
+
+func (m *Model) consumeDraft(sid string) {
+	m.drafts.Submit(sid)
+	m.reduce(reducer.DraftMsg{SessionID: sid, Text: ""})
+}
+
+// submitPrompt resolves slash syntax first (0829): recognised commands always
+// route to _com.wonderful/op/call or a closed local UI action, never to
+// session/prompt. Unknown slash paths and ordinary text go to session/prompt.
+func (m *Model) submitPrompt(sid string) tea.Cmd {
+	text := strings.TrimSpace(m.draftOf(sid))
+	m.closePalette()
+	if text == "" {
+		return nil
+	}
+	res := commands.ResolveSlashInput(text, m.effectiveCommands(), m.availableOps)
+	if res.Handled {
+		m.consumeDraft(sid)
+		if res.Unavailable {
+			m.setNotice("WF0829: command unavailable on server (" + res.OpID + ")")
+			return nil
+		}
+		if res.OpID != "" {
+			return m.opCall(sid, res.OpID, res.OpArgs)
+		}
+		if res.UIAction != "" {
+			return m.executeUIAction(res.UIAction, sid)
+		}
+	}
+	if sid == "" {
+		return m.newSession()
+	}
+	if sm := m.state.Sessions[sid]; sm != nil && !reducer.CanPromptSession(sm) {
+		return nil // ACP forbids session/prompt on read-only child sessions
+	}
+	m.consumeDraft(sid)
+	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
+	return func() tea.Msg {
+		ctx, cancel := callCtx()
+		defer cancel()
+		err := m.tr.Call(ctx, "session/prompt", map[string]any{
+			"sessionId": sid,
+			"prompt":    []map[string]any{{"type": "text", "text": text}},
+		}, nil)
+		return promptResultMsg{sessionID: sid, err: err}
+	}
+}
+
+func (m *Model) executeUIAction(action, sid string) tea.Cmd {
+	switch action {
+	case commands.UIKindToggleVim:
+		m.vimMode = !m.vimMode
+		return nil
+	case commands.UIKindToggleTheme:
+		m.cycleTheme()
+		return nil
+	case commands.UIKindOpenDashboard:
+		m.promptFocused = false
+		m.setView(reducer.ViewDashboard)
+		return nil
+	case commands.UIKindOpenRewind:
+		return m.openRewind(sid)
+	case commands.UIKindClearView:
+		m.errors = nil
+		m.setNotice("")
+		m.scrollTop = 0
+		m.followTail = true
+		return nil
+	case commands.UIKindNewSession:
+		m.promptFocused = false
+		return m.newSession()
+	}
+	return nil
+}
+
+func (m *Model) cycleTheme() {
+	idx := 0
+	for i, candidate := range themeCycle {
+		if candidate == m.themeName {
+			idx = i + 1
+			break
+		}
+	}
+	if idx >= len(themeCycle) {
+		idx = 0
+	}
+	m.themeName = themeCycle[idx]
+	if t, ok := theme.ByName(m.themeName); ok {
+		m.cfg.Theme = theme.Quantize(t, theme.DetectLevel(os.Getenv))
+	}
+}

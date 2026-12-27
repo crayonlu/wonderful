@@ -91,6 +91,11 @@ func (t *Transport) dialOnce() (net.Conn, error) {
 func (t *Transport) handshake(conn net.Conn, br *bufio.Reader) error {
 	t.mu.Lock()
 	token := t.cfg.Token
+	if t.cfg.TokenFunc != nil {
+		if dynamic := t.cfg.TokenFunc(); dynamic != "" {
+			token = dynamic
+		}
+	}
 	caps := t.cfg.ClientCapabilities
 	hto := t.cfg.HandshakeTimeout
 	t.mu.Unlock()

@@ -138,6 +138,9 @@ type Config struct {
 	SocketPath string
 	// Token is the auth token sent in initialize _meta["com.wonderful/auth"].
 	Token string
+	// TokenFunc, when set, provides the auth token at each handshake attempt
+	// so a restarted server that rotated its token file is picked up.
+	TokenFunc func() string
 	// ClientCapabilities is advertised in initialize (e.g. {"subagents": {}}).
 	ClientCapabilities map[string]any
 	// InboundBuffer bounds the Inbound channel (default 256).

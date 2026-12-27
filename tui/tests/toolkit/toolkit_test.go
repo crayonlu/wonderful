@@ -214,7 +214,9 @@ func TestTuiBinaryPtyStartupQuit(t *testing.T) {
 		t.Fatalf("build wf-tui: %v\n%s", err, out)
 	}
 	cmd := exec.Command(bin)
-	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor")
+	// Clear inherited C/S env so the standalone PTY startup/quit test stays
+	// hermetic even when a wf-server socket is exported in the environment.
+	cmd.Env = append(os.Environ(), "TERM=xterm-256color", "COLORTERM=truecolor", "WF_SERVER_SOCKET=", "WF_SERVER_TOKEN=")
 	f, err := pty.Start(cmd)
 	if err != nil {
 		t.Fatal(err)

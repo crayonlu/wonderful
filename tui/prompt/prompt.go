@@ -59,6 +59,12 @@ func (d *DraftStore) Set(sid, text string) {
 // Get returns the full draft text for a session.
 func (d *DraftStore) Get(sid string) string { return d.drafts[sid] }
 
+// LoadHistory sets the visible draft to a history entry without resetting the
+// navigation cursor, so HistoryPrev and HistoryNext can walk the session history.
+func (d *DraftStore) LoadHistory(sid, text string) {
+	d.drafts[sid] = text
+}
+
 // Display returns the editor rendering for the draft: multi-line pastes over
 // PasteLineThreshold lines collapse to "[Pasted N lines]" while the stored
 // draft stays complete.
