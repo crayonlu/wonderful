@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI First-Run & Launch Ergonomics |
 | 里程碑 | M9 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0822, 0823, 0831, 0839 |
 | blocks | 0843 |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -73,10 +73,10 @@ type Config struct {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0840-1 | 空/非空 Dashboard（未搜索且无待发草稿）按 `n` 立即发起 `session/new` 并切入新会话 | `TestAppEmptyDashboardNCreatesSession` | ⬜ |
-| AC-0840-2 | 空 Dashboard 直接键入任务文本并按 `Enter` 自动渲染草稿、创建会话并发送完整 prompt | `TestAppEmptyDashboardTypingAutoCreatesAndPrompts` | ⬜ |
-| AC-0840-3 | `wf-tui` 支持 `--new`、`--resume <id>`、`--cwd` 与位置参数初始 prompt，就绪后自动直达会话 | `TestAppLaunchFlagsInitialPromptAndResume` | ⬜ |
-| AC-0840-4 | 服务端报 `WF2001`（缺模型配置）时展示含 `wf init` 与 env key 的清晰操作指引 | `TestAppMissingModelShowsActionableSetupHint` | ⬜ |
+| AC-0840-1 | 空/非空 Dashboard（未搜索且无待发草稿）按 `n` 立即发起 `session/new` 并切入新会话 | `TestAppEmptyDashboardNCreatesSession` | ✅ |
+| AC-0840-2 | 空 Dashboard 直接键入任务文本并按 `Enter` 自动渲染草稿、创建会话并发送完整 prompt | `TestAppEmptyDashboardTypingAutoCreatesAndPrompts` | ✅ |
+| AC-0840-3 | `wf-tui` 支持 `--new`、`--resume <id>`、`--cwd` 与位置参数初始 prompt，就绪后自动直达会话 | `TestAppLaunchFlagsInitialPromptAndResume` | ✅ |
+| AC-0840-4 | 服务端报 `WF2001`（缺模型配置）时展示含 `wf init` 与 env key 的清晰操作指引 | `TestAppMissingModelShowsActionableSetupHint` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

@@ -126,6 +126,9 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	case m.rewind != nil:
 		body := styledRewindBody(m.rewind, width, minInt(height-2, 16), th)
 		card = frameModal(th, "rewind", "accent", body, width, height)
+	case m.picker != nil:
+		body := renderPickerBody(m.picker, width, height, th)
+		card = frameModal(th, m.picker.Title, "accent", body, width, height)
 	default:
 		return
 	}

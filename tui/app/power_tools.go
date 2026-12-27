@@ -1,0 +1,161 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/textutil"
+	"github.com/crayonlu/wonderful/tui/transcript"
+)
+
+// allCardsExpanded reports whether every tool_call and thinking card of the
+// session is expanded (and at least one such card exists).
+func (m *Model) allCardsExpanded(sid string) bool {
+	sm := m.state.Sessions[sid]
+	if sm == nil {
+		return false
+	}
+	found, all := false, true
+	for i := range sm.Entries {
+		switch sm.Entries[i].Kind {
+		case reducer.EntryToolCall, reducer.EntryThinking:
+			found = true
+			if !sm.Entries[i].Expanded {
+				all = false
+			}
+		}
+	}
+	return found && all
+}
+
+// toggleAllCards flips Expanded on every tool_call and thinking entry through
+// the pure reducer message and drops the layout cache so diffs re-render.
+func (m *Model) toggleAllCards() tea.Cmd {
+	sid := m.activeSessionID()
+	if sid == "" {
+		return nil
+	}
+	expanded := !m.allCardsExpanded(sid)
+	m.reduce(reducer.SetAllExpandedMsg{SessionID: sid, Expanded: expanded})
+	m.cache = transcript.NewRenderCache()
+	if expanded {
+		m.setNotice("Expanded all tool cards")
+	} else {
+		m.setNotice("Collapsed all tool cards")
+	}
+	return nil
+}
+
+// openSearch activates the inline Ctrl+F transcript search bar (0842).
+func (m *Model) openSearch() {
+	m.searchActive = true
+	m.searchQuery = ""
+	m.searchMatches = nil
+	m.searchIndex = 0
+	m.promptFocused = false
+	m.closePalette()
+	m.recomputeSearchMatches()
+}
+
+func (m *Model) closeSearch() {
+	m.searchActive = false
+	m.searchQuery = ""
+	m.searchMatches = nil
+	m.searchIndex = 0
+}
+
+// recomputeSearchMatches scans the laid-out transcript lines case-insensitively
+// and jumps to the first match.
+func (m *Model) recomputeSearchMatches() {
+	m.searchMatches = nil
+	m.searchIndex = 0
+	q := strings.ToLower(m.searchQuery)
+	if q == "" {
+		return
+	}
+	sm := m.state.Sessions[m.activeSessionID()]
+	if sm == nil {
+		return
+	}
+	width := clampInt(m.size.Width, minWidth, maxWidth)
+	lines := transcript.LayoutTranscript(sm, width, m.cache)
+	for i, l := range lines {
+		if strings.Contains(strings.ToLower(l.Text), q) {
+			m.searchMatches = append(m.searchMatches, i)
+		}
+	}
+	m.jumpSearchMatch()
+}
+
+func (m *Model) jumpSearchMatch() {
+	if len(m.searchMatches) == 0 {
+		return
+	}
+	m.searchIndex = clampInt(m.searchIndex, 0, len(m.searchMatches)-1)
+	m.scrollTop = m.searchMatches[m.searchIndex]
+	m.followTail = false
+}
+
+func (m *Model) cycleSearchMatch(dir int) {
+	n := len(m.searchMatches)
+	if n == 0 {
+		return
+	}
+	m.searchIndex = (m.searchIndex + dir + n) % n
+	m.jumpSearchMatch()
+}
+
+func isShiftEnter(k tea.KeyPressMsg) bool {
+	if k.Mod&tea.ModShift == 0 {
+		return false
+	}
+	return k.String() == "shift+enter" || k.String() == "enter" || k.Code == tea.KeyEnter
+}
+
+func (m *Model) handleSearchKey(k tea.KeyPressMsg) tea.Cmd {
+	s := k.String()
+	switch {
+	case s == "esc":
+		m.closeSearch()
+		return nil
+	case isShiftEnter(k), s == "up":
+		m.cycleSearchMatch(-1)
+		return nil
+	case s == "enter", s == "down":
+		m.cycleSearchMatch(+1)
+		return nil
+	case s == "backspace":
+		r := []rune(m.searchQuery)
+		if len(r) > 0 {
+			m.searchQuery = string(r[:len(r)-1])
+		}
+		m.recomputeSearchMatches()
+		return nil
+	}
+	if text := printable(k); text != "" {
+		m.searchQuery += text
+		m.recomputeSearchMatches()
+	}
+	return nil
+}
+
+func (m *Model) renderSearchBar(width int) string {
+	cur := 0
+	total := len(m.searchMatches)
+	if total > 0 {
+		cur = m.searchIndex + 1
+	}
+	label := fmt.Sprintf("Find: %s▏ (%d/%d) · Enter next · Shift+Enter prev · Esc close",
+		m.searchQuery, cur, total)
+	return paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(label, width))
+}
+
+func (m *Model) searchMatchSet() map[int]bool {
+	out := make(map[int]bool, len(m.searchMatches))
+	for _, i := range m.searchMatches {
+		out[i] = true
+	}
+	return out
+}

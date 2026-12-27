@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -57,7 +58,11 @@ func main() {
 	socket := flag.String("socket", "", "wf-server Unix socket path")
 	token := flag.String("token", "", "wf-server auth token")
 	serverBin := flag.String("server-bin", "", "wf-server binary to spawn on demand")
+	startNew := flag.Bool("new", false, "start a new session immediately")
+	resume := flag.String("resume", "", "resume an existing session by id")
+	cwd := flag.String("cwd", "", "working directory for new sessions")
 	flag.Parse()
+	initialPrompt := strings.Join(flag.Args(), " ")
 
 	envSocket := os.Getenv("WF_SERVER_SOCKET")
 	envBin := os.Getenv("WF_SERVER_BIN")
@@ -104,6 +109,7 @@ func main() {
 	if connected {
 		cs := app.New(app.Config{
 			SocketPath: sock, Token: tok, ServerBin: bin, Theme: th, Size: size,
+			Cwd: *cwd, StartNew: *startNew, ResumeSession: *resume, InitialPrompt: initialPrompt,
 		})
 		defer cs.Close()
 		model = cs

@@ -31,6 +31,7 @@ var helpSections = []struct {
 		{"↑/↓ · PgUp/PgDn", "scroll transcript"},
 		{"[ / ] · Esc", "cycle · dashboard"},
 		{"Tab · / · @", "expand · commands · files"},
+		{"Ctrl+F · Ctrl+O", "find · expand/collapse all"},
 	}},
 	{"Prompt Editor", []helpRow{
 		{"←/→ · Home/End", "move · start/end"},

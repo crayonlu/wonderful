@@ -24,14 +24,18 @@ func (m *Model) newSession() tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := callCtx()
 		defer cancel()
-		wd, err := os.Getwd()
-		if err != nil {
-			wd = "/tmp"
+		wd := m.cfg.Cwd
+		if wd == "" {
+			var wdErr error
+			wd, wdErr = os.Getwd()
+			if wdErr != nil {
+				wd = "/tmp"
+			}
 		}
 		var res struct {
 			SessionID string `json:"sessionId"`
 		}
-		err = m.tr.Call(ctx, "session/new", map[string]any{"cwd": wd}, &res)
+		err := m.tr.Call(ctx, "session/new", map[string]any{"cwd": wd}, &res)
 		if err == nil && res.SessionID != "" {
 			return sessionCreatedMsg{sessionID: res.SessionID}
 		}

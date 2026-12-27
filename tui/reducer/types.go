@@ -243,6 +243,15 @@ type ViewportMsg struct {
 
 func (ViewportMsg) msgKind() string { return "viewport" }
 
+// SetAllExpandedMsg sets Expanded on every tool_call and thinking entry of one
+// session (issue 0842). Reduce clones the session's entry slice before writing.
+type SetAllExpandedMsg struct {
+	SessionID string
+	Expanded  bool
+}
+
+func (SetAllExpandedMsg) msgKind() string { return "set_all_expanded" }
+
 // Effect is an intent the caller may perform after Reduce.
 type Effect interface{ isEffect() }
 

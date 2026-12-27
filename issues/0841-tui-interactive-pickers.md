@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Interactive Picker Modals |
 | 里程碑 | M9 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0829, 0837 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -70,9 +70,9 @@ type pickerModal struct {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0841-1 | 无参 `/model` 调用 `model.list` 并打开居中圆角 Model Picker，标记当前模型且不发空 `model.set` | `TestAppModelPickerFuzzyFilterAndSelect` | ⬜ |
-| AC-0841-2 | Model Picker 支持模糊过滤、`↑/↓` 选择与 `Enter` 确认调用 `model.set` 并即时刷新状态栏模型名 | `TestAppModelPickerFuzzyFilterAndSelect` | ⬜ |
-| AC-0841-3 | 无参 `/effort` 打开 4 档 Effort Picker，选择后发 `effort.set`，按 `Esc` 干净取消无副作用 | `TestAppEffortPickerSelectAndCancel` | ⬜ |
+| AC-0841-1 | 无参 `/model` 调用 `model.list` 并打开居中圆角 Model Picker，标记当前模型且不发空 `model.set` | `TestAppModelPickerFuzzyFilterAndSelect` | ✅ |
+| AC-0841-2 | Model Picker 支持模糊过滤、`↑/↓` 选择与 `Enter` 确认调用 `model.set` 并即时刷新状态栏模型名 | `TestAppModelPickerFuzzyFilterAndSelect` | ✅ |
+| AC-0841-3 | 无参 `/effort` 打开 4 档 Effort Picker，选择后发 `effort.set`，按 `Esc` 干净取消无副作用 | `TestAppEffortPickerSelectAndCancel` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

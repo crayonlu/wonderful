@@ -62,6 +62,18 @@ func Reduce(st *UiState, msg Msg) (*UiState, []Effect) {
 		sm := ensureSession(next, m.SessionID)
 		sm.ViewportTop = m.Top
 		sm.FollowTail = m.FollowTail
+	case SetAllExpandedMsg:
+		old := next.Sessions[m.SessionID]
+		if old == nil {
+			break
+		}
+		sm := ensureSession(next, m.SessionID)
+		for i := range sm.Entries {
+			switch sm.Entries[i].Kind {
+			case EntryToolCall, EntryThinking:
+				sm.Entries[i].Expanded = m.Expanded
+			}
+		}
 	}
 	return next, nil
 }

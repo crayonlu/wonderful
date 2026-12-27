@@ -43,6 +43,13 @@ type Config struct {
 	// It is opt-in because servers that do not attach a live skills seam may
 	// fail on that op; WF_TUI_SKILLS=1 enables it from the CLI.
 	EnableSkillDiscovery bool
+	// 0840: zero-friction launch intents consumed on the first successful sync.
+	Cwd           string
+	StartNew      bool
+	ResumeSession string
+	InitialPrompt string
+	// 0842: injectable clipboard writer (defaults to pbcopy / wl-copy / xclip / xsel).
+	CopyFunc func(string) error
 }
 
 type paletteKind int
@@ -123,6 +130,20 @@ type Model struct {
 
 	// 0838: 1.5s Ctrl+C confirmation window (unix milliseconds).
 	quitArmedUntil int64
+
+	// 0840: pending dashboard draft and auto-submitted first prompt.
+	dashDraft     string
+	pendingPrompt string
+
+	// 0841: interactive /model and /effort picker modal.
+	picker *pickerModal
+	effort string
+
+	// 0842: inline Ctrl+F transcript search state.
+	searchActive  bool
+	searchQuery   string
+	searchMatches []int
+	searchIndex   int
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.
