@@ -1,0 +1,1206 @@
+{
+  "wire": "wf.server.v1",
+  "examples": [
+    {
+      "name": "initialize/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "clientInfo": {
+            "name": "wf-tui",
+            "version": "0.1.0"
+          },
+          "capabilities": {}
+        },
+        "id": "req-1"
+      }
+    },
+    {
+      "name": "initialize/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "clientInfo": {
+            "name": "wf-tui",
+            "version": "0.1.0"
+          },
+          "capabilities": {}
+        },
+        "id": "req-1",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "initialize/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "initialize",
+        "params": {
+          "protocolVersion": 1,
+          "clientInfo": {
+            "name": "wf-tui",
+            "version": "0.1.0"
+          },
+          "capabilities": {}
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/new/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/new",
+        "params": {
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": "req-2"
+      }
+    },
+    {
+      "name": "session/new/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/new",
+        "params": {
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": "req-2",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/new/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/new",
+        "params": {
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/load/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/load",
+        "params": {
+          "sessionId": "s1",
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": "req-3"
+      }
+    },
+    {
+      "name": "session/load/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/load",
+        "params": {
+          "sessionId": "s1",
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": "req-3",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/load/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/load",
+        "params": {
+          "sessionId": "s1",
+          "cwd": "/tmp",
+          "mcpServers": []
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/resume/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/resume",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-4"
+      }
+    },
+    {
+      "name": "session/resume/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/resume",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-4",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/resume/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/resume",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/list/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": "req-5"
+      }
+    },
+    {
+      "name": "session/list/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": "req-5",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/list/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/close/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/close",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-6"
+      }
+    },
+    {
+      "name": "session/close/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/close",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-6",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/close/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/close",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/delete/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/delete",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-7"
+      }
+    },
+    {
+      "name": "session/delete/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/delete",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-7",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/delete/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/delete",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/set_title/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_title",
+        "params": {
+          "sessionId": "s1",
+          "title": "demo"
+        },
+        "id": "req-8"
+      }
+    },
+    {
+      "name": "session/set_title/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_title",
+        "params": {
+          "sessionId": "s1",
+          "title": "demo"
+        },
+        "id": "req-8",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/set_title/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_title",
+        "params": {
+          "sessionId": "s1",
+          "title": "demo"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/set_mode/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_mode",
+        "params": {
+          "sessionId": "s1",
+          "modeId": "default"
+        },
+        "id": "req-9"
+      }
+    },
+    {
+      "name": "session/set_mode/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_mode",
+        "params": {
+          "sessionId": "s1",
+          "modeId": "default"
+        },
+        "id": "req-9",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/set_mode/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_mode",
+        "params": {
+          "sessionId": "s1",
+          "modeId": "default"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/set_config_option/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_config_option",
+        "params": {
+          "sessionId": "s1",
+          "configId": "model",
+          "value": "fake/model"
+        },
+        "id": "req-10"
+      }
+    },
+    {
+      "name": "session/set_config_option/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_config_option",
+        "params": {
+          "sessionId": "s1",
+          "configId": "model",
+          "value": "fake/model"
+        },
+        "id": "req-10",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/set_config_option/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/set_config_option",
+        "params": {
+          "sessionId": "s1",
+          "configId": "model",
+          "value": "fake/model"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/prompt/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "s1",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "hi"
+            }
+          ]
+        },
+        "id": "req-11"
+      }
+    },
+    {
+      "name": "session/prompt/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "s1",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "hi"
+            }
+          ]
+        },
+        "id": "req-11",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/prompt/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/prompt",
+        "params": {
+          "sessionId": "s1",
+          "prompt": [
+            {
+              "type": "text",
+              "text": "hi"
+            }
+          ]
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/cancel/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "s1"
+        }
+      }
+    },
+    {
+      "name": "session/cancel/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "s1"
+        },
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/cancel/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/cancel",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/update/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "s1",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "text",
+              "text": "pong"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "session/update/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "s1",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "text",
+              "text": "pong"
+            }
+          }
+        },
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/update/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/update",
+        "params": {
+          "sessionId": "s1",
+          "update": {
+            "sessionUpdate": "agent_message_chunk",
+            "content": {
+              "type": "text",
+              "text": "pong"
+            }
+          }
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/request_permission/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "s1",
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "fs.write",
+            "kind": "edit"
+          },
+          "options": [
+            {
+              "optionId": "yes",
+              "name": "Allow",
+              "kind": "allow_once"
+            }
+          ]
+        },
+        "id": "req-14"
+      }
+    },
+    {
+      "name": "session/request_permission/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "s1",
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "fs.write",
+            "kind": "edit"
+          },
+          "options": [
+            {
+              "optionId": "yes",
+              "name": "Allow",
+              "kind": "allow_once"
+            }
+          ]
+        },
+        "id": "req-14",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/request_permission/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/request_permission",
+        "params": {
+          "sessionId": "s1",
+          "toolCall": {
+            "toolCallId": "t1",
+            "title": "fs.write",
+            "kind": "edit"
+          },
+          "options": [
+            {
+              "optionId": "yes",
+              "name": "Allow",
+              "kind": "allow_once"
+            }
+          ]
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "session/approval_resolve/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/approval_resolve",
+        "params": {
+          "ticket": 7,
+          "allow": true
+        },
+        "id": "req-15"
+      }
+    },
+    {
+      "name": "session/approval_resolve/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/approval_resolve",
+        "params": {
+          "ticket": 7,
+          "allow": true
+        },
+        "id": "req-15",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "session/approval_resolve/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "session/approval_resolve",
+        "params": {
+          "ticket": 7,
+          "allow": true
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/list/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": "req-16"
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/list/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": "req-16",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/list/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/list",
+        "params": {
+          "cwd": "/tmp"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/subscribe/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/subscribe",
+        "params": {
+          "all": true
+        },
+        "id": "req-17"
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/subscribe/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/subscribe",
+        "params": {
+          "all": true
+        },
+        "id": "req-17",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/subscribe/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/subscribe",
+        "params": {
+          "all": true
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/changed/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/changed",
+        "params": {
+          "entries": []
+        }
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/changed/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/changed",
+        "params": {
+          "entries": []
+        },
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/roster/changed/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/roster/changed",
+        "params": {
+          "entries": []
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/session/steer/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/steer",
+        "params": {
+          "sessionId": "s1",
+          "text": "use Chinese"
+        },
+        "id": "req-19"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/steer/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/steer",
+        "params": {
+          "sessionId": "s1",
+          "text": "use Chinese"
+        },
+        "id": "req-19",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/steer/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/steer",
+        "params": {
+          "sessionId": "s1",
+          "text": "use Chinese"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/session/follow_up/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/follow_up",
+        "params": {
+          "sessionId": "s1",
+          "text": "next"
+        },
+        "id": "req-20"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/follow_up/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/follow_up",
+        "params": {
+          "sessionId": "s1",
+          "text": "next"
+        },
+        "id": "req-20",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/follow_up/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/follow_up",
+        "params": {
+          "sessionId": "s1",
+          "text": "next"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/session/since_seq/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/since_seq",
+        "params": {
+          "sessionId": "s1",
+          "sinceSeq": 10
+        },
+        "id": "req-21"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/since_seq/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/since_seq",
+        "params": {
+          "sessionId": "s1",
+          "sinceSeq": 10
+        },
+        "id": "req-21",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/session/since_seq/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/session/since_seq",
+        "params": {
+          "sessionId": "s1",
+          "sinceSeq": 10
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/interaction/resolved/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/interaction/resolved",
+        "params": {
+          "interactionId": "i1",
+          "outcome": "answered"
+        }
+      }
+    },
+    {
+      "name": "_com.wonderful/interaction/resolved/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/interaction/resolved",
+        "params": {
+          "interactionId": "i1",
+          "outcome": "answered"
+        },
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/interaction/resolved/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/interaction/resolved",
+        "params": {
+          "interactionId": "i1",
+          "outcome": "answered"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/op/call/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/op/call",
+        "params": {
+          "op": "session.get",
+          "args": {},
+          "sessionId": "s1"
+        },
+        "id": "req-23"
+      }
+    },
+    {
+      "name": "_com.wonderful/op/call/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/op/call",
+        "params": {
+          "op": "session.get",
+          "args": {},
+          "sessionId": "s1"
+        },
+        "id": "req-23",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/op/call/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/op/call",
+        "params": {
+          "op": "session.get",
+          "args": {},
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/list/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/list",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-24"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/list/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/list",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-24",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/list/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/list",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/to/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/to",
+        "params": {
+          "sessionId": "s1",
+          "checkpointId": "c1"
+        },
+        "id": "req-25"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/to/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/to",
+        "params": {
+          "sessionId": "s1",
+          "checkpointId": "c1"
+        },
+        "id": "req-25",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/to/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/to",
+        "params": {
+          "sessionId": "s1",
+          "checkpointId": "c1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/undo/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/undo",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-26"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/undo/root-extra-field",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/undo",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": "req-26",
+        "com.wonderful/extra": "not allowed at root"
+      }
+    },
+    {
+      "name": "_com.wonderful/rewind/undo/null-id",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "method": "_com.wonderful/rewind/undo",
+        "params": {
+          "sessionId": "s1"
+        },
+        "id": null
+      }
+    },
+    {
+      "name": "response/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "error/valid",
+      "valid": true,
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "error": {
+          "code": -32000,
+          "message": "denied",
+          "data": {
+            "code": "WF6001",
+            "op": "tool",
+            "msg": "blocked"
+          }
+        }
+      }
+    },
+    {
+      "name": "method/x-ai-prefix-rejected",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "x.ai/sessions/list"
+      }
+    },
+    {
+      "name": "id/float-rejected",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 1.5,
+        "method": "initialize"
+      }
+    },
+    {
+      "name": "jsonrpc/wrong-version",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "1.0",
+        "id": 7,
+        "method": "initialize"
+      }
+    },
+    {
+      "name": "response/both-result-and-error",
+      "valid": false,
+      "frame": {
+        "jsonrpc": "2.0",
+        "id": 8,
+        "result": {},
+        "error": {
+          "code": -32000,
+          "message": "x"
+        }
+      }
+    },
+    {
+      "name": "roster/valid",
+      "valid": true,
+      "schema": "roster-entry.schema.json",
+      "frame": {
+        "sessionId": "s1",
+        "title": "demo",
+        "cwd": "/tmp",
+        "state": "needs_input",
+        "updatedAt": "2026-12-27T04:00:00Z",
+        "loaded": true,
+        "pendingKind": "approval"
+      }
+    },
+    {
+      "name": "roster/unknown-state",
+      "valid": false,
+      "schema": "roster-entry.schema.json",
+      "frame": {
+        "sessionId": "s1",
+        "title": "demo",
+        "cwd": "/tmp",
+        "state": "unknown",
+        "updatedAt": "2026-12-27T04:00:00Z"
+      }
+    },
+    {
+      "name": "error-data/valid",
+      "valid": true,
+      "schema": "error-data.schema.json",
+      "frame": {
+        "code": "WF8103",
+        "op": "turn.steer",
+        "msg": "no runtime"
+      }
+    },
+    {
+      "name": "error-data/bad-code",
+      "valid": false,
+      "schema": "error-data.schema.json",
+      "frame": {
+        "code": "8103"
+      }
+    }
+  ]
+}

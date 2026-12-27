@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Frontend Toolkit Foundation |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0804 |
 | blocks | 0821, 0822, 0828 |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -82,11 +82,11 @@ func Pad(s string, width int) string
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0805-1 | `tui/go.mod` 使用 `charm.land/bubbletea/v2`、`lipgloss/v2`、`bubbles/v2` 正式版本且零废弃模块路径 | `TestToolkitModuleUsesOfficialPaths` | ⬜ |
-| AC-0805-2 | 任意 Unicode/ANSI 输入经 `Truncate` 后列宽 ≤ 上限且 ANSI 闭合 | `TestProptestTruncatePreservesANSIAndWidth`、`TestTextUtilWidthAndTruncateCJK` | ⬜ |
-| AC-0805-3 | 80/40/120 三种宽度下渲染每行均不超宽且 golden 字节一致 | `TestRenderGoldenAcrossSizes`、`TestRenderLinesFitWidth` | ⬜ |
-| AC-0805-4 | 颜色只来自 `Theme` 并支持 TrueColor/256/16 量化，业务代码零硬编码 ANSI 颜色 | `TestRenderUsesOnlyThemeColors` | ⬜ |
-| AC-0805-5 | 真实 PTY 中 TUI 启动并响应 `q` 干净退出，终端状态恢复 | `TestTuiBinaryPtyStartupQuit` | ⬜ |
+| AC-0805-1 | `tui/go.mod` 使用 `charm.land/bubbletea/v2`、`lipgloss/v2`、`bubbles/v2` 正式版本且零废弃模块路径 | `TestToolkitModuleUsesOfficialPaths` | ✅ |
+| AC-0805-2 | 任意 Unicode/ANSI 输入经 `Truncate` 后列宽 ≤ 上限且 ANSI 闭合 | `TestProptestTruncatePreservesANSIAndWidth`、`TestTextUtilWidthAndTruncateCJK` | ✅ |
+| AC-0805-3 | 80/40/120 三种宽度下渲染每行均不超宽且 golden 字节一致 | `TestRenderGoldenAcrossSizes`、`TestRenderLinesFitWidth` | ✅ |
+| AC-0805-4 | 颜色只来自 `Theme` 并支持 TrueColor/256/16 量化，业务代码零硬编码 ANSI 颜色 | `TestRenderUsesOnlyThemeColors` | ✅ |
+| AC-0805-5 | 真实 PTY 中 TUI 启动并响应 `q` 干净退出，终端状态恢复 | `TestTuiBinaryPtyStartupQuit` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

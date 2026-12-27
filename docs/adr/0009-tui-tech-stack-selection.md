@@ -32,7 +32,7 @@ TUI 模块需要终端事件循环、屏幕渲染、布局/样式、Markdown 渲
 2. **渲染模型**：遵循 bubbletea v2 `Model` 契约的变体——业务层实现纯函数 `Reduce(state, msg) (state, []Effect)`，`Effect` 由 adapter 翻译成 bubbletea `Cmd`，网络 I/O 永不进 reducer。理由：TUI 的所有正确性都可在无终端单测中机械证明。
 3. **辅助库（全部写进 `tui/go.mod`，在 `docs/012` 登记）**：
    - Markdown：`charm.land/glamour/v2` v2.1.0（按块缓存渲染结果；引入前跑 `go-licenses` 与 `govulncheck` 核对全部传递依赖）。
-   - ANSI 安全截断/宽度：`github.com/charmbracelet/x/ansi` v0.12.2（`StringWidth`/`Truncate`/`Cut`，绝不按字节截断含 ANSI 字符串）；许可证已在 `charmbracelet/x` 仓库根 `LICENSE` 核实为 MIT。CJK 宽度依赖 bubbletea/lipgloss 已用的 `go-runewidth` 与 `uniseg`。
+   - ANSI 安全截断/宽度：`github.com/charmbracelet/x/ansi` v0.12.0（bubbletea v2.4.1 解析的精确版本；v0.12.2 在当前 proxy 上 sum.golang.org 查询 Bad Gateway）（`StringWidth`/`Truncate`/`Cut`，绝不按字节截断含 ANSI 字符串）；许可证已在 `charmbracelet/x` 仓库根 `LICENSE` 核实为 MIT。CJK 宽度依赖 bubbletea/lipgloss 已用的 `go-runewidth` 与 `uniseg`。
    - 模糊匹配：优先复用 `tui` 组件内置筛选或仓库已有的 `github.com/sahilm/fuzzy` v0.1.3（bubbles v2.2.2 也用它），不手写模糊算法。
    - PTY 测试：复用仓库已有 `github.com/creack/pty` v1.1.24 + 自写轻量 ANSI 屏幕网格断言（或 bubbletea 自带虚拟 screen 测试 API），不引入 Node/expect 运行时。
 4. **终端能力适配**：启动探测颜色能力（TrueColor / 256 / 16）与 OSC 11 背景亮度以自动选 light/dark 主题（对标 Grok `Theme::quantized` 与 `osc11`：`refs/grok-build/crates/codegen/xai-grok-pager-render/src/theme/mod.rs:4`–`:8`）；默认 alt-screen 全屏，预留主屏内联 renderer（对标 pi `TUI` 双实现 `refs/pi/packages/tui/README.md:7`）。
@@ -41,3 +41,9 @@ TUI 模块需要终端事件循环、屏幕渲染、布局/样式、Markdown 渲
 
 - bubbletea v2 基于 `ultraviolet`，API 与 v1 有差异（如 `View()` 返回 `View` 结构体而非纯 string），开发 0805 时必须先跑通最小 PTY 样例并 pin 精确版本。
 - `govulncheck` / `go-licenses` 工具在本机未安装，落地引入依赖前须安装或通过 CI job 执行（AGENTS.md 硬约束 5）。
+
+## 落地校准（2026-12-27，0805）
+
+实测 Go proxy 解析结果：`x/ansi@v0.12.2` 与 glamour 默认的旧版 `ultraviolet` 在 sum.golang.org 上返回 Bad Gateway；
+`tui/go.mod` 锁 `x/ansi v0.12.0` 与 `ultraviolet v0.0.0-20261204153200-39a299002c94`（与 bubbletea v2.4.1 一致），
+四个主模块版本（bubbletea v2.4.1 / lipgloss v2.1.1 / bubbles v2.2.2 / glamour v2.1.0）不变。

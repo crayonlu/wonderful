@@ -10,7 +10,12 @@ import glob
 import re
 import sys
 
-SOURCES = glob.glob("tests/**/*.go", recursive=True) + glob.glob("internal/**/*.go", recursive=True)
+SOURCES = (
+    glob.glob("tests/**/*.go", recursive=True)
+    + glob.glob("internal/**/*.go", recursive=True)
+    + glob.glob("server/**/*.go", recursive=True)
+    + glob.glob("tui/**/*.go", recursive=True)
+)
 DEF_RE = re.compile(r"^func (Test|Benchmark)([A-Za-z0-9_]+)\(", re.M)
 
 defined = set()

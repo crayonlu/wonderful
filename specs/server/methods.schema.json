@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/crayonlu/wonderful/specs/server/methods.schema.json",
+  "title": "wf.server.v1 method names (ACP v1 subset + official _ extensions)",
+  "$defs": {
+    "methodName": {
+      "oneOf": [
+        {
+          "enum": [
+            "initialize",
+            "session/new",
+            "session/load",
+            "session/resume",
+            "session/list",
+            "session/close",
+            "session/delete",
+            "session/set_title",
+            "session/set_mode",
+            "session/set_config_option",
+            "session/prompt",
+            "session/cancel",
+            "session/update",
+            "session/request_permission",
+            "session/approval_resolve"
+          ]
+        },
+        { "$ref": "#/$defs/extensionMethod" }
+      ]
+    },
+    "extensionMethod": {
+      "type": "string",
+      "pattern": "^_com\\.wonderful/[a-z_/]+$"
+    }
+  }
+}

@@ -101,9 +101,10 @@ Status: accepted · 2026-12-20 · Go implementation · rules in `docs/009-engine
 | 布局与样式 | `charm.land/lipgloss/v2` v2.1.1 | MIT；含 `Width`/`Place`/`JoinHorizontal` | tview（README 推荐 `@master`、非纯函数状态投影） |
 | 输入框/列表组件 | `charm.land/bubbles/v2` v2.2.2 | MIT；复用 `sahilm/fuzzy`、`go-runewidth`、`uniseg` | 自写模糊匹配/编辑缓冲 |
 | Markdown 渲染 | `charm.land/glamour/v2` v2.1.0 | MIT（goldmark + chroma，MIT 族，引入前复核全部传递许可） | `github.com/charmbracelet/glamour` v1.0.1 已废弃 |
-| ANSI 安全截断 | `github.com/charmbracelet/x/ansi` v0.12.2 | MIT（仓库根 LICENSE 已核实） | 手写按字节截断（会破坏转义序列） |
+| ANSI 安全截断 | `github.com/charmbracelet/x/ansi` v0.12.0 | MIT（仓库根 LICENSE 已核实） | 手写按字节截断（会破坏转义序列） |
 | 底层屏幕缓冲（备选） | `github.com/gdamore/tcell/v2` v2.13.10 | Apache-2.0；仅在 bubbletea 后端出现阻塞缺陷时经适配层引入 | — |
 | 模糊匹配 | 复用 `bubbles` 内置或已有 `github.com/sahilm/fuzzy` v0.1.3 | MIT（已在根 `go.mod`） | 自写打分器 |
 | PTY 测试 | 复用已有 `github.com/creack/pty` v1.1.24 | MIT（已在根 `go.mod`） | Node/expect 外部依赖 |
 | JSON Schema 校验 | 复用 `github.com/santhosh-tekuri/jsonschema/v6`（协议 schema 校验） | Apache-2.0（已在根 `go.mod`） | 自写 JSON 解析/校验 |
 | Workspace SQLite | 复用 `modernc.org/sqlite` | BSD-3-Clause（已在根 `go.mod`） | 自写 SQL/存储格式 |
+注：`x/ansi v0.12.2` 与 glamour 默认旧版 `ultraviolet` 在当前 proxy 上 sumdb 查询 Bad Gateway；锁 `ultraviolet v0.0.0-20261204153200-39a299002c94`（bubbletea v2.4.1 所依赖版本）。

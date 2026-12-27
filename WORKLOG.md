@@ -17,6 +17,25 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T12:50+08:00 — WorkBuddy — M7 Wave A: 0803 wire contract, 0804 module boundary, 0805 TUI foundation
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented the first three M7 issues. 0803: `specs/server/{frame,methods,roster-entry,error-data}.schema.json` +
+  `examples.json` (88 positive/negative cases across 26 methods) and `server/proto/frame.go` (cancel-safe 4-byte
+  length-prefixed frames, strict JSON-RPC 2.0 envelope, `_com.wonderful/` extension rule). 0804: independent
+  `server/` and `tui/` modules (`tui/go.mod` has zero root/server dependency), `server/gate` dependency classifier +
+  negative-fixture self-check, extended `scripts/check-ac-tests.py` to scan both new modules. 0805: `tui/` toolkit
+  on verified `charm.land/bubbletea/v2` v2.4.1 + `lipgloss/v2` v2.1.1 + `bubbles/v2` v2.2.2 + `glamour/v2` v2.1.0,
+  ANSI/CJK-safe `textutil`, `theme` quantisation, pure `view.Render`, alt-screen PTY smoke binary. Calibrated
+  ADR 0009 / docs/012 to `x/ansi v0.12.0` + pinned `ultraviolet` (v0.12.2 and glamour's older ultraviolet hit
+  sum.golang.org Bad Gateway on this proxy).
+- Verified: `server` wire 11/11 + boundary 5/5 pass; `tui` toolkit 7/7 pass (500-case Unicode/ANSI truncation
+  property, 3-size golden, real PTY q-exit); `scripts/check-ac-tests.py`, `check-issues.sh`, `check-docs.sh`,
+  `check-file-size.sh`, `check-backfill.py` OK.
+- Next: Wave B (0806–0809 explicit engine seams).
+
+---
+
 ## 2026-12-27T01:30+08:00 — WorkBuddy — C/S Server & TUI 全流程调研、选型 ADR 与 31 个 M7 规格 issue（无实现代码）
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

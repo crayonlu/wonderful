@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/crayonlu/wonderful/specs/server/error-data.schema.json",
+  "title": "wf.server.v1 business error data (WFxxxx)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["code"],
+  "properties": {
+    "code": { "type": "string", "pattern": "^WF[0-9]{4}$" },
+    "op": { "type": "string", "minLength": 1 },
+    "msg": { "type": "string" },
+    "hint": { "type": "string" }
+  }
+}

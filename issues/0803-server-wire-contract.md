@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Protocol (C/S wire contract) |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | 0804, 0811, 0819 |
 | labels | `type:meta`, `area:server`, `priority:P0` |
@@ -107,11 +107,11 @@ type FrameReader interface { ReadFrame(ctx context.Context) (json.RawMessage, er
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0803-1 | `specs/server/` 下全部 JSON Schema 可编译，所有正 example 通过、反 example 被拒 | `TestWireSchemasCompile`、`TestWireExamplesMatchGolden` | ⬜ |
-| AC-0803-2 | 4 字节长度帧在任意字节切片与任意位置 cancel 下正确还原后续帧；超 64 MiB 拒绝且不预分配大缓冲 | `TestWireFrameRoundTrip`、`TestWireCancelSafePartialFrame`、`TestWireFrameRejectsOversize` | ⬜ |
-| AC-0803-3 | Notification（无 `id`）不产生任何响应帧；`id:null` 与浮点 `id` 按非法请求拒绝 | `TestWireNotificationNeverGetsResponse`、`TestWireRejectsNullOrFloatID` | ⬜ |
-| AC-0803-4 | 自定义方法/字段命名 100% 符合 `_com.wonderful/` 与 `_meta` 反向 DNS，ACP 类型根节点无自定义字段 | `TestWireExtensionNamesUseUnderscore`、`TestWireSchemaRejectsRootExtraField` | ⬜ |
-| AC-0803-5 | `specs/SPEC_LOCK.json` 记录 ACP 各页官方 URL 与 2026-12-27 检索日期 | `TestSpecLockRecordsACPRetrievalDate` | ⬜ |
+| AC-0803-1 | `specs/server/` 下全部 JSON Schema 可编译，所有正 example 通过、反 example 被拒 | `TestWireSchemasCompile`、`TestWireExamplesMatchGolden` | ✅ |
+| AC-0803-2 | 4 字节长度帧在任意字节切片与任意位置 cancel 下正确还原后续帧；超 64 MiB 拒绝且不预分配大缓冲 | `TestWireFrameRoundTrip`、`TestWireCancelSafePartialFrame`、`TestWireFrameRejectsOversize` | ✅ |
+| AC-0803-3 | Notification（无 `id`）不产生任何响应帧；`id:null` 与浮点 `id` 按非法请求拒绝 | `TestWireNotificationNeverGetsResponse`、`TestWireRejectsNullOrFloatID` | ✅ |
+| AC-0803-4 | 自定义方法/字段命名 100% 符合 `_com.wonderful/` 与 `_meta` 反向 DNS，ACP 类型根节点无自定义字段 | `TestWireExtensionNamesUseUnderscore`、`TestWireSchemaRejectsRootExtraField` | ✅ |
+| AC-0803-5 | `specs/SPEC_LOCK.json` 记录 ACP 各页官方 URL 与 2026-12-27 检索日期 | `TestSpecLockRecordsACPRetrievalDate` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

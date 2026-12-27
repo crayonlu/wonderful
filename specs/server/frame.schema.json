@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/crayonlu/wonderful/specs/server/frame.schema.json",
+  "title": "wf.server.v1 JSON-RPC 2.0 frame",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["jsonrpc"],
+  "properties": {
+    "jsonrpc": { "const": "2.0" },
+    "id": { "$ref": "#/$defs/requestId" },
+    "method": { "$ref": "methods.schema.json#/$defs/methodName" },
+    "params": { "type": "object" },
+    "result": { "type": "object" },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "integer" },
+        "message": { "type": "string", "minLength": 1 },
+        "data": { "$ref": "error-data.schema.json" }
+      }
+    }
+  },
+  "oneOf": [
+    { "required": ["method"], "not": { "required": ["result", "error"] } },
+    { "required": ["id", "result"], "not": { "required": ["method", "error"] } },
+    { "required": ["id", "error"], "not": { "required": ["method", "result"] } }
+  ],
+  "$defs": {
+    "requestId": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "integer" }
+      ]
+    }
+  }
+}

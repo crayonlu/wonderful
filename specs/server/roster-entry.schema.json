@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/crayonlu/wonderful/specs/server/roster-entry.schema.json",
+  "title": "wf.server.v1 roster entry (6 states)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sessionId", "title", "cwd", "state", "updatedAt"],
+  "properties": {
+    "sessionId": { "type": "string", "minLength": 1 },
+    "title": { "type": "string" },
+    "cwd": { "type": "string" },
+    "state": {
+      "enum": ["needs_input", "working", "idle", "inactive", "completed", "failed"]
+    },
+    "updatedAt": { "type": "string", "format": "date-time" },
+    "loaded": { "type": "boolean" },
+    "pinned": { "type": "boolean" },
+    "rank": { "type": "integer" },
+    "preview": { "type": "string" },
+    "pendingKind": { "enum": ["approval", "ask_user"] },
+    "error": { "type": "string" },
+    "_meta": { "$ref": "#/$defs/meta" }
+  },
+  "$defs": {
+    "meta": {
+      "type": "object",
+      "propertyNames": {
+        "pattern": "^(com\\.wonderful/[a-z0-9_/.-]+|traceparent|tracestate|baggage)$"
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Architecture Gate (module & dependency boundary) |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | 0805, 0811, 0819, 0833 |
 | labels | `type:meta`, `area:server`, `priority:P0` |
@@ -84,10 +84,10 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0804-1 | `server/` 与 `tui/` 为独立 module 且各自 `go build ./...`、`go vet ./...` 通过 | `TestTuiModuleHasNoRootModuleDependency` | ⬜ |
-| AC-0804-2 | `tui` 依赖图不含任何 `github.com/crayonlu/wonderful/*` 包，`tui/go.mod` 无指向根目录的 `replace` | `TestTuiModuleHasNoRootModuleDependency` | ⬜ |
-| AC-0804-3 | server 非 seam 包不直接 import 引擎内部实现包（wfengine/wfask/wfapproval/wfplan） | `TestServerImportsOnlySeams` | ⬜ |
-| AC-0804-4 | 门禁对故意违规 fixture 必报违规，且 `cmd/wf` 二进制依赖不含 bubbletea/lipgloss | `TestBoundaryDetectorCatchesNegativeFixture`、`TestHeadlessBinaryHasZeroUIDeps` | ⬜ |
+| AC-0804-1 | `server/` 与 `tui/` 为独立 module 且各自 `go build ./...`、`go vet ./...` 通过 | `TestTuiModuleHasNoRootModuleDependency` | ✅ |
+| AC-0804-2 | `tui` 依赖图不含任何 `github.com/crayonlu/wonderful/*` 包，`tui/go.mod` 无指向根目录的 `replace` | `TestTuiModuleHasNoRootModuleDependency` | ✅ |
+| AC-0804-3 | server 非 seam 包不直接 import 引擎内部实现包（wfengine/wfask/wfapproval/wfplan） | `TestServerImportsOnlySeams` | ✅ |
+| AC-0804-4 | 门禁对故意违规 fixture 必报违规，且 `cmd/wf` 二进制依赖不含 bubbletea/lipgloss | `TestBoundaryDetectorCatchesNegativeFixture`、`TestHeadlessBinaryHasZeroUIDeps` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
