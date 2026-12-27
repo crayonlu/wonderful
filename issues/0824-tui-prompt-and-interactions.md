@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Prompt Editor & Permission/Ask Modals |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0814, 0820, 0808, 0809 |
 | blocks | 0826 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -93,10 +93,10 @@ func RenderPermissionModal(m PermissionModalModel, width, height int, theme Them
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0824-1 | 长命令与文件路径在权限弹窗完整展示，不被 `…` 截断，agent `title` 与命令本体视觉区分 | `TestPermissionModalShowsFullCommandAndPaths` | ⬜ |
-| AC-0824-2 | `Esc`/`n` 必定向 server 返回明确拒绝或 `cancelled` 结局，绝不只关弹窗不应答 | `TestPermissionModalEscAlwaysAnswers` | ⬜ |
-| AC-0824-3 | 其他客户端先答（收到 resolved 广播）后本端弹窗立即关闭，迟到按键不重复发应答 | `TestModalClosedByRemoteResolvedIgnoresLateKeys` | ⬜ |
-| AC-0824-4 | `ask_user` 单选/多选/自定义文本答案准确提交，切会话草稿不丢失 | `TestAskModalAnswersRoundTrip`、`TestDraftSurvivesSessionSwitch` | ⬜ |
+| AC-0824-1 | 长命令与文件路径在权限弹窗完整展示，不被 `…` 截断，agent `title` 与命令本体视觉区分 | `TestPermissionModalShowsFullCommandAndPaths` | ✅ |
+| AC-0824-2 | `Esc`/`n` 必定向 server 返回明确拒绝或 `cancelled` 结局，绝不只关弹窗不应答 | `TestPermissionModalEscAlwaysAnswers` | ✅ |
+| AC-0824-3 | 其他客户端先答（收到 resolved 广播）后本端弹窗立即关闭，迟到按键不重复发应答 | `TestModalClosedByRemoteResolvedIgnoresLateKeys` | ✅ |
+| AC-0824-4 | `ask_user` 单选/多选/自定义文本答案准确提交，切会话草稿不丢失 | `TestAskModalAnswersRoundTrip`、`TestDraftSurvivesSessionSwitch` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
