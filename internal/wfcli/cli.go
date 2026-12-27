@@ -56,6 +56,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return runMcp(args[1:], stdout, stderr)
 	case "acp":
 		return runAcp(args[1:], Stdin, stdout, stderr)
+	case "server":
+		return runServer(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "wf %s\n", wf.Version)
 		return 0
@@ -97,6 +99,7 @@ Usage:
   wf run --prompt TEXT [--output-format plain|json|stream-json] [--plan] [--approve] [--attach FILE]
   wf workflow validate|run --file F [--json]
   wf schedule add|list|remove <id>|tick
+  wf server [wf-server flags...]
   wf version
 
 `)

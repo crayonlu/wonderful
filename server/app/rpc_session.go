@@ -186,13 +186,22 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 	}()
 }
 
+// promptBlock is one ACP session/prompt content block. Data is deliberately
+// not decoded: base64 image bytes must never be copied into session/update
+// notifications (0207 AC-207-06).
+type promptBlock struct {
+	Type     string         `json:"type"`
+	Text     string         `json:"text"`
+	MimeType string         `json:"mimeType"`
+	URI      string         `json:"uri"`
+	Name     string         `json:"name"`
+	Meta     map[string]any `json:"_meta"`
+}
+
 func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	var p struct {
-		SessionID string `json:"sessionId"`
-		Prompt    []struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"prompt"`
+		SessionID string        `json:"sessionId"`
+		Prompt    []promptBlock `json:"prompt"`
 	}
 	if err := json.Unmarshal(m.Params, &p); err != nil || p.SessionID == "" {
 		_ = c.Respond(m.ID, nil, RPCError(-32602, "WF8102", "session/prompt", "sessionId and prompt required"))
@@ -226,6 +235,13 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	}
 	s.lastActiveNow()
 	s.recomputeRoster()
+	// Publish live image metadata before the turn starts so attached clients
+	// render the attachment placeholder immediately (0207 AC-207-06).
+	for _, b := range p.Prompt {
+		if b.Type == "image" {
+			s.publishPromptImage(p.SessionID, b)
+		}
+	}
 	// Turn runs independently of client connection lifetime: disconnecting the
 	// client never cancels the turn (issue 0813 invariant).
 	turnCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
@@ -252,6 +268,29 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 type sessionSink struct {
 	srv       *Server
 	sessionID string
+}
+
+// publishPromptImage emits a live user_message_chunk carrying only the image
+// block's metadata. The raw base64 data field of the ACP prompt is ignored.
+func (s *Server) publishPromptImage(sessionID string, b promptBlock) {
+	uri := firstNonEmpty(b.URI, b.Name)
+	shaHex := ""
+	var width, height uint32
+	if b.Meta != nil {
+		shaHex, _ = b.Meta["com.wonderful/sha256"].(string)
+		if v, ok := b.Meta["com.wonderful/width"].(float64); ok && v > 0 {
+			width = uint32(v)
+		}
+		if v, ok := b.Meta["com.wonderful/height"].(float64); ok && v > 0 {
+			height = uint32(v)
+		}
+	}
+	content := imageContentBlock(b.MimeType, uri, shaHex, width, height)
+	payload, err := json.Marshal(map[string]any{"type": "user_image_chunk", "content": content})
+	if err != nil {
+		return
+	}
+	s.hub.Publish(sessionID, "user_image_chunk", 0, payload, false)
 }
 
 func (sk sessionSink) OnAgent(ctx context.Context, ev wfcore.AgentEvent) error {

@@ -387,6 +387,16 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 						})
 					}
 				}
+				// Persisted image references travel as metadata-only image chunks
+				// (0207 AC-207-06): never dump att.Bytes into replay notifications.
+				for _, att := range v.Attachments {
+					uri := ""
+					if att.OriginalPath != "" {
+						uri = filepath.Base(att.OriginalPath)
+					}
+					out = append(out, userImageUpdate(sessionID,
+						imageContentBlock(att.Mime, uri, att.Sha256, att.Width, att.Height)))
+				}
 			case message.ItemAssistant:
 				for _, b := range v.Content {
 					if b.Text != "" {
