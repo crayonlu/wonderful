@@ -56,11 +56,12 @@ func TestMigrationChainV0ToV1(t *testing.T) {
 	_ = upgraded.Close()
 
 	db, _ = sql.Open("sqlite", path)
-	if _, err := db.Exec(`UPDATE wf_meta SET value=2 WHERE key='schema_version'`); err != nil {
+	future := wfdurable.SchemaVersion + 1
+	if _, err := db.Exec(`UPDATE wf_meta SET value=? WHERE key='schema_version'`, future); err != nil {
 		t.Fatal(err)
 	}
 	_ = db.Close()
-	if _, err := wfdurable.OpenSQLite(path); wfcore.CodeOf(err) != wfcore.WF7001 {
-		t.Fatalf("schema ahead = %v, want WF7001", err)
+	if _, err := wfdurable.OpenSQLite(path); wfcore.CodeOf(err) != wfcore.WF7010 {
+		t.Fatalf("schema ahead = %v, want WF7010", err)
 	}
 }
