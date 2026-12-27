@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Pure State Reducer & Transcript Model |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0805, 0819 |
 | blocks | 0821, 0822, 0824 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -80,10 +80,10 @@ func Reduce(st *UiState, msg Msg) (next *UiState, effects []Effect)
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0820-1 | `tool_call_update` 仅更新指定字段，省略的 `title`/`rawInput` 原样保留；`toolCallID` 唯一条目 | `TestReducerToolUpdateMergesPartialFields` | ⬜ |
-| AC-0820-2 | 重复投递事件幂等、低 `seq` 或旧 `generation` 事件被忽略；实时与断线重放最终状态等价 | `TestReducerIgnoresDuplicateAndStaleSeq`、`TestProptestReplayEqualsLiveAndIdempotent` | ⬜ |
-| AC-0820-3 | `Reduce` 纯函数不修改入参；收到撤销广播关闭匹配弹窗、未知 ID 无操作 | `TestProptestReducePureDoesNotMutateInput`、`TestReducerInteractionResolvedDismissesModal` | ⬜ |
-| AC-0820-4 | 多会话并行事件与来回切换查看不串文字、不丢草稿 | `TestConcurrentSessionsDoNotCrossText` | ⬜ |
+| AC-0820-1 | `tool_call_update` 仅更新指定字段，省略的 `title`/`rawInput` 原样保留；`toolCallID` 唯一条目 | `TestReducerToolUpdateMergesPartialFields` | ✅ |
+| AC-0820-2 | 重复投递事件幂等、低 `seq` 或旧 `generation` 事件被忽略；实时与断线重放最终状态等价 | `TestReducerIgnoresDuplicateAndStaleSeq`、`TestProptestReplayEqualsLiveAndIdempotent` | ✅ |
+| AC-0820-3 | `Reduce` 纯函数不修改入参；收到撤销广播关闭匹配弹窗、未知 ID 无操作 | `TestProptestReducePureDoesNotMutateInput`、`TestReducerInteractionResolvedDismissesModal` | ✅ |
+| AC-0820-4 | 多会话并行事件与来回切换查看不串文字、不丢草稿 | `TestConcurrentSessionsDoNotCrossText` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
