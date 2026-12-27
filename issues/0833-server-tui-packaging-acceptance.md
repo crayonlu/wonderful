@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Delivery Packaging & Milestone Acceptance |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0804, 0818, 0831, 0832 |
 | blocks | — |
 | labels | `type:meta`, `area:release`, `priority:P1` |
@@ -86,7 +86,7 @@ M7 的 31 个 issue 不能各自「单测绿了就算交付」。本 issue 定�
 | AC-0833-2 | S1 多会话审批、S2 关窗任务照跑并恢复现场、S3 模块边界零违反三个端到端剧本全部通过 | `scripts/verify-m7.sh` 内 S1–S3 断言（包装测试 `TestE2EScriptsS1ToS3`） | ✅ |
 | AC-0833-3 | `cmd/wf` headless 二进制依赖不含 UI 库，core 原测试套件全部保持通过 | `TestHeadlessStillZeroUIAndCoreGreen` | ✅ |
 | AC-0833-4 | `verify-m7.sh` 在边界被故意破坏时退出非 0，且全过程不读写真实 `~/.wonderful` | `TestVerifyM7ScriptFailsWhenBoundaryBroken`、`TestVerifyM7ScriptUsesIsolatedHome` | ✅ |
-| AC-0833-5 | CI 增加 server 与 tui 矩阵 job 并在 Linux 与 macOS 全部 `success` | `gh api` check-runs 全 `success` 记录 | ⬜ |
+| AC-0833-5 | CI 增加 server 与 tui 矩阵 job 并在 Linux 与 macOS 全部 `success` | `gh api` check-runs 全 `success` 记录 | ✅ |
 
 ## 8. 为什么这是 SOTA
 

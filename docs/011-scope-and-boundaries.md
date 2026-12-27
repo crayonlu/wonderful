@@ -11,7 +11,7 @@ Status: accepted · 2026-12-27（更新用户 2026-12-20 的范围决定；决�
 - headless `wf` CLI 二进制（`cmd/wf`）：保持 headless-first 与零 UI 依赖。
 - 核心 SOTA 门禁仍为 `docs/006-sota-scorecard.md`（44 条），UI 不计入也不阻塞它。
 
-**M7（Server + TUI，2026-12-27 起纳入）**
+**M7（Server + TUI，2026-12-27 起纳入；2026-12-27 交付）**
 - **Server module（`server/`，独立 `go.mod`）**：在本仓库目录内，可 import `internal/`，是唯一管理
   全部 session（活跃 + 磁盘冷会话）与引擎图实例的运行时，向客户端提供 `wf.server.v1` 协议（ADR 0008）。
 - **TUI module（`tui/`，独立 `go.mod`）**：纯协议客户端，只渲染状态、发送控制与回答交互；
