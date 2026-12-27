@@ -1,0 +1,10 @@
+main.go  +3 -1
+   1    1   package main
+   2    2   
+        3 + import "fmt"
+        4 + 
+   3    5   func main() {
+   4      - 	println("hi")
+        6 + 	fmt.Println("你好世界")
+   5    7   	return
+   6    8   }

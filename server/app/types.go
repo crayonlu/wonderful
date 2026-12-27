@@ -99,15 +99,18 @@ func MapACPToolKind(kind string) string {
 // (under _meta["com.wonderful/event"]) plus seq for replay/since_seq tracking.
 func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 	var ev struct {
-		Type   string `json:"type"`
-		Text   string `json:"text"`
-		ToolID string `json:"toolId"`
-		Name   string `json:"name"`
-		OK     *bool  `json:"ok"`
-		Reason string `json:"reason"`
-		Code   string `json:"code"`
+		Type         string          `json:"type"`
+		Text         string          `json:"text"`
+		ToolID       string          `json:"tool_id"`
+		ToolIDLegacy string          `json:"toolId"`
+		Name         string          `json:"name"`
+		OK           *bool           `json:"ok"`
+		Reason       string          `json:"reason"`
+		Code         string          `json:"code"`
+		Content      json.RawMessage `json:"content"`
 	}
 	_ = json.Unmarshal(env.Payload, &ev)
+	toolID := firstNonEmpty(ev.ToolID, ev.ToolIDLegacy)
 	var upd map[string]any
 	switch {
 	case env.Type == "subagent_update":
@@ -115,16 +118,18 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 	case env.Replay:
 		// Replay payloads produced by replayHistory are already session/update maps.
 		return wrapReplayMeta(env)
+	case env.Type == "tool_content" || ev.Type == "tool_content":
+		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "content": ev.Content}
 	case ev.Type == "text_delta" || (ev.Type == "" && env.Type == "text_delta"):
 		upd = map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": ev.Text}}
 	case ev.Type == "tool_started":
-		upd = map[string]any{"sessionUpdate": "tool_call", "toolCallId": ev.ToolID, "title": ev.Name, "status": "in_progress"}
+		upd = map[string]any{"sessionUpdate": "tool_call", "toolCallId": toolID, "title": ev.Name, "status": "in_progress"}
 	case ev.Type == "tool_finished":
 		st := "completed"
 		if ev.OK != nil && !*ev.OK {
 			st = "failed"
 		}
-		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": ev.ToolID, "status": st}
+		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "status": st}
 	default:
 		upd = map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"com.wonderful/type": firstNonEmpty(ev.Type, env.Type)}}
 	}

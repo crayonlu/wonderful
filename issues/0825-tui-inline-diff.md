@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Inline Diff View & Diff Source Seam |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0807, 0820, 0821 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -99,10 +99,10 @@ func RenderDiffCard(c DiffCard, width int, theme Theme) []string
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0825-1 | server/协议侧 `write`/`edit` 事件映射产出符合 ACP schema 的 `diff` content | `TestToolEventToDiffContentProducesACPBlock` | ⬜ |
-| AC-0825-2 | diff 结果可逆还原 `newText`，增删计数与行号精确 | `TestDiffReconstructsNewTextAndCounts` | ⬜ |
-| AC-0825-3 | 上下文 3 行合并规则与超宽 golden 一致 | `TestDiffContextThreeLinesAndHunkMerge`、`TestDiffCardGolden` | ⬜ |
-| AC-0825-4 | 超大 diff 在后台计算且受时间预算保护，渲染函数立即返回不占满主循环 | `TestLargeDiffDoesNotBlockRender` | ⬜ |
+| AC-0825-1 | server/协议侧 `write`/`edit` 事件映射产出符合 ACP schema 的 `diff` content | `TestToolEventToDiffContentProducesACPBlock` | ✅ |
+| AC-0825-2 | diff 结果可逆还原 `newText`，增删计数与行号精确 | `TestDiffReconstructsNewTextAndCounts` | ✅ |
+| AC-0825-3 | 上下文 3 行合并规则与超宽 golden 一致 | `TestDiffContextThreeLinesAndHunkMerge`、`TestDiffCardGolden` | ✅ |
+| AC-0825-4 | 超大 diff 在后台计算且受时间预算保护，渲染函数立即返回不占满主循环 | `TestLargeDiffDoesNotBlockRender` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

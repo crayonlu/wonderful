@@ -256,6 +256,7 @@ type sessionSink struct {
 
 func (sk sessionSink) OnAgent(ctx context.Context, ev wfcore.AgentEvent) error {
 	sk.srv.hub.PublishAgent(sk.sessionID, ev)
+	sk.srv.publishDiffContent(sk.sessionID, ev)
 	return nil
 }
 
