@@ -58,6 +58,43 @@ func TerminalDefault() Theme {
 	return t
 }
 
+// TokyoNight is a third built-in dark palette.
+func TokyoNight() Theme {
+	return Theme{
+		Name: "tokyo-night", FG: "#c0caf5", Muted: "#565f89", Accent: "#7aa2f7",
+		Working: "#e0af68", NeedsInput: "#ff9e64", Success: "#9ece6a", Danger: "#f7768e", Bg: "#1a1b26",
+	}
+}
+
+// ByName resolves one of the built-in themes (wonderful-night, wonderful-day,
+// tokyo-night, terminal). "auto" is handled by Resolve.
+func ByName(name string) (Theme, bool) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "", "wonderful-night", "night", "dark":
+		return Dark(), true
+	case "wonderful-day", "day", "light":
+		return Light(), true
+	case "tokyo-night", "tokyo":
+		return TokyoNight(), true
+	case "terminal":
+		return TerminalDefault(), true
+	}
+	return Theme{}, false
+}
+
+// Resolve turns a configured theme name (including "auto") into a quantized
+// Theme for the given terminal capability level.
+func Resolve(name string, env func(string) string, level Level) Theme {
+	if strings.EqualFold(strings.TrimSpace(name), "auto") || name == "" {
+		return Detect(env, level)
+	}
+	t, ok := ByName(name)
+	if !ok {
+		t = Dark()
+	}
+	return Quantize(t, level)
+}
+
 // Detect chooses light/dark from OSC 11 / COLORFGBG / COLORTERM / NO_COLOR,
 // then quantises colours to the terminal's capability level.
 func Detect(env func(string) string, colorLevel Level) Theme {

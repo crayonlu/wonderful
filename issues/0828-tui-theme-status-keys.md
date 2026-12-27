@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Theme, Status Line & Keymap System |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0805, 0820, 0821 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -83,10 +83,10 @@ func ResolveKey(ks KeyStroke, ctx KeyContext, vimMode bool) KeyAction
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0828-1 | Simple/Vim 在 5 个上下文中的键位映射符合定义，`CtxPrompt` 输入 `j/k` 永远作为文字输入 | `TestKeymapContextsAndModesExhaustive` | ⬜ |
-| AC-0828-2 | 状态栏超宽时按优先级丢弃 item 而非截坏关键项，任意宽度单行且不超宽 | `TestStatusLineOverflowDropsLowPriorityFirst`、`TestStatusLineGoldenWithAndWithoutGit` | ⬜ |
-| AC-0828-3 | 颜色按 TrueColor/256/16/mono 量化且所有颜色来自 `Theme` | `TestThemeQuantizeProfiles` | ⬜ |
-| AC-0828-4 | 内置主题（night/day/terminal/auto）与 `theme`/`vim_mode`/`status_line` 配置解析正确 | `TestThemeConfigAndAutoResolve` | ⬜ |
+| AC-0828-1 | Simple/Vim 在 5 个上下文中的键位映射符合定义，`CtxPrompt` 输入 `j/k` 永远作为文字输入 | `TestKeymapContextsAndModesExhaustive` | ✅ |
+| AC-0828-2 | 状态栏超宽时按优先级丢弃 item 而非截坏关键项，任意宽度单行且不超宽 | `TestStatusLineOverflowDropsLowPriorityFirst`、`TestStatusLineGoldenWithAndWithoutGit` | ✅ |
+| AC-0828-3 | 颜色按 TrueColor/256/16/mono 量化且所有颜色来自 `Theme` | `TestThemeQuantizeProfiles` | ✅ |
+| AC-0828-4 | 内置主题（night/day/terminal/auto）与 `theme`/`vim_mode`/`status_line` 配置解析正确 | `TestThemeConfigAndAutoResolve` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
