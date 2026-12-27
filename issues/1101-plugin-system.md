@@ -7,7 +7,7 @@
 | 插件类型 | Platform |
 | 里程碑 | M3 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0001（core.registry）, 0301（tool.registry）, 0603（mcp.client） |
 | blocks | — |
 | labels | `area:platform`, `type:design`, `sota:D8.1`, `sota:D8.2` |

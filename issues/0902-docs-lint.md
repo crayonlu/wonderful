@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | Tooling (docs & spec lint) |
 | 里程碑 | M1 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | — |
 | labels | `area:quality`, `type:meta`, `d9` |
@@ -69,13 +69,13 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0902-1 | 缺任一规定二级标题时 `check-issues.sh` 非 0 并打印 `MISSING[...]` | `docs_lint::test_checkissues_missing_section` | ⬜ |
-| AC-0902-2 | issue 无 `| AC-` 行时 `check-issues.sh` 非 0 | `docs_lint::test_checkissues_no_ac_rows` | ⬜ |
-| AC-0902-3 | 首行非 `# NNNN — 标题`（无 em dash）时失败 | `docs_lint::test_checkissues_bad_title` | ⬜ |
-| AC-0902-4 | `refs/...:<line>` 行号越界时 `check-docs.sh` 打印 `LINE OOR` 并非 0 | `docs_lint::test_checkdocs_line_oor` | ⬜ |
-| AC-0902-5 | 相对 md 链接目标缺失时 `check-docs.sh` 非 0 | `docs_lint::test_checkdocs_broken_link` | ⬜ |
-| AC-0902-6 | `refs/LOCK.json` SHA 与 checkout HEAD 不一致时报告 drift 并非 0（除非 `--allow-drift`） | `docs_lint::test_checkdocs_lock_sha_drift` | ⬜ |
-| AC-0902-7 | 合规仓库/issue 上两脚本退出 0 | `docs_lint::test_lints_pass_on_repo` | ⬜ |
+| AC-0902-1 | 缺任一规定二级标题时 `check-issues.sh` 非 0 并打印 `MISSING[...]` | `TestCheckIssuesMissingSection` | ✅ |
+| AC-0902-2 | issue 无 `| AC-` 行时 `check-issues.sh` 非 0 | `TestCheckIssuesNoACRows` | ✅ |
+| AC-0902-3 | 首行非 `# NNNN — 标题`（无 em dash）时失败 | `TestCheckIssuesBadTitle` | ✅ |
+| AC-0902-4 | `refs/...:<line>` 行号越界时 `check-docs.sh` 打印 `LINE OOR` 并非 0 | `TestCheckDocsLineOOR` | ✅ |
+| AC-0902-5 | 相对 md 链接目标缺失时 `check-docs.sh` 非 0 | `TestCheckDocsBrokenLink` | ✅ |
+| AC-0902-6 | `refs/LOCK.json` SHA 与 checkout HEAD 不一致时报告 drift 并非 0（除非 `--allow-drift`） | `TestCheckDocsLockSHADrift` | ✅ |
+| AC-0902-7 | 合规仓库/issue 上两脚本退出 0 | `TestDocsLintsPassOnRepo` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

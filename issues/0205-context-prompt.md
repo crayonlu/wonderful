@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `ContextEngine` / `PromptAssembler` |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | #0103 |
 | blocks | #0206 |
 | labels | `area:context`, `type:plugin`, `D1.3`, `D5.3` |
