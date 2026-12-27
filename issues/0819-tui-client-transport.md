@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Client Protocol Transport |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0804, 0805 |
 | blocks | 0820, 0831 |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -90,10 +90,10 @@ type Client interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0819-1 | 20 个并发请求响应乱序返回时客户端按 `id` 精确匹配无串包 | `TestTransportMatchesOutOfOrderResponses` | ⬜ |
-| AC-0819-2 | 连接断开立即以错误结束所有挂起请求，自动重连成功后 `generation` +1 且新请求可完成 | `TestTransportDisconnectFailsPendingAndReconnects` | ⬜ |
-| AC-0819-3 | 请求 `ctx` 超时/取消后调用及时返回且迟到响应被丢弃，不污染后续请求 | `TestTransportCallContextTimeout` | ⬜ |
-| AC-0819-4 | 旧连接断开瞬间投递的残留帧不会进入新连接的 `Inbound` | `TestTransportIgnoresStaleConnectionFrames` | ⬜ |
+| AC-0819-1 | 20 个并发请求响应乱序返回时客户端按 `id` 精确匹配无串包 | `TestTransportMatchesOutOfOrderResponses` | ✅ |
+| AC-0819-2 | 连接断开立即以错误结束所有挂起请求，自动重连成功后 `generation` +1 且新请求可完成 | `TestTransportDisconnectFailsPendingAndReconnects` | ✅ |
+| AC-0819-3 | 请求 `ctx` 超时/取消后调用及时返回且迟到响应被丢弃，不污染后续请求 | `TestTransportCallContextTimeout` | ✅ |
+| AC-0819-4 | 旧连接断开瞬间投递的残留帧不会进入新连接的 `Inbound` | `TestTransportIgnoresStaleConnectionFrames` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

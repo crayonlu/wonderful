@@ -222,8 +222,10 @@ func TestTuiBinaryPtyStartupQuit(t *testing.T) {
 	defer f.Close()
 	var out bytes.Buffer
 	done := make(chan error, 1)
+	readDone := make(chan struct{})
 	go func() {
 		_, _ = out.ReadFrom(f)
+		close(readDone)
 	}()
 	go func() { done <- cmd.Wait() }()
 	// Send q shortly after startup so the alternate screen is entered.
@@ -239,6 +241,11 @@ func TestTuiBinaryPtyStartupQuit(t *testing.T) {
 	case <-time.After(4 * time.Second):
 		_ = cmd.Process.Kill()
 		t.Fatal("wf-tui did not exit after q")
+	}
+	// Wait for the PTY reader to finish before inspecting the buffer.
+	select {
+	case <-readDone:
+	case <-time.After(2 * time.Second):
 	}
 	s := out.String()
 	if !strings.Contains(s, "\x1b[?1049h") {
