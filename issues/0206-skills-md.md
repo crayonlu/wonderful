@@ -7,7 +7,7 @@
 | 插件类型 (PluginKind) | `SkillSource` |
 | 里程碑 | M2 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | #0205 |
 | blocks | — |
 | labels | `area:context`, `type:plugin`, `D3`, `D5.3` |
