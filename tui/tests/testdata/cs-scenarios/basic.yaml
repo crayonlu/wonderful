@@ -1,0 +1,14 @@
+name: basic-cs-pty
+terminal:
+  cols: 100
+  rows: 30
+env:
+  WF_THEME: tokyo-night
+fake_provider_script:
+  - sseText("hello from fake")
+steps:
+  - send_keys: "hello"
+    wait_for_text: "hello"
+  - send_keys: "q"
+    wait_for_text: "wonderful"
+  - assert_screen_contains: "wonderful"

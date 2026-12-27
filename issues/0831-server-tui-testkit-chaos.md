@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | C/S & TUI Verification Harness |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0803, 0805, 0811, 0819 |
 | blocks | 0832, 0833 |
 | labels | `type:meta`, `area:server`, `priority:P1` |
@@ -85,10 +85,10 @@ func StartTuiPTY(t testing.TB, binPath string, args []string, env map[string]str
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0831-1 | 虚拟屏幕网格能正确处理光标定位/清屏/SGR/折行，随机字节 fuzz 不 panic 且矩阵尺寸恒定 | `TestScreenGridCursorAndClear`、`FuzzScreenGridNoPanic` | ⬜ |
-| AC-0831-2 | YAML 场景格式（终端尺寸、env、步骤列表）可解析并对空 name/空 steps 报错 | `TestScenarioYAMLParsesAndValidates` | ⬜ |
-| AC-0831-3 | F1 断连重连、F4 并发抢答、F5 server SIGKILL 恢复场景在真实进程下确定性通过 | `TestChaosF1ReconnectAfterDisconnect`、`TestChaosF4ConcurrentModalAnswer`、`TestChaosF5ServerSIGKILLSurvivesAndRecovers` | ⬜ |
-| AC-0831-4 | F6 流式中 resize 与 F7 provider 故障下 TUI 不崩溃且错误可见；测试结束无残留子进程 | `TestChaosF6ResizeDuringTokenStream`、`TestChaosF7ProviderFaultShownNotCrash` | ⬜ |
+| AC-0831-1 | 虚拟屏幕网格能正确处理光标定位/清屏/SGR/折行，随机字节 fuzz 不 panic 且矩阵尺寸恒定 | `TestScreenGridCursorAndClear`、`FuzzScreenGridNoPanic` | ✅ |
+| AC-0831-2 | YAML 场景格式（终端尺寸、env、步骤列表）可解析并对空 name/空 steps 报错 | `TestScenarioYAMLParsesAndValidates` | ✅ |
+| AC-0831-3 | F1 断连重连、F4 并发抢答、F5 server SIGKILL 恢复场景在真实进程下确定性通过 | `TestChaosF1ReconnectAfterDisconnect`、`TestChaosF4ConcurrentModalAnswer`、`TestChaosF5ServerSIGKILLSurvivesAndRecovers` | ✅ |
+| AC-0831-4 | F6 流式中 resize 与 F7 provider 故障下 TUI 不崩溃且错误可见；测试结束无残留子进程 | `TestChaosF6ResizeDuringTokenStream`、`TestChaosF7ProviderFaultShownNotCrash` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
