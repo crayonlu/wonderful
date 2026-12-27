@@ -43,7 +43,10 @@ CREATE TABLE IF NOT EXISTS memory_events(
 // openIndex opens the index, quarantining a corrupt file and rebuilding it.
 func openIndex(path string) (*sql.DB, error) {
 	wfdb.Secure(path)
-	db, err := sql.Open("sqlite", path)
+	// busy_timeout + WAL let multiple concurrent session runtimes share one
+	// project memory index without failing immediately with SQLITE_BUSY (0806).
+	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +56,7 @@ func openIndex(path string) (*sql.DB, error) {
 		if qerr := quarantine(path); qerr != nil {
 			return nil, &wfcore.WFError{Code: wfcore.WF4305, Op: "index_open", Msg: err.Error()}
 		}
-		db, err = sql.Open("sqlite", path)
+		db, err = sql.Open("sqlite", dsn)
 		if err != nil {
 			return nil, err
 		}

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Core Runtime Scope (explicit seam) |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | — |
 | blocks | 0807, 0808, 0809 |
 | labels | `type:plugin`, `area:runtime`, `priority:P0` |
@@ -86,10 +86,10 @@ func (c *PluginCtx) Context() context.Context
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0806-1 | `PluginCtx` 暴露 Context，`InstantiateContext` 传递 Scope，`Instantiate()` 兼容原签名 | `TestScopeOverridesEnvPerContext` | ⬜ |
-| AC-0806-2 | 32 个并发 graph 的 session DB 根 id、工具工作区与 hook 载荷 SessionID 100% 隔离且 `-race` 无竞争 | `TestConcurrentGraphsIsolateSessionIDAndWorkspace` | ⬜ |
-| AC-0806-3 | 未传 Scope 时回落原有环境变量，现有 headless 测试 100% 通过 | `TestScopeFallsBackToEnvWhenUnset` | ⬜ |
-| AC-0806-4 | `internal/wfrun` 非测试代码不再调用 `os.Setenv` | `TestNoGlobalSessionSetenvInRun` | ⬜ |
+| AC-0806-1 | `PluginCtx` 暴露 Context，`InstantiateContext` 传递 Scope，`Instantiate()` 兼容原签名 | `TestScopeOverridesEnvPerContext` | ✅ |
+| AC-0806-2 | 32 个并发 graph 的 session DB 根 id、工具工作区与 hook 载荷 SessionID 100% 隔离且 `-race` 无竞争 | `TestConcurrentGraphsIsolateSessionIDAndWorkspace` | ✅ |
+| AC-0806-3 | 未传 Scope 时回落原有环境变量，现有 headless 测试 100% 通过 | `TestScopeFallsBackToEnvWhenUnset` | ✅ |
+| AC-0806-4 | `internal/wfrun` 非测试代码不再调用 `os.Setenv` | `TestNoGlobalSessionSetenvInRun` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

@@ -26,7 +26,7 @@ func (p *attachPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *attachPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}

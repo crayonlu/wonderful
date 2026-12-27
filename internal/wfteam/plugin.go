@@ -48,7 +48,7 @@ type rawConfig struct {
 
 func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 	opts := Options{}
-	if path := os.Getenv("WF_CONFIG"); path != "" {
+	if path := wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"); path != "" {
 		if b, err := os.ReadFile(path); err == nil {
 			var cfg rawConfig
 			if err := toml.Unmarshal(b, &cfg); err != nil {

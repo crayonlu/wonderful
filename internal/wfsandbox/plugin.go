@@ -40,11 +40,11 @@ func (p *sandboxPlugin) Backend() wfcore.BackendName { return p.backend }
 // Init validates the policy and refuses to start when a profile needs a backend
 // this host does not have (fail closed, WF6102).
 func (p *sandboxPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
-	approvalMode, err := approvalMode(os.Getenv("WF_CONFIG"))
+	approvalMode, err := approvalMode(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
@@ -58,7 +58,7 @@ func (p *sandboxPlugin) Init(cx *wfcore.PluginCtx) error {
 	if bus, ok := wfcore.Get[*wfcore.EventBus](cx); ok {
 		p.observer = func(ev wfcore.CapabilityEvent) { bus.PublishCapability(ev) }
 	}
-	ws := os.Getenv("WF_WORKSPACE")
+	ws := wfcore.ScopeString(cx.Context(), wfcore.ScopeWorkspace, "WF_WORKSPACE")
 	if ws == "" {
 		ws, _ = os.Getwd()
 	}

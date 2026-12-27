@@ -26,7 +26,7 @@ func (p *rewindPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *rewindPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
@@ -36,7 +36,7 @@ func (p *rewindPlugin) Init(cx *wfcore.PluginCtx) error {
 	if cfg.Session == "" {
 		cfg.Session = "root"
 	}
-	workdir := os.Getenv("WF_WORKSPACE")
+	workdir := wfcore.ScopeString(cx.Context(), wfcore.ScopeWorkspace, "WF_WORKSPACE")
 	if workdir == "" {
 		workdir, _ = os.Getwd()
 	}

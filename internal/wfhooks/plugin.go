@@ -14,6 +14,8 @@ const PluginID wfcore.PluginID = "hooks.claude-compat"
 
 type hooksPlugin struct {
 	dispatcher *Dispatcher
+	sessionID  string
+	workspace  string
 }
 
 func init() {
@@ -34,11 +36,16 @@ func (p *hooksPlugin) Meta() wfcore.PluginMeta {
 // ConfigSources lists the files hooks are read from, in order. WF_HOOKS_CONFIG
 // (a path list) wins so tests and CI stay hermetic.
 func ConfigSources() []string {
+	return ConfigSourcesFor(context.Background())
+}
+
+// ConfigSourcesFor resolves hook sources with the session's Scope config path.
+func ConfigSourcesFor(ctx context.Context) []string {
 	if v := os.Getenv("WF_HOOKS_CONFIG"); v != "" {
 		return filepath.SplitList(v)
 	}
 	var out []string
-	if p := os.Getenv("WF_CONFIG"); p != "" {
+	if p := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG"); p != "" {
 		out = append(out, p)
 	}
 	if home, err := os.UserHomeDir(); err == nil {
@@ -59,7 +66,12 @@ func trustProject() bool {
 }
 
 func (p *hooksPlugin) Init(cx *wfcore.PluginCtx) error {
-	hooks, skipped, err := LoadSources(ConfigSources()...)
+	p.sessionID = wfcore.ScopeString(cx.Context(), wfcore.ScopeSessionID, "WF_SESSION_ID")
+	p.workspace = wfcore.ScopeString(cx.Context(), wfcore.ScopeWorkspace, "WF_WORKSPACE")
+	if p.workspace == "" {
+		p.workspace, _ = os.Getwd()
+	}
+	hooks, skipped, err := LoadSources(ConfigSourcesFor(cx.Context())...)
 	if err != nil {
 		return err
 	}
@@ -89,7 +101,7 @@ func (p *hooksPlugin) Shutdown() {}
 func (p *hooksPlugin) preTool(ctx context.Context, call wfcore.ToolCall) (json.RawMessage, error) {
 	out := p.dispatcher.Run(ctx, &Event{
 		Name: PreToolUse, ToolName: call.Name, ToolInput: call.Args,
-		SessionID: os.Getenv("WF_SESSION_ID"), Cwd: cwd(),
+		SessionID: p.sessionID, Cwd: p.cwd(),
 	})
 	if out.Decision == Deny {
 		return nil, &wfcore.WFError{Code: wfcore.WF6403, Op: "hook_denied",
@@ -113,7 +125,7 @@ func (p *hooksPlugin) postTool(ctx context.Context, call wfcore.ToolCall, res *w
 	}
 	out := p.dispatcher.Run(ctx, &Event{
 		Name: name, ToolName: call.Name, ToolInput: call.Args,
-		ToolOutput: res.Content, SessionID: os.Getenv("WF_SESSION_ID"), Cwd: cwd(),
+		ToolOutput: res.Content, SessionID: p.sessionID, Cwd: p.cwd(),
 	})
 	if len(out.AdditionalContext) == 0 {
 		return nil
@@ -124,9 +136,9 @@ func (p *hooksPlugin) postTool(ctx context.Context, call wfcore.ToolCall, res *w
 	return res
 }
 
-func cwd() string {
-	if ws := os.Getenv("WF_WORKSPACE"); ws != "" {
-		return ws
+func (p *hooksPlugin) cwd() string {
+	if p.workspace != "" {
+		return p.workspace
 	}
 	d, _ := os.Getwd()
 	return d

@@ -16,6 +16,24 @@ import (
 // PluginID is the built-in approval policy plugin.
 const PluginID wfcore.PluginID = "approval.policy"
 
+// ScopeApprovalApprover is the Scope key carrying a per-session SessionApprover
+// (issue 0809). Unlike SetFrontendHook it never crosses session boundaries.
+const ScopeApprovalApprover wfcore.ScopeKey = "approval_approver"
+
+// ApprovalRequest describes one tool action awaiting a human decision.
+type ApprovalRequest struct {
+	Ticket     uint64
+	SessionID  string
+	ToolName   string
+	Kind       string
+	Target     string
+	ToolCallID string
+}
+
+// SessionApprover asks the session's own approver and blocks until an answer,
+// cancellation or timeout. Returning an error or AnswerNo denies the action.
+type SessionApprover func(ctx context.Context, req ApprovalRequest) (wfcore.Answer, error)
+
 // frontendHook, when set for the duration of a run, lets an in-process
 // frontend (e.g. `wf acp`) receive approval tickets without a tty
 // (BF-0501-FRONTEND). The frontend calls answer(wfcore.AnswerYes/AnswerNo)
@@ -48,11 +66,17 @@ func currentFrontendHook() func(uint64, string, string, func(wfcore.Answer)) {
 }
 
 type approvalPlugin struct {
-	policy Policy
-	guard  func(context.Context, wfcore.ToolCall, wfcore.Tool) error
-	queue  chan uint64
-	stdin  *os.File
-	stderr *os.File
+	policy    Policy
+	guard     func(context.Context, wfcore.ToolCall, wfcore.Tool) error
+	queue     chan uint64
+	stdin     *os.File
+	stderr    *os.File
+	approver  SessionApprover
+	sessionID string
+	ctx       context.Context
+	cancel    context.CancelFunc
+	mu        sync.Mutex
+	stopped   bool
 }
 
 func init() {
@@ -70,10 +94,15 @@ func (p *approvalPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *approvalPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
+	p.ctx, p.cancel = context.WithCancel(cx.Context())
+	if v, ok := wfcore.ScopeValue[SessionApprover](cx.Context(), ScopeApprovalApprover); ok {
+		p.approver = v
+	}
+	p.sessionID = wfcore.ScopeString(cx.Context(), wfcore.ScopeSessionID, "WF_SESSION_ID")
 	var policy Policy
 	if cfg.Mode == "yolo" {
 		policy = Yolo{}
@@ -84,7 +113,7 @@ func (p *approvalPlugin) Init(cx *wfcore.PluginCtx) error {
 			ask.Broker = NewBroker()
 			p.queue = make(chan uint64, 8)
 			p.startStdinAnswerer(ask)
-		} else if currentFrontendHook() != nil {
+		} else if p.approver != nil || currentFrontendHook() != nil {
 			// A frontend (wf acp) attached an approval channel: open tickets
 			// even without a tty; the hook carries them to the human.
 			ask.HasTTY = true
@@ -105,7 +134,14 @@ func (p *approvalPlugin) Init(cx *wfcore.PluginCtx) error {
 	return nil
 }
 
-func (p *approvalPlugin) Shutdown() {}
+func (p *approvalPlugin) Shutdown() {
+	p.mu.Lock()
+	p.stopped = true
+	p.mu.Unlock()
+	if p.cancel != nil {
+		p.cancel()
+	}
+}
 
 func (p *approvalPlugin) Decide(action *wfcore.Action) wfcore.Decision {
 	return p.policy.Decide(action)
@@ -133,6 +169,22 @@ func (p *approvalPlugin) sinkFor(cx *wfcore.PluginCtx) func(wfcore.CapabilityEve
 				// A full queue means nobody is reading prompts; the guard will
 				// time out on the ticket rather than hang forever.
 			}
+			return
+		}
+		if p.approver != nil {
+			ticket := req.Ticket
+			go func() {
+				// An approver returning an error or empty answer must still
+				// resolve the ticket as AnswerNo so the guard never hangs.
+				ans := wfcore.AnswerNo
+				if got, err := p.approver(p.ctx, ApprovalRequest{
+					Ticket: ticket, SessionID: p.sessionID, Kind: req.Kind,
+					Target: req.Target, ToolCallID: req.ToolCallID,
+				}); err == nil && got != "" {
+					ans = got
+				}
+				_ = p.OnAnswer(context.Background(), ticket, ans)
+			}()
 			return
 		}
 		if hook := currentFrontendHook(); hook != nil {

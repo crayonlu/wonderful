@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Core Ask Bridge (explicit seam) |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0806, 0807 |
 | blocks | 0814, 0824 |
 | labels | `type:plugin`, `area:runtime`, `priority:P1` |
@@ -73,10 +73,10 @@ const ScopeAskHandler ScopeKey = "ask_handler" // 值为 wfask.Handler
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0808-1 | Scope 注入 `wfask.Handler` 后 `ask_user` 通过 Handler 取答案而非 headless 默认策略 | `TestAskScopeHandlerTakesPrecedenceOverHeadlessPolicy` | ⬜ |
-| AC-0808-2 | 单选、多选、自定义文本与多问题批量答案原样到达模型工具结果 | `TestAskUserRemoteHandlerAnswersThroughRegistry` | ⬜ |
-| AC-0808-3 | turn 取消在 200ms 内解除挂起 `Ask` 并返回取消 outcome | `TestAskRemoteCancelledOnTurnInterrupt` | ⬜ |
-| AC-0808-4 | 超时返回 `TimedOut`；未知 question id 的答案被拒绝且不关闭挂起问题 | `TestAskRemoteTimeoutReturnsTimedOut`、`TestAskRejectsMalformedAnswerIDs` | ⬜ |
+| AC-0808-1 | Scope 注入 `wfask.Handler` 后 `ask_user` 通过 Handler 取答案而非 headless 默认策略 | `TestAskScopeHandlerTakesPrecedenceOverHeadlessPolicy` | ✅ |
+| AC-0808-2 | 单选、多选、自定义文本与多问题批量答案原样到达模型工具结果 | `TestAskUserRemoteHandlerAnswersThroughRegistry` | ✅ |
+| AC-0808-3 | turn 取消在 200ms 内解除挂起 `Ask` 并返回取消 outcome | `TestAskRemoteCancelledOnTurnInterrupt` | ✅ |
+| AC-0808-4 | 超时返回 `TimedOut`；未知 question id 的答案被拒绝且不关闭挂起问题 | `TestAskRemoteTimeoutReturnsTimedOut`、`TestAskRejectsMalformedAnswerIDs` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

@@ -2,7 +2,6 @@ package wfcontext
 
 import (
 	"context"
-	"os"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -33,7 +32,7 @@ func (p *compactPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *compactPlugin) Init(cx *wfcore.PluginCtx) error {
-	path := os.Getenv("WF_CONFIG")
+	path := wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG")
 	cfg, err := LoadConfig(path)
 	if err != nil {
 		return err

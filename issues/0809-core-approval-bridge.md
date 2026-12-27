@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Core Approval Bridge (explicit seam) |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0806, 0807 |
 | blocks | 0814, 0824 |
 | labels | `type:plugin`, `area:safety`, `priority:P0` |
@@ -84,10 +84,10 @@ const ScopeApprovalApprover wfcore.ScopeKey = "approval_approver" // 值为 Sess
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0809-1 | 审批回调来自 per-graph Scope 而非包级变量，32 并发会话互不漏票/抢答 | `TestApprovalScopeOverridesGlobalHookPerGraph`、`TestConcurrentGraphApprovalsAreIsolated` | ⬜ |
-| AC-0809-2 | ACP `allow_once`/`reject_once` 正确映射放行与 `WF6001` 拒绝，选项 `kind`/`name` 语义一致 | `TestACPPermissionOptionKindMapping` | ⬜ |
-| AC-0809-3 | `allow_always` 作用范围由服务端按声明 scope 记录且不越界，写其他目录仍需询问 | `TestApprovalAlwaysScopeBoundedToDirectory` | ⬜ |
-| AC-0809-4 | turn 取消解除审批挂起且文件不变；未知 `optionId` 不触发批准 | `TestApprovalCancelledOnInterruptLeavesFileUnchanged`、`TestApprovalUnknownOptionRejectedWithoutAutoAllow` | ⬜ |
+| AC-0809-1 | 审批回调来自 per-graph Scope 而非包级变量，32 并发会话互不漏票/抢答 | `TestApprovalScopeOverridesGlobalHookPerGraph`、`TestConcurrentGraphApprovalsAreIsolated` | ✅ |
+| AC-0809-2 | ACP `allow_once`/`reject_once` 正确映射放行与 `WF6001` 拒绝，选项 `kind`/`name` 语义一致 | `TestACPPermissionOptionKindMapping` | ✅ |
+| AC-0809-3 | `allow_always` 作用范围由服务端按声明 scope 记录且不越界，写其他目录仍需询问 | `TestApprovalAlwaysScopeBoundedToDirectory` | ✅ |
+| AC-0809-4 | turn 取消解除审批挂起且文件不变；未知 `optionId` 不触发批准 | `TestApprovalCancelledOnInterruptLeavesFileUnchanged`、`TestApprovalUnknownOptionRejectedWithoutAutoAllow` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

@@ -29,7 +29,7 @@ func (p *redactPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *redactPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, _, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, _, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}

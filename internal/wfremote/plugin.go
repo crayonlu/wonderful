@@ -65,7 +65,7 @@ func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 		return &wfcore.WFError{Code: wfcore.WF3002, Op: "remote_registry_missing",
 			Msg: string(PluginID) + " requires tool.registry"}
 	}
-	cfg := loadConfig(os.Getenv("WF_CONFIG"))
+	cfg := loadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	p.tool = &Tool{Exec: SSH{
 		Target: cfg.Target, Port: cfg.Port, Identity: cfg.Identity,
 		ConnectSecs: cfg.ConnectSecs, Wrapper: cfg.Wrapper, MaxBytes: cfg.MaxBytes,

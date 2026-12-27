@@ -12,46 +12,31 @@ import (
 	"github.com/crayonlu/wonderful/internal/wftool"
 )
 
-// applyPolicy runs the pre-graph policy stage and points WF_CONFIG at the merged
-// result, so every plugin reads the same four-layer configuration instead of the
-// single raw file (BF-0002-PLUGINCFG).
-func applyPolicy(trust bool) (*wfpolicy.Policy, func(), error) {
-	pol, err := wfpolicy.Load(wfpolicy.Options{
-		Config: wfconfig.DefaultOptions(), TrustedForce: trust,
-	})
+// preparePolicy runs the pre-graph policy stage and returns the effective
+// merged config path. Unlike the old process-global WF_CONFIG write, the path
+// is returned to the caller and injected via wfcore.ScopeConfigPath so
+// concurrent sessions never overwrite each other's configuration (0806).
+func preparePolicy(ctx context.Context, trust bool, ws string) (*wfpolicy.Policy, string, func(), error) {
+	co := wfconfig.DefaultOptions()
+	if ws != "" {
+		co.Cwd = ws
+	}
+	if path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG"); path != "" {
+		co.Env["WF_CONFIG"] = path
+	}
+	if trust {
+		co.TrustProject = true
+		co.Env["WF_TRUST_PROJECT"] = "1"
+	}
+	pol, err := wfpolicy.Load(wfpolicy.Options{Config: co, TrustedForce: trust})
 	if err != nil {
-		return nil, func() {}, err
+		return nil, "", func() {}, err
 	}
 	path, cleanup, err := pol.WriteEffective()
 	if err != nil {
-		return nil, func() {}, err
+		return nil, "", func() {}, err
 	}
-	prev, had := os.LookupEnv("WF_CONFIG")
-	if err := os.Setenv("WF_CONFIG", path); err != nil {
-		cleanup()
-		return nil, func() {}, err
-	}
-	// Project-scoped resources (hooks, skills) key off the same trust decision.
-	prevTrust, hadTrust := os.LookupEnv("WF_TRUST_PROJECT")
-	if pol.WritesAllowed() {
-		_ = os.Setenv("WF_TRUST_PROJECT", "1")
-	} else {
-		_ = os.Unsetenv("WF_TRUST_PROJECT")
-	}
-	restore := func() {
-		if had {
-			_ = os.Setenv("WF_CONFIG", prev)
-		} else {
-			_ = os.Unsetenv("WF_CONFIG")
-		}
-		if hadTrust {
-			_ = os.Setenv("WF_TRUST_PROJECT", prevTrust)
-		} else {
-			_ = os.Unsetenv("WF_TRUST_PROJECT")
-		}
-		cleanup()
-	}
-	return pol, restore, nil
+	return pol, path, cleanup, nil
 }
 
 // ManagedModelKey is the dotted key a managed layer may lock to pin the model.

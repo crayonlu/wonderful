@@ -1,6 +1,7 @@
 package wfsession
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,13 +51,19 @@ type rawConfig struct {
 // default. A legacy single-file `path` or WF_SESSION_DB keeps working: its
 // directory becomes the session dir and its base name the root session id.
 func LoadSettings() (Settings, error) {
+	return LoadSettingsContext(context.Background())
+}
+
+// LoadSettingsContext resolves settings with per-session Scope overrides
+// taking precedence over process environment variables (issue 0806).
+func LoadSettingsContext(ctx context.Context) (Settings, error) {
 	if p := os.Getenv("WF_SESSION_DB"); p != "" {
 		return fromPath(expandHome(p)), nil
 	}
 	dir := os.Getenv("WF_SESSION_DIR")
-	root := os.Getenv("WF_SESSION_ID")
+	root := wfcore.ScopeString(ctx, wfcore.ScopeSessionID, "WF_SESSION_ID")
 
-	path := os.Getenv("WF_CONFIG")
+	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
 	if path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -123,7 +130,7 @@ func (p *sqlitePlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *sqlitePlugin) Init(cx *wfcore.PluginCtx) error {
-	settings, err := LoadSettings()
+	settings, err := LoadSettingsContext(cx.Context())
 	if err != nil {
 		return err
 	}

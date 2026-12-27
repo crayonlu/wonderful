@@ -118,15 +118,15 @@ func Open(cfg Config) (*Index, error) {
 
 func open(path string) (*sql.DB, error) {
 	wfdb.Secure(path)
-	db, err := sql.Open("sqlite", path)
+	dsn := "file:" + path + "?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	for _, pragma := range []string{
-		`PRAGMA journal_mode=WAL`,
+		`PRAGMA busy_timeout=10000`,
 		`PRAGMA synchronous=NORMAL`,
-		`PRAGMA busy_timeout=5000`,
 	} {
 		if _, err := db.Exec(pragma); err != nil {
 			_ = db.Close()

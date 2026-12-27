@@ -69,7 +69,7 @@ func (p *plugin) Init(cx *wfcore.PluginCtx) error {
 		return &wfcore.WFError{Code: wfcore.WF3002, Op: "codemode_registry_missing",
 			Msg: string(PluginID) + " requires tool.registry"}
 	}
-	p.cfg = loadConfig(os.Getenv("WF_CONFIG"))
+	p.cfg = loadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	return reg.Register(ToolName, &Tool{
 		Registry: func() wfcore.ToolRegistry {
 			r, _ := wfcore.Get[wfcore.ToolRegistry](cx)

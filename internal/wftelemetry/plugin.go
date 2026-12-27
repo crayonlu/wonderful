@@ -97,7 +97,7 @@ func (p *plugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *plugin) Init(cx *wfcore.PluginCtx) error {
-	cfg := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	svc, err := NewService(cfg)
 	if err != nil {
 		// Telemetry must never stop a run: a broken store is a disabled sink.

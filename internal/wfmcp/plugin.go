@@ -3,7 +3,6 @@ package wfmcp
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"sort"
 
 	"github.com/crayonlu/wonderful/internal/wfconfig"
@@ -37,7 +36,7 @@ func (p *mcpPlugin) Meta() wfcore.PluginMeta {
 // cannot be reached is reported and skipped: one broken server must not stop the
 // run, but the reason is observable rather than silent.
 func (p *mcpPlugin) Init(cx *wfcore.PluginCtx) error {
-	settings, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	settings, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
@@ -49,7 +48,7 @@ func (p *mcpPlugin) Init(cx *wfcore.PluginCtx) error {
 	settings.OAuth = DefaultOAuthHooks()
 	// External plugins (configured MCP servers) declare net + exec reach, so
 	// they must be trusted before we spawn or dial anything (issue 1101 D2).
-	trustMode, trustedIDs := wfconfig.PluginTrust(os.Getenv("WF_CONFIG"))
+	trustMode, trustedIDs := wfconfig.PluginTrust(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	externalIDs := make([]string, 0, len(settings.Servers))
 	for _, s := range settings.Servers {
 		externalIDs = append(externalIDs, PluginIDForServer(s.Name))

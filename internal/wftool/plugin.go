@@ -28,7 +28,7 @@ func (p *registryPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *registryPlugin) Init(cx *wfcore.PluginCtx) error {
-	if cfg, ok := loadFoldConfig(os.Getenv("WF_CONFIG")); ok {
+	if cfg, ok := loadFoldConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG")); ok {
 		p.reg.SetFolding(cfg.threshold, cfg.alwaysVisible)
 	}
 	// redact.default may initialise after tool.registry, so resolve it lazily.

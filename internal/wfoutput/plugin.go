@@ -1,8 +1,6 @@
 package wfoutput
 
 import (
-	"os"
-
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
@@ -38,7 +36,7 @@ func (p *outputPlugin) Init(cx *wfcore.PluginCtx) error {
 		return &wfcore.WFError{Code: wfcore.WF3005, Op: "shape_setter_missing",
 			Msg: "tool.output requires the tool registry shape hook"}
 	}
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}

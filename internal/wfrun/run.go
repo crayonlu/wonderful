@@ -8,11 +8,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
-	"github.com/crayonlu/wonderful/internal/wfapproval"
-	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcontext"
 	"github.com/crayonlu/wonderful/internal/wfcontext/tokens"
@@ -23,8 +20,6 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfheadless"
 	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfprovider"
-	"github.com/crayonlu/wonderful/internal/wfredact"
-	"github.com/crayonlu/wonderful/internal/wfsessearch"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
 	"github.com/crayonlu/wonderful/internal/wftelemetry"
@@ -37,7 +32,8 @@ const Preset = "headless"
 // DefaultSystemPrompt is the minimal system prompt until 0205 owns assembly.
 const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use the provided tools when they help. Answer concisely."
 
-// Run implements the headless runner seam.
+// Run implements the headless runner seam as a thin wrapper over the
+// persistent TurnDriver runtime (issue 0807). No process environment is mutated.
 func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
 	if req.Prompt == "" && !req.Resend {
 		return wfcli.HeadlessResponse{}, &wfcore.WFError{
@@ -45,211 +41,32 @@ func Run(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse
 			Hint: "pass --prompt \"...\"",
 		}
 	}
-	pol, cleanupPolicy, err := applyPolicy(req.TrustProject)
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	defer cleanupPolicy()
-	if err := checkManagedModel(pol, req.Model); err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	model, err := resolveModel(req.Model)
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	// session.sqlite reads its root id from the environment (0002 will replace
-	// this); honouring --session-id here makes repeated runs resume the same
-	// conversation.
-	if req.SessionID != "" {
-		// Override any value left by an earlier run in this process: each run
-		// builds a fresh graph, so the session root must follow the request.
-		os.Setenv("WF_SESSION_ID", req.SessionID)
-	}
-
+	var seams SessionSeams
 	if req.ApprovalSink != nil {
-		// A frontend (wf acp) supplied an approval channel: with the hook
-		// installed the approval.policy plugin opens tickets without a tty
-		// and each ApprovalRequested is routed to the frontend (BF-0501-FRONTEND).
-		restoreApproval := wfapproval.SetFrontendHook(func(ticket uint64, kind, target string, answer func(wfcore.Answer)) {
-			req.ApprovalSink(ticket, kind, target, func(allow bool) {
-				a := wfcore.AnswerNo
+		sink := req.ApprovalSink
+		seams.Approver = func(c context.Context, _ string, ticket uint64, kind, target, _ string) (wfcore.Answer, error) {
+			ch := make(chan wfcore.Answer, 1)
+			sink(ticket, kind, target, func(allow bool) {
 				if allow {
-					a = wfcore.AnswerYes
+					ch <- wfcore.AnswerYes
+				} else {
+					ch <- wfcore.AnswerNo
 				}
-				answer(a)
 			})
-		})
-		defer restoreApproval()
-	}
-	g, err := wfcore.NewResolvedGraph(enabledPlugins())
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	running, err := g.Instantiate()
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	defer running.Shutdown()
-	installPolicyGuard(running, pol)
-	bindSubagentRunner(running, req.SessionID)
-	hooksEngine := newHooksEngine(running, req.SessionID)
-	if hooksEngine != nil {
-		hooksEngine.SessionStart(ctx)
-		defer hooksEngine.SessionEnd(ctx)
-		wireHookEvents(ctx, running, hooksEngine)
-	}
-
-	if running.Ctx(wfprovider.PluginID) == nil {
-		return wfcli.HeadlessResponse{}, &wfcore.WFError{Code: wfcore.WF1005, Op: "plugin_unavailable",
-			Msg: string(wfprovider.PluginID) + " is not in the resolved graph"}
-	}
-	engine, err := service[wfcore.TurnEngine](running, "engine.default")
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	sess, err := service[*wfdurable.Session](running, "session.sqlite")
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	// Anything the model echoes (assistant text, tool arguments, tool results)
-	// is redacted before it reaches the durable log, so a pasted secret does not
-	// sit in the session database in plaintext.
-	if red, ok := wfcore.Get[*wfredact.Redactor](running.Ctx(wfredact.PluginID)); ok && red != nil && !red.Disabled() {
-		sess.SetRedactor(red.Redact)
-	}
-	wireToolActivation(ctx, running, sess)
-	if err := recordPolicy(ctx, sess, pol); err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	if s, ok := engine.(wfcore.EventSinkSetter); ok {
-		s.SetAgentSink(req.Sink)
-	}
-	// ask_user publishes its question pair to the same stream; without this the
-	// headless consumer cannot see that a question was asked and unanswered.
-	if cx := running.Ctx(wfask.PluginID); cx != nil {
-		if svc, ok := wfcore.Get[*wfask.Service](cx); ok {
-			svc.SetAgentSink(req.Sink)
-		}
-	}
-
-	var gate *wfplan.Gate
-	if req.Plan {
-		gate, err = planGate(running)
-		if err != nil {
-			return wfcli.HeadlessResponse{}, err
-		}
-		if err := gate.Enter(req.Prompt); err != nil {
-			return wfcli.HeadlessResponse{}, err
-		}
-		if err := seedPlanFile(gate.PlanFile(), req.Prompt); err != nil {
-			return wfcli.HeadlessResponse{}, err
-		}
-		gate.SetAutoApprove(req.Approve)
-	}
-
-	asm, err := buildPrompt(ctx, running, req, model, req.Plan)
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	system := DefaultSystemPrompt
-	if asm != nil && len(asm.FrozenPrefix) > 0 {
-		system = string(asm.FrozenPrefix)
-	}
-
-	conv := wfdurable.RootConversationID
-	if req.Resend {
-		return resendLast(ctx, running, sess, conv)
-	}
-	// Persist the model and workspace so a restarted session and session search
-	// can see what this run actually used.
-	prefixHash := ""
-	if asm != nil {
-		prefixHash = asm.Digest
-	}
-	if err := sess.SetAgent(ctx, conv, wfdurable.AgentState{
-		Model: model, Cwd: workspace(), MaxTurns: req.MaxTurns, PrefixHash: prefixHash,
-	}); err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	userMsg, err := userMessage(ctx, running, req)
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	userEntry, err := sess.AppendUserMessage(ctx, conv, userMsg)
-	if err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	if hooksEngine != nil {
-		// UserPromptSubmit may advise; only PreToolUse can block (0601).
-		if o := hooksEngine.UserPromptSubmit(ctx, req.Prompt); len(o.AdditionalContext) > 0 {
-			_, _ = sess.AppendUserMessage(ctx, conv, message.ItemUser{
-				ID:              "hook-context",
-				SyntheticReason: message.SyntheticSystemReminder,
-				Content:         []message.Content{{Type: "text", Text: strings.Join(o.AdditionalContext, "\n")}},
-			})
-		}
-	}
-	if err := checkpoint(ctx, running, uint64(userEntry)); err != nil {
-		return wfcli.HeadlessResponse{}, err
-	}
-	// Dynamic context rides as a tagged user message; Context() pins the newest
-	// one right after system so the prefix stays frozen and the latest user
-	// input remains the tail of the conversation.
-	if asm != nil {
-		if dyn := asm.DynamicText(); dyn != "" {
-			// Tag the injected context so continue does not mistake it for the
-			// user's request.
-			today := time.Now().Format("2006-01-02")
-			if err := AppendRuntimeContext(ctx, sess, conv, dyn, today); err != nil {
-				return wfcli.HeadlessResponse{}, err
+			select {
+			case a := <-ch:
+				return a, nil
+			case <-c.Done():
+				return wfcore.AnswerNo, c.Err()
 			}
 		}
 	}
-	comp := compactor(running)
-	wireRuntimeState(running, comp)
-	turnCtx := &wfcore.TurnCtx{
-		SessionID: req.SessionID,
-		Chain:     "run",
-		System:    []byte(system),
-		Model:     model,
-		MaxTurns:  req.MaxTurns,
-		Retries:   req.Retries,
-		Log:       sess.ConversationLog(conv),
-		Compactor: comp,
-		Meter:     meter(running),
-		Telemetry: telemetry(running),
-		Counter:   counter(running),
-		OnRequest: func(r *wfcore.Request) {
-			snap, serr := wfcontinue.SnapshotOf(r)
-			if serr == nil {
-				_ = wfcontinue.SaveSnapshot(ctx, sess, conv, snap)
-			}
-		},
-		TodoGate:    buildTodoNudger(running, os.Getenv("WF_CONFIG")),
-		ModelHook:   hooksModel(hooksEngine),
-		CompactHook: hooksCompact(hooksEngine),
-	}
-	out, err := runWithStopHooks(ctx, engine, sess, conv, turnCtx, hooksEngine)
+	rt, err := openRuntime(ctx, req, seams)
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}
-	// The turn committed durable entries, so the snapshot is no longer
-	// resendable.
-	_ = wfcontinue.MarkCommitted(ctx, sess, conv)
-	// Push the session row into the search index now instead of waiting for the
-	// next `wf search` reconcile.
-	if idx, ok := wfcore.Get[*wfsessearch.Index](running.Ctx(wfsessearch.PluginID)); ok {
-		_ = idx.ReindexSession(ctx, req.SessionID)
-	}
-	resp := wfcli.HeadlessResponse{
-		Exit: out.Reason.Kind, Usage: toHeadless(out.Usage),
-		AskedUser: askedSince(sess, conv, userEntry),
-	}
-	if req.Plan {
-		approved := gate.State() == wfplan.PlanApproved
-		resp.PlanApproved = &approved
-	}
-	return resp, nil
+	defer rt.Close()
+	return rt.RunWithRequest(ctx, req)
 }
 
 // compactor returns the context.compact service, or nil when it is disabled.
@@ -386,9 +203,9 @@ func service[T any](running *wfcore.Running, id wfcore.PluginID) (T, error) {
 
 // enabledPlugins honours [plugins] in WF_CONFIG, defaulting to the headless
 // preset so a provider-only config still runs.
-func enabledPlugins() *wfcore.EnabledPlugins {
+func enabledPluginsFor(ctx context.Context) *wfcore.EnabledPlugins {
 	ep := &wfcore.EnabledPlugins{Preset: Preset}
-	path := os.Getenv("WF_CONFIG")
+	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
 	if path == "" {
 		return ep
 	}
@@ -404,11 +221,11 @@ func enabledPlugins() *wfcore.EnabledPlugins {
 }
 
 // resolveModel picks the model from the flag, then the provider config.
-func resolveModel(flag string) (string, error) {
+func resolveModelFor(ctx context.Context, flag string) (string, error) {
 	if flag != "" {
 		return flag, nil
 	}
-	path := os.Getenv("WF_CONFIG")
+	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
 	if path == "" {
 		return "", &wfcore.WFError{Code: wfcore.WF2006, Op: "no_model",
 			Msg: "no model selected", Hint: "pass --model or configure provider.goai in WF_CONFIG"}
@@ -438,15 +255,6 @@ func toHeadless(u wfcore.Usage) wfheadless.Usage {
 		TotalTokens:  u.TotalTokens,
 		CachedTokens: u.CacheReadTokens + u.CacheWriteTokens,
 	}
-}
-
-// workspace returns the sandbox override or the process working directory.
-func workspace() string {
-	if ws := os.Getenv("WF_WORKSPACE"); ws != "" {
-		return ws
-	}
-	ws, _ := os.Getwd()
-	return ws
 }
 
 // NewSessionID returns a sortable id for runs without --session-id.

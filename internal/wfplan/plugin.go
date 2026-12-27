@@ -40,7 +40,7 @@ func (p *planPlugin) Init(cx *wfcore.PluginCtx) error {
 	if !ok {
 		return &wfcore.WFError{Code: wfcore.WF3005, Op: "tool_registry_missing", Msg: "tool.todo requires tool.registry"}
 	}
-	root := os.Getenv("WF_WORKSPACE")
+	root := wfcore.ScopeString(cx.Context(), wfcore.ScopeWorkspace, "WF_WORKSPACE")
 	if root == "" {
 		var err error
 		root, err = os.Getwd()

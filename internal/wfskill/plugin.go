@@ -29,12 +29,12 @@ func (p *skillPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *skillPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
 	// The workspace, not the process cwd, is the project root for a harness.
-	p.cwd = os.Getenv("WF_WORKSPACE")
+	p.cwd = wfcore.ScopeString(cx.Context(), wfcore.ScopeWorkspace, "WF_WORKSPACE")
 	if p.cwd == "" {
 		p.cwd, _ = os.Getwd()
 	}

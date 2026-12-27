@@ -1,8 +1,6 @@
 package tokens
 
 import (
-	"os"
-
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
@@ -26,7 +24,7 @@ func (p *meterPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *meterPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}

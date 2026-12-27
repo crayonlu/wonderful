@@ -2,7 +2,6 @@ package wfsessearch
 
 import (
 	"context"
-	"os"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
@@ -27,7 +26,7 @@ func (p *searchPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *searchPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}

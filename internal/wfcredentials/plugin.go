@@ -25,7 +25,7 @@ func (p *credentialPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *credentialPlugin) Init(cx *wfcore.PluginCtx) error {
-	settings, err := LoadSettings()
+	settings, err := LoadSettingsContext(cx.Context())
 	if err != nil {
 		return err
 	}

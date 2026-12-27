@@ -152,7 +152,7 @@ func (c *ProviderConfig) DumpRedacted() *ProviderConfig {
 // InitFromEnv loads WF_CONFIG (if set) and configures the provider plugin using
 // the CredentialStore supplied by the credential plugin (never a concrete store).
 func InitFromEnv(ctx context.Context, store wfcore.CredentialStore) error {
-	path := os.Getenv("WF_CONFIG")
+	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")
 	if path == "" {
 		return nil
 	}

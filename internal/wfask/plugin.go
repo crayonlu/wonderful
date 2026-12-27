@@ -43,7 +43,11 @@ func (p *askPlugin) Init(cx *wfcore.PluginCtx) error {
 			cfg.InteractiveTimeout = time.Duration(n) * time.Millisecond
 		}
 	}
-	p.svc = New(cfg, nil)
+	var handler Handler
+	if h, ok := wfcore.ScopeValue[Handler](cx.Context(), ScopeAskHandler); ok {
+		handler = h
+	}
+	p.svc = New(cfg, handler)
 	if err := reg.Register("ask_user", AskTool{S: p.svc}); err != nil {
 		return err
 	}

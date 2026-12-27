@@ -1,6 +1,8 @@
 package wfcredentials
 
 import (
+	"context"
+	"github.com/crayonlu/wonderful/internal/wfcore"
 	"os"
 	"path/filepath"
 
@@ -42,6 +44,11 @@ type rawSettings struct {
 // the default path. The section name is quoted because the plugin id contains a
 // dot, which TOML would otherwise read as a nested table.
 func LoadSettings() (Settings, error) {
+	return LoadSettingsContext(context.Background())
+}
+
+// LoadSettingsContext resolves credential settings honouring Scope config.
+func LoadSettingsContext(ctx context.Context) (Settings, error) {
 	s := Settings{Path: os.Getenv("WF_CREDENTIALS_PATH"), EnvFallback: true}
 	if v, ok := os.LookupEnv("WF_CREDENTIALS_ENV_FALLBACK"); ok {
 		s.EnvFallback = v != "0" && v != "false"
@@ -49,7 +56,7 @@ func LoadSettings() (Settings, error) {
 	if v, ok := os.LookupEnv("WF_CREDENTIALS_STRICT"); ok {
 		s.Strict = v == "1" || v == "true"
 	}
-	if path := os.Getenv("WF_CONFIG"); path != "" {
+	if path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG"); path != "" {
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return Settings{}, err

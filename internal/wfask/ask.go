@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -90,12 +91,25 @@ func (c Config) withDefaults() Config {
 	return c
 }
 
+// ScopeAskHandler is the Scope key under which a server injects a wfask.Handler
+// for remote ask_user questions (issue 0808).
+const ScopeAskHandler wfcore.ScopeKey = "ask_handler"
+
 // Service asks questions with a deterministic headless policy.
 type Service struct {
 	cfg     Config
+	mu      sync.RWMutex
 	handler Handler
 	seq     atomic.Uint64
 	notify  func(kind, message string)
+}
+
+// SetHandler installs the remote interactive Handler explicitly (issue 0808).
+// Call it before the first Ask; passing nil restores headless behaviour.
+func (s *Service) SetHandler(h Handler) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.handler = h
 }
 
 // SetAgentSink attaches the event sink. Call it before the first Ask.
@@ -149,13 +163,16 @@ func (s *Service) Ask(ctx context.Context, qs []Question, intent string) (AskOut
 }
 
 func (s *Service) resolve(ctx context.Context, qs []Question, intent string) (AskOutcome, error) {
-	if s.handler != nil {
+	s.mu.RLock()
+	h := s.handler
+	s.mu.RUnlock()
+	if h != nil {
 		ch := make(chan struct {
 			out AskOutcome
 			err error
 		}, 1)
 		go func() {
-			o, e := s.handler.Ask(ctx, qs)
+			o, e := h.Ask(ctx, qs)
 			ch <- struct {
 				out AskOutcome
 				err error
@@ -176,6 +193,11 @@ func (s *Service) resolve(ctx context.Context, qs []Question, intent string) (As
 			}
 			if r.out == nil {
 				return NoResponse{Policy: s.cfg.HeadlessPolicy}, nil
+			}
+			if ans, ok := r.out.(Answered); ok {
+				if err := validateAnswerIDs(qs, ans.Answers); err != nil {
+					return nil, err
+				}
 			}
 			return r.out, nil
 		case <-timer.C:
@@ -262,4 +284,20 @@ func Marshal(o AskOutcome) []byte {
 	}
 	b, _ := json.Marshal(m)
 	return b
+}
+
+// validateAnswerIDs rejects handler answers referencing unknown question ids
+// so a malformed remote payload never reaches the model as an answer (0808).
+func validateAnswerIDs(qs []Question, items []AnswerItem) error {
+	known := map[string]bool{}
+	for _, q := range qs {
+		known[q.ID] = true
+	}
+	for _, it := range items {
+		if !known[it.ID] {
+			return &wfcore.WFError{Code: wfcore.WF3703, Op: "invalid_answer",
+				Msg: "answer references unknown question id " + it.ID}
+		}
+	}
+	return nil
 }

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Core Turn Driver (explicit seam) |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0806 |
 | blocks | 0813, 0817 |
 | labels | `type:plugin`, `area:runtime`, `priority:P0` |
@@ -90,10 +90,10 @@ func OpenRuntime(ctx context.Context, req wfcli.HeadlessRequest) (TurnDriver, er
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0807-1 | 一次建图支持 ≥3 轮连续对话且历史完整，`wfrun.Run` 薄封装保持原测试全绿 | `TestRuntimeReusesGraphAcrossThreeTurns` | ⬜ |
-| AC-0807-2 | 运行中 `Steer` 到达后续请求、`Interrupt` 回到 idle，`ChainID` 稳定不变 | `TestRuntimeSteerReachesNextRequest`、`TestRuntimeInterruptLeavesIdle` | ⬜ |
-| AC-0807-3 | `turn.steer`/`turn.interrupt`/`context.compact` 在绑定 Runtime 时真实执行而非 `WF8103` | `TestRuntimeBacksControlTurnAndCompactSeams` | ⬜ |
-| AC-0807-4 | 并发 prompt 串行执行，`Close` 在 turn 中调用幂等且无数据竞争 | `TestRuntimePromptQueueSerializes`、`TestRuntimeCloseDuringPromptIsIdempotent` | ⬜ |
+| AC-0807-1 | 一次建图支持 ≥3 轮连续对话且历史完整，`wfrun.Run` 薄封装保持原测试全绿 | `TestRuntimeReusesGraphAcrossThreeTurns` | ✅ |
+| AC-0807-2 | 运行中 `Steer` 到达后续请求、`Interrupt` 回到 idle，`ChainID` 稳定不变 | `TestRuntimeSteerReachesNextRequest`、`TestRuntimeInterruptLeavesIdle` | ✅ |
+| AC-0807-3 | `turn.steer`/`turn.interrupt`/`context.compact` 在绑定 Runtime 时真实执行而非 `WF8103` | `TestRuntimeBacksControlTurnAndCompactSeams` | ✅ |
+| AC-0807-4 | 并发 prompt 串行执行，`Close` 在 turn 中调用幂等且无数据竞争 | `TestRuntimePromptQueueSerializes`、`TestRuntimeCloseDuringPromptIsIdempotent` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

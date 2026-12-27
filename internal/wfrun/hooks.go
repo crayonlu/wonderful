@@ -17,10 +17,10 @@ import (
 // broken hook cannot loop forever.
 const maxStopBlocks = 3
 
-func newHooksEngine(running *wfcore.Running, sessionID string) *wfhooks.Engine {
+func newHooksEngine(running *wfcore.Running, sessionID, ws string) *wfhooks.Engine {
 	if cx := running.Ctx(wfhooks.PluginID); cx != nil {
 		if d, ok := wfcore.Get[*wfhooks.Dispatcher](cx); ok && d != nil {
-			return wfhooks.NewEngine(d, sessionID, workspace())
+			return wfhooks.NewEngine(d, sessionID, ws)
 		}
 	}
 	return nil

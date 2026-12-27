@@ -17,6 +17,31 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T13:35+08:00 — WorkBuddy — M7 Wave B: explicit engine seams (0806–0809)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented the four explicit agent-internal insertion seams (ADR 0010).
+  0806 RuntimeScope: `wfcore/scope.go` (`WithScopeValue`/`ScopeValue`/`ScopeString`, `ScopeSessionID`/`ScopeWorkspace`/
+  `ScopeConfigPath`), `InstantiateContext(ctx)` + `PluginCtx.Context()`, migrated plugin config/session/workspace env
+  reads to Scope and removed all `os.Setenv` from `internal/wfrun` (`preparePolicy` returns effective config path
+  via Scope; `wfcredentials` and `wfconfig` honour Scope). 0807 TurnDriver: `internal/wfrun/runtime.go` implements
+  persistent `TurnDriver` (`OpenRuntime`, `SubmitPrompt` FIFO serialization, `Steer`/`FollowUp`/`Interrupt` on stable
+  ChainID, manual `Compact`, `BindControlSeams` backing the previously WF8103 `turn.steer`/`turn.interrupt`/
+  `context.compact` ops); `wfrun.Run` is now a thin wrapper (no behaviour change). 0808 AskBridge: `wfask.Service.SetHandler`
+  + `ScopeAskHandler` + unknown-answer-id rejection (`WF3703`); `SessionSeams.Ask` neutral DTOs so server never imports
+  `wfask`. 0809 ApprovalBridge: `wfapproval.SessionApprover` via `ScopeApprovalApprover` (per-graph, package-global
+  `SetFrontendHook` kept only as fallback); `internal/wfrun/permission.go` ACP optionKind mapping + bounded per-session
+  `ApprovalMemory` (`allow_always` directory scope exact-child matching, unknown option retry without auto-allow).
+  Also fixed real concurrent-session SQLite contention exposed by 32-graph stress tests: memory index, usage ledger
+  and session search index now set `busy_timeout`/`journal_mode=WAL` via DSN *before* WAL switching (previously
+  `PRAGMA journal_mode=WAL` ran before `busy_timeout`, causing SQLITE_BUSY on concurrent startup).
+- Verified: 32-graph concurrent isolation + 32-graph approval isolation under `-race` (2 runs), all 0806–0809 AC tests
+  pass; regression across 13 core test packages passes (skipping only the host sandbox's pre-existing nested
+  sandbox-exec test `TestE2ERunShellSandboxed`).
+- Next: Wave C server core (0810–0818).
+
+---
+
 ## 2026-12-27T12:50+08:00 — WorkBuddy — M7 Wave A: 0803 wire contract, 0804 module boundary, 0805 TUI foundation
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

@@ -1,6 +1,9 @@
 package wfcore
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // Running is a fully initialised plugin graph. It is immutable after creation;
 // Shutdown is the only mutation and it is idempotent.
@@ -15,6 +18,15 @@ type Running struct {
 // Any failure rolls back all already-initialised plugins in reverse order and
 // returns WF1006. A panic inside Init is caught and reported as WF1006.
 func (g *ResolvedGraph) Instantiate() (*Running, error) {
+	return g.InstantiateContext(context.Background())
+}
+
+// InstantiateContext creates every plugin with the per-session Scope carried
+// by ctx available through PluginCtx.Context() (issue 0806).
+func (g *ResolvedGraph) InstantiateContext(ctx context.Context) (*Running, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	r := &Running{graph: g, ctxs: map[PluginID]*PluginCtx{}}
 	shared := newServiceRegistry()
 	for _, id := range g.order {
@@ -26,7 +38,7 @@ func (g *ResolvedGraph) Instantiate() (*Running, error) {
 			r.rollback()
 			return nil, errPluginInitFailed(id, err)
 		}
-		cx := newPluginCtx(meta, shared)
+		cx := newPluginCtx(meta, shared, ctx)
 		if err := safeInit(inst, cx); err != nil {
 			r.rollback()
 			return nil, errPluginInitFailed(id, err)

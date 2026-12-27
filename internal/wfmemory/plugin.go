@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/pelletier/go-toml/v2"
 
@@ -84,7 +85,7 @@ func (p *memoryPlugin) Meta() wfcore.PluginMeta {
 }
 
 func (p *memoryPlugin) Init(cx *wfcore.PluginCtx) error {
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfigContext(cx.Context(), wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
@@ -122,6 +123,27 @@ type rawConfig struct {
 			Memory Config `toml:"memory"`
 		} `toml:"options"`
 	} `toml:"plugins"`
+}
+
+// ScopeMemoryRoot optionally pins a session's memory root directory (0806).
+const ScopeMemoryRoot wfcore.ScopeKey = "memory_root"
+
+// LoadConfigContext applies Scope overrides for memory root and session id.
+func LoadConfigContext(ctx context.Context, path string) (Config, error) {
+	cfg, err := LoadConfig(path)
+	if err != nil {
+		return cfg, err
+	}
+	if root := wfcore.ScopeString(ctx, ScopeMemoryRoot, "WF_MEMORY_ROOT"); root != "" {
+		cfg.Root = root
+		if cfg.ProjectDir == "" || cfg.ProjectDir == filepath.Join(path, "project") {
+			cfg.ProjectDir = filepath.Join(root, "project")
+		}
+	}
+	if sid := wfcore.ScopeString(ctx, wfcore.ScopeSessionID, "WF_SESSION_ID"); sid != "" {
+		cfg.SessionID = sid
+	}
+	return cfg.withDefaults(), nil
 }
 
 // LoadConfig reads [plugins.options.memory] and applies env overrides.

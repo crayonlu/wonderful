@@ -1,6 +1,9 @@
 package wfcore
 
-import "sync"
+import (
+	"context"
+	"sync"
+)
 
 // serviceRegistry is the per-Running shared service bag. It is written only during
 // the serial Init phase and read afterwards; the lock keeps concurrent reads safe.
@@ -30,10 +33,19 @@ type PluginCtx struct {
 	id       PluginID
 	features CapabilityMask
 	shared   *serviceRegistry
+	ctx      context.Context
 }
 
-func newPluginCtx(meta PluginMeta, shared *serviceRegistry) *PluginCtx {
-	return &PluginCtx{id: meta.ID, features: meta.Features, shared: shared}
+func newPluginCtx(meta PluginMeta, shared *serviceRegistry, ctx context.Context) *PluginCtx {
+	return &PluginCtx{id: meta.ID, features: meta.Features, shared: shared, ctx: ctx}
+}
+
+// Context returns the immutable per-session Scope context used at Init.
+func (c *PluginCtx) Context() context.Context {
+	if c == nil || c.ctx == nil {
+		return context.Background()
+	}
+	return c.ctx
 }
 
 // ID returns the plugin's id.

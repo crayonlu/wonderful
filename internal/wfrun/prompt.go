@@ -17,7 +17,7 @@ You are in plan mode: only read-only tools run. Write the plan to plan.md, then 
 
 // buildPrompt assembles the system prompt and dynamic context. A missing
 // assembler falls back to the built-in string so the binary still runs.
-func buildPrompt(ctx context.Context, running *wfcore.Running, req wfcli.HeadlessRequest, model string, plan bool) (*wfprompt.Assembly, error) {
+func buildPromptFor(ctx context.Context, running *wfcore.Running, req wfcli.HeadlessRequest, model string, plan bool) (*wfprompt.Assembly, error) {
 	cx := running.Ctx(wfprompt.PluginID)
 	if cx == nil {
 		return nil, nil
@@ -29,7 +29,7 @@ func buildPrompt(ctx context.Context, running *wfcore.Running, req wfcli.Headles
 	if plan {
 		a.Add(wfprompt.NewStatic("plan_mode", wfprompt.KindPolicy, 30, PlanTemplate))
 	}
-	ws := workspace()
+	ws := workspaceFor(ctx)
 	pc := &wfprompt.Context{
 		Workspace: ws,
 		GitRoot:   wfprompt.FindGitRoot(ws),

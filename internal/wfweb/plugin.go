@@ -1,8 +1,6 @@
 package wfweb
 
 import (
-	"os"
-
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
@@ -37,7 +35,7 @@ func (p *webPlugin) Init(cx *wfcore.PluginCtx) error {
 		return &wfcore.WFError{Code: wfcore.WF3005, Op: "tool_registry_missing",
 			Msg: "tool.web requires tool.registry"}
 	}
-	cfg, err := LoadConfig(os.Getenv("WF_CONFIG"))
+	cfg, err := LoadConfig(wfcore.ScopeString(cx.Context(), wfcore.ScopeConfigPath, "WF_CONFIG"))
 	if err != nil {
 		return err
 	}
