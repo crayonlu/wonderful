@@ -66,8 +66,12 @@ func CheckEdges(module string, edges []Edge) []string {
 	return out
 }
 
-// ModuleEdges runs `go list -deps -json ./...` in dir and returns every
-// dependency edge belonging to packages inside that module.
+// ModuleEdges runs `go list -deps -json ./...` in dir and returns the direct
+// import edges of packages that belong to the module in dir. Dependencies
+// pulled in from other modules (for example the root module's own internal
+// packages) are not judged here: each module's boundary rule is enforced by
+// its own check, and judging a dependency's internal edges would flag the
+// approved seam package `internal/wfrun` for importing engine internals.
 func ModuleEdges(dir string) ([]Edge, error) {
 	cmd := exec.Command("go", "list", "-deps", "-json", "./...")
 	cmd.Dir = dir
@@ -85,9 +89,16 @@ func ModuleEdges(dir string) ([]Edge, error) {
 			ImportPath string
 			Imports    []string
 			ImportMap  map[string]string
+			Module     *struct {
+				Path string
+				Main bool
+			}
 		}
 		if err := dec.Decode(&p); err != nil {
 			return nil, err
+		}
+		if p.Module == nil || !p.Module.Main {
+			continue
 		}
 		for _, imp := range p.Imports {
 			if target, ok := p.ImportMap[imp]; ok {

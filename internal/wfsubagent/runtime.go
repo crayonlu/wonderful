@@ -133,7 +133,9 @@ type Options struct {
 
 // Runtime is the in-process subagent runtime.
 type Runtime struct {
-	opts Options
+	opts    Options
+	extraMu sync.RWMutex
+	extra   []func(Event)
 
 	mu     sync.Mutex
 	active int
@@ -213,9 +215,7 @@ func (r *Runtime) Spawn(ctx context.Context, req SpawnReq) (string, error) {
 	r.perPar[req.Parent]++
 	r.mu.Unlock()
 
-	if sink := r.sink(); sink != nil {
-		sink(Event{Type: "start", ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name})
-	}
+	r.notify(Event{Type: "start", ID: id, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name})
 	runCtx, cancel := context.WithCancel(ctx)
 	if req.Timeout > 0 {
 		runCtx, cancel = context.WithTimeout(ctx, req.Timeout)
@@ -279,9 +279,7 @@ func (r *Runtime) finish(act *activation, req SpawnReq, res Result) {
 	}
 	r.mu.Unlock()
 
-	if sink := r.sink(); sink != nil {
-		sink(Event{Type: "stop", ID: act.info.ID, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, StopReason: res.StopReason})
-	}
+	r.notify(Event{Type: "stop", ID: act.info.ID, Parent: req.Parent, Kind: req.Kind, Backend: req.Backend, Name: req.Name, StopReason: res.StopReason})
 	if r.opts.Tasks != nil && act.taskID != "" {
 		if res.StopReason == StopCompleted || res.StopReason == StopMaxTokens {
 			_ = r.opts.Tasks.Complete(act.taskID)
@@ -311,6 +309,29 @@ func (r *Runtime) sink() func(Event) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return r.opts.Sink
+}
+
+// AddSink registers an additional SubagentStart/SubagentStop observer without
+// replacing the primary sink (so hooks and the server can both observe).
+func (r *Runtime) AddSink(sink func(Event)) {
+	if sink == nil {
+		return
+	}
+	r.extraMu.Lock()
+	defer r.extraMu.Unlock()
+	r.extra = append(r.extra, sink)
+}
+
+func (r *Runtime) notify(ev Event) {
+	if sink := r.sink(); sink != nil {
+		sink(ev)
+	}
+	r.extraMu.RLock()
+	extra := append([]func(Event){}, r.extra...)
+	r.extraMu.RUnlock()
+	for _, fn := range extra {
+		fn(ev)
+	}
 }
 
 func (r *Runtime) runner() Runner {

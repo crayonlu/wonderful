@@ -28,6 +28,9 @@ type Server struct {
 	connSeq atomic.Uint64
 	// HandshakeTimeout bounds initialize token auth; default 5s when zero.
 	HandshakeTimeout time.Duration
+	// OnConnOpen / OnConnClose observe authenticated client lifetimes.
+	OnConnOpen  func(*Conn)
+	OnConnClose func(*Conn)
 }
 
 func NewServer(l *Listener, h Handler) *Server {
@@ -84,8 +87,12 @@ func (s *Server) handleRaw(parent context.Context, nc net.Conn) {
 		c.r.Close()
 		_ = nc.Close()
 		s.mu.Lock()
+		_, existed := s.conns[c]
 		delete(s.conns, c)
 		s.mu.Unlock()
+		if existed && s.OnConnClose != nil {
+			s.OnConnClose(c)
+		}
 	}()
 
 	// 1. Peer UID check (same OS user only).
@@ -154,6 +161,9 @@ func (s *Server) handleRaw(parent context.Context, nc net.Conn) {
 	}
 	s.conns[c] = struct{}{}
 	s.mu.Unlock()
+	if s.OnConnOpen != nil {
+		s.OnConnOpen(c)
+	}
 
 	for {
 		raw, err := c.r.ReadFrame(ctx)
@@ -295,7 +305,10 @@ func Dial(ctx context.Context, socketPath, token string, clientCapabilities map[
 	if err != nil {
 		return nil, err
 	}
-	cctx, cancel := context.WithCancel(ctx)
+	// The connection outlives the dial call: callers commonly pass a
+	// short-lived timeout context to Dial and cancel it on return. Only
+	// Close() ends the connection's own context.
+	cctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &Conn{
 		conn: nc, r: proto.NewLengthReader(nc),
 		w:   proto.NewSyncWriter(proto.NewLengthWriter(nc)),

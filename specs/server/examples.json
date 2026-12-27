@@ -1166,10 +1166,11 @@
         "sessionId": "s1",
         "title": "demo",
         "cwd": "/tmp",
-        "state": "needs_input",
-        "updatedAt": "2026-12-27T04:00:00Z",
-        "loaded": true,
-        "pendingKind": "approval"
+        "activity": "needs_input",
+        "resident": true,
+        "isWorktree": false,
+        "lastChangeUnixMs": 1700000000000,
+        "origin": "local"
       }
     },
     {
@@ -1180,8 +1181,11 @@
         "sessionId": "s1",
         "title": "demo",
         "cwd": "/tmp",
-        "state": "unknown",
-        "updatedAt": "2026-12-27T04:00:00Z"
+        "activity": "unknown",
+        "resident": true,
+        "isWorktree": false,
+        "lastChangeUnixMs": 1700000000000,
+        "origin": "local"
       }
     },
     {

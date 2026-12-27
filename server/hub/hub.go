@@ -17,7 +17,8 @@ import (
 // EventEnvelope is the sequenced per-session wire event.
 type EventEnvelope struct {
 	SessionID  string          `json:"sessionId"`
-	Seq        uint64          `json:"seq"`
+	Seq        uint64          `json:"seq"`    // per-subscription delivery sequence (strictly monotonic)
+	HubSeq     uint64          `json:"hubSeq"` // hub-global sequence used by since_seq
 	Generation uint64          `json:"generation,omitempty"`
 	Type       string          `json:"type"`
 	Payload    json.RawMessage `json:"payload"`
@@ -74,6 +75,7 @@ type Subscription struct {
 	id        uint64
 
 	q          []EventEnvelope
+	replayQ    []EventEnvelope
 	capture    []EventEnvelope
 	capturing  bool
 	closed     bool
@@ -87,12 +89,23 @@ type Subscription struct {
 // Subscribe creates an independent queue for (sessionID, clientID). Each
 // subscriber receives its own copy of every event.
 func (h *EventHub) Subscribe(sessionID string, clientID uint64) *Subscription {
+	return h.subscribe(sessionID, clientID, false)
+}
+
+// SubscribeCapture creates a subscription that buffers live events from the
+// instant it is created (used before session/load replay so no live event can
+// overtake replay history).
+func (h *EventHub) SubscribeCapture(sessionID string, clientID uint64) *Subscription {
+	return h.subscribe(sessionID, clientID, true)
+}
+
+func (h *EventHub) subscribe(sessionID string, clientID uint64, capture bool) *Subscription {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.nextSubID++
 	s := &Subscription{
 		hub: h, SessionID: sessionID, ClientID: clientID, id: h.nextSubID,
-		maxQueue: h.maxQueue, notify: make(chan struct{}, 1),
+		maxQueue: h.maxQueue, notify: make(chan struct{}, 1), capturing: capture,
 	}
 	if h.subs[sessionID] == nil {
 		h.subs[sessionID] = map[uint64]*Subscription{}
@@ -173,8 +186,6 @@ func (h *EventHub) enqueueLocked(s *Subscription, env EventEnvelope) {
 		s.capture = append(s.capture, env)
 		return
 	}
-	s.deliverSeq++
-	env.Seq = s.deliverSeq
 	if s.lenLocked() >= s.maxQueue {
 		// Coalesce adjacent text_delta for the same generation into the tail,
 		// bounded so publisher work per event stays O(1).
@@ -194,6 +205,8 @@ func (h *EventHub) enqueueLocked(s *Subscription, env EventEnvelope) {
 		s.signal()
 		return
 	}
+	s.deliverSeq++
+	env.Seq = s.deliverSeq
 	s.q = append(s.q, env)
 	s.signal()
 }
@@ -228,6 +241,12 @@ func mergeTextPayload(a, b json.RawMessage) (json.RawMessage, bool) {
 func (s *Subscription) Recv(ctx context.Context) (EventEnvelope, error) {
 	for {
 		s.hub.mu.Lock()
+		if len(s.replayQ) > 0 {
+			env := s.replayQ[0]
+			s.replayQ = s.replayQ[1:]
+			s.hub.mu.Unlock()
+			return env, nil
+		}
 		if s.head < len(s.q) {
 			env := s.q[s.head]
 			s.head++
@@ -298,7 +317,6 @@ func (h *EventHub) CatchUp(ctx context.Context, sub *Subscription, sinceSeq uint
 		return 0, io.EOF
 	}
 	sub.capturing = true
-	sub.capture = nil
 	h.mu.Unlock()
 
 	var replayItems []EventEnvelope
@@ -326,22 +344,33 @@ func (h *EventHub) CatchUp(ctx context.Context, sub *Subscription, sinceSeq uint
 	}
 
 	h.mu.Lock()
+	for _, env := range replayItems {
+		sub.deliverSeq++
+		env.Seq = sub.deliverSeq
+		sub.replayQ = append(sub.replayQ, env)
+	}
+	last := h.releaseCaptureLocked(sub)
+	h.mu.Unlock()
+	_ = ctx
+	return last, nil
+}
+
+// ReleaseCapture ends live capture and flushes captured events into the
+// subscription's ready queue in strict FIFO order (barrier).
+func (h *EventHub) ReleaseCapture(sub *Subscription) uint64 {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.releaseCaptureLocked(sub)
+}
+
+func (h *EventHub) releaseCaptureLocked(sub *Subscription) uint64 {
 	sub.capturing = false
-	appendReady := func(env EventEnvelope) {
+	for _, env := range sub.capture {
 		sub.deliverSeq++
 		env.Seq = sub.deliverSeq
 		sub.q = append(sub.q, env)
 	}
-	for _, env := range replayItems {
-		appendReady(env)
-	}
-	for _, env := range sub.capture {
-		appendReady(env)
-	}
 	sub.capture = nil
 	sub.signal()
-	last := sub.lastQueuedSeq()
-	h.mu.Unlock()
-	_ = ctx
-	return last, nil
+	return sub.lastQueuedSeq()
 }

@@ -14,6 +14,7 @@ const (
 	ScopeSessionID  ScopeKey = "session_id"
 	ScopeWorkspace  ScopeKey = "workspace"
 	ScopeConfigPath ScopeKey = "config_path"
+	ScopeSessionDir ScopeKey = "session_dir"
 )
 
 type scopeKey struct{ key ScopeKey }

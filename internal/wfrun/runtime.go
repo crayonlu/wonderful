@@ -21,6 +21,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfprovider"
 	"github.com/crayonlu/wonderful/internal/wfredact"
 	"github.com/crayonlu/wonderful/internal/wfsessearch"
+	"github.com/crayonlu/wonderful/internal/wfsubagent"
 )
 
 // RuntimeState is the coarse activity state of one persistent session runtime.
@@ -55,6 +56,19 @@ type TurnDriver interface {
 type SessionSeams struct {
 	Approver func(ctx context.Context, sessionID string, ticket uint64, kind, target, toolCallID string) (wfcore.Answer, error)
 	Ask      func(ctx context.Context, qs []AskQuestionView) (AskOutcomeView, error)
+	// OnSubagent observes subagent lifecycle start/stop events without
+	// displacing hook observers.
+	OnSubagent func(ev SubagentEventView)
+}
+
+// SubagentEventView is the protocol-neutral subagent lifecycle event.
+type SubagentEventView struct {
+	Type       string `json:"type"` // start | stop
+	ID         string `json:"id"`
+	Parent     string `json:"parent,omitempty"`
+	Kind       string `json:"kind,omitempty"`
+	Name       string `json:"name,omitempty"`
+	StopReason string `json:"stopReason,omitempty"`
 }
 
 type runtime struct {
@@ -218,6 +232,19 @@ func openRuntime(ctx context.Context, req wfcli.HeadlessRequest, seams SessionSe
 	}
 	rt.comp = compactor(running)
 	wireRuntimeState(running, rt.comp)
+	if seams.OnSubagent != nil {
+		if cx := running.Ctx(wfsubagent.PluginID); cx != nil {
+			if rtSub, ok := wfcore.Get[*wfsubagent.Runtime](cx); ok && rtSub != nil {
+				cb := seams.OnSubagent
+				rtSub.AddSink(func(ev wfsubagent.Event) {
+					cb(SubagentEventView{
+						Type: ev.Type, ID: ev.ID, Parent: ev.Parent, Kind: string(ev.Kind),
+						Name: ev.Name, StopReason: string(ev.StopReason),
+					})
+				})
+			}
+		}
+	}
 	return rt, nil
 }
 

@@ -4,25 +4,64 @@
   "title": "wf.server.v1 roster entry (6 states)",
   "type": "object",
   "additionalProperties": false,
-  "required": ["sessionId", "title", "cwd", "state", "updatedAt"],
+  "required": [
+    "sessionId",
+    "cwd",
+    "activity",
+    "resident",
+    "isWorktree",
+    "lastChangeUnixMs",
+    "origin"
+  ],
   "properties": {
-    "sessionId": { "type": "string", "minLength": 1 },
-    "title": { "type": "string" },
-    "cwd": { "type": "string" },
-    "state": {
-      "enum": ["needs_input", "working", "idle", "inactive", "completed", "failed"]
+    "sessionId": {
+      "type": "string",
+      "minLength": 1
     },
-    "updatedAt": { "type": "string", "format": "date-time" },
-    "loaded": { "type": "boolean" },
-    "pinned": { "type": "boolean" },
-    "rank": { "type": "integer" },
-    "preview": { "type": "string" },
-    "pendingKind": { "enum": ["approval", "ask_user"] },
-    "error": { "type": "string" },
-    "_meta": { "$ref": "#/$defs/meta" }
-  },
-  "$defs": {
-    "meta": {
+    "title": {
+      "type": "string"
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "isWorktree": {
+      "type": "boolean"
+    },
+    "modelId": {
+      "type": "string"
+    },
+    "activity": {
+      "enum": [
+        "needs_input",
+        "working",
+        "idle",
+        "inactive",
+        "completed",
+        "failed"
+      ]
+    },
+    "lastTurnSummary": {
+      "type": "string"
+    },
+    "resident": {
+      "type": "boolean"
+    },
+    "lastChangeUnixMs": {
+      "type": "integer"
+    },
+    "pinned": {
+      "type": "boolean"
+    },
+    "origin": {
+      "type": "string"
+    },
+    "parentSessionId": {
+      "type": "string"
+    },
+    "isSubagent": {
+      "type": "boolean"
+    },
+    "_meta": {
       "type": "object",
       "propertyNames": {
         "pattern": "^(com\\.wonderful/[a-z0-9_/.-]+|traceparent|tracestate|baggage)$"

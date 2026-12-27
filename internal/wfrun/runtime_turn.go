@@ -9,6 +9,8 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
+	"github.com/crayonlu/wonderful/internal/wfshell"
+	"github.com/crayonlu/wonderful/internal/wfsubagent"
 )
 
 // Neutral interaction DTOs so hosts (server) never need to import wfask or
@@ -183,4 +185,76 @@ type askHandlerFunc func(ctx context.Context, qs []wfask.Question) (wfask.AskOut
 
 func (f askHandlerFunc) Ask(ctx context.Context, qs []wfask.Question) (wfask.AskOutcome, error) {
 	return f(ctx, qs)
+}
+
+// ActiveJobs counts running background shell jobs plus running subagents so
+// the server roster can classify a session as Working without scanning OS
+// process tables (0812). Implemented via optional WorkInformer interface.
+func (r *runtime) ActiveJobs() int {
+	n := 0
+	if cx := r.running.Ctx(wfshell.PluginID); cx != nil {
+		if svc, ok := wfcore.Get[*wfshell.Service](cx); ok && svc != nil {
+			for _, j := range svc.Jobs() {
+				if j.State == wfshell.JobRunning || j.State == wfshell.JobStopping {
+					n++
+				}
+			}
+		}
+	}
+	if cx := r.running.Ctx(wfsubagent.PluginID); cx != nil {
+		if rtSub, ok := wfcore.Get[*wfsubagent.Runtime](cx); ok && rtSub != nil {
+			for _, info := range rtSub.List() {
+				if !info.Done {
+					n++
+				}
+			}
+		}
+	}
+	return n
+}
+
+// LastText returns the most recent assistant text from the durable log (used
+// by roster LastTurnSummary).
+func (r *runtime) LastAssistantSummary() string {
+	entries := r.sess.Entries(wfdurable.RootConversationID)
+	for i := len(entries) - 1; i >= 0; i-- {
+		for _, m := range entries[i].Model {
+			if a, ok := m.(message.ItemAssistant); ok {
+				for _, b := range a.Content {
+					if b.Text != "" {
+						s := b.Text
+						if len(s) > 200 {
+							s = s[:200]
+						}
+						return s
+					}
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// ToolInvoker is the explicit seam that lets a host invoke a registered tool on
+// an existing session graph without importing any plugin package.
+type ToolInvoker interface {
+	InvokeTool(ctx context.Context, name string, args json.RawMessage) (*wfcore.ToolResult, error)
+}
+
+// InvokeTool runs one registered tool inside this session's graph.
+func (r *runtime) InvokeTool(ctx context.Context, name string, args json.RawMessage) (*wfcore.ToolResult, error) {
+	reg, ok := wfcore.Get[wfcore.ToolRegistry](r.running.Ctx("tool.registry"))
+	if !ok || reg == nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF1005, Op: "tool_registry",
+			Msg: "tool.registry is not in the resolved graph"}
+	}
+	res, err := reg.ExecuteBatch(ctx, []wfcore.ToolCall{{ID: "host-call", Name: name, Args: args, Index: 0}})
+	if err != nil {
+		return nil, err
+	}
+	if len(res) == 0 {
+		return nil, &wfcore.WFError{Code: wfcore.WF3005, Op: "tool_invoke", Msg: "no result for " + name}
+	}
+	out := res[0]
+	return &out, nil
 }

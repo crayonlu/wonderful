@@ -60,7 +60,7 @@ func LoadSettingsContext(ctx context.Context) (Settings, error) {
 	if p := os.Getenv("WF_SESSION_DB"); p != "" {
 		return fromPath(expandHome(p)), nil
 	}
-	dir := os.Getenv("WF_SESSION_DIR")
+	dir := wfcore.ScopeString(ctx, wfcore.ScopeSessionDir, "WF_SESSION_DIR")
 	root := wfcore.ScopeString(ctx, wfcore.ScopeSessionID, "WF_SESSION_ID")
 
 	path := wfcore.ScopeString(ctx, wfcore.ScopeConfigPath, "WF_CONFIG")

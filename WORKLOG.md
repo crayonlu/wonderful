@@ -17,6 +17,67 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T14:20+08:00 — WorkBuddy — M7 Wave C (part 2): server app layer, roster, session lifecycle, subagents, control bridge, daemon (0812–0818, in progress)
+
+- Where: `/Users/crayonlu/Code/wdf` · `main` (uncommitted)
+- Did: built the C/S application layer on top of the 0810/0811/0814/0816 building blocks and implemented the
+  remaining Wave C issues:
+  - `server/app` (new package): `server.go` (JSON-RPC router, prompt off the read loop, drain gate on
+    `session/prompt`, roster/subagent/interaction broadcasts), `rpc_session.go` (new/load/resume/close/delete,
+    singleflight `SessionRegistry` runtime creation, capture-then-replay `session/load` with
+    `_com.wonderful/isReplay`, live-only `session/resume`, `since_seq` catch-up, durable→ACP replay
+    projection, roster recompute), `interactions_wire.go` (per-session `ACPPermissionBridge`, ACP
+    `session/request_permission` reverse requests, neutral `SessionSeams` for `ask_user`, unknown
+    `optionId` rejected without auto-approve, cancel/timeout paths), `subagents.go` (ACP
+    `subagent_update` mapping, `clientCapabilities.subagents` gate, late-attach announcement backfill
+    before child frames, child `session/cancel` → `idle/cancelled`), `control.go`
+    (`_com.wonderful/op/call` → `wfcontrol.Dispatch` with per-session `ControlCtx`, `SlashToOp`
+    that never forwards slash text to the model), `daemon.go` (connect-or-spawn with 10 s handshake
+    budget and bounded log tail, idle reap, drain that waits for turns then flushes durable logs,
+    `relaunch` strictly-newer version guard, `CompareVersion`, `ShouldReclaimZombie` 30 s +
+    strictly-older rule).
+  - `server/roster` (new): 6-state `DeriveActivity` (needs_input > working > idle > terminal >
+    inactive), pure `MergeRoster` (child-subagent rows excluded, dedup, pinned/priority/time ordering),
+    diff-only `Tracker.Apply/Replace` so `roster/changed` is emitted only on real deltas.
+  - `server/cmd/wf-server` (new): daemon entry (flock via `transport.Listen`, dashboard store,
+    transport hooks, drain-on-shutdown, idle reaper, `--relay-on-demand` auto-exit).
+  - Core seams added so the server never imports engine internals: `wfcore.ScopeSessionDir` +
+    Scope-aware `wfsession.LoadSettingsContext`; `wfrun.ToolInvoker.InvokeTool` (host tool invocation
+    on a live graph); `wfrun.SessionSeams.OnSubagent` with neutral `SubagentEventView`;
+    `TurnDriver.ActiveJobs()` and `LastAssistantSummary()` for roster evidence; `wfsubagent.AddSink`
+    (multi-observer, so hooks and the server both see lifecycle events without displacing each other).
+  - `specs/server/roster-entry.schema.json` + `examples.json` realigned to the 0812 contract
+    (`activity`, `resident`, `isWorktree`, `lastChangeUnixMs`, `origin`, `isSubagent`).
+- Bugs found and fixed by writing the tests (not by inspection):
+  - EventHub: a subscriber-scoped delivery `Seq` was conflated with the hub-global sequence needed by
+    `since_seq`. Split into `Seq` (strictly monotonic per subscriber, replay first) and `HubSeq`
+    (ring position), added a dedicated `replayQ` so replay always precedes live frames, and
+    `releaseCaptureLocked` was silently reusing hub seqs (non-monotonic delivery) — now assigns
+    delivery seqs on append.
+  - Transport: the server-side `Conn` never bound the listener's auth token, so *every* handshake was
+    rejected; auth errors were also emitted without an id (strict clients could not parse them).
+  - Transport: `map[string]any{"id": rawID}` marshalled `[]byte` as base64, corrupting request ids.
+  - Transport: `Conn.Call`/`Conn.Request` took the same mutex twice (deadlock) and
+    `SessionRegistry.Driver` deferred an unlock and then unlocked again (double-unlock panic).
+  - Transport: response frames must carry an id — the auth rejection path now echoes the request id
+    when one exists and closes silently when it does not.
+- Verified: `go build ./...` (root) and `go build`/`go vet` in `server/` both clean; `gofmt` clean.
+  Green with `-race`/`-count=1` in `server/`: `tests/wire`, `tests/hub`, `tests/transport`,
+  `tests/interactions`, `tests/store`, `tests/roster`.
+- Not yet green (so 0812/0813/0815/0817/0818 stay `proposed`):
+  - `tests/boundary` `TestServerImportsOnlySeams` fails on a **gate defect**, not a code defect: the
+    classifier flags transitive edges of the approved seam package `internal/wfrun`
+    (`wfrun → wfapproval/wfask/wfplan`). The rule must judge only the direct imports made by `server/`
+    packages; the real direct set is `wfcli, wfcontrol, wfcore, wfcore/message, wfdurable, wfrun`.
+  - `tests/server` (end-to-end suite: capability gate, late-attach ordering, child-control rejection,
+    session lifecycle, control bridge, daemon) has not run yet — `go test` demands `go mod tidy`
+    because `server/go.mod` is missing direct requires (`modernc.org/sqlite`, `x/sys`, testkit deps).
+- Next: (1) narrow the boundary rule to direct imports and re-run `tests/boundary`; (2) add the
+  missing `server/go.mod` requires without `go mod tidy` over the network; (3) run `tests/server` and
+  close 0812/0813/0815/0817/0818 only on green evidence; (4) commit + push Wave C.
+
+---
+
 ## 2026-12-27T13:50+08:00 — WorkBuddy — M7 Wave C (part 1): EventHub, transport/auth, InteractionRegistry, WorkspaceStore
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
