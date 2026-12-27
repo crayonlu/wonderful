@@ -89,7 +89,7 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	reader := bufio.NewReader(stdin)
 	kind := provider
 	if kind == "" && !nonInteractive {
-		kind = promptLine(reader, stdout, "Provider", def.kind)
+		kind = promptSelectOptions(reader, stdout, "Provider", def.kind, initProviderOptions(def.kind, os.Getenv))
 	}
 	if kind == "" {
 		kind = def.kind
@@ -106,7 +106,13 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	m := model
 	if m == "" && !nonInteractive {
-		m = promptLine(reader, stdout, "Model", defaults.model)
+		choices := initModelChoices(info.Kind, defaults)
+		if len(choices) == 0 {
+			fmt.Fprintf(stdout, "Model (custom ID for %s, blank = none):\n", info.Kind)
+			m = promptLine(reader, stdout, "Model", "")
+		} else {
+			m = promptSelect(reader, stdout, "Model", choices[0], choices)
+		}
 	}
 	if m == "" {
 		m = defaults.model

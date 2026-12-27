@@ -73,6 +73,9 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.paletteKind == paletteAt {
 		n = len(m.atCands)
 	}
+	if m.paletteKind == paletteArg && m.argBox != nil {
+		n = len(m.argBox.filtered())
+	}
 	switch act {
 	case actMoveUp:
 		if n > 0 {
@@ -88,7 +91,7 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closePalette()
 	default:
 		if m.editPromptKey(sid, k, act) {
-			m.refreshPalette(sid)
+			return m, m.refreshPalette(sid)
 		}
 	}
 	return m, nil
@@ -130,12 +133,12 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case actMoveUp:
 		if text, ok := m.drafts.HistoryPrev(sid); ok {
 			m.setDraftFromHistory(sid, text)
-			m.refreshPalette(sid)
+			return m, m.refreshPalette(sid)
 		}
 	case actMoveDown:
 		if text, ok := m.drafts.HistoryNext(sid); ok {
 			m.setDraftFromHistory(sid, text)
-			m.refreshPalette(sid)
+			return m, m.refreshPalette(sid)
 		}
 	case actCancel:
 		// Esc unfocuses the prompt to CtxScrollback without clearing the draft.
@@ -143,7 +146,7 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closePalette()
 	default:
 		if m.editPromptKey(sid, k, act) {
-			m.refreshPalette(sid)
+			return m, m.refreshPalette(sid)
 		}
 	}
 	return m, nil
@@ -184,8 +187,7 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.promptFocused = true
-		m.refreshPalette(sid)
-		return m, nil
+		return m, m.refreshPalette(sid)
 	}
 	act := resolveKey(keyStroke(k), keymap.CtxScrollback, m.vimMode)
 	switch act {
@@ -202,7 +204,7 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		if act == actFocusPromptAndInsert {
 			m.insertRune(sid, printable(k))
 		}
-		m.refreshPalette(sid)
+		return m, m.refreshPalette(sid)
 	case actMoveUp, actPrevTurn, actPageUp, actTop:
 		m.scrollSession(sid, act)
 	case actMoveDown, actNextTurn, actPageDown, actBottom:
@@ -302,7 +304,7 @@ func (m *Model) handleParentSubagentKey(_ tea.KeyPressMsg, act keyAction, sid st
 			return m, nil
 		}
 		m.promptFocused = true
-		m.refreshPalette(sid)
+		return m, m.refreshPalette(sid)
 	}
 	return m, nil
 }

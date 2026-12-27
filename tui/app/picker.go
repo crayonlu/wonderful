@@ -13,6 +13,7 @@ import (
 const (
 	pickerKindModel  = "model"
 	pickerKindEffort = "effort"
+	pickerKindTheme  = "theme"
 )
 
 // pickerItem is one selectable option in a model or effort picker (0841).
@@ -22,9 +23,11 @@ type pickerItem struct {
 	Description string
 }
 
-// pickerModal is the shared centered rounded-border picker for /model and /effort.
+// pickerModal is the shared centered rounded-border picker for /model,
+// /effort and /theme (0841/0846). When used inline as an argument combobox it
+// renders above the composer instead of as a centered modal.
 type pickerModal struct {
-	Kind      string // "model" | "effort"
+	Kind      string // "model" | "effort" | "theme"
 	Title     string
 	Current   string
 	Filter    string
@@ -38,6 +41,16 @@ var effortPickerItems = []pickerItem{
 	{ID: "medium", Label: "medium", Description: "balanced · default"},
 	{ID: "high", Label: "high", Description: "deeper reasoning"},
 	{ID: "max", Label: "max", Description: "maximum reasoning"},
+}
+
+var themePickerItems = themeItemsFrom(themeCycle)
+
+func themeItemsFrom(names []string) []pickerItem {
+	out := make([]pickerItem, 0, len(names))
+	for _, name := range names {
+		out = append(out, pickerItem{ID: name, Label: name})
+	}
+	return out
 }
 
 // filtered narrows Items with case-insensitive fuzzy matching on ID and Label.
@@ -90,20 +103,80 @@ func (m *Model) openEffortPicker(sid string) tea.Cmd {
 	return nil
 }
 
-// pickerCommand handles bare /model and /effort (no argument), returning true
-// when the input was consumed by a picker. Explicit arguments fall through to
-// the normal op route.
+// openThemePicker shows the closed set of named palettes with the current one
+// marked (0846).
+func (m *Model) openThemePicker(sid string) tea.Cmd {
+	m.picker = &pickerModal{
+		Kind: pickerKindTheme, Title: "Choose theme",
+		Current: m.themeName, SessionID: sid,
+		Items: append([]pickerItem(nil), themePickerItems...),
+	}
+	m.closePalette()
+	return nil
+}
+
+// closedSetArgKind maps a slash command name (or alias) to its picker kind.
+func closedSetArgKind(name string) (string, bool) {
+	switch strings.ToLower(name) {
+	case "model", "m":
+		return pickerKindModel, true
+	case "effort":
+		return pickerKindEffort, true
+	case "theme", "th":
+		return pickerKindTheme, true
+	}
+	return "", false
+}
+
+// newArgBox builds the inline argument combobox shown after "/model ",
+// "/effort " or "/theme ". Its filter is the text typed after the space.
+func (m *Model) newArgBox(kind, sid, filter string) *pickerModal {
+	box := &pickerModal{Kind: kind, Filter: filter, SessionID: sid}
+	switch kind {
+	case pickerKindModel:
+		box.Title = "Choose model"
+		box.Items = append([]pickerItem(nil), m.modelCatalog...)
+		if row, ok := m.state.Roster[sid]; ok {
+			box.Current = row.ModelID
+		}
+	case pickerKindEffort:
+		box.Title = "Choose reasoning effort"
+		box.Items = append([]pickerItem(nil), effortPickerItems...)
+		box.Current = m.effort
+	case pickerKindTheme:
+		box.Title = "Choose theme"
+		box.Items = append([]pickerItem(nil), themePickerItems...)
+		box.Current = m.themeName
+	}
+	return box
+}
+
+// pickerCommand handles bare /model, /effort and /theme (and direct
+// "/theme <name>" application), returning true when the input was consumed by
+// a picker. Explicit model/effort arguments fall through to the normal op route.
 func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool) {
 	fields := strings.Fields(text)
-	if len(fields) != 1 || !strings.HasPrefix(fields[0], "/") {
+	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
 		return nil, false
 	}
 	name := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
+	if len(fields) > 1 {
+		if kind, ok := closedSetArgKind(name); ok && kind == pickerKindTheme {
+			arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
+			if !m.applyTheme(arg) {
+				m.setNotice("WF0846: unknown theme " + arg)
+			}
+			return nil, true
+		}
+		return nil, false
+	}
 	switch name {
 	case "model", "m":
 		return m.openModelPicker(sid), true
 	case "effort":
 		return m.openEffortPicker(sid), true
+	case "theme", "th":
+		return m.openThemePicker(sid), true
 	}
 	return nil, false
 }
@@ -192,7 +265,13 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "enter":
-		if p.Selected < 0 || p.Selected >= n {
+		if n == 0 {
+			// Combobox: no match and non-empty filter submits a custom value
+			// (model ID or theme name). Empty filter keeps the modal open with
+			// a hint instead of silently ignoring Enter (0846).
+			if custom := strings.TrimSpace(p.Filter); custom != "" && p.Kind != pickerKindEffort {
+				return m.pickerSubmit(p, pickerItem{ID: custom, Label: custom})
+			}
 			return nil
 		}
 		return m.pickerSubmit(p, items[p.Selected])
@@ -213,6 +292,13 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 	sid := p.SessionID
+	if p.Kind == pickerKindTheme {
+		m.picker = nil
+		if m.applyTheme(item.ID) {
+			m.setNotice("theme set to " + item.ID)
+		}
+		return nil
+	}
 	op, key := "model.set", "model"
 	if p.Kind == pickerKindEffort {
 		op, key = "effort.set", "effort"
@@ -264,7 +350,17 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 		out = append(out, textutil.Truncate(line, inner))
 	}
 	if len(items) == 0 {
-		out = append(out, paint(th, "muted", false, "  (no matching items)"))
+		filter := strings.TrimSpace(p.Filter)
+		switch {
+		case filter != "" && p.Kind != pickerKindEffort:
+			out = append(out, paint(th, "muted", false,
+				"  (no matching items) · Enter applies \""+filter+"\" as custom value"))
+		case p.Kind != pickerKindEffort:
+			out = append(out, paint(th, "muted", false,
+				"  (no matching items) · type a custom ID · Enter to apply"))
+		default:
+			out = append(out, paint(th, "muted", false, "  (no matching items)"))
+		}
 	}
 	return appendModalFooter(out, "↑/↓ select · type to filter · Enter apply · Esc cancel", inner, th)
 }

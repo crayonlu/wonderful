@@ -159,6 +159,8 @@ func TestAppWorkingSlashDoesNotSteer(t *testing.T) {
 	if h.rpc.callCount("session/prompt") != 0 {
 		t.Fatalf("slash command leaked to session/prompt: %+v", h.rpc.callsOf("session/prompt"))
 	}
+	h.key("down")
+	h.key("enter")
 	if !strings.Contains(h.screen(), "wonderful-day") {
 		t.Fatalf("/theme did not resolve while working:\n%s", h.screen())
 	}

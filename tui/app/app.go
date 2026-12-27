@@ -62,6 +62,7 @@ const (
 	paletteNone paletteKind = iota
 	paletteSlash
 	paletteAt
+	paletteArg
 )
 
 // Model is the bubbletea model for the connected C/S TUI.
@@ -139,9 +140,11 @@ type Model struct {
 	dashDraft     string
 	pendingPrompt string
 
-	// 0841: interactive /model and /effort picker modal.
-	picker *pickerModal
-	effort string
+	// 0841: interactive /model, /effort and /theme picker modal.
+	picker       *pickerModal
+	effort       string
+	modelCatalog []pickerItem
+	argBox       *pickerModal
 
 	// 0842: inline Ctrl+F transcript search state.
 	searchActive  bool

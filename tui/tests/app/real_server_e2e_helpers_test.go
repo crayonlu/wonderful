@@ -122,6 +122,13 @@ type realServerProc struct {
 // environment-based provider discovery, and kills it in t.Cleanup.
 func startRealServer(t *testing.T, baseURL string) *realServerProc {
 	t.Helper()
+	return startRealServerWithConfig(t, baseURL, "")
+}
+
+// startRealServerWithConfig launches a real wf-server with an optional explicit
+// config.toml written into the isolated workspace (0846).
+func startRealServerWithConfig(t *testing.T, baseURL, configTOML string) *realServerProc {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "wfe2e")
 	if err != nil {
 		t.Fatal(err)
@@ -135,9 +142,16 @@ func startRealServer(t *testing.T, baseURL string) *realServerProc {
 			t.Fatal(err)
 		}
 	}
+	args := []string{"--socket", sock, "--session-dir", sessions, "--binary-version", "0.1.0"}
+	if configTOML != "" {
+		cfgPath := filepath.Join(ws, "config.toml")
+		if err := os.WriteFile(cfgPath, []byte(configTOML), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args = append(args, "--config", cfgPath)
+	}
 	logs := &lockedBuffer{}
-	cmd := exec.Command(realServerBinary(t),
-		"--socket", sock, "--session-dir", sessions, "--binary-version", "0.1.0")
+	cmd := exec.Command(realServerBinary(t), args...)
 	cmd.Env = realServerEnv(home, baseURL)
 	cmd.Stdout, cmd.Stderr = logs, logs
 	if err := cmd.Start(); err != nil {

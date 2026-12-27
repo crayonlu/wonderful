@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-28T00:20+08:00 — Agent — Closed-set comboboxes for /model /theme and numbered wf init (0846–0847)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: reproduced the real-server empty `/model` picker (`(no matching items)` because `cx.Models` was never wired) and `wf init` free-text `Provider [openai]:`. Landed `0846` (`AvailableModels` + real `model.list`, slash Tab/Enter opens pickers, `/model ` argument combobox, `/theme` list, custom Filter submit) and `0847` (numbered provider/model lists, prompt `Select number [N]:`).
+- Verified: `tests/wfcli` `TestWFInit*`, `TestAvailableModelsFromEnvAndConfig`, TUI combobox + real-server `/model` E2E, full `tui`/`server` `-race`, `check-issues`/`check-docs`/`check-file-size`. Interactive `wf init` now lists 31 providers and accepts a number.
+- Next: rebuild and smoke `wf init` / `/model` on a real terminal.
+
 ## 2026-12-27T23:12+08:00 — Agent — M9 + M9.5 daily-driver usability & full-chain server↔TUI wire parity (0839–0845)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

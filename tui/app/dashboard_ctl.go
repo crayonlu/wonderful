@@ -180,8 +180,7 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.selectSession(sid)
 		m.syncSessionState(sid)
 		m.setDraft(sid, m.draftOf(sid)+text)
-		m.refreshPalette(sid)
-		return m, nil
+		return m, m.refreshPalette(sid)
 	}
 	if act == actDashboardNew {
 		return m, m.newSession()

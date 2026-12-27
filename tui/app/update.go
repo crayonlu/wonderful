@@ -163,16 +163,25 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case opResultMsg:
 		if v.err != nil {
-			if v.op == "model.list" && m.picker != nil && m.picker.Kind == "model" {
+			if v.op == "model.list" && (m.picker != nil || m.paletteKind == paletteArg) {
 				m.picker = nil
+				m.argBox = nil
 			}
 			m.reportError(v.err)
 			return m, nil
 		}
-		if v.op == "model.list" && m.picker != nil && m.picker.Kind == "model" {
-			m.picker.Items = parseModelList(v.result)
-			m.picker.Selected = 0
-			return m, nil
+		if v.op == "model.list" {
+			m.modelCatalog = parseModelList(v.result)
+			if m.picker != nil && m.picker.Kind == "model" {
+				m.picker.Items = append([]pickerItem(nil), m.modelCatalog...)
+				m.picker.Selected = 0
+				return m, nil
+			}
+			if m.paletteKind == paletteArg && m.argBox != nil && m.argBox.Kind == "model" {
+				m.argBox.Items = append([]pickerItem(nil), m.modelCatalog...)
+				m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.argBox.filtered())-1, 0))
+				return m, nil
+			}
 		}
 		m.applyOpState(v.sessionID, v.op, v.args, v.result)
 		kind, text := FormatOpResult(v.op, v.args, v.result)
@@ -184,8 +193,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.handleMouseWheel(v)
 		return m, m.spinnerTickCmd()
 	case tea.PasteMsg:
-		m.handlePaste(v)
-		return m, m.spinnerTickCmd()
+		return m, tea.Batch(m.handlePaste(v), m.spinnerTickCmd())
 	case actionDoneMsg:
 		if v.err != nil {
 			m.reportError(v.err)

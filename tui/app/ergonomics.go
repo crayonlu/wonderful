@@ -63,18 +63,18 @@ func (m *Model) scrollSessionLines(sid string, delta int) {
 
 // handlePaste implements AC-0838-2: bracketed paste inserts atomically at the
 // cursor and never submits, even when the text contains newlines.
-func (m *Model) handlePaste(v tea.PasteMsg) {
+func (m *Model) handlePaste(v tea.PasteMsg) tea.Cmd {
 	if v.Content == "" || m.state.View != reducer.ViewSession ||
 		m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil {
-		return
+		return nil
 	}
 	sid := m.activeSessionID()
 	if sid == "" || m.isChildSession(sid) {
-		return
+		return nil
 	}
 	m.promptFocused = true
 	m.insertRuneAt(sid, strings.ReplaceAll(v.Content, "\r\n", "\n"))
-	m.refreshPalette(sid)
+	return m.refreshPalette(sid)
 }
 
 // handleSafeCtrlC implements AC-0838-3's escalation ladder:

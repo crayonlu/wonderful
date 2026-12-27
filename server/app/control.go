@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"strings"
 
 	"github.com/crayonlu/wonderful/internal/wfcontrol"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
+	"github.com/crayonlu/wonderful/internal/wfprovider"
 	"github.com/crayonlu/wonderful/server/proto"
 	"github.com/crayonlu/wonderful/server/transport"
 )
@@ -31,6 +33,15 @@ func (s *Server) handleOpCall(c *transport.Conn, raw json.RawMessage) (any, *pro
 		ConfigPath: s.opts.ConfigPath,
 		Caps:       s.defaultControlCaps(),
 		Conv:       wfdurable.RootConversationID,
+	}
+	// 0846: model.list must expose the real config/env catalogue plus the
+	// session's current model; never leave cx.Models unset.
+	cx.Models = func() []string {
+		sessionModel := ""
+		if st, err := wfcontrol.StoredStateIfSession(cx); err == nil {
+			sessionModel = st.Model
+		}
+		return wfprovider.AvailableModels(cx.ConfigPath, s.opts.DefaultModel, sessionModel, os.Getenv)
 	}
 	var sessToClose *wfdurable.Session
 	if p.SessionID != "" {

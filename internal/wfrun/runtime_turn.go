@@ -12,6 +12,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfplan"
+	"github.com/crayonlu/wonderful/internal/wfprovider"
 	"github.com/crayonlu/wonderful/internal/wfrewind"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
@@ -154,6 +155,15 @@ func (r *runtime) BindControlSeams(cx *wfcontrol.ControlCtx) {
 	cx.Conv = wfdurable.RootConversationID
 	cx.ConfigPath = r.cfgPath
 	cx.Caps = cx.Caps | wfcore.CapProcSpawn | wfcore.CapFSWrite
+	// 0846: expose the resolved runtime model and config/env catalogue to
+	// model.list through the explicit control seam.
+	cx.Models = func() []string {
+		sessionModel := ""
+		if st, err := wfcontrol.StoredStateIfSession(cx); err == nil {
+			sessionModel = st.Model
+		}
+		return wfprovider.AvailableModels(r.cfgPath, r.model, sessionModel, os.Getenv)
+	}
 	cx.Turn = func(c context.Context, op string, args json.RawMessage) (json.RawMessage, error) {
 		var in struct {
 			Prompt string `json:"prompt"`

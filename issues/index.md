@@ -150,7 +150,7 @@ keys (`kind.name`).
 | 0837 | `tui.op-feedback` | Decode `_com.wonderful/op/call` results into readable transcript notices & live header sync | M8 | 0817, 0829 | `server/app/control.go`; `0829` |
 | 0838 | `tui.ergonomics-and-cli` | Mouse wheel scroll, bracketed paste collapse, safe `Ctrl+C` ladder & `wf tui` launcher | M8 | 0805, 0824, 0828, 0833 | `tui/prompt`; `internal/wfcli/server.go` |
 
-## Real-World Usability & Daily-Driver Closure (0839–0843, M9)
+## Real-World Usability & Daily-Driver Closure (0839–0847, M9)
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |
 |---|---|---|---|---|---|
@@ -161,6 +161,8 @@ keys (`kind.name`).
 | 0843 | `release.install-and-reliability` | One-command 3-binary `Makefile`/`scripts/install.sh`, fix `wfshell` CI flake & cold-start smoke | M9 | 0833, 0838, 0839, 0840 | `tests/wfshell/shell_test.go`; `internal/wfcli` |
 | 0844 | `cs.wire-parity-and-lifecycle` | Fix 8 real server↔TUI wire/lifecycle bugs (plan outcome, modal ghost, real cmd, 15m promptCtx, pin, recovery, auto-title, rewind) | M9 | 0813, 0814, 0824, 0826, 0827 | `server/app/interactions_wire.go`; `tui/app/modals.go` |
 | 0845 | `testkit.real-server-tui-e2e` | Real `tui/app.Model` ↔ real `wf-server` full-chain contract test suite (zero mock drift) | M9 | 0839, 0840, 0844 | `tui/tests/commands`; `0844` |
+| 0846 | `tui.closed-set-combobox` | Closed-set slash args open filterable pickers; real `model.list` returns usable models | M9 | 0829, 0837, 0841, 0845 | `internal/wfcontrol/catalog.go`; `tui/app/picker.go` |
+| 0847 | `cli.init-select` | `wf init` numbered provider/model selection instead of typed kind names | M9 | 0839, 0103 | `internal/wfcli/init.go`; `internal/wfprovider/kinds.go` |
 
 ## Quality & process (09xx/10xx)
 

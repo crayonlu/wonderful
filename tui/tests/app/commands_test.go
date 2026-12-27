@@ -78,11 +78,16 @@ func TestAppSlashUIActions(t *testing.T) {
 		t.Fatalf("toggle_vim did not return to SIMPLE:\n%s", h.screen())
 	}
 
-	// toggle_theme cycles wonderful-night -> wonderful-day
+	// /theme opens the four-theme picker; selecting wonderful-day applies it.
 	h.runes("/theme")
 	h.key("enter")
+	if !strings.Contains(h.screen(), "Choose theme") {
+		t.Fatalf("theme picker not shown:\n%s", h.screen())
+	}
+	h.key("down")
+	h.key("enter")
 	if !strings.Contains(h.screen(), "wonderful-day") {
-		t.Fatalf("toggle_theme did not cycle to wonderful-day:\n%s", h.screen())
+		t.Fatalf("theme picker did not apply wonderful-day:\n%s", h.screen())
 	}
 
 	// open_dashboard

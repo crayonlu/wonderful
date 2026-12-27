@@ -135,6 +135,52 @@ func renderSlashPalette(items []rankedCommand, selected, width int, th theme.The
 	return strings.Join(lines, "\n")
 }
 
+// renderArgPalette draws the inline closed-set argument combobox above the
+// composer, reusing the picker's fuzzy filter and current-item marker (0846).
+func renderArgPalette(p *pickerModal, selected, width int, th theme.Theme) string {
+	if p == nil {
+		return ""
+	}
+	if width < 1 {
+		width = 1
+	}
+	items := p.filtered()
+	lines := make([]string, 0, maxInt(len(items), 1))
+	for i, it := range items {
+		marker := "  "
+		if i == selected {
+			marker = "▌ "
+		}
+		current := "  "
+		if it.ID == p.Current {
+			current = paint(th, "success", false, "● ")
+		}
+		label := pickerFirstText(it.Label, it.ID)
+		if i == selected {
+			label = paint(th, "accent", true, label)
+		}
+		line := marker + current + label
+		if it.Description != "" {
+			line += " " + paint(th, "muted", false, it.Description)
+		}
+		lines = append(lines, textutil.Truncate(line, width))
+	}
+	if len(items) == 0 {
+		filter := strings.TrimSpace(p.Filter)
+		switch {
+		case filter != "" && p.Kind != pickerKindEffort:
+			lines = append(lines, paint(th, "muted", false,
+				"  (no matching items) · Enter applies \""+filter+"\" as custom value"))
+		case p.Kind != pickerKindEffort:
+			lines = append(lines, paint(th, "muted", false,
+				"  (no matching items) · type a custom ID · Enter to apply"))
+		default:
+			lines = append(lines, paint(th, "muted", false, "  (no matching items)"))
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 func renderAtPalette(cands []commands.FileMatch, selected, width int, th theme.Theme) string {
 	if width < 1 {
 		width = 1

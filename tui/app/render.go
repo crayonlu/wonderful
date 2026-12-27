@@ -80,13 +80,22 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 	}
 	th := m.cfg.Theme
 	header := "/ commands"
-	if m.paletteKind == paletteAt {
+	switch m.paletteKind {
+	case paletteAt:
 		header = "@ files"
+	case paletteArg:
+		header = "/ arguments"
+		if m.argBox != nil {
+			header = "/ " + m.argBox.Kind
+		}
 	}
 	var body []string
-	if m.paletteKind == paletteSlash {
+	switch m.paletteKind {
+	case paletteSlash:
 		body = strings.Split(renderSlashPalette(m.palette, m.paletteSelected, width, m.cfg.Theme), "\n")
-	} else {
+	case paletteArg:
+		body = strings.Split(renderArgPalette(m.argBox, m.paletteSelected, width, m.cfg.Theme), "\n")
+	default:
 		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, width, m.cfg.Theme), "\n")
 	}
 	body = append([]string{paint(th, "accent", true, header)}, body...)

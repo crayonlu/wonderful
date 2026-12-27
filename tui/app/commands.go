@@ -1,13 +1,11 @@
 package app
 
 import (
-	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/commands"
 	"github.com/crayonlu/wonderful/tui/reducer"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 // skillSpec is a user-invocable skill discovered via skill.list.
@@ -108,24 +106,41 @@ func (m *Model) closePalette() {
 	m.paletteKind = paletteNone
 	m.palette = nil
 	m.atCands = nil
+	m.argBox = nil
 	m.paletteSelected = 0
 }
 
-// refreshPalette recomputes the live slash or @ completion overlay for the
-// current prompt draft.
-func (m *Model) refreshPalette(sid string) {
+// refreshPalette recomputes the live slash, @ or closed-set argument combobox
+// for the current prompt draft, returning any catalogue fetch command.
+func (m *Model) refreshPalette(sid string) tea.Cmd {
 	if !m.promptFocused || m.state.View != reducer.ViewSession || sid == "" {
 		m.closePalette()
-		return
+		return nil
 	}
 	draft := m.draftOf(sid)
-	if strings.HasPrefix(draft, "/") && !strings.ContainsAny(draft, " \t\r\n") {
-		q := strings.TrimPrefix(draft, "/")
-		m.palette = visibleCommands(q, m.effectiveCommands(), m.availableOps)
-		m.paletteKind = paletteSlash
-		m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.palette)-1, 0))
-		m.atCands = nil
-		return
+	if strings.HasPrefix(draft, "/") {
+		if idx := strings.IndexAny(draft, " \t"); idx >= 0 {
+			if kind, ok := closedSetArgKind(strings.TrimPrefix(draft[:idx], "/")); ok {
+				filter := strings.TrimLeft(draft[idx+1:], " \t")
+				m.paletteKind = paletteArg
+				m.argBox = m.newArgBox(kind, sid, filter)
+				m.paletteSelected = 0
+				m.atCands = nil
+				m.palette = nil
+				if kind == pickerKindModel && m.modelCatalog == nil {
+					return m.opCall(sid, "model.list", nil)
+				}
+				return nil
+			}
+		}
+		if !strings.ContainsAny(draft, " \t\r\n") {
+			q := strings.TrimPrefix(draft, "/")
+			m.palette = visibleCommands(q, m.effectiveCommands(), m.availableOps)
+			m.paletteKind = paletteSlash
+			m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.palette)-1, 0))
+			m.atCands = nil
+			return nil
+		}
 	}
 	if token, _, ok := commands.CompletionToken(draft, len(draft)); ok {
 		q := strings.TrimPrefix(token, commands.ATTrigger)
@@ -135,10 +150,11 @@ func (m *Model) refreshPalette(sid string) {
 			m.paletteKind = paletteAt
 			m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.atCands)-1, 0))
 			m.palette = nil
-			return
+			return nil
 		}
 	}
 	m.closePalette()
+	return nil
 }
 
 func maxInt(a, b int) int {
@@ -164,6 +180,13 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 			return nil
 		}
 		name := "/" + item.Spec.Name
+		// 0846: closed-set slash commands open their picker on both Tab and
+		// Enter, never leaving a bare "/model " draft for hand-typing.
+		if cmd, opened := m.pickerCommand(sid, name); opened {
+			m.consumeDraft(sid)
+			m.closePalette()
+			return cmd
+		}
 		if execute {
 			m.setDraft(sid, name)
 			m.setCursor(sid, len([]rune(name)))
@@ -177,6 +200,8 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 		m.setCursor(sid, len([]rune(name)))
 		m.closePalette()
 		return nil
+	case paletteArg:
+		return m.applyArgPalette(sid, execute)
 	case paletteAt:
 		if m.paletteSelected < 0 || m.paletteSelected >= len(m.atCands) {
 			m.closePalette()
@@ -293,21 +318,4 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 		return m.copyLastAssistant(sid)
 	}
 	return nil
-}
-
-func (m *Model) cycleTheme() {
-	idx := 0
-	for i, candidate := range themeCycle {
-		if candidate == m.themeName {
-			idx = i + 1
-			break
-		}
-	}
-	if idx >= len(themeCycle) {
-		idx = 0
-	}
-	m.themeName = themeCycle[idx]
-	if t, ok := theme.ByName(m.themeName); ok {
-		m.cfg.Theme = theme.Quantize(t, theme.DetectLevel(os.Getenv))
-	}
 }

@@ -3,9 +3,11 @@ package wfcontrol
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"sort"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
+	"github.com/crayonlu/wonderful/internal/wfprovider"
 )
 
 type entry struct {
@@ -116,10 +118,7 @@ func buildCatalog() []entry {
 		// model (owner 0103)
 		mk("model.list", "List configured models", "0103", false, CapNone,
 			object(""), func(ctx context.Context, args json.RawMessage, cx *ControlCtx) (json.RawMessage, error) {
-				if cx.Models == nil {
-					return json.Marshal(map[string]any{"models": []string{}})
-				}
-				return json.Marshal(map[string]any{"models": cx.Models()})
+				return json.Marshal(map[string]any{"models": availableModelsOf(cx)})
 			}),
 		mk("model.set", "Set the session model", "0103", true, CapNone,
 			object(strProp("model"), "model"), func(ctx context.Context, args json.RawMessage, cx *ControlCtx) (json.RawMessage, error) {
@@ -248,4 +247,27 @@ func buildCatalog() []entry {
 func str(m map[string]any, k string) string {
 	s, _ := m[k].(string)
 	return s
+}
+
+// availableModelsOf resolves model.list through the host seam when attached,
+// and otherwise through the same config/env catalogue so a zero-config host
+// never pretends to succeed with an empty model list (0846).
+func availableModelsOf(cx *ControlCtx) []string {
+	if cx == nil {
+		return []string{}
+	}
+	if cx.Models != nil {
+		if models := cx.Models(); len(models) > 0 {
+			return models
+		}
+	}
+	sessionModel := ""
+	if st, err := StoredStateIfSession(cx); err == nil {
+		sessionModel = st.Model
+	}
+	out := wfprovider.AvailableModels(cx.ConfigPath, "", sessionModel, os.Getenv)
+	if out == nil {
+		return []string{}
+	}
+	return out
 }
