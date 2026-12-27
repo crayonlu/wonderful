@@ -7,6 +7,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfdb"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -149,16 +150,35 @@ func OpenLedger(path string) (*Ledger, error) {
 		return nil, ledgerErr(path, err)
 	}
 	db.SetMaxOpenConns(1)
+	// Concurrent session startups open the same ledger file; SQLite may report
+	// SQLITE_BUSY for the WAL/DDL statements before the busy handler applies on
+	// every driver version, so retry those statements explicitly.
+	execRetry := func(stmt string) error {
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			_, err := db.Exec(stmt)
+			if err == nil {
+				return nil
+			}
+			if !strings.Contains(err.Error(), "SQLITE_BUSY") && !strings.Contains(err.Error(), "database is locked") {
+				return err
+			}
+			if time.Now().After(deadline) {
+				return err
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	for _, pragma := range []string{
 		`PRAGMA busy_timeout=10000`,
 		`PRAGMA synchronous=NORMAL`,
 	} {
-		if _, err := db.Exec(pragma); err != nil {
+		if err := execRetry(pragma); err != nil {
 			_ = db.Close()
 			return nil, ledgerErr(path, err)
 		}
 	}
-	if _, err := db.Exec(ledgerSchema); err != nil {
+	if err := execRetry(ledgerSchema); err != nil {
 		_ = db.Close()
 		return nil, ledgerErr(path, err)
 	}

@@ -3,7 +3,6 @@
 package transcript
 
 import (
-	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"strconv"
@@ -46,9 +45,13 @@ func NewRenderCache() *RenderCache {
 func (c *RenderCache) CachedEntries() int { return len(c.blocks) }
 
 func entrySig(e *reducer.Entry) string {
-	b, _ := json.Marshal(e)
 	h := fnv.New64a()
-	_, _ = h.Write(b)
+	fmt.Fprintf(h, "%d|%d|%s|%s|%s|%s|%t|%d|%d|%d", len(e.Text), e.UpdatedSeq, e.Kind,
+		e.ToolStatus, e.Title, e.ToolKind, e.Expanded, len(e.RawOutput), len(e.RawInput), len(e.Diffs))
+	_, _ = h.Write([]byte(e.Text))
+	_, _ = h.Write([]byte(e.Title))
+	_, _ = h.Write([]byte(e.RawOutput))
+	_, _ = h.Write([]byte(e.RawInput))
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 
@@ -64,6 +67,17 @@ func (c *RenderCache) block(e *reducer.Entry, width int) []Line {
 	lines := layoutEntry(e, width)
 	c.blocks[key] = cachedBlock{sig: sig, lines: lines}
 	return lines
+}
+
+// height returns the cached line count for e at width when the cached block is
+// still current (no layout work).
+func (c *RenderCache) height(e *reducer.Entry, width int) (int, bool) {
+	key := e.ID + "|" + strconv.Itoa(width)
+	sig := entrySig(e)
+	if b, ok := c.blocks[key]; ok && b.sig == sig {
+		return len(b.lines), true
+	}
+	return 0, false
 }
 
 // LayoutTranscript lays out every entry of sm (reusing cached blocks).
@@ -269,14 +283,23 @@ func wrappedLineCount(text string, width int) int {
 	return n
 }
 
-// EstimateTotalHeight returns the (estimated) total line count of a transcript.
-func EstimateTotalHeight(sm *reducer.SessionModel, width int) int {
+// EstimateTotalHeight returns the total line count of a transcript, using
+// cached block heights when available.
+func EstimateTotalHeight(sm *reducer.SessionModel, width int, cache *RenderCache) int {
 	if sm == nil {
 		return 0
 	}
 	total := 0
 	for i := range sm.Entries {
-		h := estimateEntryHeight(&sm.Entries[i], width)
+		h := 0
+		if cache != nil {
+			if n, ok := cache.height(&sm.Entries[i], width); ok {
+				h = n
+			}
+		}
+		if h < 1 {
+			h = estimateEntryHeight(&sm.Entries[i], width)
+		}
 		if h < 1 {
 			h = 1
 		}
@@ -312,7 +335,13 @@ func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *Ren
 	ests := make([]int, len(sm.Entries))
 	total := 0
 	for i := range sm.Entries {
-		h := estimateEntryHeight(&sm.Entries[i], width)
+		h := 0
+		if n, ok := cache.height(&sm.Entries[i], width); ok {
+			h = n
+		}
+		if h < 1 {
+			h = estimateEntryHeight(&sm.Entries[i], width)
+		}
 		if h < 1 {
 			h = 1
 		}

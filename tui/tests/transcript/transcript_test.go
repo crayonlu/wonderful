@@ -147,7 +147,7 @@ func TestVirtualViewportOnlyLaysOutVisibleWindow(t *testing.T) {
 			sm.Entries = append(sm.Entries, reducer.Entry{ID: fmt.Sprintf("u%d", i), Kind: reducer.EntryUser, Text: fmt.Sprintf("user request %d", i)})
 		}
 	}
-	total := transcript.EstimateTotalHeight(sm, 100)
+	total := transcript.EstimateTotalHeight(sm, 100, nil)
 	if total < n {
 		t.Fatalf("estimated total %d too small for %d entries", total, n)
 	}

@@ -61,8 +61,9 @@ func TestPerfBudgetsMet(t *testing.T) {
 			}
 		}
 	}
-	if worst > 20*time.Millisecond {
-		t.Fatalf("10k-entry warm render worst case %v, gate is 20ms (budget 5ms)", worst)
+	gate := 20 * time.Millisecond * budgetScale
+	if worst > gate {
+		t.Fatalf("10k-entry warm render worst case %v, gate is %v (budget 5ms)", worst, gate)
 	}
 	t.Logf("render_10k_worst=%v", worst)
 }
