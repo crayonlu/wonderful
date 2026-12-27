@@ -125,7 +125,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case inboundMsg:
 		return m, tea.Batch(m.ApplyInbound(v.msg), m.waitInbound())
 	case syncDoneMsg:
-		if v.err != nil {
+		if v.err == nil {
 			m.pushError(v.err)
 		}
 		if v.ops != nil {
@@ -140,24 +140,38 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.tr.TrackSession(sid)
 			}
 		}
+		firstSync := !m.synced
 		if v.err == nil {
 			m.synced = true
 		}
 		m.syncTurnTimers()
+		if v.err == nil && firstSync {
+			if cmd := m.launchIntent(); cmd != nil {
+				return m, cmd
+			}
+		}
 		return m, nil
 	case sessionCreatedMsg:
 		m.tr.TrackSession(v.sessionID)
 		m.reduce(reducer.SelectSessionMsg{SessionID: v.sessionID})
 		m.syncSessionState(v.sessionID)
-		return m, m.syncSession(v.sessionID)
+		return m, tea.Batch(m.syncSession(v.sessionID), m.submitPendingPrompt(v.sessionID))
 	case promptResultMsg:
 		if v.err != nil {
-			m.pushError(v.err)
+			m.reportError(v.err)
 		}
 		return m, nil
 	case opResultMsg:
 		if v.err != nil {
-			m.pushError(v.err)
+			if v.op == "model.list" && m.picker != nil && m.picker.Kind == "model" {
+				m.picker = nil
+			}
+			m.reportError(v.err)
+			return m, nil
+		}
+		if v.op == "model.list" && m.picker != nil && m.picker.Kind == "model" {
+			m.picker.Items = parseModelList(v.result)
+			m.picker.Selected = 0
 			return m, nil
 		}
 		m.applyOpState(v.sessionID, v.op, v.args, v.result)
@@ -174,7 +188,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.spinnerTickCmd()
 	case actionDoneMsg:
 		if v.err != nil {
-			m.pushError(v.err)
+			m.reportError(v.err)
 		}
 		return m, nil
 	case rewindListMsg:
@@ -310,7 +324,7 @@ func (m *Model) setDraftFromHistory(sid, text string) {
 // CtxModal > CtxAutocomplete > CtxDashboard > CtxPrompt > CtxScrollback.
 func (m *Model) focusContext() keymap.KeyContext {
 	switch {
-	case m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil:
+	case m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.picker != nil:
 		return keymap.CtxModal
 	case m.paletteKind != paletteNone:
 		return keymap.CtxAutocomplete

@@ -32,6 +32,10 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 	th := m.cfg.Theme
 	lines := m.sessionHeaderLines(title, width)
 	composer := m.renderComposerLines(sid, width)
+	var search []string
+	if m.searchActive {
+		search = []string{m.renderSearchBar(width)}
+	}
 
 	var cards []string
 	if len(sm.SubagentIDs) > 0 {
@@ -50,16 +54,17 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 				textutil.Truncate(marker+subagents.RenderCard(v), width)))
 		}
 	}
-	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
+	body := clampInt(height-len(lines)-len(search)-len(composer)-1, 0, maxHeight)
 	cardLines := minInt(len(cards), body)
 	lines = append(lines, m.styledViewport(sm, width, body-cardLines, m.scrollTop)...)
-	for len(lines) < height-len(composer)-1-cardLines {
+	for len(lines) < height-len(search)-len(composer)-1-cardLines {
 		lines = append(lines, "")
 	}
 	lines = append(lines, cards[:cardLines]...)
-	for len(lines) < height-len(composer)-1 {
+	for len(lines) < height-len(search)-len(composer)-1 {
 		lines = append(lines, "")
 	}
+	lines = append(lines, search...)
 	m.composerTop = len(lines)
 	lines = append(lines, composer...)
 	lines = append(lines, "")

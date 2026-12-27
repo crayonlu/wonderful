@@ -169,6 +169,11 @@ func (m *Model) dashboardDispatchLine(width int) string {
 	if m.dashSearch {
 		return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter, width))
 	}
+	if m.dashDraft != "" {
+		return paint(th, "accent", true, "› ") +
+			paint(th, "", false, textutil.Truncate(m.dashDraft, maxInt(width-3, 0))) +
+			paint(th, "accent", true, "▏")
+	}
 	return paint(th, "accent", true, "› ") +
 		paint(th, "muted", false, textutil.Truncate("type a task or press n for a new session", width-2))
 }

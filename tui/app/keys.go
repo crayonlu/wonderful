@@ -33,6 +33,21 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.rewind != nil {
 		return m, m.handleRewindKey(k)
 	}
+	if m.picker != nil {
+		return m, m.handlePickerKey(k)
+	}
+	if m.searchActive {
+		return m, m.handleSearchKey(k)
+	}
+	// 0842: Ctrl+O expands/collapses every tool & thinking card; Ctrl+F opens
+	// the inline transcript search bar. Both are session-view chords.
+	if isCtrlKey(k, "o") && m.state.View == reducer.ViewSession {
+		return m, m.toggleAllCards()
+	}
+	if isCtrlKey(k, "f") && m.state.View == reducer.ViewSession {
+		m.openSearch()
+		return m, nil
+	}
 	// 0836: Ctrl+X interrupts a working parent turn from either CtxPrompt or
 	// CtxScrollback. Child sessions keep their capability-gated cancel path.
 	if isCtrlKey(k, "x") && m.state.View == reducer.ViewSession &&

@@ -20,6 +20,13 @@ import (
 	"github.com/crayonlu/wonderful/tui/view"
 )
 
+// rpcFailure lets a test handler emit a JSON-RPC error frame instead of a result.
+type rpcFailure struct {
+	Code    int              `json:"code"`
+	Message string           `json:"message"`
+	Data    client.ErrorData `json:"data,omitempty"`
+}
+
 type rpcCall struct {
 	Method string
 	Params map[string]any
@@ -134,9 +141,13 @@ func (f *fakeRPC) handleConn(conn net.Conn) {
 		default:
 			result = map[string]any{}
 		}
-		resp, _ := json.Marshal(map[string]any{
-			"jsonrpc": "2.0", "id": msg.ID, "result": result,
-		})
+		var respBody any
+		if fail, ok := result.(rpcFailure); ok {
+			respBody = map[string]any{"jsonrpc": "2.0", "id": msg.ID, "error": fail}
+		} else {
+			respBody = map[string]any{"jsonrpc": "2.0", "id": msg.ID, "result": result}
+		}
+		resp, _ := json.Marshal(respBody)
 		var out [4]byte
 		binary.BigEndian.PutUint32(out[:], uint32(len(resp)))
 		if _, err := conn.Write(append(out[:], resp...)); err != nil {
@@ -188,6 +199,10 @@ type harness struct {
 }
 
 func newHarness(t *testing.T, configure func(*fakeRPC)) *harness {
+	return newHarnessWithConfig(t, configure, nil)
+}
+
+func newHarnessWithConfig(t *testing.T, configure func(*fakeRPC), tune func(*app.Config)) *harness {
 	t.Helper()
 	cfgDir := t.TempDir()
 	cfgPath := filepath.Join(cfgDir, "tui.toml")
@@ -204,23 +219,27 @@ func newHarness(t *testing.T, configure func(*fakeRPC)) *harness {
 		t: t, rpc: rpc, cfgDir: cfgDir,
 		clock: time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC),
 	}
-	h.m = app.New(app.Config{
-		SocketPath: rpc.sock(),
-		Size:       view.Size{Width: 100, Height: 30},
-		Clock:      func() time.Time { return h.clock },
-	})
+	h.m = app.New(h.config(tune))
 	t.Cleanup(func() { _ = h.m.Close() })
 	return h
+}
+
+func (h *harness) config(tune func(*app.Config)) app.Config {
+	cfg := app.Config{
+		SocketPath: h.rpc.sock(),
+		Size:       view.Size{Width: 100, Height: 30},
+		Clock:      func() time.Time { return h.clock },
+	}
+	if tune != nil {
+		tune(&cfg)
+	}
+	return cfg
 }
 
 func (h *harness) rebuild() {
 	h.t.Helper()
 	_ = h.m.Close()
-	h.m = app.New(app.Config{
-		SocketPath: h.rpc.sock(),
-		Size:       view.Size{Width: 100, Height: 30},
-		Clock:      func() time.Time { return h.clock },
-	})
+	h.m = app.New(h.config(nil))
 	h.t.Cleanup(func() { _ = h.m.Close() })
 }
 

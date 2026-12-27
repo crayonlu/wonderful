@@ -90,6 +90,10 @@ func (m *Model) effectiveCommands() []commands.CommandSpec {
 			Name: "help", Aliases: []string{"?"}, Description: "Show keybindings help",
 			Action: commands.CommandAction{UIKind: "help"}, Source: "builtin", Category: "view",
 		},
+		commands.CommandSpec{
+			Name: "copy", Aliases: []string{"cp"}, Description: "Copy last assistant reply",
+			Action: commands.CommandAction{UIKind: uiKindCopyLast}, Source: "builtin", Category: "view",
+		},
 	)
 }
 
@@ -210,6 +214,12 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 		m.openHelp()
 		return nil
 	}
+	// 0841: bare /model and /effort open interactive pickers instead of sending
+	// an empty model.set / effort.set. Explicit arguments still route directly.
+	if cmd, opened := m.pickerCommand(sid, text); opened {
+		m.consumeDraft(sid)
+		return cmd
+	}
 	res := commands.ResolveSlashInput(text, m.effectiveCommands(), m.availableOps)
 	if res.Handled {
 		m.consumeDraft(sid)
@@ -279,6 +289,8 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindNewSession:
 		m.promptFocused = false
 		return m.newSession()
+	case uiKindCopyLast:
+		return m.copyLastAssistant(sid)
 	}
 	return nil
 }

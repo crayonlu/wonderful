@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Session Navigation & Productivity |
 | 里程碑 | M9 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0821, 0825, 0828 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -70,9 +70,9 @@ CopyFunc func(text string) error
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0842-1 | 会话视图按 `Ctrl+O` 一键展开/折叠全部工具与思考卡片并更新提示，保持 reducer 纯函数不变量 | `TestAppCtrlOTogglesAllToolAndThinkingCards` | ⬜ |
-| AC-0842-2 | 会话视图按 `Ctrl+F` 打开搜索条，实时统计 `(cur/total)` 并跳转视口到对应行，按 `Esc` 关闭 | `TestAppCtrlFSearchFindsAndJumpsMatches` | ⬜ |
-| AC-0842-3 | `/copy` 将最新一条 `EntryAssistantText` 逐字节送入剪贴板（可注入测试），空回复给出友好提示且不发模型 | `TestAppCopyCommandCopiesLastAssistantReply` | ⬜ |
+| AC-0842-1 | 会话视图按 `Ctrl+O` 一键展开/折叠全部工具与思考卡片并更新提示，保持 reducer 纯函数不变量 | `TestAppCtrlOTogglesAllToolAndThinkingCards` | ✅ |
+| AC-0842-2 | 会话视图按 `Ctrl+F` 打开搜索条，实时统计 `(cur/total)` 并跳转视口到对应行，按 `Esc` 关闭 | `TestAppCtrlFSearchFindsAndJumpsMatches` | ✅ |
+| AC-0842-3 | `/copy` 将最新一条 `EntryAssistantText` 逐字节送入剪贴板（可注入测试），空回复给出友好提示且不发模型 | `TestAppCopyCommandCopiesLastAssistantReply` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

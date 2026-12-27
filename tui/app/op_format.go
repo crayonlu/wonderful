@@ -273,6 +273,12 @@ func (m *Model) applyOpState(sid, op string, args, result json.RawMessage) {
 	if sid == "" {
 		return
 	}
+	if op == "effort.set" {
+		if v := opValueOrOK(result, args, "effort", "level"); v != "ok" {
+			m.effort = v
+		}
+		return
+	}
 	row, ok := m.state.Roster[sid]
 	if !ok {
 		return

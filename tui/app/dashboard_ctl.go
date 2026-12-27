@@ -81,15 +81,50 @@ func (m *Model) selectedDashboardSession() string {
 // from a bubbletea key press.
 func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
+	empty := m.selectedDashboardSession() == ""
 	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
 	// live session, so standalone PTY startup/quit does not need the Esc ladder.
-	if !m.dashSearch && s == "q" && m.selectedDashboardSession() == "" {
+	if !m.dashSearch && m.dashDraft == "" && s == "q" && empty {
 		_ = m.Close()
 		return m, tea.Quit
 	}
-	if !m.dashSearch && isHelpKey(k) {
+	if !m.dashSearch && m.dashDraft == "" && isHelpKey(k) {
 		m.openHelp()
 		return m, nil
+	}
+	// 0840: on an empty dashboard, typing a task drafts it live in the bottom
+	// dispatch bar; Enter creates a session and submits the draft as a prompt.
+	if !m.dashSearch && empty {
+		switch {
+		case s == "esc":
+			if m.dashDraft != "" {
+				m.dashDraft = ""
+				return m, nil
+			}
+		case s == "backspace" || s == "delete":
+			if m.dashDraft != "" {
+				r := []rune(m.dashDraft)
+				m.dashDraft = string(r[:len(r)-1])
+			}
+			return m, nil
+		case s == "enter":
+			if m.dashDraft != "" {
+				m.pendingPrompt = m.dashDraft
+				m.dashDraft = ""
+				return m, m.newSession()
+			}
+			return m, nil
+		default:
+			text := printable(k)
+			if text != "" && (m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
+				m.dashDraft += text
+				return m, nil
+			}
+		}
+	}
+	// 0840: n always starts a new session on the dashboard (empty or not).
+	if !m.dashSearch && m.dashDraft == "" && (s == "n" || printable(k) == "n") {
+		return m, m.newSession()
 	}
 	if !m.dashSearch && s == "tab" {
 		m.dashPeek = !m.dashPeek

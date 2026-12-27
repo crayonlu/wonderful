@@ -37,6 +37,10 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	th := m.cfg.Theme
 	lines := m.sessionHeaderLines(title, width)
 	composer := m.renderComposerLines(sid, width)
+	var search []string
+	if m.searchActive {
+		search = []string{m.renderSearchBar(width)}
+	}
 	var live []string
 	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
 		label := spinnerFrame(m.spinnerFrame) + " Working… " +
@@ -46,12 +50,13 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	if badge := m.followUpBadge(sid); badge != "" && m.isWorking(sid) {
 		live = append(live, paint(th, "working", false, textutil.Truncate(badge, width)))
 	}
-	body := height - len(lines) - len(live) - len(composer) - 1
+	body := height - len(lines) - len(live) - len(search) - len(composer) - 1
 	if body < 0 {
 		body = 0
 	}
 	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
 	lines = append(lines, live...)
+	lines = append(lines, search...)
 	m.composerTop = len(lines)
 	lines = append(lines, composer...)
 	lines = append(lines, "")
@@ -82,6 +87,14 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 		visible = visible[:body]
 	}
 	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame))
+	if m.searchActive && m.searchQuery != "" {
+		matches := m.searchMatchSet()
+		for i, l := range visible {
+			if matches[res.Top+i] {
+				out[i] = paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(l.Text, width))
+			}
+		}
+	}
 	for len(out) < body && len(out) < len(res.Lines) {
 		out = append(out, paint(m.cfg.Theme, "", false, res.Lines[len(out)].Text))
 	}
