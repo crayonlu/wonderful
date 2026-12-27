@@ -80,10 +80,17 @@ func visibleCommands(query string, cmds []commands.CommandSpec, availableOps map
 
 func (m *Model) effectiveCommands() []commands.CommandSpec {
 	out := mergeSkills(commands.Builtin(), m.skills)
-	return append(out, commands.CommandSpec{
-		Name: "help", Aliases: []string{"?"}, Description: "Show keybindings help",
-		Action: commands.CommandAction{UIKind: "help"}, Source: "builtin", Category: "view",
-	})
+	return append(out,
+		commands.CommandSpec{
+			Name: "followup", Aliases: []string{"fup"}, Description: "Queue a follow-up for the live turn",
+			ArgHint: "<text>", Action: commands.CommandAction{UIKind: uiKindFollowUp},
+			Source: "builtin", Category: "live",
+		},
+		commands.CommandSpec{
+			Name: "help", Aliases: []string{"?"}, Description: "Show keybindings help",
+			Action: commands.CommandAction{UIKind: "help"}, Source: "builtin", Category: "view",
+		},
+	)
 }
 
 func (m *Model) cwdOf(sid string) string {
@@ -210,6 +217,15 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 			m.setNotice("WF0829: command unavailable on server (" + res.OpID + ")")
 			return nil
 		}
+		// 0836: /followup <text> queues a follow-up even during a live turn.
+		if res.UIAction == uiKindFollowUp {
+			arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), "/"+res.Command))
+			if arg == "" {
+				m.setNotice("WF0836: /followup requires text")
+				return nil
+			}
+			return m.queueFollowUp(sid, arg)
+		}
 		if res.OpID != "" {
 			return m.opCall(sid, res.OpID, res.OpArgs)
 		}
@@ -220,8 +236,12 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	if sid == "" {
 		return m.newSession()
 	}
-	if sm := m.state.Sessions[sid]; sm != nil && !reducer.CanPromptSession(sm) {
+	if m.isChildSession(sid) || !reducer.CanPromptSession(m.state.Sessions[sid]) {
 		return nil // ACP forbids session/prompt on read-only child sessions
+	}
+	// 0836: non-slash Enter during a working parent turn steers it live.
+	if m.isWorking(sid) {
+		return m.submitLiveSteer(sid, text)
 	}
 	m.consumeDraft(sid)
 	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})

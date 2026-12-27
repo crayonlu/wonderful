@@ -81,10 +81,6 @@ func (m *Model) selectedDashboardSession() string {
 // from a bubbletea key press.
 func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	if s == "ctrl+c" {
-		_ = m.Close()
-		return m, tea.Quit
-	}
 	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
 	// live session, so standalone PTY startup/quit does not need the Esc ladder.
 	if !m.dashSearch && s == "q" && m.selectedDashboardSession() == "" {

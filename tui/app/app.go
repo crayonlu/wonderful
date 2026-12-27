@@ -7,8 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -119,6 +117,12 @@ type Model struct {
 
 	// 0830: selected subagent activity card in the parent detail view.
 	subagentSelected int
+
+	// 0836: per-session queued follow-up previews for the live-turn badge.
+	followUps map[string][]string
+
+	// 0838: 1.5s Ctrl+C confirmation window (unix milliseconds).
+	quitArmedUntil int64
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.
@@ -179,7 +183,7 @@ func New(cfg Config) *Model {
 		turnStart: map[string]time.Time{}, drafts: prompt.NewDraftStore(),
 		cursorPos: map[string]int{}, dashCollapsed: map[string]bool{},
 		dashExpandedMore: map[string]bool{}, dashPinned: map[string]bool{},
-		subagentSelected: -1,
+		followUps: map[string][]string{}, subagentSelected: -1,
 	}
 	if cfgErr != nil {
 		m.pushError(cfgErr)
@@ -204,69 +208,6 @@ func (m *Model) now() time.Time {
 		return m.cfg.Clock()
 	}
 	return time.Now()
-}
-
-func loadUIConfig(get func(string) string) (config.File, error) {
-	path := get("WF_TUI_CONFIG")
-	if path == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			p := filepath.Join(home, ".wonderful", "tui.toml")
-			if _, err := os.Stat(p); err == nil {
-				path = p
-			}
-		}
-	}
-	if path == "" {
-		return config.Default(), nil
-	}
-	return config.Load(path)
-}
-
-// detectThemeName resolves the display label for auto/WF_THEME selection.
-func detectThemeName(th theme.Theme, get func(string) string) string {
-	if name := strings.ToLower(strings.TrimSpace(get("WF_THEME"))); name != "" {
-		if _, ok := theme.ByName(name); ok {
-			return name
-		}
-	}
-	switch th.Name {
-	case "light":
-		return "wonderful-day"
-	case "terminal":
-		return "terminal"
-	case "mono":
-		return "mono"
-	default:
-		return "wonderful-night"
-	}
-}
-
-func resolveSocket(sock string) string {
-	if sock != "" {
-		return sock
-	}
-	return os.Getenv("WF_SERVER_SOCKET")
-}
-
-func readTokenFile(sock string) string {
-	if tok := os.Getenv("WF_SERVER_TOKEN"); tok != "" {
-		return tok
-	}
-	if sock == "" {
-		sock = os.Getenv("WF_SERVER_SOCKET")
-	}
-	if sock == "" {
-		return ""
-	}
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(sock), "auth-token"))
-	if err != nil {
-		return ""
-	}
-	tok := strings.TrimSpace(string(b))
-	if len(tok) > 512 {
-		tok = tok[:512]
-	}
-	return tok
 }
 
 // Init starts the inbound and status pumps plus the demand-driven spinner tick.
@@ -355,13 +296,20 @@ func (m *Model) syncTurnTimers() {
 			if _, ok := m.turnStart[sid]; !ok {
 				m.turnStart[sid] = now
 			}
-		} else {
-			delete(m.turnStart, sid)
+			continue
 		}
+		delete(m.turnStart, sid)
+		// 0836: queued follow-up badges belong to the active turn only.
+		delete(m.followUps, sid)
 	}
 	for sid := range m.turnStart {
 		if _, ok := m.state.Roster[sid]; !ok {
 			delete(m.turnStart, sid)
+		}
+	}
+	for sid := range m.followUps {
+		if row, ok := m.state.Roster[sid]; !ok || row.Activity != "working" {
+			delete(m.followUps, sid)
 		}
 	}
 }
@@ -376,9 +324,4 @@ func (m *Model) turnSeconds(sid string) int64 {
 		return 0
 	}
 	return int64(d / time.Second)
-}
-
-// callCtx bounds every protocol call so a stalled server never hangs the UI.
-func callCtx() (context.Context, context.CancelFunc) {
-	return context.WithTimeout(context.Background(), 10*time.Second)
 }

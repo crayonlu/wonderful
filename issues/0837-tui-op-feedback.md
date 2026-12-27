@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Control Op Result Presenter |
 | 里程碑 | M8 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0817, 0829 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -71,10 +71,10 @@ func formatOpResult(op string, args, result json.RawMessage) (reducer.EntryKind,
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0837-1 | `_com.wonderful/op/call` 响应不再丢弃，`/status`、`/usage`、`/doctor`、`/skills`、`/mcp` 在转录中渲染可读 `EntryNotice` | `TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader` | ⬜ |
-| AC-0837-2 | `/compact` 成功后在转录中追加 `EntryCompaction` 条目（含摘要或确认文案） | `TestAppCompactOpAppendsCompactionEntry` | ⬜ |
-| AC-0837-3 | `/model <id>` 与 `/rename <title>` 成功后即时刷新状态栏模型名与会话顶栏标题 | `TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader` | ⬜ |
-| AC-0837-4 | 格式化器对空列表、未知 op 及超大 JSON（>4 KiB）均有界、无 panic、输出简洁可读 | `TestFormatOpResultCoversCoreOpsAndBoundsSize` | ⬜ |
+| AC-0837-1 | `_com.wonderful/op/call` 响应不再丢弃，`/status`、`/usage`、`/doctor`、`/skills`、`/mcp` 在转录中渲染可读 `EntryNotice` | `TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader` | ✅ |
+| AC-0837-2 | `/compact` 成功后在转录中追加 `EntryCompaction` 条目（含摘要或确认文案） | `TestAppCompactOpAppendsCompactionEntry` | ✅ |
+| AC-0837-3 | `/model <id>` 与 `/rename <title>` 成功后即时刷新状态栏模型名与会话顶栏标题 | `TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader` | ✅ |
+| AC-0837-4 | 格式化器对空列表、未知 op 及超大 JSON（>4 KiB）均有界、无 panic、输出简洁可读 | `TestFormatOpResultCoversCoreOpsAndBoundsSize` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

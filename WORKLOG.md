@@ -17,6 +17,20 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T21:20+08:00 — Agent — M8 full-stack SOTA polish complete (0834–0838)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: specified and delivered all 5 M8 full-stack harness SOTA issues (`0834`–`0838`, GitHub #79–#83), bringing the repository to 83/85 active issues `done` (0 open backfill items).
+  - `0834` (`server.event-fidelity`): projected `thinking_delta`, streaming `tool_progressed` (`_meta["com.wonderful/append"]=true`), `compaction_applied`, `error`, and tool `kind`/`rawInput`/summary in `server/app/types.go`; added full replay for `Thinking`, `ItemToolCall.rawInput`, and 32 KiB bounded `ItemToolResult` in `server/app/session_registry.go`; added 256 KiB tail-bounded streaming append, compaction/error handling, and pure `AppendEntryMsg` in `tui/reducer`.
+  - `0835` (`server.status-telemetry`): exported `wfrun.ContextUsageReader` + `*runtime.ContextUsage()`, pure zero-subprocess `roster.ReadGitBranch` (repos, subdirs, detached HEAD 7-char SHA, worktree `gitdir:`), optional `contextPercent`/`gitBranch` in `RosterEntry` & `specs/server/roster-entry.schema.json` (100-session fan-out P95 `83µs`), and TUI status bar rendering with bold amber `NeedsInput` alarm at `>= 80%`.
+  - `0836` (`tui.live-turn-control`): added `tui/app/live_control.go` — working parent `Ctrl+X` interrupt (`session/cancel`), non-slash `Enter` live steer (`_com.wonderful/session/steer` with `steer: <text>` notice, zero `session/prompt`), `Ctrl+J` / `/followup` queuing (`_com.wonderful/session/follow_up` with auto-cleared `↳ queued follow-up` badge), working composer placeholder, and slash precedence.
+  - `0837` (`tui.op-feedback`): decoded `_com.wonderful/op/call` `{ok, result}` into `opResultMsg` with pure bounded `FormatOpResult` (`tui/app/op_format.go`), appending `EntryNotice`/`EntryCompaction` in transcript and immediately refreshing roster `ModelID`/`Title` on `model.set`/`session.rename`.
+  - `0838` (`tui.ergonomics-and-cli`): enabled `tea.MouseModeCellMotion` + `tea.MouseWheelMsg` scrolling, atomic `tea.PasteMsg` bracketed paste with `[Pasted N lines]` collapse and lossless full submit, 4-level `Ctrl+C` safe escalation ladder (1500ms confirm), official `wf --help` banner, and zero-UI-import thin `os/exec` `wf tui` launcher (`internal/wfcli/tui.go`).
+- Verified: `(cd tui && test -z "$(gofmt -l .)" && go vet ./... && go test -race -count=1 ./...)` (all 16 packages pass); `(cd server && go vet ./... && go test -race -count=1 ./...)` (all 9 packages pass); `go test -race -count=1 ./tests/wfcli/... ./tests/wfrun/...`; `./scripts/verify-m7.sh` → `M7-GATE: PASS (11 checks)`; `check-issues` (85), `check-docs` (840), `check-file-size` OK, `check-ac-tests` (801), `check-backfill` OK (0 open).
+- Next: push to `origin/main` and close GitHub Issues #79–#83.
+
+---
+
 ## 2026-12-27T20:42+08:00 — Agent — O(height) follow-tail + prefix-sum height index for 10k-entry transcript render (227x speedup)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

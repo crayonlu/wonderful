@@ -1,6 +1,8 @@
 package app
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/keymap"
 	"github.com/crayonlu/wonderful/tui/reducer"
@@ -10,9 +12,8 @@ import (
 
 // handleKey routes key presses through the focus-layer keymap (0828 §3.3).
 func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	if k.String() == "ctrl+c" {
-		_ = m.Close()
-		return m, tea.Quit
+	if isCtrlKey(k, "c") {
+		return m, m.handleSafeCtrlC()
 	}
 	if m.helpOpen {
 		if isHelpKey(k) || k.String() == "esc" || k.String() == "enter" {
@@ -31,6 +32,12 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if m.rewind != nil {
 		return m, m.handleRewindKey(k)
+	}
+	// 0836: Ctrl+X interrupts a working parent turn from either CtxPrompt or
+	// CtxScrollback. Child sessions keep their capability-gated cancel path.
+	if isCtrlKey(k, "x") && m.state.View == reducer.ViewSession &&
+		m.isWorking(m.activeSessionID()) {
+		return m, m.interruptWorkingTurn(m.activeSessionID())
 	}
 	switch m.focusContext() {
 	case keymap.CtxAutocomplete:
@@ -74,6 +81,13 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
+	// 0836: Ctrl+J queues a follow-up while a parent turn is working.
+	if isCtrlKey(k, "j") && m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) != "" {
+		text := strings.TrimSpace(m.draftOf(sid))
+		m.consumeDraft(sid)
+		m.closePalette()
+		return m, m.queueFollowUp(sid, text)
+	}
 	if m.draftOf(sid) == "" && m.cycleDetailKey(k) {
 		return m, nil
 	}

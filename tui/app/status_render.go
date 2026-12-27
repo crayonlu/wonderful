@@ -43,34 +43,41 @@ func statusItems(names []string) []status.Item {
 	return items
 }
 
-func (m *Model) renderStatusLine(width int) string {
-	conn := "ready"
-	switch m.state.Conn.State {
-	case "connecting", "reconnecting":
-		conn = "reconnecting"
-	case "closed", "offline":
-		conn = "closed"
-	}
+// statusState builds the semantic status-line data from the active roster row.
+func (m *Model) statusState() status.State {
 	sid := m.activeSessionID()
 	st := status.State{
 		Model:       "wf.server.v1",
 		SessionName: sid,
-		ConnState:   conn,
+		ConnState:   "ready",
+	}
+	switch m.state.Conn.State {
+	case "connecting", "reconnecting":
+		st.ConnState = "reconnecting"
+	case "closed", "offline":
+		st.ConnState = "closed"
 	}
 	if row, ok := m.state.Roster[sid]; ok {
 		st.Model = row.ModelID
 		st.CWD = row.Cwd
 		st.SessionName = row.Title
+		st.ContextPercent = row.ContextPercent
+		st.GitBranch = row.GitBranch
 		if row.Activity == "working" {
 			st.TurnElapsed = time.Duration(m.turnSeconds(sid)) * time.Second
 		}
 	}
+	return st
+}
+
+func (m *Model) renderStatusLine(width int) string {
+	st := m.statusState()
 	items := statusItems(m.uiConfig.UI.StatusLine)
 	// A 0% context placeholder carries no information in this C/S client;
 	// the dashboard footer additionally omits model/session chrome.
 	filtered := items[:0]
 	for _, it := range items {
-		if it == status.ItemContext && st.ContextPercent == 0 {
+		if it == status.ItemContext && st.ContextPercent <= 0 {
 			continue
 		}
 		if m.state.View == reducer.ViewDashboard &&

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/crayonlu/wonderful/tui/prompt"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/textutil"
 	"github.com/crayonlu/wonderful/tui/theme"
@@ -41,6 +42,9 @@ func (m *Model) renderSessionLines(width, height int) []string {
 		label := spinnerFrame(m.spinnerFrame) + " Working… " +
 			strconv.FormatInt(m.turnSeconds(sid), 10) + "s · Ctrl+X interrupt"
 		live = append(live, paint(th, "working", true, textutil.Truncate(label, width)))
+	}
+	if badge := m.followUpBadge(sid); badge != "" && m.isWorking(sid) {
+		live = append(live, paint(th, "working", false, textutil.Truncate(badge, width)))
 	}
 	body := height - len(lines) - len(live) - len(composer) - 1
 	if body < 0 {
@@ -109,6 +113,9 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 		placeholder := placeholderUnfocused
 		if focused {
 			placeholder = placeholderFocused
+			if m.isWorking(sid) {
+				placeholder = placeholderWorking
+			}
 			out = append(out, prefix+paint(th, "accent", true, "▏")+
 				paint(th, "muted", false, textutil.Truncate(placeholder, avail-1)))
 			return out
@@ -117,6 +124,11 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 		return out
 	}
 	cursor := m.cursorOf(sid)
+	// 0838: collapse long pastes for display only; the stored draft stays intact.
+	if strings.Count(draft, "\n") > prompt.PasteLineThreshold {
+		draft = prompt.CollapseForDisplay(draft)
+		cursor = len([]rune(draft))
+	}
 	display := composerDisplayLines(th, draft, cursor, avail, focused)
 	out = append(out, prefix+display[0])
 	for _, l := range display[1:] {

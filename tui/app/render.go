@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
 )
 
@@ -17,6 +18,7 @@ func (m *Model) View() tea.View {
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	v := tea.NewView(m.renderScreen(width, height))
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }
 
@@ -55,7 +57,7 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 
 func (m *Model) overlayStatus(lines []string, width int) {
 	th := m.cfg.Theme
-	left := paintStatusText(th, m.renderStatusLine(width))
+	left := paintStatusText(th, m.renderStatusLine(width), status.ContextAlarm(m.statusState()))
 	if m.state.View == reducer.ViewDashboard {
 		left = paint(th, "muted", false, dashboardFooterHints)
 	}

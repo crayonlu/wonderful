@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Live Turn Interaction Control |
 | 里程碑 | M8 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0813, 0824, 0828 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -62,10 +62,10 @@ func (m *Model) followUpSession(sid, text string) tea.Cmd
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0836-1 | 会话处于 `working` 时，非 slash 输入按 `Enter` 发送 `_com.wonderful/session/steer`（零 `session/prompt`）并写入 steer 提示 | `TestAppWorkingSubmitSteersLiveTurn` | ⬜ |
-| AC-0836-2 | 会话处于 `working` 时，按 `Ctrl+J` 发送 `_com.wonderful/session/follow_up` 并渲染 queued follow-up 徽章，turn 结束回到 `idle` 时清除 | `TestAppWorkingCtrlJQueuesFollowUpWithBadge` | ⬜ |
-| AC-0836-3 | 父会话 `working` 时在详情页按 `Ctrl+X` 发送 `session/cancel` 并提示 `Interrupting turn…`；子会话只读不变量不受破坏 | `TestAppWorkingCtrlXInterruptsParentSession` | ⬜ |
-| AC-0836-4 | 会话 `working` 时占位提示切换为 steer/follow-up/interrupt 引导，且 `/cmd` 仍按 slash 解析而不误发 steer | `TestAppWorkingSlashDoesNotSteer` | ⬜ |
+| AC-0836-1 | 会话处于 `working` 时，非 slash 输入按 `Enter` 发送 `_com.wonderful/session/steer`（零 `session/prompt`）并写入 steer 提示 | `TestAppWorkingSubmitSteersLiveTurn` | ✅ |
+| AC-0836-2 | 会话处于 `working` 时，按 `Ctrl+J` 发送 `_com.wonderful/session/follow_up` 并渲染 queued follow-up 徽章，turn 结束回到 `idle` 时清除 | `TestAppWorkingCtrlJQueuesFollowUpWithBadge` | ✅ |
+| AC-0836-3 | 父会话 `working` 时在详情页按 `Ctrl+X` 发送 `session/cancel` 并提示 `Interrupting turn…`；子会话只读不变量不受破坏 | `TestAppWorkingCtrlXInterruptsParentSession` | ✅ |
+| AC-0836-4 | 会话 `working` 时占位提示切换为 steer/follow-up/interrupt 引导，且 `/cmd` 仍按 slash 解析而不误发 steer | `TestAppWorkingSlashDoesNotSteer` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

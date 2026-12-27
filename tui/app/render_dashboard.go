@@ -195,12 +195,18 @@ func (m *Model) themeTag() string {
 }
 
 // paintStatusText applies semantic colouring to the configured status items.
-func paintStatusText(th theme.Theme, s string) string {
+// When the context alarm watermark is crossed, "<pct>% ctx" is emphasised in
+// bold NeedsInput (amber) so the compaction warning is unmistakable.
+func paintStatusText(th theme.Theme, s string, contextAlarm bool) string {
 	if s == "" || isMono(th) {
 		return s
 	}
 	parts := strings.Split(s, " │ ")
 	for i, part := range parts {
+		if contextAlarm && strings.HasSuffix(part, "% ctx") {
+			parts[i] = paint(th, "needs_input", true, part)
+			continue
+		}
 		slot := "muted"
 		if strings.HasPrefix(part, "[reconnecting") {
 			slot = "needs_input"

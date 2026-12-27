@@ -117,6 +117,8 @@ type RosterRow struct {
 	Origin           string `json:"origin,omitempty"`
 	ParentSessionID  string `json:"parentSessionId,omitempty"`
 	IsSubagent       bool   `json:"isSubagent,omitempty"`
+	ContextPercent   int    `json:"contextPercent,omitempty"`
+	GitBranch        string `json:"gitBranch,omitempty"`
 }
 
 // ConnState is the reducer-visible connection status.

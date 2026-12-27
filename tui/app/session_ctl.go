@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
@@ -48,8 +49,9 @@ func (m *Model) callCmd(method string, params any) tea.Cmd {
 	}
 }
 
-// opCall routes a typed control op through _com.wonderful/op/call (0829).
-// Slash strings are never sent as a prompt to the model.
+// opCall routes a typed control op through _com.wonderful/op/call (0829/0837).
+// Unlike background discovery, every user-invoked op returns a typed result so
+// the TUI can render visible feedback inside the session transcript.
 func (m *Model) opCall(sid, op string, args json.RawMessage) tea.Cmd {
 	params := map[string]any{"op": op}
 	if len(args) == 0 {
@@ -60,7 +62,19 @@ func (m *Model) opCall(sid, op string, args json.RawMessage) tea.Cmd {
 	if sid != "" {
 		params["sessionId"] = sid
 	}
-	return m.callCmd("_com.wonderful/op/call", params)
+	return func() tea.Msg {
+		ctx, cancel := callCtx()
+		defer cancel()
+		var out struct {
+			OK     bool            `json:"ok"`
+			Result json.RawMessage `json:"result"`
+		}
+		err := m.tr.Call(ctx, "_com.wonderful/op/call", params, &out)
+		if err == nil && !out.OK {
+			err = fmt.Errorf("WF0837: op %s returned ok=false", op)
+		}
+		return opResultMsg{sessionID: sid, op: op, args: args, result: out.Result, err: err}
+	}
 }
 
 func (m *Model) cancelSession(sid string) tea.Cmd {

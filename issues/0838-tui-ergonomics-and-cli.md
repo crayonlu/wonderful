@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Terminal Ergonomics & CLI Launcher |
 | 里程碑 | M8 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0805, 0824, 0828, 0833 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -72,9 +72,9 @@ func runTui(args []string, stdout, stderr io.Writer) int
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0838-1 | `View().MouseMode` 启用滚轮，`tea.MouseWheelMsg` 可流畅滚动会话转录与 Dashboard 列表并维护 `followTail` | `TestAppMouseWheelScrollsTranscriptAndDashboard` | ⬜ |
-| AC-0838-2 | `tea.PasteMsg` 粘贴 >10 行时在光标处原子插入且不误提交，显示 `[Pasted N lines]`，按 `Enter` 提交完整原文 | `TestAppBracketedPasteCollapsesDisplayAndSubmitsFullText` | ⬜ |
-| AC-0838-3 | `Ctrl+C` 按「关浮层/弹窗 → 清草稿 → 1.5s 二次确认 → 退出」阶梯工作，超时后重新提示而不误退 | `TestAppCtrlCSafeEscalationAndTimeout` | ⬜ |
+| AC-0838-1 | `View().MouseMode` 启用滚轮，`tea.MouseWheelMsg` 可流畅滚动会话转录与 Dashboard 列表并维护 `followTail` | `TestAppMouseWheelScrollsTranscriptAndDashboard` | ✅ |
+| AC-0838-2 | `tea.PasteMsg` 粘贴 >10 行时在光标处原子插入且不误提交，显示 `[Pasted N lines]`，按 `Enter` 提交完整原文 | `TestAppBracketedPasteCollapsesDisplayAndSubmitsFullText` | ✅ |
+| AC-0838-3 | `Ctrl+C` 按「关浮层/弹窗 → 清草稿 → 1.5s 二次确认 → 退出」阶梯工作，超时后重新提示而不误退 | `TestAppCtrlCSafeEscalationAndTimeout` | ✅ |
 | AC-0838-4 | `wf --help` 移除 stub 字样，新增纯 `os/exec` 的 `wf tui` 子命令转发参数/退出码且 `cmd/wf` 零 UI 依赖 | `TestWFTuiSubcommandForwardsArgsAndExitCode`、`TestHeadlessStillZeroUIAndCoreGreen` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)

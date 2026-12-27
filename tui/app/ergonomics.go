@@ -1,0 +1,116 @@
+package app
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/dashboard"
+	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/transcript"
+)
+
+const (
+	// quitConfirmWindowMS is the 1.5s double-Ctrl+C confirmation window (0828/0838).
+	quitConfirmWindowMS = 1500
+	// wheelScrollLines is how many transcript lines one wheel notch scrolls.
+	wheelScrollLines = 3
+)
+
+// handleMouseWheel implements AC-0838-1: wheel up/down scrolls the session
+// transcript (maintaining followTail), or moves the dashboard selection.
+func (m *Model) handleMouseWheel(v tea.MouseWheelMsg) {
+	var dir int
+	switch v.Button {
+	case tea.MouseWheelUp:
+		dir = -1
+	case tea.MouseWheelDown:
+		dir = 1
+	default:
+		return
+	}
+	if m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil {
+		return
+	}
+	if m.state.View == reducer.ViewSession {
+		m.scrollSessionLines(m.activeSessionID(), dir*wheelScrollLines)
+		return
+	}
+	key := dashboard.KeyDown
+	if dir < 0 {
+		key = dashboard.KeyUp
+	}
+	ux := m.dashboardUX()
+	next, _ := dashboard.HandleKey(ux, dashboard.KeyEvent{Kind: key}, m.now().UnixMilli())
+	m.saveDashboardUX(next)
+}
+
+func (m *Model) scrollSessionLines(sid string, delta int) {
+	sm := m.state.Sessions[sid]
+	if sm == nil {
+		return
+	}
+	body := clampInt(m.size.Height-3, 1, maxHeight)
+	total := transcript.EstimateTotalHeight(sm, clampInt(m.size.Width, minWidth, maxWidth), m.cache)
+	maxTop := maxInt(total-body, 0)
+	top := m.scrollTop
+	if m.followTail {
+		top = maxTop
+	}
+	top = clampInt(top+delta, 0, maxTop)
+	m.scrollTop = top
+	m.followTail = delta > 0 && top >= maxTop
+}
+
+// handlePaste implements AC-0838-2: bracketed paste inserts atomically at the
+// cursor and never submits, even when the text contains newlines.
+func (m *Model) handlePaste(v tea.PasteMsg) {
+	if v.Content == "" || m.state.View != reducer.ViewSession ||
+		m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil {
+		return
+	}
+	sid := m.activeSessionID()
+	if sid == "" || m.isChildSession(sid) {
+		return
+	}
+	m.promptFocused = true
+	m.insertRuneAt(sid, strings.ReplaceAll(v.Content, "\r\n", "\n"))
+	m.refreshPalette(sid)
+}
+
+// handleSafeCtrlC implements AC-0838-3's escalation ladder:
+// dismiss overlay -> cancel modal -> clear draft -> arm/execute 1.5s quit.
+func (m *Model) handleSafeCtrlC() tea.Cmd {
+	if m.helpOpen {
+		m.closeHelp()
+		return nil
+	}
+	if m.paletteKind != paletteNone {
+		m.closePalette()
+		return nil
+	}
+	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
+	switch {
+	case m.perm != nil:
+		return m.handlePermissionKey(esc)
+	case m.ask != nil:
+		return m.handleAskKey(esc)
+	case m.plan != nil:
+		return m.handlePlanKey(esc)
+	case m.rewind != nil:
+		return m.handleRewindKey(esc)
+	}
+	now := m.now().UnixMilli()
+	if sid := m.activeSessionID(); sid != "" && m.draftOf(sid) != "" {
+		m.setDraft(sid, "")
+		m.quitArmedUntil = now + quitConfirmWindowMS
+		m.setNotice("Draft cleared · Press Ctrl+C again to quit")
+		return nil
+	}
+	if now < m.quitArmedUntil {
+		_ = m.Close()
+		return tea.Quit
+	}
+	m.quitArmedUntil = now + quitConfirmWindowMS
+	m.setNotice("Press Ctrl+C again to quit")
+	return nil
+}
