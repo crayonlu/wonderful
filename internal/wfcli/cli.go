@@ -26,6 +26,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return cmdModels(args[1:], stdout)
 	case "config":
 		return runConfigCommand(args[1:], stdout, stderr)
+	case "init":
+		return runInit(args[1:], Stdin, stdout, stderr)
 	case "credentials":
 		return runCredentials(args[1:], Stdin, stdout, stderr)
 	case "policy":
@@ -77,6 +79,7 @@ func usage(w io.Writer) {
 	fmt.Fprint(w, `wf — wonderful agent harness
 
 Usage:
+  wf init [--provider KIND] [--model ID] [--base-url URL] [--api-key-env ENV] [--output PATH] [--force] [--non-interactive]
   wf plugins list [--json]
   wf plugins info <id> [--json]
   wf plugins audit [--json]

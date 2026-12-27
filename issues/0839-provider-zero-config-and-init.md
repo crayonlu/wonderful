@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Provider Discovery & Onboarding CLI |
 | 里程碑 | M9 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0002, 0103, 0505 |
 | blocks | 0840, 0843 |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -76,10 +76,10 @@ func runInit(args []string, stdin io.Reader, stdout, stderr io.Writer) int
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0839-1 | 常见厂商环境变量（Anthropic/OpenAI/DeepSeek/Gemini/OpenRouter/xAI/Ollama）均可零配置自动发现并支持 `*_BASE_URL` 与 `WF_MODEL` | `TestDiscoverFromEnvPrecedenceAndOverrides` | ⬜ |
-| AC-0839-2 | 显式 `config.toml` 存在 provider 配置时，自动发现绝不覆盖；无任何配置时返回清晰引导 | `TestExplicitConfigWinsOverAutoDiscover` | ⬜ |
-| AC-0839-3 | `wf init` 生成 `0600` 合法 TOML（无明文密钥），保护已有文件不被误覆盖 | `TestWFInitGeneratesValidConfigWithoutPlaintextSecrets` | ⬜ |
-| AC-0839-4 | 仅设置 `OPENAI_API_KEY` + `OPENAI_BASE_URL`（无 `config.toml`）即可端到端完成一次真实 turn | `TestZeroConfigRunWithOpenAIEnvVars` | ⬜ |
+| AC-0839-1 | 常见厂商环境变量（Anthropic/OpenAI/DeepSeek/Gemini/OpenRouter/xAI/Ollama）均可零配置自动发现并支持 `*_BASE_URL` 与 `WF_MODEL` | `TestDiscoverFromEnvPrecedenceAndOverrides` | ✅ |
+| AC-0839-2 | 显式 `config.toml` 存在 provider 配置时，自动发现绝不覆盖；无任何配置时返回清晰引导 | `TestExplicitConfigWinsOverAutoDiscover` | ✅ |
+| AC-0839-3 | `wf init` 生成 `0600` 合法 TOML（无明文密钥），保护已有文件不被误覆盖 | `TestWFInitGeneratesValidConfigWithoutPlaintextSecrets` | ✅ |
+| AC-0839-4 | 仅设置 `OPENAI_API_KEY` + `OPENAI_BASE_URL`（无 `config.toml`）即可端到端完成一次真实 turn | `TestZeroConfigRunWithOpenAIEnvVars` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 
