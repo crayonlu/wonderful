@@ -17,6 +17,18 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T17:45+08:00 — Agent — Full wf-tui SOTA C/S app wiring, 0207 TUI image placeholders & wf server launcher
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: wired all M7 TUI subsystems end-to-end into `wf-tui`, closed `0207` (`BF-0207-TUI`), and added the thin `wf server` launcher on top of `origin/main` (`1e68e8e`).
+  - `tui/app/` (12 files, all ≤ 355 lines) + `tui/cmd/wf-tui/main.go`: connected `tui/client` (`TokenFunc` reload on reconnect), `tui/commands` (`op.list` discovery, live `/` palette & `@` autocomplete, `ResolveSlashInput` never leaking `/cmd` to model), `tui/keymap` (5 focus layers × Simple/Vim + `[ui]` TOML config), `tui/dashboard` (Esc ladder, `/` search, `Ctrl+G/T/X`, 2s delete confirm, `[/]` cycling, Enter on header opens first entry, `q` on empty dashboard exits), `tui/prompt` (`DraftStore` history + UTF-8/CJK input), `tui/transcript` (expanded inline `diffview.RenderDiffCard` keeping collapsed goldens and 10k render budget intact), `tui/planreview`, `tui/rewind`, `tui/subagents` (parent cards + read-only child detail + capability-gated cancel + nested Esc parent return), `tui/status` (real working turn timer), and 6 integration suites in `tui/tests/app/`.
+  - `0207` (`BF-0207-TUI`): added metadata-only image block projection on live `session/prompt` and durable `session/load` replay (`server/app/image_content.go`, `rpc_session.go`, `session_registry.go`, `types.go`), pure `[image: ...]` placeholder formatting in `tui/reducer/content.go` (zero base64 leakage), `TestServerImagePlaceholderLiveAndResumed` & `TestUserMessageChunkImagePlaceholder`, marked `0207` `done` (`AC-207-06` ✅) and pruned `BF-0207-TUI` from `BACKFILL.md`.
+  - `wf server`: added thin `os/exec` launcher (`internal/wfcli/server.go`, zero UI/server imports) + `TestWFServerSubcommandForwardsArgsAndExitCode`.
+- Verified: `./scripts/verify-m7.sh` → `M7-GATE: PASS (10 checks)`; `tui` all 16 test packages `-race` pass; `server` all 9 test packages `-race` pass; `tests/wfcli` `-race` pass; `check-issues` (80), `check-docs` (840), `check-file-size` OK, `check-ac-tests` (765), `check-backfill` OK (0 open).
+- Next: monitor GitHub Actions check-runs on pushed `main`.
+
+---
+
 ## 2026-12-27T17:30+08:00 — WorkBuddy — M7 TUI milestone implemented end to end (0812–0833)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`
