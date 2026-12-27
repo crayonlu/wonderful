@@ -159,6 +159,8 @@ keys (`kind.name`).
 | 0841 | `tui.interactive-pickers` | Interactive fuzzy `/model` & `/effort` picker modals | M9 | 0829, 0837 | `tui/app/modal_chrome.go`; `internal/wfcontrol` |
 | 0842 | `tui.session-power-tools` | In-session search (`Ctrl+F`), expand/collapse all tool cards (`Ctrl+O`) & `/copy` last reply | M9 | 0821, 0825, 0828 | `tui/transcript`; `tui/reducer` |
 | 0843 | `release.install-and-reliability` | One-command 3-binary `Makefile`/`scripts/install.sh`, fix `wfshell` CI flake & cold-start smoke | M9 | 0833, 0838, 0839, 0840 | `tests/wfshell/shell_test.go`; `internal/wfcli` |
+| 0844 | `cs.wire-parity-and-lifecycle` | Fix 8 real server↔TUI wire/lifecycle bugs (plan outcome, modal ghost, real cmd, 15m promptCtx, pin, recovery, auto-title, rewind) | M9 | 0813, 0814, 0824, 0826, 0827 | `server/app/interactions_wire.go`; `tui/app/modals.go` |
+| 0845 | `testkit.real-server-tui-e2e` | Real `tui/app.Model` ↔ real `wf-server` full-chain contract test suite (zero mock drift) | M9 | 0839, 0840, 0844 | `tui/tests/commands`; `0844` |
 
 ## Quality & process (09xx/10xx)
 
