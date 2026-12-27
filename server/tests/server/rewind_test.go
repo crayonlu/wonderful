@@ -154,7 +154,12 @@ func TestServerRewindRejectsBusySession(t *testing.T) {
 
 	resCh := c.callAsync("session/prompt", map[string]any{"sessionId": sid, "prompt": promptText("go")})
 	waitActivity(t, h, sid, "working", 5*time.Second)
+	// The runtime flips to running before the checkpoint commit; poll briefly.
 	list := rewindList(t, c, sid)
+	for i := 0; len(list.Points) == 0 && i < 200; i++ {
+		time.Sleep(10 * time.Millisecond)
+		list = rewindList(t, c, sid)
+	}
 	if len(list.Points) == 0 {
 		t.Fatal("no checkpoint recorded for the running turn")
 	}

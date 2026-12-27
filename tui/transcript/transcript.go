@@ -3,6 +3,7 @@
 package transcript
 
 import (
+	"encoding/binary"
 	"fmt"
 	"hash/fnv"
 	"strconv"
@@ -46,12 +47,28 @@ func (c *RenderCache) CachedEntries() int { return len(c.blocks) }
 
 func entrySig(e *reducer.Entry) string {
 	h := fnv.New64a()
-	fmt.Fprintf(h, "%d|%d|%s|%s|%s|%s|%t|%d|%d|%d", len(e.Text), e.UpdatedSeq, e.Kind,
-		e.ToolStatus, e.Title, e.ToolKind, e.Expanded, len(e.RawOutput), len(e.RawInput), len(e.Diffs))
+	var buf [8]byte
+	put := func(v uint64) {
+		binary.LittleEndian.PutUint64(buf[:], v)
+		_, _ = h.Write(buf[:])
+	}
+	put(uint64(len(e.Text)))
+	put(uint64(e.UpdatedSeq))
+	put(uint64(len(e.RawOutput)))
+	put(uint64(len(e.RawInput)))
+	put(uint64(len(e.Diffs)))
+	if e.Expanded {
+		put(1)
+	} else {
+		put(0)
+	}
+	// Content bytes detect same-length edits; fmt.Fprintf here dominated the
+	// per-frame cost on 10k-entry transcripts.
 	_, _ = h.Write([]byte(e.Text))
-	_, _ = h.Write([]byte(e.Title))
 	_, _ = h.Write([]byte(e.RawOutput))
-	_, _ = h.Write([]byte(e.RawInput))
+	_, _ = h.Write([]byte(e.Title))
+	_, _ = h.Write([]byte(e.ToolStatus))
+	_, _ = h.Write([]byte(e.ToolKind))
 	return strconv.FormatUint(h.Sum64(), 16)
 }
 
@@ -317,7 +334,8 @@ type ViewportResult struct {
 }
 
 // RenderViewport lays out only the entries overlapping [top, top+height),
-// returning their text lines (at most height). cache may be nil.
+// returning their text lines (at most height). A negative top follows the tail
+// (top = total-height). cache may be nil.
 func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportResult {
 	if cache == nil {
 		cache = NewRenderCache()
@@ -347,6 +365,14 @@ func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *Ren
 		}
 		ests[i] = h
 		total += h
+	}
+	follow := top < 0
+	if follow {
+		if maxTop := total - height; maxTop > 0 {
+			top = maxTop
+		} else {
+			top = 0
+		}
 	}
 	if top < 0 {
 		top = 0

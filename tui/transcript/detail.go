@@ -43,12 +43,7 @@ func RenderDetail(m DetailModel, width, height int, th theme.Theme) string {
 	if bodyHeight > 0 {
 		top := m.Top
 		if m.FollowTail {
-			total := EstimateTotalHeight(m.Transcript, width, m.Cache)
-			if t := total - bodyHeight; t > 0 {
-				top = t
-			} else {
-				top = 0
-			}
+			top = -1 // follow the tail inside RenderViewport (single pass)
 		}
 		res := RenderViewport(m.Transcript, width, bodyHeight, top, m.Cache)
 		for i := 0; i < bodyHeight; i++ {
