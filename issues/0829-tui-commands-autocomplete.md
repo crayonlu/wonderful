@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | UI Slash Palette & File Autocomplete |
 | 里程碑 | M7 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0817, 0821 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P2` |
@@ -95,10 +95,10 @@ func ResolveSlashInput(raw string, commands []CommandSpec, availableOps map[stri
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0829-1 | 内置命令的 OpID 100% 属于 server `op.list` 目录，不存在悬空 op | `TestBuiltinCommandsMapOnlyToExistingControlOps` | ⬜ |
-| AC-0829-2 | 识别出的 `/cmd` 执行时走 op 或闭集 UI 动作，绝不经 `session/prompt` 发给模型 | `TestResolveSlashOpArgsAndAliases`、`TestSlashCommandRoundTripsThroughServerOpBridge` | ⬜ |
-| AC-0829-3 | 路径类 `/usr/...` 与未知命令不误拦截 | `TestResolveSlashDoesNotInterceptPaths` | ⬜ |
-| AC-0829-4 | `@` 在 token 边界触发文件补全，选中回填精确替换原 token，模糊排序合理 | `TestFileAtCompletionReplacesToken`、`TestSlashCommandRoundTripsThroughServerOpBridge` | ⬜ |
+| AC-0829-1 | 内置命令的 OpID 100% 属于 server `op.list` 目录，不存在悬空 op | `TestBuiltinCommandsMapOnlyToExistingControlOps` | ✅ |
+| AC-0829-2 | 识别出的 `/cmd` 执行时走 op 或闭集 UI 动作，绝不经 `session/prompt` 发给模型 | `TestResolveSlashOpArgsAndAliases`、`TestSlashCommandRoundTripsThroughServerOpBridge` | ✅ |
+| AC-0829-3 | 路径类 `/usr/...` 与未知命令不误拦截 | `TestResolveSlashDoesNotInterceptPaths` | ✅ |
+| AC-0829-4 | `@` 在 token 边界触发文件补全，选中回填精确替换原 token，模糊排序合理 | `TestFileAtCompletionReplacesToken`、`TestSlashCommandRoundTripsThroughServerOpBridge` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
