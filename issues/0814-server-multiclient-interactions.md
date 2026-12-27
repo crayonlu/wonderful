@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Shared Interaction Coordinator |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0808, 0809, 0810 |
 | blocks | 0823, 0824 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -91,10 +91,10 @@ type InteractionRegistry interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0814-1 | 50 并发竞争应答时底层回调恰执行 1 次，其余 49 次幂等返回 `accepted:false` | `TestFiftyConcurrentResolvesExactlyOnce` | ⬜ |
-| AC-0814-2 | 每次决议恰好触发一次撤销广播，供所有客户端撤回弹窗 | `TestFiftyConcurrentResolvesExactlyOnce` | ⬜ |
-| AC-0814-3 | 新接入客户端只重放当前仍 open 的交互，已关闭的不重放、不重复发给老客户端 | `TestInteractionReplayForLateAttachOnlyOpen` | ⬜ |
-| AC-0814-4 | 取消会话只撤销该会话交互；任意随机并发序列下状态线性一致且 `-race` 通过 | `TestInteractionCancelSessionOnlyAffectsTarget`、`TestProptestInteractionLifecycleLinearizable` | ⬜ |
+| AC-0814-1 | 50 并发竞争应答时底层回调恰执行 1 次，其余 49 次幂等返回 `accepted:false` | `TestFiftyConcurrentResolvesExactlyOnce` | ✅ |
+| AC-0814-2 | 每次决议恰好触发一次撤销广播，供所有客户端撤回弹窗 | `TestFiftyConcurrentResolvesExactlyOnce` | ✅ |
+| AC-0814-3 | 新接入客户端只重放当前仍 open 的交互，已关闭的不重放、不重复发给老客户端 | `TestInteractionReplayForLateAttachOnlyOpen` | ✅ |
+| AC-0814-4 | 取消会话只撤销该会话交互；任意随机并发序列下状态线性一致且 `-race` 通过 | `TestInteractionCancelSessionOnlyAffectsTarget`、`TestProptestInteractionLifecycleLinearizable` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

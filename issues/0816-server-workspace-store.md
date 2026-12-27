@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Dashboard Metadata Store (SQLite) |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0804 |
 | blocks | 0822, 0823 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -87,10 +87,10 @@ type Store interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0816-1 | 成员容量恒 ≤256，满时只驱逐最旧未 pin 项；全 pin 时拒绝写入且原数据零变化 | `TestStoreCapacityEvictsOnlyUnpinnedInTransaction` | ⬜ |
-| AC-0816-2 | `MovePinOrder` 在任意相邻位置精确移动且 `pin_rank` 恒严格递增（含 50 次连续插序重排） | `TestStorePinOrderMidpointAndRebalance` | ⬜ |
-| AC-0816-3 | 高版本 schema 拒绝写入且文件字节不变；损坏文件绝不删除/截断 | `TestStoreRefusesNewerSchemaWithoutTouchingBytes`、`TestStoreRefusesCorruptFileWithoutTruncating` | ⬜ |
-| AC-0816-4 | pin/顺序/标题/分组跨进程重启完整保留，文件权限为 0600 | `TestStoreSurvivesReopen` | ⬜ |
+| AC-0816-1 | 成员容量恒 ≤256，满时只驱逐最旧未 pin 项；全 pin 时拒绝写入且原数据零变化 | `TestStoreCapacityEvictsOnlyUnpinnedInTransaction` | ✅ |
+| AC-0816-2 | `MovePinOrder` 在任意相邻位置精确移动且 `pin_rank` 恒严格递增（含 50 次连续插序重排） | `TestStorePinOrderMidpointAndRebalance` | ✅ |
+| AC-0816-3 | 高版本 schema 拒绝写入且文件字节不变；损坏文件绝不删除/截断 | `TestStoreRefusesNewerSchemaWithoutTouchingBytes`、`TestStoreRefusesCorruptFileWithoutTruncating` | ✅ |
+| AC-0816-4 | pin/顺序/标题/分组跨进程重启完整保留，文件权限为 0600 | `TestStoreSurvivesReopen` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

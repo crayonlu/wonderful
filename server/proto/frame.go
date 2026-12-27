@@ -368,3 +368,18 @@ func (l *LineWriter) WriteFrame(ctx context.Context, v any) error {
 	}
 	return l.w.Flush()
 }
+
+// SyncWriter serialises concurrent WriteFrame calls at frame granularity so
+// goroutines never interleave bytes on the wire.
+type SyncWriter struct {
+	mu sync.Mutex
+	w  FrameWriter
+}
+
+func NewSyncWriter(w FrameWriter) *SyncWriter { return &SyncWriter{w: w} }
+
+func (s *SyncWriter) WriteFrame(ctx context.Context, v any) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.w.WriteFrame(ctx, v)
+}

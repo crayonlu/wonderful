@@ -17,6 +17,24 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T13:50+08:00 — WorkBuddy — M7 Wave C (part 1): EventHub, transport/auth, InteractionRegistry, WorkspaceStore
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: implemented 0810 (`server/hub` per-session sequenced multicast, Capture-buffer `CatchUp` replay/live isolation,
+  bounded adjacent `text_delta` coalescing at 32 KiB, explicit `LaggedError` eviction for slow subscribers, non-blocking
+  publishers), 0811 (`server/transport` Unix socket with flock single instance that never touches socket on lock failure,
+  0700 dir / 0600 socket/token, peer UID check via `GetsockoptXucred`/`SO_PEERCRED`, 5s default initialize token handshake
+  with `_meta["com.wonderful/auth"]`, single-frame `SyncWriter` and reverse request routing), 0814 (`server/interactions`
+  CAS first-answer-wins registry with `answer` callback executed outside the lock, idempotent losers, `OnClose` broadcast
+  hook and `CancelSession`), 0816 (`server/store` SQLite dashboard metadata with 256 member transaction eviction of
+  oldest unpinned, strict RANK_GAP pin reorder, `origin` immutability, read-only newer-schema refusal and corrupt-file
+  header guard that never deletes or truncates). Also fixed a `json.RawMessage` base64 marshalling bug caught by tests.
+- Verified: `go test -race` in `server/` for `tests/hub`, `tests/transport`, `tests/interactions`, `tests/store` all pass;
+  `check-ac-tests.py`, `check-issues.sh`, `check-docs.sh`, `check-file-size.sh` OK.
+- Next: 0812 Roster, 0813 Session lifecycle, 0815 subagents, 0817 control bridge, 0818 daemon lifecycle.
+
+---
+
 ## 2026-12-27T13:35+08:00 — WorkBuddy — M7 Wave B: explicit engine seams (0806–0809)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main`

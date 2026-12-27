@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Server IPC Transport & Lifecycle Lock |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0803 |
 | blocks | 0818 |
 | labels | `type:plugin`, `area:server`, `priority:P0` |
@@ -78,10 +78,10 @@ type ServerInfo struct {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0811-1 | 父目录 0700、socket 0600、auth-token 0600，权限位错误即测试失败 | `TestSocketPermissionsAre0700And0600` | ⬜ |
-| AC-0811-2 | 错误 token / 超时未握手连接被拒绝并关闭，正常 token 连接握手成功 | `TestTokenHandshakeRejectsInvalidToken` | ⬜ |
-| AC-0811-3 | 10 个并发实例抢同一 socket 时 flock 失败者不触碰 socket，已有会话服务不中断 | `TestSingleLeaderFlockNeverTouchesSocket` | ⬜ |
-| AC-0811-4 | 残留不可连接的 socket 文件在持锁后被安全清理；并发写帧无字节交错 | `TestStaleSocketCleanedOnStartup`、`TestConcurrentFrameWritesNeverInterleave` | ⬜ |
+| AC-0811-1 | 父目录 0700、socket 0600、auth-token 0600，权限位错误即测试失败 | `TestSocketPermissionsAre0700And0600` | ✅ |
+| AC-0811-2 | 错误 token / 超时未握手连接被拒绝并关闭，正常 token 连接握手成功 | `TestTokenHandshakeRejectsInvalidToken` | ✅ |
+| AC-0811-3 | 10 个并发实例抢同一 socket 时 flock 失败者不触碰 socket，已有会话服务不中断 | `TestSingleLeaderFlockNeverTouchesSocket` | ✅ |
+| AC-0811-4 | 残留不可连接的 socket 文件在持锁后被安全清理；并发写帧无字节交错 | `TestStaleSocketCleanedOnStartup`、`TestConcurrentFrameWritesNeverInterleave` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

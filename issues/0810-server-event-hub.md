@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Event Fan-out & Replay Hub |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0803, 0807 |
 | blocks | 0814, 0815, 0819 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -84,10 +84,10 @@ type EventHub interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0810-1 | 多个订阅者各自收到完整相同 seq 序列（互不抢事件） | `TestEventHubMulticastsIdenticalSeq` | ⬜ |
-| AC-0810-2 | 回放期间实时帧被缓存到回放后发送，其它订阅者不收回放帧，因果顺序严格（回放 → barrier → 实时） | `TestCatchUpIsolatesLiveBroadcastAndPreservesOrder` | ⬜ |
-| AC-0810-3 | 慢订阅者不会阻塞引擎 turn 或拖慢其他订阅者，滞后时显式发 lagged 或断连 | `TestSlowSubscriberDoesNotBlockEngineOrPeers` | ⬜ |
-| AC-0810-4 | 文本 delta 合并字节无损，任意并发 Publish/CatchUp 下 `seq` 单调无重复 | `TestEventHubMergesAdjacentTextLosslessly`、`TestProptestEventOrderingAndMonotonicSeq` | ⬜ |
+| AC-0810-1 | 多个订阅者各自收到完整相同 seq 序列（互不抢事件） | `TestEventHubMulticastsIdenticalSeq` | ✅ |
+| AC-0810-2 | 回放期间实时帧被缓存到回放后发送，其它订阅者不收回放帧，因果顺序严格（回放 → barrier → 实时） | `TestCatchUpIsolatesLiveBroadcastAndPreservesOrder` | ✅ |
+| AC-0810-3 | 慢订阅者不会阻塞引擎 turn 或拖慢其他订阅者，滞后时显式发 lagged 或断连 | `TestSlowSubscriberDoesNotBlockEngineOrPeers` | ✅ |
+| AC-0810-4 | 文本 delta 合并字节无损，任意并发 Publish/CatchUp 下 `seq` 单调无重复 | `TestEventHubMergesAdjacentTextLosslessly`、`TestProptestEventOrderingAndMonotonicSeq` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
