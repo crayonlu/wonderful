@@ -113,6 +113,7 @@ func New(opts Options) (*Server, error) {
 
 func (s *Server) Roster() []roster.RosterEntry { return s.roster.Snapshot() }
 func (s *Server) Registry() *SessionRegistry   { return s.reg }
+func (s *Server) Hub() *hub.EventHub           { return s.hub }
 
 // HandleConnOpen registers a newly authenticated transport connection.
 func (s *Server) HandleConnOpen(c *transport.Conn) {

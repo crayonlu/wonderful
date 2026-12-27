@@ -80,37 +80,50 @@ func ToSubagentUpdate(b SubagentBinding) map[string]any {
 	}
 }
 
-// MapACPToolKindForPermission is a convenience alias kept near ACP mapping.
+// MapACPToolKind maps a core tool/action name to an ACP ToolKind
+// (<https://agentclientprotocol.com/protocol/v1/tool-calls>, 2026-12-27).
 func MapACPToolKind(kind string) string {
 	switch kind {
-	case "fs_write", "fs_edit":
+	case "fs_write", "fs_edit", "write", "edit":
 		return "edit"
-	case "shell_run":
+	case "shell_run", "run_shell", "shell", "execute":
 		return "execute"
-	case "net_egress":
+	case "fs_read", "read":
+		return "read"
+	case "net_egress", "fetch":
 		return "fetch"
+	case "think", "thinking":
+		return "think"
 	default:
 		return "other"
 	}
+}
+
+// eventEnvelopeData is the decoded wf.event.v1 payload used by live projection.
+type eventEnvelopeData struct {
+	Type         string          `json:"type"`
+	Text         string          `json:"text"`
+	Summary      string          `json:"summary"`
+	Message      string          `json:"message"`
+	ToolID       string          `json:"tool_id"`
+	ToolIDLegacy string          `json:"toolId"`
+	Name         string          `json:"name"`
+	OK           *bool           `json:"ok"`
+	Reason       string          `json:"reason"`
+	Code         string          `json:"code"`
+	Content      json.RawMessage `json:"content"`
+	RawInput     json.RawMessage `json:"rawInput"`
+	Payload      json.RawMessage `json:"payload"`
 }
 
 // sessionUpdateFromEnvelope converts an EventEnvelope into ACP session/update
 // params carrying both the standard ACP update and the raw wf.event.v1 JSON
 // (under _meta["com.wonderful/event"]) plus seq for replay/since_seq tracking.
 func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
-	var ev struct {
-		Type         string          `json:"type"`
-		Text         string          `json:"text"`
-		ToolID       string          `json:"tool_id"`
-		ToolIDLegacy string          `json:"toolId"`
-		Name         string          `json:"name"`
-		OK           *bool           `json:"ok"`
-		Reason       string          `json:"reason"`
-		Code         string          `json:"code"`
-		Content      json.RawMessage `json:"content"`
-	}
+	var ev eventEnvelopeData
 	_ = json.Unmarshal(env.Payload, &ev)
 	toolID := firstNonEmpty(ev.ToolID, ev.ToolIDLegacy)
+	kind := firstNonEmpty(ev.Type, env.Type)
 	var upd map[string]any
 	switch {
 	case env.Type == "subagent_update":
@@ -118,22 +131,61 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 	case env.Replay:
 		// Replay payloads produced by replayHistory are already session/update maps.
 		return wrapReplayMeta(env)
-	case ev.Type == "user_image_chunk" || env.Type == "user_image_chunk":
+	case kind == "user_image_chunk":
 		upd = map[string]any{"sessionUpdate": "user_message_chunk", "content": ev.Content}
-	case env.Type == "tool_content" || ev.Type == "tool_content":
+	case kind == "tool_content":
 		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "content": ev.Content}
-	case ev.Type == "text_delta" || (ev.Type == "" && env.Type == "text_delta"):
-		upd = map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": ev.Text}}
-	case ev.Type == "tool_started":
-		upd = map[string]any{"sessionUpdate": "tool_call", "toolCallId": toolID, "title": ev.Name, "status": "in_progress"}
-	case ev.Type == "tool_finished":
+	case kind == "thinking_delta" || kind == "agent_thought_chunk":
+		upd = map[string]any{
+			"sessionUpdate": "agent_thought_chunk",
+			"content":       map[string]any{"type": "text", "text": firstNonEmpty(ev.Text, payloadText(ev.Payload))},
+		}
+	case kind == "tool_progress" || kind == "tool_progressed":
+		chunk := firstNonEmpty(payloadText(ev.Payload), ev.Text)
+		upd = map[string]any{
+			"sessionUpdate": "tool_call_update",
+			"toolCallId":    toolID,
+			"content":       []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": chunk}}},
+			"_meta":         map[string]any{"com.wonderful/append": true},
+		}
+	case kind == "tool_started":
+		upd = map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    toolID,
+			"title":         ev.Name,
+			"kind":          MapACPToolKind(ev.Name),
+			"status":        "in_progress",
+		}
+		if raw := toolRawInput(ev); len(raw) > 0 {
+			upd["rawInput"] = raw
+		}
+	case kind == "tool_finished":
 		st := "completed"
 		if ev.OK != nil && !*ev.OK {
 			st = "failed"
 		}
 		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "status": st}
+		if summary := firstNonEmpty(ev.Text, payloadText(ev.Payload)); summary != "" {
+			upd["content"] = []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": summary}}}
+		} else if len(ev.Content) > 0 && string(ev.Content) != "null" {
+			upd["content"] = ev.Content
+		}
+	case kind == "compaction_applied" || kind == "compaction":
+		upd = map[string]any{
+			"sessionUpdate": "compaction",
+			"summary":       firstNonEmpty(ev.Summary, ev.Text, payloadText(ev.Payload)),
+			"_meta":         map[string]any{"com.wonderful/type": "compaction"},
+		}
+	case kind == "error":
+		upd = map[string]any{
+			"sessionUpdate": "error",
+			"code":          ev.Code,
+			"message":       firstNonEmpty(ev.Message, ev.Text, ev.Reason, ev.Code),
+		}
+	case kind == "text_delta":
+		upd = map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": ev.Text}}
 	default:
-		upd = map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"com.wonderful/type": firstNonEmpty(ev.Type, env.Type)}}
+		upd = map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"com.wonderful/type": kind}}
 	}
 	return map[string]any{
 		"sessionId": env.SessionID,
@@ -143,6 +195,45 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 			"com.wonderful/event": env.Payload,
 		},
 	}
+}
+
+// payloadText extracts a string payload emitted by wfcore.ReportToolProgress
+// ({"text": ...}) or a plain JSON string payload.
+func payloadText(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	var obj struct {
+		Text   string `json:"text"`
+		Output string `json:"output"`
+	}
+	if json.Unmarshal(raw, &obj) == nil {
+		return firstNonEmpty(obj.Text, obj.Output)
+	}
+	return ""
+}
+
+func toolRawInput(ev eventEnvelopeData) json.RawMessage {
+	if len(ev.RawInput) > 0 && string(ev.RawInput) != "null" {
+		return ev.RawInput
+	}
+	var obj struct {
+		RawInput json.RawMessage `json:"rawInput"`
+		Snake    json.RawMessage `json:"raw_input"`
+	}
+	if json.Unmarshal(ev.Payload, &obj) == nil {
+		if len(obj.RawInput) > 0 && string(obj.RawInput) != "null" {
+			return obj.RawInput
+		}
+		if len(obj.Snake) > 0 && string(obj.Snake) != "null" {
+			return obj.Snake
+		}
+	}
+	return nil
 }
 
 func wrapReplayMeta(env hub.EventEnvelope) map[string]any {
@@ -165,11 +256,13 @@ func wrapReplayMeta(env hub.EventEnvelope) map[string]any {
 	}
 }
 
-func firstNonEmpty(a, b string) string {
-	if a != "" {
-		return a
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
 	}
-	return b
+	return ""
 }
 
 func itoa64(n int64) string { return fmt.Sprintf("%d", n) }

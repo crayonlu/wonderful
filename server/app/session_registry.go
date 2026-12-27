@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/crayonlu/wonderful/internal/wfcontrol"
 	"github.com/crayonlu/wonderful/internal/wfcore"
@@ -368,6 +370,22 @@ func controlSessionOf(drv wfrun.TurnDriver) *wfdurable.Session {
 	return cx.Session
 }
 
+// replayOutputCap bounds one replayed tool result to 32 KiB (issue 0834 D3).
+const replayOutputCap = 32 << 10
+
+// boundedTail keeps the last limit bytes of s, aligned to a UTF-8 rune start.
+func boundedTail(s string, limit int) string {
+	if limit <= 0 || len(s) <= limit {
+		return s
+	}
+	const marker = "…"
+	tail := s[len(s)-(limit-len(marker)):]
+	for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
+		tail = tail[1:]
+	}
+	return marker + tail
+}
+
 // buildReplayUpdates converts durable entries to ACP session/update params.
 func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any {
 	entries := s.Entries(wfdurable.RootConversationID)
@@ -399,23 +417,51 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 				}
 			case message.ItemAssistant:
 				for _, b := range v.Content {
-					if b.Text != "" {
-						out = append(out, map[string]any{
-							"sessionId": sessionID,
-							"update": map[string]any{
-								"sessionUpdate": "agent_message_chunk",
-								"content":       map[string]any{"type": "text", "text": b.Text},
-							},
-						})
+					if b.Text == "" {
+						continue
 					}
+					update := "agent_message_chunk"
+					if b.Type == "reasoning" || b.Type == "thinking" {
+						update = "agent_thought_chunk"
+					}
+					out = append(out, map[string]any{
+						"sessionId": sessionID,
+						"update": map[string]any{
+							"sessionUpdate": update,
+							"content":       map[string]any{"type": "text", "text": b.Text},
+						},
+					})
 				}
 			case message.ItemToolCall:
-				out = append(out, map[string]any{
-					"sessionId": sessionID,
-					"update": map[string]any{
-						"sessionUpdate": "tool_call", "toolCallId": v.ID, "title": v.Name, "status": "completed",
-					},
-				})
+				upd := map[string]any{
+					"sessionUpdate": "tool_call", "toolCallId": v.ID, "title": v.Name,
+					"kind": MapACPToolKind(v.Name), "status": "in_progress",
+				}
+				if len(v.Arguments) > 0 && string(v.Arguments) != "null" {
+					upd["rawInput"] = v.Arguments
+				}
+				out = append(out, map[string]any{"sessionId": sessionID, "update": upd})
+			case message.ItemToolResult:
+				st := "completed"
+				if v.IsError {
+					st = "failed"
+				}
+				var text strings.Builder
+				for _, c := range v.Content {
+					if c.Text != "" {
+						text.WriteString(c.Text)
+					}
+				}
+				upd := map[string]any{
+					"sessionUpdate": "tool_call_update", "toolCallId": v.ID, "status": st,
+				}
+				if outText := boundedTail(text.String(), replayOutputCap); outText != "" {
+					upd["content"] = []map[string]any{{
+						"type":    "content",
+						"content": map[string]any{"type": "text", "text": outText},
+					}}
+				}
+				out = append(out, map[string]any{"sessionId": sessionID, "update": upd})
 			}
 		}
 	}
