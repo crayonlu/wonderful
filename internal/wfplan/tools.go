@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 )
@@ -100,7 +101,7 @@ func (ExitPlanModeTool) ParallelSafety(json.RawMessage) wfcore.ParallelSafety {
 func (ExitPlanModeTool) RequiresCapability() wfcore.CapabilityMask { return 0 }
 func (ExitPlanModeTool) IsReadOnly() bool                          { return true }
 func (ExitPlanModeTool) RequiresUserInteraction() bool             { return false }
-func (t ExitPlanModeTool) Invoke(_ context.Context, _ json.RawMessage) (*wfcore.ToolResult, error) {
+func (t ExitPlanModeTool) Invoke(ctx context.Context, _ json.RawMessage) (*wfcore.ToolResult, error) {
 	if err := ValidatePlanFile(t.P.PlanFile); err != nil {
 		return planResult(wfcore.CodeOf(err), err.Error()), nil
 	}
@@ -115,6 +116,43 @@ func (t ExitPlanModeTool) Invoke(_ context.Context, _ json.RawMessage) (*wfcore.
 		approved = true
 	}
 	if !approved {
+		if review := t.P.Gate.review(); review != nil {
+			data, _ := os.ReadFile(t.P.PlanFile)
+			dec, err := review(ctx, t.P.PlanFile, string(data))
+			if err != nil {
+				return planResult(wfcore.WF3604, "plan review failed: "+err.Error()), nil
+			}
+			switch dec.Decision {
+			case "approve":
+				if err := t.P.Gate.Approve(ApproveUI); err != nil {
+					return planResult(wfcore.CodeOf(err), err.Error()), nil
+				}
+				return &wfcore.ToolResult{Content: fmt.Sprintf("plan state=%s plan_approved=true", t.P.Gate.State())}, nil
+			case "request_changes":
+				if strings.TrimSpace(dec.Comment) == "" {
+					return planResult(wfcore.WF3602, "request_changes requires a non-empty comment; plan stays awaiting approval"), nil
+				}
+				if err := t.P.Gate.Reject(dec.Comment); err != nil {
+					return planResult(wfcore.CodeOf(err), err.Error()), nil
+				}
+				if err := t.P.Gate.Revise(); err != nil {
+					return planResult(wfcore.CodeOf(err), err.Error()), nil
+				}
+				return &wfcore.ToolResult{
+					Content: "plan rejected by reviewer; update plan.md to address this feedback, then call exit_plan_mode again:\n" + dec.Comment,
+					IsError: true,
+				}, nil
+			case "quit":
+				_ = t.P.Gate.Exit()
+				return &wfcore.ToolResult{
+					Content:  "plan mode exited by reviewer without approval",
+					IsError:  true,
+					StopTurn: wfcore.ExitPlanAwaitingApproval,
+				}, nil
+			default:
+				return planResult(wfcore.WF3602, "unknown plan review decision: "+dec.Decision), nil
+			}
+		}
 		// No approval source is available, so the run ends here instead of
 		// letting the model pretend it was approved.
 		return &wfcore.ToolResult{

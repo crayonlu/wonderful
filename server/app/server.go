@@ -326,6 +326,19 @@ func (s *Server) sendOpenInteractions(c *transport.Conn, sessionID string) {
 		_ = c.Notify("_com.wonderful/interaction/requested", map[string]any{
 			"sessionId": in.SessionID, "interaction": in,
 		})
+		if in.Kind != "plan" {
+			continue
+		}
+		var p struct {
+			PlanFile string `json:"planFile"`
+			PlanText string `json:"planText"`
+			Source   string `json:"source"`
+		}
+		_ = json.Unmarshal(in.Payload, &p)
+		_ = c.Notify("_com.wonderful/session/plan_review", map[string]any{
+			"sessionId": in.SessionID, "interactionId": in.ID,
+			"planFile": p.PlanFile, "planText": p.PlanText, "source": p.Source,
+		})
 	}
 }
 

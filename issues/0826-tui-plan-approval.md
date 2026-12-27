@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Plan Preview & Review Modal |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0814, 0824 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -90,10 +90,10 @@ type PlanReviewModalModel struct {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0826-1 | 空计划显示明确占位与说明文案，不出现误导性的普通等待状态 | `TestPlanReviewEmptyPlaceholderAndLabel` | ⬜ |
-| AC-0826-2 | `Approve` 将 plan gate 转为已批准并放行后续工具执行 | `TestPlanApproveUnlocksExecution` | ⬜ |
-| AC-0826-3 | `Request changes` 保持 plan 模式且把意见发给模型继续规划，绝不触发批准 | `TestPlanRequestChangesKeepsPlanModeAndSendsFeedback` | ⬜ |
-| AC-0826-4 | `Quit` 退出 plan 模式且不标记批准；三焦点与 Esc 切换正确 | `TestPlanQuitExitsWithoutApproval`、`TestPlanReviewFocusTransitions` | ⬜ |
+| AC-0826-1 | 空计划显示明确占位与说明文案，不出现误导性的普通等待状态 | `TestPlanReviewEmptyPlaceholderAndLabel` | ✅ |
+| AC-0826-2 | `Approve` 将 plan gate 转为已批准并放行后续工具执行 | `TestPlanApproveUnlocksExecution` | ✅ |
+| AC-0826-3 | `Request changes` 保持 plan 模式且把意见发给模型继续规划，绝不触发批准 | `TestPlanRequestChangesKeepsPlanModeAndSendsFeedback` | ✅ |
+| AC-0826-4 | `Quit` 退出 plan 模式且不标记批准；三焦点与 Esc 切换正确 | `TestPlanQuitExitsWithoutApproval`、`TestPlanReviewFocusTransitions` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

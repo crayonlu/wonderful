@@ -30,7 +30,18 @@ const (
 	ApproveCLI    ApprovalSource = "cli"
 	ApproveConfig ApprovalSource = "config"
 	ApproveTTY    ApprovalSource = "tty"
+	// ApproveUI is an approval given through a user interface (server/TUI).
+	ApproveUI ApprovalSource = "ui"
 )
+
+// ReviewDecision is the outcome of a human/UI plan review (issue 0826).
+type ReviewDecision struct {
+	Decision string // approve | request_changes | quit
+	Comment  string
+}
+
+// planReviewer is consulted when a plan is submitted without auto-approval.
+type planReviewer func(ctx context.Context, planFile, planText string) (ReviewDecision, error)
 
 // Gate is the plan state machine and write guard.
 type Gate struct {
@@ -42,6 +53,25 @@ type Gate struct {
 	rejectWhy string
 	// autoApprove is set by the headless runner when --approve is passed.
 	autoApprove bool
+	reviewer    planReviewer
+}
+
+// SetReviewer installs the review callback consulted by exit_plan_mode when
+// the plan is not auto-approved. Nil restores headless behaviour.
+func (g *Gate) SetReviewer(fn func(ctx context.Context, planFile, planText string) (ReviewDecision, error)) {
+	g.mu.Lock()
+	if fn == nil {
+		g.reviewer = nil
+	} else {
+		g.reviewer = fn
+	}
+	g.mu.Unlock()
+}
+
+func (g *Gate) review() planReviewer {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.reviewer
 }
 
 // SetAutoApprove grants CLI approval for every submit (headless --approve).

@@ -16,6 +16,7 @@ type interactionResult struct {
 	OptionID string
 	Answers  []wfrun.AskAnswerView
 	Reason   string
+	Comment  string
 }
 
 func (s *Server) sessionPermBridge(sessionID string) *wfrun.ACPPermissionBridge {
@@ -71,6 +72,23 @@ func (s *Server) seamsForSession(sessionID string) wfrun.SessionSeams {
 		OnStateChange: func(_ wfrun.RuntimeState) {
 			s.recomputeRoster()
 		},
+		PlanReview: func(ctx context.Context, v wfrun.PlanReviewView) (wfrun.PlanReviewDecision, error) {
+			payload, _ := json.Marshal(map[string]any{
+				"planFile": v.PlanFile, "planText": v.PlanText, "source": v.Source,
+			})
+			res, err := s.openAndWaitInteraction(ctx, sessionID, "plan", "", payload)
+			if err != nil {
+				return wfrun.PlanReviewDecision{Decision: "quit"}, nil
+			}
+			switch res.Outcome {
+			case "approve":
+				return wfrun.PlanReviewDecision{Decision: "approve"}, nil
+			case "request_changes":
+				return wfrun.PlanReviewDecision{Decision: "request_changes", Comment: res.Comment}, nil
+			default:
+				return wfrun.PlanReviewDecision{Decision: "quit"}, nil
+			}
+		},
 	}
 }
 
@@ -95,6 +113,20 @@ func (s *Server) openAndWaitInteraction(ctx context.Context, sessionID, kind, to
 	s.notifyAllAttached(sessionID, "_com.wonderful/interaction/requested", map[string]any{
 		"sessionId": sessionID, "interaction": in,
 	})
+	if kind == "plan" {
+		var p struct {
+			PlanFile string `json:"planFile"`
+			PlanText string `json:"planText"`
+			Source   string `json:"source"`
+		}
+		_ = json.Unmarshal(payload, &p)
+		for _, cl := range attached {
+			_ = cl.Notify("_com.wonderful/session/plan_review", map[string]any{
+				"sessionId": sessionID, "interactionId": in.ID,
+				"planFile": p.PlanFile, "planText": p.PlanText, "source": p.Source,
+			})
+		}
+	}
 	if kind == "permission" {
 		var p wfrun.PermissionPrompt
 		_ = json.Unmarshal(payload, &p)
@@ -168,9 +200,10 @@ func (s *Server) resolveClientInteraction(sessionID, id string, raw json.RawMess
 		Outcome  json.RawMessage       `json:"outcome"`
 		Answers  []wfrun.AskAnswerView `json:"answers"`
 		Reason   string                `json:"reason"`
+		Comment  string                `json:"comment"`
 	}
 	_ = json.Unmarshal(raw, &obj)
-	res := interactionResult{Outcome: "answered", OptionID: obj.OptionID, Answers: obj.Answers, Reason: obj.Reason}
+	res := interactionResult{Outcome: "answered", OptionID: obj.OptionID, Answers: obj.Answers, Reason: obj.Reason, Comment: obj.Comment}
 	// ACP nested {outcome:{outcome:"selected", optionId}} or flat outcome string.
 	if len(obj.Outcome) > 0 {
 		var str string

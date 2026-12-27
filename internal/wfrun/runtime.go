@@ -62,6 +62,23 @@ type SessionSeams struct {
 	// OnStateChange observes runtime activity transitions (idle/running/
 	// needs_input/closed) so the host can keep its roster in sync.
 	OnStateChange func(state RuntimeState)
+	// PlanReview asks the host to review a submitted plan (issue 0826).
+	// Returning approve / request_changes / quit drives the plan gate.
+	PlanReview func(ctx context.Context, v PlanReviewView) (PlanReviewDecision, error)
+}
+
+// PlanReviewView is the protocol-neutral plan review request sent to a host.
+type PlanReviewView struct {
+	SessionID string `json:"sessionId"`
+	PlanFile  string `json:"planFile"`
+	PlanText  string `json:"planText"`
+	Source    string `json:"source"` // inline | file
+}
+
+// PlanReviewDecision is the host's answer to a plan review.
+type PlanReviewDecision struct {
+	Decision string `json:"decision"` // approve | request_changes | quit
+	Comment  string `json:"comment,omitempty"`
 }
 
 // SubagentEventView is the protocol-neutral subagent lifecycle event.
@@ -91,6 +108,7 @@ type runtime struct {
 	pol         *wfpolicy.Policy
 	polCleanup  func()
 	planEntered bool
+	planMode    bool // entered through the plan.enter control seam (0826)
 	cancelTurn  context.CancelFunc
 	onInterrupt []func()
 	onState     func(RuntimeState)
@@ -250,6 +268,18 @@ func openRuntime(ctx context.Context, req wfcli.HeadlessRequest, seams SessionSe
 			}
 		}
 	}
+	if seams.PlanReview != nil {
+		if g, err := planGate(running); err == nil && g != nil {
+			cb := seams.PlanReview
+			g.SetReviewer(func(ctx context.Context, planFile, planText string) (wfplan.ReviewDecision, error) {
+				d, err := cb(ctx, PlanReviewView{SessionID: sessionID, PlanFile: planFile, PlanText: planText, Source: "file"})
+				if err != nil {
+					return wfplan.ReviewDecision{}, err
+				}
+				return wfplan.ReviewDecision{Decision: d.Decision, Comment: d.Comment}, nil
+			})
+		}
+	}
 	return rt, nil
 }
 
@@ -336,25 +366,26 @@ func (r *runtime) executeTurn(ctx context.Context, req wfcli.HeadlessRequest) (w
 	}
 
 	var gate *wfplan.Gate
-	if req.Plan {
+	usePlan := req.Plan || r.planMode
+	if usePlan {
 		g, err := planGate(running)
 		if err != nil {
 			return wfcli.HeadlessResponse{}, err
 		}
 		gate = g
-		if !r.planEntered {
+		if gate.State() == wfplan.PlanOff {
 			if err := gate.Enter(req.Prompt); err != nil {
 				return wfcli.HeadlessResponse{}, err
 			}
 			if err := seedPlanFile(gate.PlanFile(), req.Prompt); err != nil {
 				return wfcli.HeadlessResponse{}, err
 			}
-			gate.SetAutoApprove(req.Approve)
-			r.planEntered = true
 		}
+		gate.SetAutoApprove(req.Approve)
+		r.planEntered = true
 	}
 
-	asm, err := buildPromptFor(ctx, running, req, r.model, req.Plan)
+	asm, err := buildPromptFor(ctx, running, req, r.model, usePlan)
 	if err != nil {
 		return wfcli.HeadlessResponse{}, err
 	}

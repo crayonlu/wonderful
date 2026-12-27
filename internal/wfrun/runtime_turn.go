@@ -3,12 +3,15 @@ package wfrun
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"strings"
 
 	"github.com/crayonlu/wonderful/internal/wfask"
 	"github.com/crayonlu/wonderful/internal/wfcontrol"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
+	"github.com/crayonlu/wonderful/internal/wfplan"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
 )
@@ -178,6 +181,37 @@ func (r *runtime) BindControlSeams(cx *wfcontrol.ControlCtx) {
 			return nil, err
 		}
 		return json.RawMessage(`{"compacted":true}`), nil
+	}
+	cx.Plan = func(c context.Context, op string, args json.RawMessage) (json.RawMessage, error) {
+		g := r.PlanGate()
+		if g == nil {
+			return nil, &wfcore.WFError{Code: wfcore.WF8103, Op: op, Msg: "plan gate is not in the resolved graph"}
+		}
+		switch op {
+		case "plan.enter":
+			var in struct {
+				Goal string `json:"goal"`
+			}
+			_ = json.Unmarshal(args, &in)
+			goal := strings.TrimSpace(in.Goal)
+			if goal == "" {
+				goal = "plan"
+			}
+			if g.State() == wfplan.PlanOff {
+				if err := g.Enter(goal); err != nil {
+					return nil, err
+				}
+				if err := seedPlanFile(g.PlanFile(), goal); err != nil {
+					return nil, err
+				}
+			}
+			r.planMode = true
+			return json.Marshal(map[string]any{"state": string(g.State()), "planFile": g.PlanFile()})
+		case "plan.view":
+			b, _ := os.ReadFile(g.PlanFile())
+			return json.Marshal(map[string]any{"state": string(g.State()), "planFile": g.PlanFile(), "plan": string(b)})
+		}
+		return nil, &wfcore.WFError{Code: wfcore.WF8101, Op: op, Msg: "unknown plan op"}
 	}
 }
 
