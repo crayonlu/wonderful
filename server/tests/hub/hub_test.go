@@ -260,7 +260,11 @@ func TestProptestEventOrderingAndMonotonicSeq(t *testing.T) {
 	rng := rand.New(rand.NewSource(123))
 	for round := 0; round < 30; round++ {
 		h := hub.NewEventHub(5000, 2000)
-		subs := []*hub.Subscription{h.Subscribe("s1", 1), h.Subscribe("s1", 2)}
+		// CatchUp must only be used on a subscription that captured from
+		// creation (the server does SubscribeCapture before session/load);
+		// replay cannot be inserted behind live frames that were already
+		// queued by a plain Subscribe.
+		subs := []*hub.Subscription{h.SubscribeCapture("s1", 1), h.Subscribe("s1", 2)}
 		var wg sync.WaitGroup
 		var stop atomic.Bool
 		for i := 0; i < 4; i++ {

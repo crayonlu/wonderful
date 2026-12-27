@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Rewind UI & Explicit Server Seam |
 | 里程碑 | M7 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0807, 0820 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:ux`, `priority:P2` |
@@ -89,10 +89,10 @@ type RewindResultView struct {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0827-1 | `rewind/list`/`to`/`undo` 经 server seam 真实回滚并撤销恢复文件与对话上下文 | `TestServerRewindListRestoreAndUndo` | ⬜ |
-| AC-0827-2 | `working`/`needs_input` 会话回滚被拒且磁盘零修改 | `TestServerRewindRejectsBusySession` | ⬜ |
-| AC-0827-3 | 回滚只影响目标 session 的文件与检查点 | `TestRewindScopedToSingleSession` | ⬜ |
-| AC-0827-4 | TUI Picker→Confirm→Result 流程与冲突/Undo 展示 golden 一致 | `TestRewindUIStateTransitions`、`TestRewindPickerAndResultGolden` | ⬜ |
+| AC-0827-1 | `rewind/list`/`to`/`undo` 经 server seam 真实回滚并撤销恢复文件与对话上下文 | `TestServerRewindListRestoreAndUndo` | ✅ |
+| AC-0827-2 | `working`/`needs_input` 会话回滚被拒且磁盘零修改 | `TestServerRewindRejectsBusySession` | ✅ |
+| AC-0827-3 | 回滚只影响目标 session 的文件与检查点 | `TestRewindScopedToSingleSession` | ✅ |
+| AC-0827-4 | TUI Picker→Confirm→Result 流程与冲突/Undo 展示 golden 一致 | `TestRewindUIStateTransitions`、`TestRewindPickerAndResultGolden` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

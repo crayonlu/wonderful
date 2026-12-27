@@ -12,6 +12,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
 	"github.com/crayonlu/wonderful/internal/wfplan"
+	"github.com/crayonlu/wonderful/internal/wfrewind"
 	"github.com/crayonlu/wonderful/internal/wfshell"
 	"github.com/crayonlu/wonderful/internal/wfsubagent"
 )
@@ -213,6 +214,27 @@ func (r *runtime) BindControlSeams(cx *wfcontrol.ControlCtx) {
 		}
 		return nil, &wfcore.WFError{Code: wfcore.WF8101, Op: op, Msg: "unknown plan op"}
 	}
+}
+
+// RewindStore returns the session's shadow-git rewind store (nil when the
+// rewind.shadowgit plugin is not in the resolved graph).
+func (r *runtime) RewindStore() *wfrewind.Store {
+	cx := r.running.Ctx(wfrewind.PluginID)
+	if cx == nil {
+		return nil
+	}
+	st, _ := wfcore.Get[*wfrewind.Store](cx)
+	return st
+}
+
+// ReloadFromDurable re-derives the conversation view from the durable log so a
+// host can pick up a conversation rewind before the next turn.
+func (r *runtime) ReloadFromDurable(ctx context.Context) error {
+	if r.sess == nil {
+		return nil
+	}
+	log := r.sess.ConversationLog(wfdurable.RootConversationID)
+	return log.Recover()
 }
 
 type askHandlerFunc func(ctx context.Context, qs []wfask.Question) (wfask.AskOutcome, error)

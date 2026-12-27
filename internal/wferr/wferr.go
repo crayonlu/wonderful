@@ -231,6 +231,7 @@ const (
 	WF7202 WFCode = "WF7202" // rewind: shadow repository corrupt
 	WF7203 WFCode = "WF7203" // rewind: target tree cannot be checked out
 	WF7204 WFCode = "WF7204" // rewind: side-effect scan incomplete
+	WF7205 WFCode = "WF7205" // rewind: session is busy (working or needs_input)
 )
 
 // WFError is a typed, actionable error with a stable code.

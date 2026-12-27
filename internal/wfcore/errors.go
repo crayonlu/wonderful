@@ -224,6 +224,7 @@ const (
 	WF7202 = wferr.WF7202
 	WF7203 = wferr.WF7203
 	WF7204 = wferr.WF7204
+	WF7205 = wferr.WF7205
 )
 
 // CodeOf returns the WF error code of err, or "" when it carries none.

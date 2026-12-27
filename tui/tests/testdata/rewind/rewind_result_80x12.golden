@@ -1,0 +1,12 @@
+Rewind — done                                                                   
+prompt: first prompt                                                            
+reverted: a.txt                                                                 
+reverted: pkg/b.go                                                              
+side effect: side effect not reverted: shell command                            
+U undo restore · Esc back                                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                

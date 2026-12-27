@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"time"
 
@@ -103,6 +104,13 @@ func (s *Store) Close() {}
 
 // Dir returns the shadow directory (tests assert it is outside the workdir).
 func (s *Store) Dir() string { return s.dir }
+
+// CanUndo reports whether a restore can still be undone.
+func (s *Store) CanUndo() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.revert != ""
+}
 
 // Workdir returns the canonical working directory.
 func (s *Store) Workdir() string { return s.workdir }
@@ -233,6 +241,54 @@ func (s *Store) restoreFiles(cp Checkpoint, force bool) error {
 	}
 	s.revert = revert.String()
 	return nil
+}
+
+// DiffFiles lists the worktree paths that restoring to target would change,
+// computed as the diff between the current worktree snapshot and the target
+// checkpoint tree. It never mutates the worktree.
+func (s *Store) DiffFiles(ctx context.Context, target uint64) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cp, ok := s.find(target)
+	if !ok {
+		return nil, &wfcore.WFError{Code: wfcore.WF7201, Op: "checkpoint_missing",
+			Msg: fmt.Sprintf("no checkpoint for user entry %d", target)}
+	}
+	cur, err := s.snapshot()
+	if err != nil {
+		return nil, err
+	}
+	curTree, err := s.repo.TreeObject(cur)
+	if err != nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF7202, Op: "shadow_tree", Msg: err.Error()}
+	}
+	targetTree, err := s.repo.TreeObject(plumbing.NewHash(cp.Tree))
+	if err != nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF7202, Op: "shadow_tree", Msg: err.Error()}
+	}
+	changes, err := curTree.Diff(targetTree)
+	if err != nil {
+		return nil, &wfcore.WFError{Code: wfcore.WF7202, Op: "shadow_diff", Msg: err.Error()}
+	}
+	set := map[string]bool{}
+	for _, ch := range changes {
+		name := ch.To.Name
+		if name == "" {
+			name = ch.From.Name
+		}
+		if name != "" {
+			set[name] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for name := range set {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out, nil
 }
 
 // UndoRestore returns the worktree to the state before the last restore.
