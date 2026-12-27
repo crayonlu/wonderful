@@ -68,6 +68,9 @@ func (s *Server) seamsForSession(sessionID string) wfrun.SessionSeams {
 		OnSubagent: func(ev wfrun.SubagentEventView) {
 			s.handleSubagentEvent(sessionID, ev)
 		},
+		OnStateChange: func(_ wfrun.RuntimeState) {
+			s.recomputeRoster()
+		},
 	}
 }
 

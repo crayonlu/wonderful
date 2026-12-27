@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Subagent Protocol Bridge |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0810, 0813 |
 | blocks | 0830 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -83,10 +83,10 @@ func ToSubagentUpdate(binding SubagentBinding) SessionUpdate // 输出 sessionUp
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0815-1 | 未声明 `clientCapabilities.subagents` 的客户端零收到 `subagent_update`，声明者收到 | `TestSubagentCapabilityGateSuppressesAnnouncements` | ⬜ |
-| AC-0815-2 | `running`/`requires_action`/`idle(stopReason)` 状态与 `stopReason` 映射完全符合 ACP 枚举 | `TestSubagentUpdatePureMappingStates` | ⬜ |
-| AC-0815-3 | 迟加入客户端收到全部子代理公告，且所有子会话事件都排在归属公告之后（外层 ID = 直接父 ID） | `TestLateAttachReceivesChildAnnouncementBeforeChildEvents` | ⬜ |
-| AC-0815-4 | child 只许 `session/cancel`，拒绝 `prompt/load/resume/close/delete` | `TestChildSessionForbidsPromptLoadClose` | ⬜ |
+| AC-0815-1 | 未声明 `clientCapabilities.subagents` 的客户端零收到 `subagent_update`，声明者收到 | `TestSubagentCapabilityGateSuppressesAnnouncements` | ✅ |
+| AC-0815-2 | `running`/`requires_action`/`idle(stopReason)` 状态与 `stopReason` 映射完全符合 ACP 枚举 | `TestSubagentUpdatePureMappingStates` | ✅ |
+| AC-0815-3 | 迟加入客户端收到全部子代理公告，且所有子会话事件都排在归属公告之后（外层 ID = 直接父 ID） | `TestLateAttachReceivesChildAnnouncementBeforeChildEvents` | ✅ |
+| AC-0815-4 | child 只许 `session/cancel`，拒绝 `prompt/load/resume/close/delete` | `TestChildSessionForbidsPromptLoadClose` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

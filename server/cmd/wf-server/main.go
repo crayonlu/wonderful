@@ -30,6 +30,7 @@ func main() {
 		model       = flag.String("model", "", "Default model id")
 		binVersion  = flag.String("binary-version", "0.1.0", "Binary version reported at handshake")
 		relayOnDem  = flag.Bool("relay-on-demand", false, "Exit when idle and clientless (on-demand spawn mode)")
+		relayIdle   = flag.Duration("relay-idle-exit", 60*time.Second, "Idle duration before --relay-on-demand exits (no clients, no live sessions)")
 		idleTimeout = flag.Duration("idle-timeout", 0, "Idle session unload timeout (0 = never unload)")
 	)
 	flag.Parse()
@@ -83,13 +84,25 @@ func main() {
 	}()
 	go srv.RunIdleReaper(ctx)
 
-	// For --relay-on-demand, exit cleanly after 60s with zero client connections
-	// and zero active turns (only when started via ConnectOrSpawn with flag).
+	// For --relay-on-demand, exit cleanly once there are zero client
+	// connections and zero live session runtimes for the idle window (only
+	// when started via ConnectOrSpawn with the flag).
 	go func() {
 		if !*relayOnDem {
 			return
 		}
-		t := time.NewTicker(2 * time.Second)
+		idleExit := *relayIdle
+		if idleExit <= 0 {
+			idleExit = 60 * time.Second
+		}
+		tick := 2 * time.Second
+		if idleExit/4 < tick {
+			tick = idleExit / 4
+		}
+		if tick < 20*time.Millisecond {
+			tick = 20 * time.Millisecond
+		}
+		t := time.NewTicker(tick)
 		defer t.Stop()
 		idleSince := time.Time{}
 		for {
@@ -97,10 +110,10 @@ func main() {
 			case <-ctx.Done():
 				return
 			case now := <-t.C:
-				if srv.Registry().ActiveCount() == 0 {
+				if srv.Registry().ActiveCount() == 0 && srv.ClientCount() == 0 {
 					if idleSince.IsZero() {
 						idleSince = now
-					} else if now.Sub(idleSince) >= 60*time.Second {
+					} else if now.Sub(idleSince) >= idleExit {
 						ts.Close()
 						_ = wsStore.Close()
 						os.Exit(0)

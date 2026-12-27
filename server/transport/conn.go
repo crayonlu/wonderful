@@ -257,12 +257,12 @@ func (c *Conn) Respond(id json.RawMessage, result any, errObj *proto.Error) erro
 // Request sends a server->client reverse request (e.g. session/request_permission)
 // and waits for its matching response.
 func (c *Conn) Request(ctx context.Context, method string, params any) (json.RawMessage, *proto.Error, error) {
-	id := fmt.Sprintf("srv-%d", c.reqSeq)
-	idJSON, _ := json.Marshal(id)
-	key := string(idJSON)
 	c.mu.Lock()
-	c.pending[key] = make(chan *proto.Message, 1)
-	ch := c.pending[key]
+	c.reqSeq++
+	idJSON, _ := json.Marshal(fmt.Sprintf("srv-%d", c.reqSeq))
+	key := string(idJSON)
+	ch := make(chan *proto.Message, 1)
+	c.pending[key] = ch
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
@@ -369,25 +369,32 @@ func (c *Conn) readClientLoop() {
 			c.deliverResponse(m)
 			continue
 		}
-		if c.onNotify != nil {
-			c.onNotify(c, m)
+		c.mu.Lock()
+		fn := c.onNotify
+		c.mu.Unlock()
+		if fn != nil {
+			fn(c, m)
 		}
 	}
 }
 
 // OnNotification registers a handler for incoming notifications/requests from
 // the remote end (used by client-mode Dial).
-func (c *Conn) OnNotification(fn func(*Conn, proto.Message)) { c.onNotify = fn }
-
-// Call sends a client->server request and awaits its response.
-func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMessage, *proto.Error, error) {
-	c.reqSeq++
-	id := fmt.Sprintf("c-%d", c.reqSeq)
-	idJSON, _ := json.Marshal(id)
-	key := string(idJSON)
+func (c *Conn) OnNotification(fn func(*Conn, proto.Message)) {
 	c.mu.Lock()
-	c.pending[key] = make(chan *proto.Message, 1)
-	ch := c.pending[key]
+	c.onNotify = fn
+	c.mu.Unlock()
+}
+
+// Call sends a client->server request and awaits its response. Safe for
+// concurrent use: ids and pending slots are allocated under one lock.
+func (c *Conn) Call(ctx context.Context, method string, params any) (json.RawMessage, *proto.Error, error) {
+	c.mu.Lock()
+	c.reqSeq++
+	idJSON, _ := json.Marshal(fmt.Sprintf("c-%d", c.reqSeq))
+	key := string(idJSON)
+	ch := make(chan *proto.Message, 1)
+	c.pending[key] = ch
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()

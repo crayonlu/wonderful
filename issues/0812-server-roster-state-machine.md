@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Session Registry & Roster Reducer |
 | 里程碑 | M7 |
 | 优先级 | P0 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0807, 0808, 0809, 0810 |
 | blocks | 0813, 0822 |
 | labels | `type:plugin`, `area:server`, `priority:P0` |
@@ -101,10 +101,10 @@ func MergeRoster(entries []RosterEntry) []RosterEntry // 纯函数：分类优�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0812-1 | 6 状态优先级 `needs_input > working > idle > inactive > completed > failed` 与判定规则全部通过矩阵断言 | `TestMergeRosterPrioritiesAndPrecedence` | ⬜ |
-| AC-0812-2 | 磁盘未加载 session 正确合并为 `inactive`（`resident:false`），驻留 session 为 `resident:true` 且保留元数据 | `TestMergeRosterResidentVsDiskDormant` | ⬜ |
-| AC-0812-3 | 真实 turn 与 ask_user 驱动状态变化并按变化推送 `roster/changed`（upserted/removed），无变化不推送 | `TestRosterFollowsRealTurnAndAskLifecycle`、`TestRosterChangedBroadcastOnlyOnDelta` | ⬜ |
-| AC-0812-4 | 子会话不进入顶层 roster，合并函数纯幂等且同 sessionID 唯一 | `TestRosterExcludesSubagentTopLevelRows`、`TestProptestRosterMergeDeterministicAndUnique` | ⬜ |
+| AC-0812-1 | 6 状态优先级 `needs_input > working > idle > inactive > completed > failed` 与判定规则全部通过矩阵断言 | `TestMergeRosterPrioritiesAndPrecedence` | ✅ |
+| AC-0812-2 | 磁盘未加载 session 正确合并为 `inactive`（`resident:false`），驻留 session 为 `resident:true` 且保留元数据 | `TestMergeRosterResidentVsDiskDormant` | ✅ |
+| AC-0812-3 | 真实 turn 与 ask_user 驱动状态变化并按变化推送 `roster/changed`（upserted/removed），无变化不推送 | `TestRosterFollowsRealTurnAndAskLifecycle`、`TestRosterChangedBroadcastOnlyOnDelta` | ✅ |
+| AC-0812-4 | 子会话不进入顶层 roster，合并函数纯幂等且同 sessionID 唯一 | `TestRosterExcludesSubagentTopLevelRows`、`TestProptestRosterMergeDeterministicAndUnique` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

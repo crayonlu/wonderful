@@ -122,6 +122,13 @@ func (s *Server) HandleConnOpen(c *transport.Conn) {
 	s.mu.Unlock()
 }
 
+// ClientCount returns how many authenticated clients are connected right now.
+func (s *Server) ClientCount() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.clients)
+}
+
 // HandleConnClose removes client subscriptions without cancelling its session
 // turns (client disconnect never kills background work).
 func (s *Server) HandleConnClose(c *transport.Conn) {

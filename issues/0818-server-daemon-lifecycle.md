@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Daemon Lifecycle & Upgrade Coordinator |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0811, 0813 |
 | blocks | 0833 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -88,10 +88,10 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0818-1 | 无 server 时客户端 `ConnectOrSpawn` 在 10s 内拉起 server 并成功握手；按需模式空闲超时干净退出 | `TestConnectOrSpawnBringsUpServerAndAutoExits` | ⬜ |
-| AC-0818-2 | 升级 drain 停止接纳新 prompt、等待在跑 turn 完成并落盘后才释放锁退出 | `TestRelaunchDrainsInFlightTurnAndPersistsBeforeExit` | ⬜ |
-| AC-0818-3 | 禁止降级/平级替换；非 `--relay-on-demand` 进程永不被自动 reclaim | `TestRelaunchVersionComparisonNeverDowngrades`、`TestZombieLeaderRequiresStrictlyOlderVersionBeforeReclaim` | ⬜ |
-| AC-0818-4 | server 被 SIGKILL 后重启能恢复全部 durable session 且历史不丢失 | `TestSIGKILLServerRestartRecoversSessions` | ⬜ |
+| AC-0818-1 | 无 server 时客户端 `ConnectOrSpawn` 在 10s 内拉起 server 并成功握手；按需模式空闲超时干净退出 | `TestConnectOrSpawnBringsUpServerAndAutoExits` | ✅ |
+| AC-0818-2 | 升级 drain 停止接纳新 prompt、等待在跑 turn 完成并落盘后才释放锁退出 | `TestRelaunchDrainsInFlightTurnAndPersistsBeforeExit` | ✅ |
+| AC-0818-3 | 禁止降级/平级替换；非 `--relay-on-demand` 进程永不被自动 reclaim | `TestRelaunchVersionComparisonNeverDowngrades`、`TestZombieLeaderRequiresStrictlyOlderVersionBeforeReclaim` | ✅ |
+| AC-0818-4 | server 被 SIGKILL 后重启能恢复全部 durable session 且历史不丢失 | `TestSIGKILLServerRestartRecoversSessions` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

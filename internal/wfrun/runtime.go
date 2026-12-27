@@ -59,6 +59,9 @@ type SessionSeams struct {
 	// OnSubagent observes subagent lifecycle start/stop events without
 	// displacing hook observers.
 	OnSubagent func(ev SubagentEventView)
+	// OnStateChange observes runtime activity transitions (idle/running/
+	// needs_input/closed) so the host can keep its roster in sync.
+	OnStateChange func(state RuntimeState)
 }
 
 // SubagentEventView is the protocol-neutral subagent lifecycle event.
@@ -90,6 +93,7 @@ type runtime struct {
 	planEntered bool
 	cancelTurn  context.CancelFunc
 	onInterrupt []func()
+	onState     func(RuntimeState)
 	closeOnce   sync.Once
 	closeErr    error
 }
@@ -199,6 +203,7 @@ func openRuntime(ctx context.Context, req wfcli.HeadlessRequest, seams SessionSe
 		state: RuntimeIdle, req: req, sessionID: sessionID,
 		chain: wfcore.ChainID("session-" + sessionID), cfgPath: cfgPath,
 		model: model, running: running, pol: pol, polCleanup: cleanupPol,
+		onState: seams.OnStateChange,
 	}
 	if running.Ctx(wfprovider.PluginID) == nil {
 		running.Shutdown()
@@ -272,11 +277,16 @@ func (r *runtime) State() RuntimeState {
 
 func (r *runtime) setState(s RuntimeState) {
 	r.stateMu.Lock()
-	defer r.stateMu.Unlock()
 	if r.state == RuntimeClosed {
+		r.stateMu.Unlock()
 		return
 	}
+	prev := r.state
 	r.state = s
+	r.stateMu.Unlock()
+	if prev != s && r.onState != nil {
+		r.onState(s)
+	}
 }
 
 func (r *runtime) RunWithRequest(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {

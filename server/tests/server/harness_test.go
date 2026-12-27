@@ -146,12 +146,12 @@ func newHarness(t *testing.T, p *wftestkit.FakeProvider, opts app.Options) *harn
 }
 
 type client struct {
-	t    *testing.T
-	conn *transport.Conn
-	mu   sync.Mutex
-	notes []map[string]any
+	t       *testing.T
+	conn    *transport.Conn
+	mu      sync.Mutex
+	notes   []map[string]any
 	waiters []*noteWaiter
-	revs  []json.RawMessage
+	revs    []json.RawMessage
 }
 
 type noteWaiter struct {

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Control Surface Bridge |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0803, 0807, 0813 |
 | blocks | 0829, 0833 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -73,10 +73,10 @@ TUI（以及未来 GUI）的 slash 命令（`/compact`、`/model`、`/plan`、`/
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0817-1 | `_com.wonderful/op/call` 与本地 `wfcontrol.Dispatch` 对同输入给出一致的返回或 `WF8101/8102/8104` 错误码 | `TestControlBridgeMatchesDispatchErrorCodes` | ⬜ |
-| AC-0817-2 | 会话级与 Runtime 级 op 绑定正确的 session 实例，并发 20 会话互不污染状态 | `TestControlBridgeConcurrentSessionsIsolated` | ⬜ |
-| AC-0817-3 | 有 Runtime 时 `context.compact`/`turn.steer` 经 control 桥接真实生效 | `TestControlBridgeBindsSessionRuntimeForCompactAndSteer` | ⬜ |
-| AC-0817-4 | slash 文本只解析为 op 调用，绝不作为 `/...` 文本 prompt 发给模型 | `TestSlashNeverReachesModelAsPromptText` | ⬜ |
+| AC-0817-1 | `_com.wonderful/op/call` 与本地 `wfcontrol.Dispatch` 对同输入给出一致的返回或 `WF8101/8102/8104` 错误码 | `TestControlBridgeMatchesDispatchErrorCodes` | ✅ |
+| AC-0817-2 | 会话级与 Runtime 级 op 绑定正确的 session 实例，并发 20 会话互不污染状态 | `TestControlBridgeConcurrentSessionsIsolated` | ✅ |
+| AC-0817-3 | 有 Runtime 时 `context.compact`/`turn.steer` 经 control 桥接真实生效 | `TestControlBridgeBindsSessionRuntimeForCompactAndSteer` | ✅ |
+| AC-0817-4 | slash 文本只解析为 op 调用，绝不作为 `/...` 文本 prompt 发给模型 | `TestSlashNeverReachesModelAsPromptText` | ✅ |
 
 ## 8. 为什么这是 SOTA
 

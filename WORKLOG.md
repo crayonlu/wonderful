@@ -17,6 +17,30 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T16:00+08:00 — WorkBuddy — M7 Wave C complete: 0812/0813/0815/0817/0818 green with real integration tests
+
+- Where: `/Users/crayonlu/Code/wdf` · `main`
+- Did: finished the C/S server layer and closed 0812–0818.
+  - Fixed four real defects found while running `tests/server`: `gate.ModuleEdges` judged transitive dependency edges
+    (root `internal/wfrun → wfapproval/wfask/wfplan`) instead of only the server module's own direct imports;
+    `transport.Dial` tied the connection lifetime to the dial context (a cancelled dial timeout killed every later call);
+    `provider.goai.Init` passed `context.Background()` to `InitFromEnv`, dropping the Scope config path (server sessions
+    resolved zero models); `wfrun.TurnDriver` had no state-change notification so `roster/changed` never reported
+    `working` until the turn ended — added `SessionSeams.OnStateChange`, wired to `recomputeRoster`.
+    Also fixed `transport.Conn.Call`/`Request` id allocation (racy duplicate ids under concurrent calls) and
+    `session/list` now recomputes the roster so durable sessions appear after a restart; `wf-server` gained
+    `--relay-idle-exit` and on-demand exit now requires zero clients as well as zero residents.
+  - `tests/server`: added roster lifecycle, session lifecycle, control bridge and daemon suites including real
+    `wf-server` subprocess tests (`ConnectOrSpawn`, relaunch drain, SIGKILL recovery); fixed the subagent tests' client
+    capabilities/attach setup and added `spawnViaDriver`. `wf-server`/harness now import `internal/plugins/all` and bind
+    `wfcli.HeadlessRun = wfrun.Run` so nested subagent runs work.
+  - Marked `0812/0813/0815/0817/0818` done with ACs ✅.
+- Verified: `go vet ./...` and `go test -race ./...` in `server/` → 69 passed / 17 packages (25 in `tests/server`);
+  root `go test ./tests/wfrun/...` passes; `check-issues` (80), `check-ac-tests` (683), `check-docs` (840), `check-file-size` OK.
+- Next: TUI client issues 0819 onward.
+
+---
+
 ## 2026-12-27T14:20+08:00 — WorkBuddy — M7 Wave C (part 2): server app layer, roster, session lifecycle, subagents, control bridge, daemon (0812–0818, in progress)
 
 - Where: `/Users/crayonlu/Code/wdf` · `main` (uncommitted)

@@ -412,6 +412,9 @@ func (s *Server) sessionActivity(id string) roster.Activity {
 }
 
 func (s *Server) sessionListResult() map[string]any {
+	// Recompute so sessions persisted by a previous server incarnation appear
+	// as inactive/dormant rows right after a restart (0818 AC-4).
+	s.recomputeRoster()
 	entries := s.roster.Snapshot()
 	out := []map[string]any{}
 	for _, e := range entries {

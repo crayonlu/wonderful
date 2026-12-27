@@ -296,6 +296,9 @@ func (r *SessionRegistry) ActiveCount() int {
 	return n
 }
 
+// CreatedTotal counts runtime constructions (singleflight invariant evidence).
+func (r *SessionRegistry) CreatedTotal() int { return int(r.createdTotal.Load()) }
+
 func (r *SessionRegistry) ResidentIDs() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()

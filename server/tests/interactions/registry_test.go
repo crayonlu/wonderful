@@ -58,7 +58,7 @@ func TestFiftyConcurrentResolvesExactlyOnce(t *testing.T) {
 	if got := r.OpenForSession("s1"); len(got) != 0 {
 		t.Fatalf("resolved interaction still open: %v", got)
 	}
-	_ = lastAnswer
+	_ = lastAnswer.Load()
 }
 
 func TestInteractionReplayForLateAttachOnlyOpen(t *testing.T) {

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Session Lifecycle & Attach Semantics |
 | 里程碑 | M7 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0807, 0810, 0811, 0812 |
 | blocks | 0819, 0823 |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -87,10 +87,10 @@ type SessionRegistry interface {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0813-1 | `cwd` 非绝对路径或不存在返回参数错误且根集合隔离 | `TestSessionNewRequiresAbsoluteExistingCwd` | ⬜ |
-| AC-0813-2 | `session/load` 回放完历史后才响应且回放只发给请求者；`session/resume` 响应前零历史回放 | `TestLoadReplaysBeforeResponseResumeDoesNot` | ⬜ |
-| AC-0813-3 | 并发 10 路加载同一会话只创建一个 Runtime；`session/close` 幂等 | `TestConcurrentLoadCreatesSingleRuntime` | ⬜ |
-| AC-0813-4 | 客户端断连不取消在跑 turn，`resume` + `since_seq` 能完整恢复结果；`working`/`needs_input` 禁止删除 | `TestClientDisconnectDoesNotCancelTurnAndResumeRecovers`、`TestSessionDeleteRefusesActiveStates` | ⬜ |
+| AC-0813-1 | `cwd` 非绝对路径或不存在返回参数错误且根集合隔离 | `TestSessionNewRequiresAbsoluteExistingCwd` | ✅ |
+| AC-0813-2 | `session/load` 回放完历史后才响应且回放只发给请求者；`session/resume` 响应前零历史回放 | `TestLoadReplaysBeforeResponseResumeDoesNot` | ✅ |
+| AC-0813-3 | 并发 10 路加载同一会话只创建一个 Runtime；`session/close` 幂等 | `TestConcurrentLoadCreatesSingleRuntime` | ✅ |
+| AC-0813-4 | 客户端断连不取消在跑 turn，`resume` + `since_seq` 能完整恢复结果；`working`/`needs_input` 禁止删除 | `TestClientDisconnectDoesNotCancelTurnAndResumeRecovers`、`TestSessionDeleteRefusesActiveStates` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
