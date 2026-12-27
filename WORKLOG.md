@@ -17,6 +17,19 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-27T20:10+08:00 — Agent — Closed remaining local issues: 0003 telemetry, 0105 durable migrations, 0902 docs lint & 0205/0206/1101 status sync
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main`
+- Did: completed the final 3 locally implementable issues across the repository and synced 3 all-green specs to `done` (78/80 active issues `done`; only external-blocked `0202` and `1002` remain per `BACKFILL.md`).
+  - `0003` (`core.telemetry`): verified all 11 `wf doctor --json` summary fields with golden `tests/testdata/telemetry/doctor-summary.json` (`TestDoctorSummaryFixture`, `TestDoctorJSONReportsCountsAndP95`), exported `SchemaAttrs`/`Sanitize` and `Store.EmitUnchecked` with unknown-attr drop counting (`TestEmittedEventsRoundtripThroughSchema`, `TestSchemaRejectsUnknownAttr`), zero OpenTelemetry SDK dependency; marked `0003` `done`.
+  - `0105` (`core.durable`): added ordered transactional `v0 -> vN` schema migration chain (`internal/wfdurable/migrate.go`), `wf_migration` version tracking, byte-level legacy-generation immutability, and typed `WF7010 schema_ahead` future-version rejection (`tests/wfdurable/migration_test.go`); marked `0105` `done`.
+  - `0902` (`docs.lint`): extended `scripts/check-issues.sh` (title em-dash, metadata table, AC table structure) and `scripts/check-docs.sh` (`refs/LOCK.json` SHA drift detection, `--allow-missing-refs` / `--allow-drift`, wired in `.github/workflows/ci.yml` and `scripts/verify-m7.sh`), added full negative/positive test suite `tests/docslint/docslint_test.go` (AC-0902-1..7 ✅); marked `0902` `done`.
+  - Synced `0205` (`context.prompt`), `0206` (`skills.md`), and `1101` (`plugin-system`) from `in-progress` to `done` (all ACs already ✅).
+- Verified: `go vet ./...`; `go test -race -count=1 ./tests/wftelemetry/... ./tests/wfcli/... ./tests/wfdurable/... ./tests/docslint/...` all pass; `./scripts/verify-m7.sh` → `M7-GATE: PASS (11 checks)`; `check-backfill.py` OK (0 open).
+- Next: push `main` to origin and close completed GitHub Issues.
+
+---
+
 ## 2026-12-27T18:45+08:00 — Agent — SOTA UI/UX visual & interaction overhaul for wf-tui
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`
