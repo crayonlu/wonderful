@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"strings"
+	"unicode/utf8"
 )
 
 // Reduce applies one Msg and returns a new state plus effects. It never
@@ -27,6 +28,9 @@ func Reduce(st *UiState, msg Msg) (*UiState, []Effect) {
 			})
 		}
 		sm.Draft = ""
+	case AppendEntryMsg:
+		sm := ensureSession(next, m.SessionID)
+		appendEntry(sm, m.Kind, m.Text, 0)
 	case SelectSessionMsg:
 		next.ActiveSessionID = m.SessionID
 		next.View = ViewSession
@@ -198,9 +202,24 @@ func applyUpdate(sm *SessionModel, upd json.RawMessage, seq uint64) {
 		Status        *string         `json:"status"`
 		RawInput      json.RawMessage `json:"rawInput"`
 		Entries       json.RawMessage `json:"entries"`
+		Summary       string          `json:"summary"`
+		Message       string          `json:"message"`
+		Text          string          `json:"text"`
+		Code          string          `json:"code"`
+		Append        bool            `json:"append"`
+		Meta          map[string]any  `json:"_meta"`
 	}
 	if json.Unmarshal(upd, &u) != nil {
 		return
+	}
+	appendOutput := u.Append
+	if u.Meta != nil {
+		if v, ok := u.Meta["com.wonderful/append"].(bool); ok && v {
+			appendOutput = true
+		}
+		if v, ok := u.Meta["append"].(bool); ok && v {
+			appendOutput = true
+		}
 	}
 	switch u.SessionUpdate {
 	case "agent_message_chunk":
@@ -219,10 +238,59 @@ func applyUpdate(sm *SessionModel, upd json.RawMessage, seq uint64) {
 		}
 		appendText(sm, EntryUser, text, seq)
 	case "tool_call", "tool_call_update":
-		mergeToolCall(sm, u.ToolCallID, u.SessionUpdate, u.Title, u.Kind, u.Status, u.RawInput, u.Content, seq)
+		mergeToolCall(sm, u.ToolCallID, u.SessionUpdate, u.Title, u.Kind, u.Status, u.RawInput, u.Content, appendOutput, seq)
 	case "plan":
 		applyPlan(sm, u.Entries, seq)
+	case "compaction":
+		text := firstNonEmpty(u.Summary, u.Message, textFromContent(u.Content))
+		appendEntry(sm, EntryCompaction, text, seq)
+	case "error":
+		text := firstNonEmpty(u.Message, u.Text, textFromContent(u.Content))
+		if u.Code != "" {
+			if text != "" {
+				text = u.Code + ": " + text
+			} else {
+				text = u.Code
+			}
+		}
+		appendEntry(sm, EntryError, text, seq)
 	}
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// appendEntry adds a distinct transcript entry (never merges with its predecessor).
+func appendEntry(sm *SessionModel, kind EntryKind, text string, seq uint64) {
+	if text == "" || (kind != EntryNotice && kind != EntryCompaction && kind != EntryError) {
+		return
+	}
+	sm.NextEntry++
+	sm.Entries = append(sm.Entries, Entry{
+		ID: fmt.Sprintf("%s-%d", kind, sm.NextEntry), Kind: kind, Text: text, UpdatedSeq: seq,
+	})
+}
+
+// maxToolOutput caps the retained text of one tool card at 256 KiB (issue 0834).
+const maxToolOutput = 256 << 10
+
+// boundedTail preserves the tail of a long stream, aligned to a UTF-8 rune start.
+func boundedTail(s string, limit int) string {
+	if limit <= 0 || len(s) <= limit {
+		return s
+	}
+	const marker = "…"
+	tail := s[len(s)-(limit-len(marker)):]
+	for len(tail) > 0 && !utf8.RuneStart(tail[0]) {
+		tail = tail[1:]
+	}
+	return marker + tail
 }
 
 func appendText(sm *SessionModel, kind EntryKind, text string, seq uint64) {
@@ -251,7 +319,7 @@ func findToolCall(sm *SessionModel, toolCallID string) int {
 }
 
 func mergeToolCall(sm *SessionModel, toolCallID, kind string, title, toolKind, status *string,
-	rawInput, content json.RawMessage, seq uint64) {
+	rawInput, content json.RawMessage, appendOutput bool, seq uint64) {
 	if toolCallID == "" {
 		return
 	}
@@ -279,12 +347,24 @@ func mergeToolCall(sm *SessionModel, toolCallID, kind string, title, toolKind, s
 	}
 	if len(content) > 0 && string(content) != "null" {
 		items, diffs, text := parseToolContent(content)
-		e.Content = items
-		e.Diffs = diffs
-		e.RawOutput = text
+		if appendOutput {
+			e.Content = append(e.Content, items...)
+			if len(e.Content) > maxContentItems {
+				e.Content = append([]ContentItem(nil), e.Content[len(e.Content)-maxContentItems:]...)
+			}
+			e.Diffs = append(e.Diffs, diffs...)
+			e.RawOutput = boundedTail(e.RawOutput+text, maxToolOutput)
+		} else {
+			e.Content = items
+			e.Diffs = diffs
+			e.RawOutput = boundedTail(text, maxToolOutput)
+		}
 	}
 	e.UpdatedSeq = seq
 }
+
+// maxContentItems bounds the number of parsed content items kept per tool card.
+const maxContentItems = 512
 
 func parseToolContent(raw json.RawMessage) ([]ContentItem, []DiffItem, string) {
 	var elements []json.RawMessage

@@ -183,6 +183,16 @@ type UserPromptMsg struct {
 
 func (UserPromptMsg) msgKind() string { return "user_prompt" }
 
+// AppendEntryMsg appends a local transcript entry (notice, compaction, error)
+// without mutating the previous state (issue 0837).
+type AppendEntryMsg struct {
+	SessionID string
+	Kind      EntryKind
+	Text      string
+}
+
+func (AppendEntryMsg) msgKind() string { return "append_entry" }
+
 // SelectSessionMsg switches the active session without discarding buffers.
 type SelectSessionMsg struct{ SessionID string }
 

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | C/S Event Projection & Replay |
 | 里程碑 | M8 |
 | 优先级 | P1 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0810, 0813, 0820 |
 | blocks | — |
 | labels | `type:plugin`, `area:server`, `priority:P1` |
@@ -72,10 +72,10 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0834-1 | `thinking_delta`、`tool_progressed`、`compaction_applied`、`error` 均投影为对应 ACP `session/update` 而非空 `session_info_update` | `TestServerProjectsThinkingProgressCompactionAndError` | ⬜ |
-| AC-0834-2 | 连续 `tool_progressed` 分片流式追加到同一 `EntryToolCall.RawOutput`（不覆盖前序分片，且遵守 256 KiB 上限） | `TestReducerAppendsStreamingToolOutputAndHandlesErrorCompaction` | ⬜ |
-| AC-0834-3 | `session/load` 重放完整恢复 `Thinking`、`ItemToolCall.rawInput` 与 `ItemToolResult` 输出及成败状态 | `TestReplayPreservesThinkingToolInputAndToolResult` | ⬜ |
-| AC-0834-4 | 真实 `wf-server` 运行输出分片的 shell 工具时，订阅客户端在 turn 结束前收到增量 `tool_call_update` | `TestLiveShellOutputStreamsToAttachedClient` | ⬜ |
+| AC-0834-1 | `thinking_delta`、`tool_progressed`、`compaction_applied`、`error` 均投影为对应 ACP `session/update` 而非空 `session_info_update` | `TestServerProjectsThinkingProgressCompactionAndError` | ✅ |
+| AC-0834-2 | 连续 `tool_progressed` 分片流式追加到同一 `EntryToolCall.RawOutput`（不覆盖前序分片，且遵守 256 KiB 上限） | `TestReducerAppendsStreamingToolOutputAndHandlesErrorCompaction` | ✅ |
+| AC-0834-3 | `session/load` 重放完整恢复 `Thinking`、`ItemToolCall.rawInput` 与 `ItemToolResult` 输出及成败状态 | `TestReplayPreservesThinkingToolInputAndToolResult` | ✅ |
+| AC-0834-4 | 真实 `wf-server` 运行输出分片的 shell 工具时，订阅客户端在 turn 结束前收到增量 `tool_call_update` | `TestLiveShellOutputStreamsToAttachedClient` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 
