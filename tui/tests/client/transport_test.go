@@ -100,6 +100,12 @@ func newFakeServer(t *testing.T, token string) *fakeServer {
 	return &fakeServer{t: t, token: token, accept: make(chan *peer, 8)}
 }
 
+func (s *fakeServer) acceptedToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.token
+}
+
 // dial is a client.Config.Dial implementation backed by net.Pipe. Each dial
 // produces one server-side peer that performs the token handshake.
 func (s *fakeServer) dial(_ context.Context, _ string) (net.Conn, error) {
@@ -130,7 +136,7 @@ func (s *fakeServer) serve(conn net.Conn, n int) {
 		reqs: make(chan map[string]json.RawMessage, 128)}
 	_ = json.Unmarshal(m["params"], &p.initParams)
 	tok, _ := p.initParams.Meta["com.wonderful/auth"].(string)
-	if method != "initialize" || tok != s.token {
+	if method != "initialize" || tok != s.acceptedToken() {
 		_ = p.send(map[string]any{"jsonrpc": "2.0", "id": m["id"], "error": map[string]any{
 			"code": -32001, "message": "unauthorized",
 			"data": map[string]any{"code": "WF6302", "msg": "invalid or missing token"},
@@ -504,5 +510,39 @@ func TestTransportBadTokenFailsHandshake(t *testing.T) {
 		case <-deadline:
 			t.Fatal("timed out waiting for closed status")
 		}
+	}
+}
+
+// TestTransportTokenFuncReloadsOnReconnect: TokenFunc is evaluated on every
+// handshake so a restarted server that rotated its token is accepted.
+func TestTransportTokenFuncReloadsOnReconnect(t *testing.T) {
+	srv := newFakeServer(t, "tok-1")
+	var attempts atomic.Int32
+	tr := client.New(client.Config{
+		SocketPath: "unused",
+		TokenFunc: func() string {
+			if attempts.Add(1) == 1 {
+				return "tok-1"
+			}
+			return "tok-2"
+		},
+		Dial:      srv.dial,
+		Reconnect: client.ReconnectPolicy{Base: time.Millisecond, Max: 5 * time.Millisecond, Jitter: 0.01},
+	})
+	defer tr.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := tr.WaitReady(ctx); err != nil {
+		t.Fatalf("WaitReady: %v", err)
+	}
+	p1 := acceptPeer(t, srv, 2*time.Second)
+	_ = p1.conn.Close()
+	srv.mu.Lock()
+	srv.token = "tok-2"
+	srv.mu.Unlock()
+	waitReadyStatus(t, tr, 2, 5*time.Second)
+	p2 := acceptPeer(t, srv, 2*time.Second)
+	if got := p2.initParams.Meta["com.wonderful/auth"]; got != "tok-2" {
+		t.Fatalf("reconnect initialize auth = %v, want tok-2", got)
 	}
 }

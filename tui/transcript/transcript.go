@@ -11,8 +11,10 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/crayonlu/wonderful/tui/diffview"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/textutil"
+	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 // toolCollapseLines is how many output lines a collapsed tool card shows.
@@ -174,8 +176,12 @@ func toolCard(e *reducer.Entry, width int) []Line {
 		title = "[" + e.ToolKind + "] " + title
 	}
 	lines := []Line{{Text: textutil.Truncate(statusGlyph(e.ToolStatus)+" "+title, width), EntryID: e.ID, Kind: e.Kind}}
-	for _, d := range e.Diffs {
-		lines = append(lines, Line{Text: textutil.Truncate("  ± "+d.Path, width), EntryID: e.ID, Kind: e.Kind})
+	if e.Expanded && len(e.Diffs) > 0 {
+		lines = append(lines, diffCardLines(e, width)...)
+	} else {
+		for _, d := range e.Diffs {
+			lines = append(lines, Line{Text: textutil.Truncate("  ± "+d.Path, width), EntryID: e.ID, Kind: e.Kind})
+		}
 	}
 	if e.RawOutput != "" {
 		out := wrapLines(e.RawOutput, width)
@@ -188,6 +194,23 @@ func toolCard(e *reducer.Entry, width int) []Line {
 		}
 	}
 	return lines
+}
+
+// diffCardLines renders inline diff hunks for an expanded tool card using
+// diffview.RenderDiffCard and diffview.DefaultBudget (0825). Collapsed cards
+// keep the compact "  ± path" summary so existing golden views are stable.
+func diffCardLines(e *reducer.Entry, width int) []Line {
+	if !e.Expanded || len(e.Diffs) == 0 {
+		return nil
+	}
+	var out []Line
+	for _, d := range e.Diffs {
+		card := diffview.ComputeCard(d.Path, d.OldText, d.NewText, diffview.DefaultBudget)
+		for _, l := range diffview.RenderDiffCard(card, width, theme.Theme{}) {
+			out = append(out, Line{Text: l, EntryID: e.ID, Kind: e.Kind})
+		}
+	}
+	return out
 }
 
 func plainBlock(text string, width int, e *reducer.Entry) []Line {
@@ -254,7 +277,12 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 	}
 	switch e.Kind {
 	case reducer.EntryToolCall:
-		h := 1 + len(e.Diffs)
+		h := 1
+		if e.Expanded && len(e.Diffs) > 0 {
+			h += len(diffCardLines(e, width))
+		} else {
+			h += len(e.Diffs)
+		}
 		if e.RawOutput != "" {
 			n := wrappedLineCount(e.RawOutput, width)
 			if e.Expanded || n <= toolCollapseLines {

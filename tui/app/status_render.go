@@ -1,0 +1,133 @@
+package app
+
+import (
+	"strings"
+	"time"
+
+	"github.com/crayonlu/wonderful/tui/commands"
+	"github.com/crayonlu/wonderful/tui/config"
+	"github.com/crayonlu/wonderful/tui/status"
+	"github.com/crayonlu/wonderful/tui/textutil"
+	"github.com/crayonlu/wonderful/tui/theme"
+)
+
+func statusItems(names []string) []status.Item {
+	if len(names) == 0 {
+		names = config.DefaultStatusLine
+	}
+	seen := map[status.Item]bool{}
+	var items []status.Item
+	valid := map[string]status.Item{
+		"model":        status.ItemModel,
+		"context":      status.ItemContext,
+		"cwd":          status.ItemCWD,
+		"git":          status.ItemGit,
+		"turn-timer":   status.ItemTurnTimer,
+		"session-name": status.ItemSessionName,
+		"connection":   status.ItemConnection,
+	}
+	for _, name := range names {
+		it, ok := valid[strings.ToLower(strings.TrimSpace(name))]
+		if !ok || seen[it] {
+			continue
+		}
+		seen[it] = true
+		items = append(items, it)
+	}
+	// HEAD's status renderer always places the connection badge first and never
+	// drops it, but only when ItemConnection is present in the item list.
+	if !seen[status.ItemConnection] {
+		items = append(items, status.ItemConnection)
+	}
+	return items
+}
+
+func (m *Model) renderStatusLine(width int) string {
+	conn := "ready"
+	switch m.state.Conn.State {
+	case "connecting", "reconnecting":
+		conn = "reconnecting"
+	case "closed", "offline":
+		conn = "closed"
+	}
+	sid := m.activeSessionID()
+	st := status.State{
+		Model:       "wf.server.v1",
+		SessionName: sid,
+		ConnState:   conn,
+	}
+	if row, ok := m.state.Roster[sid]; ok {
+		st.Model = row.ModelID
+		st.CWD = row.Cwd
+		st.SessionName = row.Title
+		if row.Activity == "working" {
+			st.TurnElapsed = time.Duration(m.turnSeconds(sid)) * time.Second
+		}
+	}
+	return status.RenderStatusLine(statusItems(m.uiConfig.UI.StatusLine), st, width)
+}
+
+// renderSlashPalette renders ranked slash palette entries using theme colours
+// only. It shows aliases, argument hints, source badges and unavailable ops.
+func renderSlashPalette(items []rankedCommand, selected, width int, th theme.Theme) string {
+	if width < 1 {
+		width = 1
+	}
+	lines := make([]string, 0, len(items))
+	for i, item := range items {
+		spec := item.Spec
+		marker := "  "
+		if i == selected {
+			marker = "▌ "
+		}
+		name := "/" + spec.Name
+		var detail strings.Builder
+		if len(spec.Aliases) > 0 {
+			detail.WriteString(" [" + strings.Join(spec.Aliases, ",") + "]")
+		}
+		if spec.ArgHint != "" {
+			detail.WriteString(" " + spec.ArgHint)
+		}
+		if spec.Description != "" {
+			detail.WriteString("  " + spec.Description)
+		}
+		if spec.Source == "skill" {
+			detail.WriteString(" [skill]")
+		}
+		if !item.Available {
+			detail.WriteString(" [unavailable]")
+		}
+		var line string
+		if !item.Available {
+			line = marker + th.Style("muted").Render(name+detail.String())
+		} else if i == selected {
+			line = marker + th.Style("accent").Render(name) +
+				th.Style("muted").Render(detail.String())
+		} else {
+			line = marker + th.Style("").Render(name) +
+				th.Style("muted").Render(detail.String())
+		}
+		lines = append(lines, textutil.Truncate(line, width))
+	}
+	return strings.Join(lines, "\n")
+}
+
+func renderAtPalette(cands []commands.FileMatch, selected, width int, th theme.Theme) string {
+	if width < 1 {
+		width = 1
+	}
+	lines := make([]string, 0, len(cands))
+	for i, c := range cands {
+		marker := "  "
+		if i == selected {
+			marker = "▌ "
+		}
+		label := commands.ATTrigger + c.Path
+		if i == selected {
+			lines = append(lines, textutil.Truncate(marker+th.Style("accent").Render(label), width))
+		} else {
+			lines = append(lines, textutil.Truncate(marker+th.Style("").Render(label), width))
+		}
+	}
+	return strings.Join(lines, "\n")
+}

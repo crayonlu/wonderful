@@ -1,0 +1,273 @@
+package app
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/dashboard"
+	"github.com/crayonlu/wonderful/tui/reducer"
+)
+
+func (m *Model) dashboardUX() dashboard.UXState {
+	ux := dashboard.NewUXState()
+	ux.UiState = *m.state
+	ux.FocusZone = m.dashFocus
+	ux.PeekOpen = m.dashPeek
+	ux.PreviewEnabled = m.dashPreview
+	ux.SearchActive = m.dashSearch
+	ux.Filter = m.dashFilter
+	ux.Grouping = m.dashGrouping
+	ux.CollapsedGroups = m.dashCollapsed
+	ux.ExpandedMore = m.dashExpandedMore
+	ux.DeleteArmedID = m.deleteArmedID
+	ux.DeleteArmedUntilMS = m.deleteArmedUntil
+	ux.SelectedIndex = m.selected
+	ux.DetailIndex = m.dashDetailIndex
+	ux.Visible = append([]string(nil), m.dashVisible...)
+	return ux
+}
+
+func (m *Model) saveDashboardUX(ux dashboard.UXState) {
+	m.state = &ux.UiState
+	m.dashFocus = ux.FocusZone
+	m.dashPeek = ux.PeekOpen
+	m.dashPreview = ux.PreviewEnabled
+	m.dashSearch = ux.SearchActive
+	m.dashFilter = ux.Filter
+	m.dashGrouping = ux.Grouping
+	m.dashCollapsed = ux.CollapsedGroups
+	m.dashExpandedMore = ux.ExpandedMore
+	m.deleteArmedID = ux.DeleteArmedID
+	m.deleteArmedUntil = ux.DeleteArmedUntilMS
+	m.selected = ux.SelectedIndex
+	m.dashDetailIndex = ux.DetailIndex
+	m.dashVisible = append([]string(nil), ux.Visible...)
+}
+
+func (m *Model) dashboardOptions() dashboard.DashboardViewOptions {
+	return dashboard.DashboardViewOptions{
+		Grouping:        m.dashGrouping,
+		Filter:          m.dashFilter,
+		SearchActive:    m.dashSearch,
+		CollapsedGroups: m.dashCollapsed,
+		ExpandedMore:    m.dashExpandedMore,
+		SelectedIndex:   m.selected,
+		PreviewEnabled:  m.dashPreview,
+	}
+}
+
+func (m *Model) dashboardRows() []dashboard.Row {
+	return dashboard.BuildDashboardRows(rosterSlice(m.state), m.dashboardOptions(), m.now().UnixMilli())
+}
+
+func firstDashboardEntry(rows []dashboard.Row) string {
+	for _, r := range rows {
+		if r.Kind == dashboard.RowEntry {
+			return r.SessionID
+		}
+	}
+	return ""
+}
+
+func (m *Model) selectedDashboardSession() string {
+	rows := m.dashboardRows()
+	if m.selected >= 0 && m.selected < len(rows) && rows[m.selected].Kind == dashboard.RowEntry {
+		return rows[m.selected].SessionID
+	}
+	return firstDashboardEntry(rows)
+}
+
+// handleDashboardKey drives the pure dashboard.HandleKey state machine (0823)
+// from a bubbletea key press.
+func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	s := k.String()
+	if s == "ctrl+c" {
+		_ = m.Close()
+		return m, tea.Quit
+	}
+	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
+	// live session, so standalone PTY startup/quit does not need the Esc ladder.
+	if !m.dashSearch && s == "q" && m.selectedDashboardSession() == "" {
+		_ = m.Close()
+		return m, tea.Quit
+	}
+	if s == "ctrl+g" {
+		if m.dashGrouping == dashboard.GroupByState {
+			m.dashGrouping = dashboard.GroupByDir
+		} else {
+			m.dashGrouping = dashboard.GroupByState
+		}
+		m.setNotice("")
+		return m, nil
+	}
+	if s == "ctrl+t" {
+		sid := m.selectedDashboardSession()
+		if sid == "" {
+			return m, nil
+		}
+		pinned := !m.dashPinned[sid]
+		m.dashPinned[sid] = pinned
+		if row, ok := m.state.Roster[sid]; ok {
+			row.Pinned = pinned
+			m.reduce(reducer.RosterChangedMsg{Upserts: []reducer.RosterRow{row}})
+		}
+		return m, m.togglePin(sid, pinned)
+	}
+	if s == "/" {
+		m.dashSearch = true
+		m.dashFilter = ""
+		m.dashFocus = dashboard.ZoneList
+		return m, nil
+	}
+
+	act := resolveKey(keyStroke(k), keyCtxDashboard, m.vimMode)
+	if act == actInsertRune {
+		text := printable(k)
+		if text == "" {
+			return m, nil
+		}
+		if m.dashSearch {
+			m.dashFilter += text
+			return m, nil
+		}
+		// Quick dispatch: typing on the dashboard focuses the session prompt
+		// and inserts the rune, then Enter submits it.
+		sid := m.selectedDashboardSession()
+		if sid == "" {
+			return m, nil
+		}
+		m.selectSession(sid)
+		m.syncSessionState(sid)
+		m.setDraft(sid, m.draftOf(sid)+text)
+		m.refreshPalette(sid)
+		return m, nil
+	}
+	if act == actDashboardNew {
+		return m, m.newSession()
+	}
+	if act == actRedraw {
+		return m, nil
+	}
+	// Enter on a section header (or before any row is selected: m.selected
+	// starts at 0 where rows[0] is a header, or at -1) opens the first entry.
+	if act == actConfirm && !m.dashSearch {
+		rows := m.dashboardRows()
+		if m.selected < 0 || m.selected >= len(rows) ||
+			(rows[m.selected].Kind != dashboard.RowEntry && rows[m.selected].Kind != dashboard.RowMore) {
+			sid := firstDashboardEntry(rows)
+			if sid == "" {
+				return m, nil
+			}
+			m.tr.TrackSession(sid)
+			m.selectSession(sid)
+			m.syncSessionState(sid)
+			m.promptFocused = true
+			m.dashVisible = make([]string, 0, len(rows))
+			for i, r := range rows {
+				if r.Kind == dashboard.RowEntry {
+					m.dashVisible = append(m.dashVisible, r.SessionID)
+					if r.SessionID == sid {
+						m.selected = i
+					}
+				}
+			}
+			m.dashDetailIndex = 0
+			return m, m.syncSession(sid)
+		}
+	}
+
+	key, ok := dashboardKeyEvent(s, act, m.selectedDashboardSession(), m.state)
+	if !ok {
+		return m, nil
+	}
+	ux := m.dashboardUX()
+	ux.Filter = m.dashFilter
+	next, effects := dashboard.HandleKey(ux, key, m.now().UnixMilli())
+	m.saveDashboardUX(next)
+	var cmds []tea.Cmd
+	for _, eff := range effects {
+		switch e := eff.(type) {
+		case dashboard.SendSessionCancel:
+			cmds = append(cmds, m.cancelSession(e.SessionID))
+		case dashboard.SendSessionDelete:
+			cmds = append(cmds, m.deleteSession(e.SessionID))
+		case dashboard.SendPrompt:
+			m.setDraft(e.SessionID, e.Text)
+			cmds = append(cmds, m.submitPrompt(e.SessionID))
+		case dashboard.SendSetTitle:
+			cmds = append(cmds, m.callCmd("session/set_title", map[string]any{
+				"sessionId": e.SessionID, "title": e.Title,
+			}))
+		case dashboard.SendPin:
+			m.dashPinned[e.SessionID] = e.Pinned
+			cmds = append(cmds, m.togglePin(e.SessionID, e.Pinned))
+		case dashboard.QuitUI:
+			_ = m.Close()
+			return m, tea.Quit
+		}
+	}
+	return m, tea.Batch(cmds...)
+}
+
+func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState) (dashboard.KeyEvent, bool) {
+	if s == "delete" || s == "backspace" {
+		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
+			return dashboard.KeyEvent{}, false
+		}
+		// Delete/Backspace arms the 2s double-confirm delete window.
+		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
+	}
+	switch act {
+	case actQuit:
+		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlBackslash}, true
+	case actCancel:
+		return dashboard.KeyEvent{Kind: dashboard.KeyEsc}, true
+	case actMoveUp:
+		return dashboard.KeyEvent{Kind: dashboard.KeyUp}, true
+	case actMoveDown:
+		return dashboard.KeyEvent{Kind: dashboard.KeyDown}, true
+	case actConfirm:
+		return dashboard.KeyEvent{Kind: dashboard.KeyEnter}, true
+	case actDashboardCancel:
+		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
+	case actPrevTurn:
+		return dashboard.KeyEvent{Kind: dashboard.KeyPrevSession}, true
+	case actNextTurn:
+		return dashboard.KeyEvent{Kind: dashboard.KeyNextSession}, true
+	}
+	if strings.HasPrefix(s, "ctrl+") {
+		return dashboard.KeyEvent{}, false
+	}
+	return dashboard.KeyEvent{}, false
+}
+
+// cycleDetailSession moves through the visible dashboard entries in detail view
+// using the pure dashboard cycle reducer.
+func (m *Model) cycleDetailSession(dir int) {
+	rows := dashboardEntryRows(m.state)
+	visible := make([]string, 0, len(rows))
+	for _, r := range rows {
+		visible = append(visible, r.SessionID)
+	}
+	idx := -1
+	for i, sid := range visible {
+		if sid == m.activeSessionID() {
+			idx = i
+			break
+		}
+	}
+	ux := m.dashboardUX()
+	ux.View = reducer.ViewSession
+	ux.Visible = visible
+	ux.DetailIndex = idx
+	if ux.DetailIndex < 0 {
+		ux.DetailIndex = 0
+	}
+	key := dashboard.KeyPrevSession
+	if dir > 0 {
+		key = dashboard.KeyNextSession
+	}
+	next, _ := dashboard.HandleKey(ux, dashboard.KeyEvent{Kind: key}, m.now().UnixMilli())
+	m.saveDashboardUX(next)
+	m.syncSessionState(m.activeSessionID())
+}
