@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | Benchmarks & Performance Gate |
 | 里程碑 | M7 |
 | 优先级 | P2 |
-| 状态 | proposed |
+| 状态 | done |
 | depends-on | 0831, 0821, 0810, 0813 |
 | blocks | 0833 |
 | labels | `type:meta`, `area:server`, `priority:P2` |
@@ -74,10 +74,10 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0832-1 | 握手 P95、10k 条目热缓存渲染耗时、roster 扇出耗时均低于预算阈值 | `BenchmarkHandshakeAndInitialize`、`BenchmarkRenderDetail10kEntries`、`TestPerfBudgetsMet` | ⬜ |
-| AC-0832-2 | 高频 delta 吞吐下字节零丢失且 UI 更新节流上限生效 | `TestHighThroughputDeltaLossless` | ⬜ |
-| AC-0832-3 | 空载驻留 session 无 turn 时 CPU 占用低于阈值，无忙轮询 | `TestIdleSessionsNoBusyLoop` | ⬜ |
-| AC-0832-4 | `scripts/bench-server-tui.sh` 生成带 `git_sha`、`host` 与指标数值的结果 JSON | `TestBenchScriptProducesValidResultJSON` | ⬜ |
+| AC-0832-1 | 握手 P95、10k 条目热缓存渲染耗时、roster 扇出耗时均低于预算阈值 | `BenchmarkHandshakeAndInitialize`、`BenchmarkRenderDetail10kEntries`、`TestPerfBudgetsMet` | ✅ |
+| AC-0832-2 | 高频 delta 吞吐下字节零丢失且 UI 更新节流上限生效 | `TestHighThroughputDeltaLossless` | ✅ |
+| AC-0832-3 | 空载驻留 session 无 turn 时 CPU 占用低于阈值，无忙轮询 | `TestIdleSessionsNoBusyLoop` | ✅ |
+| AC-0832-4 | `scripts/bench-server-tui.sh` 生成带 `git_sha`、`host` 与指标数值的结果 JSON | `TestBenchScriptProducesValidResultJSON` | ✅ |
 
 ## 8. 为什么这是 SOTA
 
