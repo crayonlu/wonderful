@@ -9,6 +9,7 @@ import (
 	"github.com/crayonlu/wonderful/internal/wfcli"
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
+	"github.com/crayonlu/wonderful/internal/wfrun"
 	"github.com/crayonlu/wonderful/server/proto"
 	"github.com/crayonlu/wonderful/server/roster"
 	"github.com/crayonlu/wonderful/server/transport"
@@ -384,6 +385,7 @@ func (s *Server) recomputeRoster() {
 		state := ""
 		jobs := 0
 		lastSummary := ""
+		contextPercent := 0
 		if drv != nil {
 			state = string(drv.State())
 			if wi, ok := drv.(interface{ ActiveJobs() int }); ok {
@@ -392,6 +394,7 @@ func (s *Server) recomputeRoster() {
 			if ls, ok := drv.(interface{ LastAssistantSummary() string }); ok {
 				lastSummary = ls.LastAssistantSummary()
 			}
+			contextPercent = contextPercentOf(drv)
 		}
 		act := roster.DeriveActivity(pending, state, jobs, true, roster.Activity(s.reg.TerminalOf(id)))
 		if e, ok := s.reg.entries[id]; ok && act == roster.ActIdle {
@@ -401,6 +404,7 @@ func (s *Server) recomputeRoster() {
 			SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: act,
 			LastTurnSummary: lastSummary, Resident: true, LastChangeUnixMS: now,
 			Pinned: pinnedSet[id], Origin: "local",
+			ContextPercent: contextPercent, GitBranch: roster.ReadGitBranch(cwd),
 		}
 		seenIDs = append(seenIDs, id)
 	}
@@ -430,6 +434,7 @@ func (s *Server) recomputeRoster() {
 				all = append(all, roster.RosterEntry{
 					SessionID: id, Title: title, Cwd: cwd, Activity: roster.ActInactive,
 					Resident: false, LastChangeUnixMS: now, Pinned: pinnedSet[id], Origin: "local",
+					GitBranch: roster.ReadGitBranch(cwd),
 				})
 			}
 		}
@@ -440,6 +445,28 @@ func (s *Server) recomputeRoster() {
 		s.storeTouch(seenIDs)
 	}
 	s.roster.Replace(all)
+}
+
+func contextPercentOf(drv wfrun.TurnDriver) int {
+	cu, ok := drv.(wfrun.ContextUsageReader)
+	if !ok {
+		return 0
+	}
+	used, window := cu.ContextUsage()
+	if used <= 0 || window <= 0 {
+		return 0
+	}
+	if used >= window {
+		return 100
+	}
+	pct := used * 100 / window
+	if pct < 0 {
+		return 0
+	}
+	if pct > 100 {
+		return 100
+	}
+	return pct
 }
 
 func (s *Server) sessionActivity(id string) roster.Activity {
