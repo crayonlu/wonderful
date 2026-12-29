@@ -157,7 +157,7 @@ func toolCard(e *reducer.Entry, width int) []Line {
 			lines = append(lines, out...)
 		} else {
 			lines = append(lines, out[:toolCollapseLines]...)
-			more := fmt.Sprintf("  … (%d lines; Tab to expand)", len(out))
+			more := fmt.Sprintf("  … (%d lines; Enter to expand)", len(out))
 			lines = append(lines, Line{Text: textutil.Truncate(more, width), EntryID: e.ID, Kind: e.Kind})
 		}
 	}

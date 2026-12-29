@@ -222,6 +222,15 @@ func New(cfg Config) *Model {
 // State returns the current pure reducer state (read-only for callers).
 func (m *Model) State() *reducer.UiState { return m.state }
 
+// ScrollTop reports the current transcript viewport offset (0850).
+func (m *Model) ScrollTop() int { return m.scrollTop }
+
+// PromptFocused reports whether keystrokes are routed to the prompt (0850).
+func (m *Model) PromptFocused() bool { return m.promptFocused }
+
+// FollowTail reports whether the transcript view is pinned to the tail (0850).
+func (m *Model) FollowTail() bool { return m.followTail }
+
 // Transport returns the underlying wf.server.v1 client transport.
 func (m *Model) Transport() *client.Transport { return m.tr }
 

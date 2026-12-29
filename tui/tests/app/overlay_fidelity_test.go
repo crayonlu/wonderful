@@ -84,8 +84,10 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 	h.ready()
 	seedSession(h, "s1", "overlay-session", "/tmp", "idle")
 	h.m.SelectSession("s1")
+	// 0849 reserves the last row for the shortcuts bar and 0854's composer box
+	// adds a top/bottom edge, so keep the seeded transcript inside the viewport.
 	var transcript strings.Builder
-	for i := range 24 {
+	for i := range 22 {
 		fmt.Fprintf(&transcript, "UNDERLYING_SENTINEL_%02d_CHANGE_FOR_CORRECTNESS_W_CONTEXT_TOKEN_STATUS\n", i)
 	}
 	seedAgentText(h, "s1", 1, transcript.String())

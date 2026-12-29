@@ -13,7 +13,7 @@ import (
 
 const (
 	placeholderFocused   = "Ask wonderful… (/ commands · @ files · Alt+Enter newline · ? help)"
-	placeholderUnfocused = "Scrollback · Space/i to type · ↑/↓ scroll · Tab expand · Esc dashboard"
+	placeholderUnfocused = "Scrollback · Tab focus prompt · ↑/↓ scroll · Shift+↑/↓ turns · Esc dashboard"
 	composerMaxLines     = 4
 )
 
@@ -30,13 +30,21 @@ func (m *Model) renderSessionLines(width, height int) []string {
 			title = "wonderful / " + sid
 		}
 	}
+	showBar := height >= shortcutsMinHeight
 	if sm != nil && (sm.IsChild || len(sm.SubagentIDs) > 0) {
-		return strings.Split(m.renderSubagentDetail(sid, sm, width, height), "\n")
+		detailHeight := height
+		if showBar {
+			detailHeight = height - 1
+		}
+		lines := strings.Split(m.renderSubagentDetail(sid, sm, width, detailHeight), "\n")
+		for len(lines) < height {
+			lines = append(lines, "")
+		}
+		return finalizeScreen(lines, width, height)
 	}
 
 	th := m.cfg.Theme
 	lines := m.sessionHeaderLines(title, width)
-	composer := m.renderComposerLines(sid, width)
 	var search []string
 	if m.searchActive {
 		search = []string{m.renderSearchBar(width)}
@@ -47,10 +55,20 @@ func (m *Model) renderSessionLines(width, height int) []string {
 			strconv.FormatInt(m.turnSeconds(sid), 10) + "s · Ctrl+X interrupt"
 		live = append(live, paint(th, "working", true, textutil.Truncate(label, width)))
 	}
-	if badge := m.followUpBadge(sid); badge != "" && m.isWorking(sid) {
-		live = append(live, paint(th, "working", false, textutil.Truncate(badge, width)))
+	if m.isWorking(sid) {
+		if badge := m.followUpBadge(sid); badge != "" {
+			live = append(live, paint(th, "working", false, textutil.Truncate(badge, width)))
+		}
+		for _, line := range followUpQueueLines(m.followUps[sid], width) {
+			live = append(live, paint(th, "working", false, line))
+		}
 	}
-	body := height - len(lines) - len(live) - len(search) - len(composer) - 1
+	composer := m.renderSessionComposer(sid, width, height, len(lines)+len(live)+len(search))
+	reserved := 1 // status line
+	if showBar {
+		reserved++ // status line + bottom shortcuts bar
+	}
+	body := height - len(lines) - len(live) - len(search) - len(composer) - reserved
 	if body < 0 {
 		body = 0
 	}
@@ -86,7 +104,8 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	if len(visible) > body {
 		visible = visible[:body]
 	}
-	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame))
+	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame),
+		assistantMarkdownMap(sm, visible, width, m.cfg.Theme, m.isWorking(sm.SessionID)))
 	if m.searchActive && m.searchQuery != "" {
 		matches := m.searchMatchSet()
 		for i, l := range visible {
@@ -107,34 +126,58 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	return out
 }
 
-// renderComposerLines renders the composer divider and 1..4 draft lines.
+// renderSessionComposer draws the boxed composer in the session view, falling
+// back to the plain single-line divider when the screen is too narrow or short.
+func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int) []string {
+	if !boxedComposerFits(width, height, chromeRows) {
+		return m.renderComposerLines(sid, width)
+	}
+	model := m.statusState().Model
+	if strings.TrimSpace(model) == "" {
+		model = "wonderful"
+	}
+	body := m.composerContentLines(sid, width-2)
+	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, []string{model}, body)
+}
+
+// renderComposerLines renders the plain divider and 1..4 draft lines (fallback
+// and subagent detail composer).
 func (m *Model) renderComposerLines(sid string, width int) []string {
 	th := m.cfg.Theme
-	focused := m.promptFocused
-	slot := "muted"
-	if focused {
-		slot = "accent"
+	slot := m.composerSlot()
+	out := []string{paint(th, slot, false, strings.Repeat("─", maxInt(width, 0)))}
+	return append(out, m.composerContentLines(sid, width)...)
+}
+
+func (m *Model) composerSlot() string {
+	if m.promptFocused {
+		return "accent"
 	}
-	out := []string{paint(th, slot, false, strings.Repeat("─", width))}
+	return "muted"
+}
+
+// composerContentLines lays out the 1..4 draft lines within width columns,
+// using the › prefix and visible cursor ▏.
+func (m *Model) composerContentLines(sid string, width int) []string {
+	th := m.cfg.Theme
+	slot := m.composerSlot()
 	prefix := paint(th, slot, true, "› ")
 	if width < 3 {
-		return append(out, fitStyledLine(prefix, width))
+		return []string{fitStyledLine(prefix, width)}
 	}
 	avail := width - 2
 	draft := m.draftOf(sid)
 	if draft == "" {
 		placeholder := placeholderUnfocused
-		if focused {
+		if m.promptFocused {
 			placeholder = placeholderFocused
 			if m.isWorking(sid) {
 				placeholder = placeholderWorking
 			}
-			out = append(out, prefix+paint(th, "accent", true, "▏")+
-				paint(th, "muted", false, textutil.Truncate(placeholder, avail-1)))
-			return out
+			return []string{prefix + paint(th, "accent", true, "▏") +
+				paint(th, "muted", false, textutil.Truncate(placeholder, avail-1))}
 		}
-		out = append(out, prefix+paint(th, "muted", false, textutil.Truncate(placeholder, avail)))
-		return out
+		return []string{prefix + paint(th, "muted", false, textutil.Truncate(placeholder, avail))}
 	}
 	cursor := m.cursorOf(sid)
 	// 0838: collapse long pastes for display only; the stored draft stays intact.
@@ -142,10 +185,10 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 		draft = prompt.CollapseForDisplay(draft)
 		cursor = len([]rune(draft))
 	}
-	display := composerDisplayLines(th, draft, cursor, avail, focused)
-	out = append(out, prefix+display[0])
+	display := composerDisplayLines(th, draft, cursor, avail, m.promptFocused)
+	out := []string{fitStyledLine(prefix+display[0], width)}
 	for _, l := range display[1:] {
-		out = append(out, paint(th, slot, false, "  ")+l)
+		out = append(out, fitStyledLine(paint(th, slot, false, "  ")+l, width))
 	}
 	return out
 }

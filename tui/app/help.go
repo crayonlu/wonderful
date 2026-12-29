@@ -23,24 +23,27 @@ var helpSections = []struct {
 	rows  []helpRow
 }{
 	{"Dashboard", []helpRow{
-		{"↑/↓ · Enter", "select · open session"},
-		{"n · / · Tab", "new · search · peek"},
-		{"Ctrl+G/T/X", "group · pin · cancel/delete"},
+		{"↑/↓ · Enter · n", "select · open · new"},
+		{"/ · Tab · Ctrl+G/T/X", "search · peek · group · pin · cancel"},
+		{"Ctrl+P · Ctrl+R", "commands · resume"},
 	}},
 	{"Session & Scrollback", []helpRow{
 		{"↑/↓ · PgUp/PgDn", "scroll transcript"},
+		{"Shift+↑/↓ · H/L", "jump prev/next user turn"},
+		{"Tab · Enter", "toggle focus · expand card"},
+		{"Ctrl+U · Ctrl+D", "half-page scroll"},
 		{"[ / ] · Esc", "cycle · dashboard"},
-		{"Tab · / · @", "expand · commands · files"},
 		{"Ctrl+F · Ctrl+O", "find · expand/collapse all"},
+		{"Ctrl+P · Ctrl+R · Ctrl+M", "commands · resume · model"},
+		{"/resume · /quit", "resume · exit"},
 	}},
 	{"Prompt Editor", []helpRow{
 		{"←/→ · Home/End", "move · start/end"},
 		{"⌫ · Del · ^W/U/K", "delete · word · lines"},
-		{"Alt+Enter · Enter", "newline · send"},
+		{"Alt+Enter · Enter · Ctrl+J/X", "newline · send/steer · follow-up/interrupt"},
 	}},
 	{"Modals", []helpRow{
-		{"↑/↓ · 1-9 · Tab", "select · focus"},
-		{"Enter · Esc", "confirm · cancel"},
+		{"↑/↓ · 1-9 · Tab · Enter · Esc", "select · focus · confirm · cancel"},
 	}},
 	{"Simple vs Vim", []helpRow{
 		{"Simple", "type to focus & insert"},
@@ -51,7 +54,9 @@ var helpSections = []struct {
 // renderHelpBody builds the 2-column keybindings cheat sheet body.
 func renderHelpBody(th theme.Theme, width, height int) []string {
 	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
-	usable := maxInt(height-6, 4)
+	// frameModal reserves 2 rows of vertical margin plus 2 border rows, and
+	// the separator + footer add 2 rows; keep the card inside availH.
+	usable := maxInt(height-7, 4)
 	leftCol := clampInt(innerW*38/100, 12, 26)
 	rightCol := maxInt(innerW-leftCol-2, 8)
 

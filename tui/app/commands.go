@@ -110,6 +110,37 @@ func (m *Model) closePalette() {
 	m.paletteSelected = 0
 }
 
+// slashPaletteTriggerDraft reports whether draft is only the slash trigger that
+// opened the palette ("/", "/quit", "/mod"), with no argument text yet (0853).
+// Esc drops this draft together with the panel so the next keystroke does not
+// silently become "/hello".
+func slashPaletteTriggerDraft(draft string) bool {
+	return strings.HasPrefix(draft, "/") && !strings.ContainsAny(draft, " \t\r\n")
+}
+
+// atPaletteTriggerDraft reports whether draft is only the @ file trigger that
+// opened the palette (0853 §3.1).
+func atPaletteTriggerDraft(draft string) bool {
+	return strings.HasPrefix(draft, commands.ATTrigger) && !strings.ContainsAny(draft, " \t\r\n")
+}
+
+// openCommandPalette opens the slash command palette (Ctrl+P, 0851),
+// equivalent to typing "/" on an empty draft from either the Dashboard or a
+// session view.
+func (m *Model) openCommandPalette() tea.Cmd {
+	m.closePalette()
+	if m.state.View == reducer.ViewSession {
+		sid := m.activeSessionID()
+		m.promptFocused = true
+		m.setDraft(sid, "/")
+		return m.refreshPalette(sid)
+	}
+	m.palette = visibleCommands("", m.effectiveCommands(), m.availableOps)
+	m.paletteKind = paletteSlash
+	m.paletteSelected = 0
+	return nil
+}
+
 // refreshPalette recomputes the live slash, @ or closed-set argument combobox
 // for the current prompt draft, returning any catalogue fetch command.
 func (m *Model) refreshPalette(sid string) tea.Cmd {
@@ -314,6 +345,11 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindNewSession:
 		m.promptFocused = false
 		return m.newSession()
+	case commands.UIKindOpenResume:
+		return m.openResumePicker()
+	case commands.UIKindQuitUI:
+		_ = m.Close()
+		return tea.Quit
 	case uiKindCopyLast:
 		return m.copyLastAssistant(sid)
 	}

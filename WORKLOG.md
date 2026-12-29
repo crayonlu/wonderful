@@ -17,6 +17,28 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-29T12:32Z — Agent — Grok Build TUI parity: shortcuts bar, turn nav, resume picker, live-turn cancel (0849–0852)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Materialized pinned `refs/` (`pi`, `grok-build`, `claude-code-analysis`, `deepseek-harness` already at `refs/LOCK.json` SHAs). Filed M10 specs `0849`–`0852` against grok-build user-guide/source citations, then implemented them in isolated worktrees and merged onto `main`.
+  - `0849`: new `tui/shortcuts` contextual bottom bar (`SessionHints`/`DashboardHints`/`Bar`); session view keeps the status line and adds a shortcuts row; dashboard footer reuses the same renderer.
+  - `0850`: `Tab` toggles prompt/scrollback focus; `Enter` expands tool cards; `Shift+Arrow`/`H`/`L` jump real `EntryUser` turns via `transcript.TurnStarts`; scrollback `Ctrl+U`/`Ctrl+D` half-page; prompt `PgUp`/`PgDn` scroll without changing the draft; session `Ctrl+\` returns to Dashboard.
+  - `0851`: `Ctrl+P` command palette, `Ctrl+R`/`/resume` session picker over `session/list` + `session/load`, `Ctrl+M` model picker from scrollback, `/quit` `/exit`.
+  - `0852`: working-turn `Ctrl+C` clears a non-empty draft first, otherwise `session/cancel` without quitting; idle keeps the 0838 double-`Ctrl+C` ladder; follow-up queue shows up to 3 previews. Esc during a working turn does not interrupt.
+  - `scripts/check-issues.sh` / `create-issues.sh` now accept milestone `M10`.
+- Verified: `refs/clone.sh` all `[ok]`; `(cd tui && gofmt/vet/go test -race ./...)` all packages pass; root and `server` `go test -race ./...` pass; `check-issues` (99), `check-docs` (859), `check-file-size`, `check-ac-tests` (855). Named AC tests for 0849–0852 pass.
+- Next: real PTY smoke, then boxed composer / glamour / PTY chrome defects.
+
+## 2026-12-29T12:52Z — Agent — PTY chrome fixes, boxed composer, glamour Markdown (0853–0855)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Real PTY 120×36 found slash Esc leaving `/` in the draft and `/quit` needing CR/LF Enter encodings. Filed and landed `0853`–`0855`.
+  - `0853`: Esc on a slash/@ trigger draft clears it; empty focused `?` opens help; `/quit` `/exit` accept `enter`/`ctrl+m`/bare LF and exit the process.
+  - `0854`: session composer is a rounded `╭─╮│╰─╯` box with the model caption on the bottom edge; narrow/short terminals fall back to the previous single-line composer.
+  - `0855`: completed assistant Markdown renders through cached `charm.land/glamour/v2` v2.1.0 (`tui/markdown`); fences/bold/italic/code no longer leak markers.
+- Verified: `(cd tui && gofmt/vet/go test -race ./...)` all packages pass; `check-issues` (102), `check-docs` (865), `check-file-size`, `check-ac-tests` (867). Real PTY smoke PASS: shortcuts bar, slash Esc clears draft, Ctrl+P, help, Ctrl+R, boxed composer, idle Ctrl+C clears draft, `/quit` exits. Default `golangci-lint run` still reports pre-existing errcheck/unused findings across the repo.
+- Next: commit and push `0849`–`0855` to `origin/main`.
+
 ## 2026-12-29T03:36Z — Agent — Recheck overlay frames after slash-palette shrink (0848)
 - Where: tui/tests/app · cursor/tui-overlay-fidelity-54ad · uncommitted
 - Did: Replayed real PTY bytes for the remaining overlay defects. View() was already full-width and clean; Bubble Tea redraws a shrinking overlay with a scroll region plus CSI S. pyte.ByteStream handles CSI X/K and DECSTBM but ignores CSI S, which made slash rows look leftover. Added View() coverage for slash-then-/theme shrink and help over the empty dashboard.

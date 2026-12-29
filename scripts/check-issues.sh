@@ -43,7 +43,7 @@ meta_re = {
     "状态": re.compile(r"^\|\s*状态\s*\|\s*([^|]*)\|"),
 }
 valid_meta = {
-    "里程碑": re.compile(r"^(M[0-9]|—)$"),
+    "里程碑": re.compile(r"^(M[0-9]+|—)$"),
     "优先级": re.compile(r"^P[0-9]$"),
     "状态": re.compile(r"^(proposed|in-progress|done|deferred|blocked)(\s.*)?$"),
 }

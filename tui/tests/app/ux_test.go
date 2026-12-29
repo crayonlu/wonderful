@@ -215,15 +215,24 @@ func TestUXPaletteAnchoredAboveComposer(t *testing.T) {
 		h.runes(tc.typed)
 		prevLen = len(tc.typed)
 		lines := strings.Split(h.screen(), "\n")
-		boxLast, composerLine := -1, -1
+		composerLine := -1
 		for i, l := range lines {
+			if strings.Contains(l, "› "+tc.typed) {
+				composerLine = i
+				break
+			}
+		}
+		boxLast := -1
+		for i, l := range lines {
+			// 0854 draws the composer itself as a rounded box, so only consider
+			// box rows strictly above the composer content line.
+			if i >= composerLine {
+				break
+			}
 			if strings.Contains(l, "╭") || strings.Contains(l, "╰") || strings.Contains(l, "╯") || strings.Contains(l, "╮") {
 				if boxLast < i {
 					boxLast = i
 				}
-			}
-			if strings.Contains(l, "› "+tc.typed) {
-				composerLine = i
 			}
 		}
 		if boxLast < 0 || composerLine < 0 || boxLast >= composerLine {

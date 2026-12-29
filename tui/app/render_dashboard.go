@@ -36,8 +36,6 @@ func peekLines(sm *reducer.SessionModel, width int) []string {
 	return lines
 }
 
-const dashboardFooterHints = "↑/↓ select · Enter open · n new · / search · Tab peek · ? help"
-
 // renderDashboardLines renders the full themed dashboard screen.
 func (m *Model) renderDashboardLines(width, height int) []string {
 	th := m.cfg.Theme

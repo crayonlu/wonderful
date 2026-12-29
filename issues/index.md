@@ -165,6 +165,18 @@ keys (`kind.name`).
 | 0847 | `cli.init-select` | `wf init` numbered provider/model selection instead of typed kind names | M9 | 0839, 0103 | `internal/wfcli/init.go`; `internal/wfprovider/kinds.go` |
 | 0848 | `tui.overlay-and-style-fidelity` | Overlay/status clear previous glyphs; hide injected context; clean Markdown | M9 | 0821, 0828, 0829, 0846 | `tui/app/render.go`; `server/app/session_registry.go` |
 
+## Grok Build TUI parity (0849–0852, M10)
+
+| ID | Plugin id | Issue | Milestone | depends | primary refs |
+|---|---|---|---|---|---|
+| 0849 | `tui.contextual-shortcuts-bar` | Contextual bottom shortcuts bar by focus, view, and live-turn state | M10 | 0828, 0836, 0848 | grok `03-keyboard-shortcuts.md`; `shortcuts_bar.rs` |
+| 0850 | `tui.session-focus-and-turn-nav` | Tab focus toggle, real user-turn jumps, half-page scroll, Ctrl+\ dashboard | M10 | 0821, 0828, 0842, 0849 | grok `03-keyboard-shortcuts.md` |
+| 0851 | `tui.resume-picker-and-palette-chords` | Ctrl+P palette, Ctrl+R/`/resume` session picker, `/quit` | M10 | 0829, 0841, 0846, 0849 | grok `04-slash-commands.md`; `session/list` |
+| 0852 | `tui.live-turn-cancel-and-queue-hints` | Working Ctrl+C cancels turn; follow-up queue previews visible | M10 | 0836, 0838, 0849 | grok live-turn keys; `tui/app/ergonomics.go` |
+| 0853 | `tui.pty-chrome-defects` | Slash Esc clears `/` draft; empty `?` opens help; `/quit` exits | M10 | 0829, 0849, 0851 | PTY 2026-12-29; grok slash Esc / `/quit` |
+| 0854 | `tui.boxed-composer` | Rounded boxed session composer with model caption on the bottom edge | M10 | 0824, 0848, 0849 | grok `prompt_widget/mod.rs` |
+| 0855 | `tui.glamour-markdown` | Assistant Markdown via cached `charm.land/glamour/v2` | M10 | 0805, 0821, 0848 | ADR 0009; `docs/012` |
+
 ## Quality & process (09xx/10xx)
 
 | ID | Plugin id | Issue | Milestone | depends | primary refs |

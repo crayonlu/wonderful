@@ -105,7 +105,7 @@ func TestUXMarkdownAndDiffStyling(t *testing.T) {
 	}
 	// Diff styling under expanded tool card.
 	h.key("esc")
-	h.key("tab")
+	h.key("enter")
 	if !strings.Contains(h.screen(), "│ ") {
 		t.Fatalf("muted gutter missing in styled session")
 	}

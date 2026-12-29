@@ -3,6 +3,9 @@ package app_test
 import (
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/reducer"
 )
 
 func TestAppWorkingSubmitSteersLiveTurn(t *testing.T) {
@@ -166,5 +169,143 @@ func TestAppWorkingSlashDoesNotSteer(t *testing.T) {
 	}
 	if !strings.Contains(h.screen(), "Type to steer live turn…") {
 		t.Fatalf("working placeholder lost after slash commands:\n%s", h.screen())
+	}
+}
+
+func TestAppWorkingCtrlCInterruptsTurnNotQuit(t *testing.T) {
+	h := newHarness(t, nil)
+	h.ready()
+	seedSession(h, "s1", "live-session", "/tmp", "working")
+	h.m.SelectSession("s1")
+
+	quitMsg := tea.QuitMsg{}
+	// Esc during a live turn never interrupts or quits; it points at Ctrl+C.
+	h.key("esc")
+	if h.rpc.callCount("session/cancel") != 0 || h.m.State().View != reducer.ViewSession {
+		t.Fatalf("Esc during working turn interrupted or left session: %+v", h.rpc.callsOf("session/cancel"))
+	}
+	if !strings.Contains(h.screen(), "Ctrl+C or Ctrl+X to interrupt") {
+		t.Fatalf("Esc working hint missing:\n%s", h.screen())
+	}
+
+	// A single Ctrl+C with an empty draft cancels the turn without quitting.
+	cmd := h.m.ApplyKey(ctrlRune('c'))
+	if cmd == nil {
+		t.Fatal("working Ctrl+C returned no command")
+	}
+	msg := cmd()
+	if msg == quitMsg {
+		t.Fatal("working Ctrl+C quit the TUI")
+	}
+	h.m.RunCmd(func() tea.Msg { return msg })
+	cancels := h.rpc.callsOf("session/cancel")
+	if len(cancels) != 1 || cancels[0].Params["sessionId"] != "s1" {
+		t.Fatalf("working Ctrl+C did not cancel parent turn: %+v", cancels)
+	}
+	if h.m.State().View != reducer.ViewSession {
+		t.Fatalf("working Ctrl+C left session view: %v", h.m.State().View)
+	}
+	if !strings.Contains(h.screen(), "Interrupting turn…") {
+		t.Fatalf("interrupt notice missing:\n%s", h.screen())
+	}
+
+	// Child sessions: Ctrl+C cancels only when the child declared cancel,
+	// never sending a prompt.
+	h2 := newHarness(t, nil)
+	h2.ready()
+	seedSession(h2, "p1", "parent", "/tmp", "idle")
+	announceSubagent(h2, "p1", "c1", "cancel-child", "running", true, 1)
+	h2.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{map[string]any{
+		"sessionId": "c1", "activity": "working",
+	}}})
+	h2.m.SelectSession("p1")
+	h2.key("down")
+	h2.key("enter")
+	keyPress(h2, ctrlRune('c'))
+	childCancels := h2.rpc.callsOf("session/cancel")
+	if len(childCancels) != 1 || childCancels[0].Params["sessionId"] != "c1" {
+		t.Fatalf("child Ctrl+C did not cancel capable child: %+v", childCancels)
+	}
+	if h2.rpc.callCount("session/prompt") != 0 {
+		t.Fatalf("child Ctrl+C sent a prompt: %+v", h2.rpc.callsOf("session/prompt"))
+	}
+}
+
+func TestAppWorkingCtrlCClearsDraftFirst(t *testing.T) {
+	h := newHarness(t, nil)
+	h.ready()
+	seedSession(h, "s1", "live-session", "/tmp", "working")
+	h.m.SelectSession("s1")
+
+	h.runes("hold this thought")
+	cmd := h.m.ApplyKey(ctrlRune('c'))
+	if cmd != nil && cmd() == (tea.QuitMsg{}) {
+		t.Fatal("working Ctrl+C with draft quit the TUI")
+	}
+	if got := h.m.State().Sessions["s1"].Draft; got != "" {
+		t.Fatalf("draft not cleared: %q", got)
+	}
+	if h.rpc.callCount("session/cancel") != 0 || h.rpc.callCount("session/prompt") != 0 {
+		t.Fatalf("draft-clear Ctrl+C cancelled or submitted: cancels=%+v prompts=%+v",
+			h.rpc.callsOf("session/cancel"), h.rpc.callsOf("session/prompt"))
+	}
+	if !strings.Contains(h.screen(), "Draft cleared") {
+		t.Fatalf("draft-cleared notice missing:\n%s", h.screen())
+	}
+	// A second Ctrl+C on the now-empty draft cancels the turn.
+	keyPress(h, ctrlRune('c'))
+	if got := h.rpc.callCount("session/cancel"); got != 1 {
+		t.Fatalf("second working Ctrl+C did not cancel: count=%d", got)
+	}
+
+	// Child without cancel capability: Ctrl+C is ignored, never sends a prompt.
+	h2 := newHarness(t, nil)
+	h2.ready()
+	seedSession(h2, "p1", "parent", "/tmp", "idle")
+	announceSubagent(h2, "p1", "c1", "no-cancel-child", "running", false, 1)
+	h2.m.SelectSession("p1")
+	h2.key("down")
+	h2.key("enter")
+	keyPress(h2, ctrlRune('c'))
+	if h2.rpc.callCount("session/cancel") != 0 || h2.rpc.callCount("session/prompt") != 0 {
+		t.Fatalf("child without cancel capability leaked control calls: cancels=%+v prompts=%+v",
+			h2.rpc.callsOf("session/cancel"), h2.rpc.callsOf("session/prompt"))
+	}
+}
+
+func TestAppFollowUpQueueListsPreviews(t *testing.T) {
+	h := newHarness(t, nil)
+	h.ready()
+	seedSession(h, "s1", "live-session", "/tmp", "working")
+	h.m.SelectSession("s1")
+
+	h.runes("first follow up task")
+	keyPress(h, ctrlRune('j'))
+	h.runes("second follow up task")
+	keyPress(h, ctrlRune('j'))
+	screen := h.screen()
+	if !strings.Contains(screen, "↳ 1. first follow up task") ||
+		!strings.Contains(screen, "↳ 2. second follow up task") {
+		t.Fatalf("two queued previews not visible together:\n%s", screen)
+	}
+
+	h.runes("/followup third follow up task")
+	h.key("enter")
+	h.runes("fourth follow up task")
+	keyPress(h, ctrlRune('j'))
+	screen = h.screen()
+	for _, want := range []string{
+		"↳ 1. first follow up task", "↳ 2. second follow up task",
+		"↳ 3. third follow up task", "↳ +1 more",
+	} {
+		if !strings.Contains(screen, want) {
+			t.Fatalf("queue preview %q missing:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "↳ 4.") {
+		t.Fatalf("queue showed more than three previews:\n%s", screen)
+	}
+	if got := h.rpc.callCount("_com.wonderful/session/follow_up"); got != 4 {
+		t.Fatalf("expected 4 follow_up RPCs, got %d", got)
 	}
 }

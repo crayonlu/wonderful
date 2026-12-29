@@ -71,6 +71,12 @@ type rewindListMsg struct {
 	err       error
 }
 
+// resumeListMsg carries session/list rows for the 0851 resume picker.
+type resumeListMsg struct {
+	sessions []resumeSession
+	err      error
+}
+
 // rewindPreviewMsg carries the read-only preview of a checkpoint.
 type rewindPreviewMsg struct {
 	files []string
@@ -189,6 +195,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.reduce(reducer.AppendEntryMsg{SessionID: v.sessionID, Kind: kind, Text: text})
 		}
 		return m, m.spinnerTickCmd()
+	case resumeListMsg:
+		if v.err != nil {
+			m.picker = nil
+			m.reportError(v.err)
+			return m, nil
+		}
+		if m.picker != nil && m.picker.Kind == pickerKindResume {
+			m.picker.Items = resumePickerItems(v.sessions, m.state)
+			m.picker.Selected = 0
+		}
+		return m, nil
 	case tea.MouseWheelMsg:
 		m.handleMouseWheel(v)
 		return m, m.spinnerTickCmd()

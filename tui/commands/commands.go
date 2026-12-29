@@ -20,11 +20,14 @@ const (
 	UIKindToggleTheme   = "toggle_theme"
 	UIKindClearView     = "clear_view"
 	UIKindOpenRewind    = "open_rewind"
+	UIKindOpenResume    = "open_resume"
+	UIKindQuitUI        = "quit_ui"
 )
 
 var uiKinds = map[string]bool{
 	UIKindNewSession: true, UIKindOpenDashboard: true, UIKindToggleVim: true,
 	UIKindToggleTheme: true, UIKindClearView: true, UIKindOpenRewind: true,
+	UIKindOpenResume: true, UIKindQuitUI: true,
 }
 
 // UIKindValid reports whether kind is in the closed local-action set.
@@ -56,6 +59,10 @@ func Builtin() []CommandSpec {
 			Action: CommandAction{OpID: "context.compact", ArgKey: "hint"}, Source: "builtin", Category: "context"},
 		{Name: "status", Aliases: []string{"st"}, Description: "Show context/token status",
 			Action: CommandAction{OpID: "context.status"}, Source: "builtin", Category: "context"},
+		{Name: "resume", Description: "Pick a previous session (Ctrl+R)",
+			Action: CommandAction{UIKind: UIKindOpenResume}, Source: "builtin", Category: "session"},
+		{Name: "quit", Aliases: []string{"exit"}, Description: "Quit the TUI",
+			Action: CommandAction{UIKind: UIKindQuitUI}, Source: "builtin", Category: "session"},
 		{Name: "model", Aliases: []string{"m"}, Description: "Choose the session model",
 			Action: CommandAction{OpID: "model.set", ArgKey: "model"}, Source: "builtin", Category: "model"},
 		{Name: "effort", Description: "Choose reasoning effort",

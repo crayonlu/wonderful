@@ -107,7 +107,7 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.dashDraft = string(r[:len(r)-1])
 			}
 			return m, nil
-		case s == "enter":
+		case isSubmitKey(k):
 			if m.dashDraft != "" {
 				m.pendingPrompt = m.dashDraft
 				m.dashDraft = ""

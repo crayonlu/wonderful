@@ -28,6 +28,7 @@ const (
 	ActTop
 	ActBottom
 	ActFocusPrompt
+	ActFocusScrollback
 	ActFocusPromptAndInsert
 	ActInsertRune
 	ActSubmit
@@ -39,6 +40,8 @@ const (
 	ActTab
 	ActPageUp
 	ActPageDown
+	ActHalfPageUp
+	ActHalfPageDown
 )
 
 // KeyStroke is one abstract key press.
@@ -120,6 +123,8 @@ func ResolveKey(ks KeyStroke, ctx KeyContext, vimMode bool) KeyAction {
 			return ActSubmit
 		case "up", "down":
 			return ActNone
+		case "tab":
+			return ActFocusScrollback
 		}
 		if ks.ModCtrl && ks.Key == "u" {
 			return ActClearLine
@@ -129,6 +134,14 @@ func ResolveKey(ks KeyStroke, ctx KeyContext, vimMode bool) KeyAction {
 		}
 		return ActNone
 	case CtxScrollback:
+		if ks.ModCtrl {
+			switch ks.Key {
+			case "u":
+				return ActHalfPageUp
+			case "d":
+				return ActHalfPageDown
+			}
+		}
 		switch ks.Key {
 		case "up":
 			if ks.ModShift {
@@ -148,6 +161,8 @@ func ResolveKey(ks KeyStroke, ctx KeyContext, vimMode bool) KeyAction {
 			return ActFocusPrompt
 		case "tab":
 			return ActTab
+		case "enter":
+			return ActSubmit
 		}
 		if ks.Rune == 0 {
 			return ActNone

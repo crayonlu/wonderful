@@ -88,7 +88,7 @@ for f in "${files[@]}"; do
   if printf '%s\n' "$existing_titles" | grep -qxF "$title"; then
     echo "skip (exists): #$num $title"; skipped=$((skipped+1)); continue
   fi
-  msraw=$(grep -m1 '^| 里程碑 |' "$f" | sed -E 's/.*\| *(M[0-9]).*/\1/' || true)
+  msraw=$(grep -m1 '^| 里程碑 |' "$f" | sed -E 's/.*\| *(M[0-9]+).*/\1/' || true)
   ms_label=""
   [ -n "$msraw" ] && ms_label="$(ms_title "$msraw")"
   prio=$(grep -m1 '^| 优先级 |' "$f" | sed -E 's/.*\| *(P[0-9]).*/\1/' || true)

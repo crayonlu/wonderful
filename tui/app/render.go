@@ -8,10 +8,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/shortcuts"
 	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
 	"github.com/crayonlu/wonderful/tui/theme"
 )
+
+// shortcutsMinHeight is the minimum screen height that can afford a dedicated
+// shortcuts bar below the session status line (issue 0849).
+const shortcutsMinHeight = 8
 
 // overlayBgLine paints dst on a full-width opaque theme-background row so
 // underlying transcript text cannot bleed into slash/picker/help cards.
@@ -37,6 +42,7 @@ func (m *Model) renderScreen(width, height int) string {
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
 	m.overlayStatus(lines, width)
+	m.overlayShortcuts(lines, width)
 	m.overlayPalette(lines, width, height)
 	m.overlayModal(lines, width, height)
 	for i := range lines {
@@ -72,10 +78,6 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 
 func (m *Model) overlayStatus(lines []string, width int) {
 	th := m.cfg.Theme
-	left := paintStatusText(th, m.renderStatusLine(width), status.ContextAlarm(m.statusState()))
-	if m.state.View == reducer.ViewDashboard {
-		left = paint(th, "muted", false, dashboardFooterHints)
-	}
 	right := paint(th, "muted", false, m.themeTag())
 	if badge := m.connectionBadge(); badge != "" {
 		slot := "needs_input"
@@ -84,7 +86,63 @@ func (m *Model) overlayStatus(lines []string, width int) {
 		}
 		right += " " + paint(th, slot, true, badge)
 	}
-	lines[len(lines)-1] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
+	if m.state.View == reducer.ViewDashboard {
+		// The dashboard footer shares its bottom row with the mode/theme tag;
+		// hints come from shortcuts.DashboardHints (or the open overlay).
+		avail := maxInt(width-textutil.Width(right)-1, 0)
+		left := paint(th, "muted", false, shortcuts.Bar(m.footerHints(), avail))
+		lines[len(lines)-1] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
+		return
+	}
+	statusIdx := len(lines) - 1
+	if len(lines) >= shortcutsMinHeight {
+		statusIdx = len(lines) - 2
+	}
+	left := paintStatusText(th, m.renderStatusLine(width), status.ContextAlarm(m.statusState()))
+	lines[statusIdx] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
+}
+
+// overlayShortcuts paints the bottom-most contextual shortcuts row in the
+// session view. On short screens (< 8 rows) the status line keeps the last row.
+func (m *Model) overlayShortcuts(lines []string, width int) {
+	if m.state.View != reducer.ViewSession || len(lines) < shortcutsMinHeight {
+		return
+	}
+	th := m.cfg.Theme
+	bar := shortcuts.Bar(m.footerHints(), width)
+	lines[len(lines)-1] = overlayBgLine(th, paint(th, "muted", false, bar), width)
+}
+
+// footerHints picks the hint set for the current overlay, view and turn state.
+func (m *Model) footerHints() []shortcuts.Hint {
+	switch {
+	case m.helpOpen:
+		return shortcuts.HelpHints()
+	case m.paletteKind != paletteNone:
+		return shortcuts.PaletteHints()
+	case m.picker != nil || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil:
+		return shortcuts.PickerHints()
+	case m.state.View == reducer.ViewDashboard:
+		return shortcuts.DashboardHints()
+	}
+	sid := m.activeSessionID()
+	sm := m.state.Sessions[sid]
+	child := sm != nil && sm.IsChild
+	hints := shortcuts.SessionHints(m.promptFocused, m.isWorking(sid), child, m.vimMode)
+	if child {
+		v := m.parentSubagentView(sm)
+		if v == nil || !v.HasCancelCap {
+			out := hints[:0:0]
+			for _, h := range hints {
+				if h.Keys == "Ctrl+X" && h.Label == "cancel" {
+					continue
+				}
+				out = append(out, h)
+			}
+			return out
+		}
+	}
+	return hints
 }
 
 // overlayPalette renders the / or @ completion box strictly above the

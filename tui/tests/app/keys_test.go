@@ -137,8 +137,12 @@ status_line = ["session-name", "turn-timer", "cwd"]
 			t.Fatalf("configured statusline missing %q:\n%s", want, screen)
 		}
 	}
-	if strings.Contains(screen, "fake/model") || strings.Contains(screen, "0% ctx") {
-		t.Fatalf("configured status_line items not honoured:\n%s", screen)
+	// 0854 shows the model on the composer's bottom edge regardless of the
+	// configured status_line items, so check the status row itself here.
+	lines := strings.Split(screen, "\n")
+	statusLine := lines[len(lines)-2]
+	if strings.Contains(statusLine, "fake/model") || strings.Contains(statusLine, "0% ctx") {
+		t.Fatalf("configured status_line items not honoured:\n%s", statusLine)
 	}
 	// Transition to idle removes the timer.
 	h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{map[string]any{

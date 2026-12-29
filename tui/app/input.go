@@ -32,12 +32,15 @@ const (
 	actFold
 	actExpand
 	actFocusPrompt
+	actFocusScrollback
 	actFocusPromptAndInsert
 	actInsertRune
 	actCancel
 	actQuit
 	actPageUp
 	actPageDown
+	actHalfPageUp
+	actHalfPageDown
 	actTab
 	actRedraw
 	actConfirm
@@ -299,6 +302,8 @@ func translateHeadAction(a keymap.KeyAction, ctx keymap.KeyContext) keyAction {
 		return actExpand
 	case keymap.ActFocusPrompt:
 		return actFocusPrompt
+	case keymap.ActFocusScrollback:
+		return actFocusScrollback
 	case keymap.ActFocusPromptAndInsert:
 		return actFocusPromptAndInsert
 	case keymap.ActInsertRune:
@@ -313,6 +318,10 @@ func translateHeadAction(a keymap.KeyAction, ctx keymap.KeyContext) keyAction {
 		return actPageUp
 	case keymap.ActPageDown:
 		return actPageDown
+	case keymap.ActHalfPageUp:
+		return actHalfPageUp
+	case keymap.ActHalfPageDown:
+		return actHalfPageDown
 	case keymap.ActNewline:
 		return actNewline
 	case keymap.ActClearLine:
@@ -333,6 +342,23 @@ func translateHeadAction(a keymap.KeyAction, ctx keymap.KeyContext) keyAction {
 		}
 	}
 	return actNone
+}
+
+// isSubmitKey reports whether k is an Enter-style submit across PTY encodings
+// (CR/"enter", "return", legacy CR mapped to "ctrl+m", or a bare LF byte which
+// ultraviolet decodes as "ctrl+j" with empty Text). An explicit Ctrl+J chord
+// (Text "j") stays the 0836 follow-up action and is not a submit.
+func isSubmitKey(k tea.KeyPressMsg) bool {
+	if k.Mod&(tea.ModAlt|tea.ModShift|tea.ModSuper|tea.ModHyper) != 0 {
+		return false
+	}
+	switch k.Keystroke() {
+	case "enter", "return", "ctrl+m":
+		return true
+	case "ctrl+j":
+		return k.Text == ""
+	}
+	return false
 }
 
 func clampInt(v, lo, hi int) int {

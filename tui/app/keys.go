@@ -7,7 +7,6 @@ import (
 	"github.com/crayonlu/wonderful/tui/keymap"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/subagents"
-	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
 // handleKey routes key presses through the focus-layer keymap (0828 §3.3).
@@ -39,6 +38,26 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.searchActive {
 		return m, m.handleSearchKey(k)
 	}
+	// 0850: Ctrl+\ returns from the session view to the Dashboard (dashboard's
+	// own Ctrl+\ behaviour stays owned by dashboard.HandleKey).
+	if isCtrlKey(k, "\\") && m.state.View == reducer.ViewSession {
+		m.promptFocused = false
+		m.closePalette()
+		m.setView(reducer.ViewDashboard)
+		return m, nil
+	}
+	// 0851: Grok-compatible global chords (no new dependencies or UI packages).
+	// Ctrl+P opens the slash palette, Ctrl+R the resume picker, and Ctrl+M the
+	// model picker when scrollback (not the prompt) is focused.
+	if isCtrlKey(k, "p") {
+		return m, m.openCommandPalette()
+	}
+	if isCtrlKey(k, "r") {
+		return m, m.openResumePicker()
+	}
+	if isCtrlKey(k, "m") && m.state.View == reducer.ViewSession && !m.promptFocused {
+		return m, m.openModelPicker(m.activeSessionID())
+	}
 	// 0842: Ctrl+O expands/collapses every tool & thinking card; Ctrl+F opens
 	// the inline transcript search bar. Both are session-view chords.
 	if isCtrlKey(k, "o") && m.state.View == reducer.ViewSession {
@@ -68,13 +87,16 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
-	act := resolveKey(keyStroke(k), keymap.CtxAutocomplete, m.vimMode)
 	n := len(m.palette)
 	if m.paletteKind == paletteAt {
 		n = len(m.atCands)
 	}
 	if m.paletteKind == paletteArg && m.argBox != nil {
 		n = len(m.argBox.filtered())
+	}
+	act := resolveKey(keyStroke(k), keymap.CtxAutocomplete, m.vimMode)
+	if act == actNone && isSubmitKey(k) {
+		act = actComplete
 	}
 	switch act {
 	case actMoveUp:
@@ -86,8 +108,17 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.paletteSelected = (m.paletteSelected + 1) % n
 		}
 	case actComplete, actTab, actConfirm:
-		return m, m.applyPalette(sid, k.String() == "enter")
+		// 0853: execute on every Enter-style encoding, not just literal "enter",
+		// so /quit and /exit quit in real PTYs as well as unit tests.
+		return m, m.applyPalette(sid, isSubmitKey(k) || act == actComplete)
 	case actCancel:
+		// 0853: Esc drops the trigger draft that opened the palette; argument
+		// drafts (e.g. "/model ") stay intact.
+		if m.paletteKind == paletteSlash && slashPaletteTriggerDraft(m.draftOf(sid)) {
+			m.setDraft(sid, "")
+		} else if m.paletteKind == paletteAt && atPaletteTriggerDraft(m.draftOf(sid)) {
+			m.setDraft(sid, "")
+		}
 		m.closePalette()
 	default:
 		if m.editPromptKey(sid, k, act) {
@@ -99,6 +130,13 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
+	// 0853: on an empty, focused session prompt with no panel open, bare "?"
+	// opens the keybindings cheat sheet advertised by the shortcuts bar.
+	if m.state.View == reducer.ViewSession && m.promptFocused &&
+		m.paletteKind == paletteNone && m.draftOf(sid) == "" && isHelpKey(k) {
+		m.openHelp()
+		return m, nil
+	}
 	// 0836: Ctrl+J queues a follow-up while a parent turn is working.
 	if isCtrlKey(k, "j") && m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) != "" {
 		text := strings.TrimSpace(m.draftOf(sid))
@@ -127,6 +165,9 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	act := resolveKey(keyStroke(k), keymap.CtxPrompt, m.vimMode)
+	if act == actNone && isSubmitKey(k) {
+		act = actSubmit
+	}
 	switch act {
 	case actSubmit:
 		return m, m.submitPrompt(sid)
@@ -142,8 +183,20 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	case actCancel:
 		// Esc unfocuses the prompt to CtxScrollback without clearing the draft.
+		// 0852: during a working turn Esc never interrupts; point at the cancel chords.
 		m.promptFocused = false
 		m.closePalette()
+		if m.isWorking(sid) {
+			m.setNotice("Ctrl+C or Ctrl+X to interrupt")
+		}
+	case actFocusScrollback:
+		// 0850: Tab hands focus to scrollback without touching the draft.
+		m.promptFocused = false
+		m.closePalette()
+	case actPageUp, actPageDown:
+		// 0850: PageUp/PageDown scroll the transcript even while the prompt is
+		// focused, leaving the draft and focus untouched.
+		m.scrollSession(sid, act)
 	default:
 		if m.editPromptKey(sid, k, act) {
 			return m, m.refreshPalette(sid)
@@ -181,11 +234,9 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	// 0850: Tab always switches focus to the prompt in both Simple and Vim
+	// modes; scrolling tool cards moved to Enter.
 	if s == "tab" {
-		if !m.vimMode {
-			m.toggleToolCard(sid)
-			return m, nil
-		}
 		m.promptFocused = true
 		return m, m.refreshPalette(sid)
 	}
@@ -199,70 +250,23 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.promptFocused = false
 		m.closePalette()
 		m.setView(reducer.ViewDashboard)
-	case actFocusPrompt, actFocusPromptAndInsert, actConfirm:
+		if m.isWorking(sid) {
+			m.setNotice("Ctrl+C or Ctrl+X to interrupt")
+		}
+	case actFocusPrompt, actFocusPromptAndInsert:
 		m.promptFocused = true
 		if act == actFocusPromptAndInsert {
 			m.insertRune(sid, printable(k))
 		}
 		return m, m.refreshPalette(sid)
-	case actMoveUp, actPrevTurn, actPageUp, actTop:
-		m.scrollSession(sid, act)
-	case actMoveDown, actNextTurn, actPageDown, actBottom:
-		m.scrollSession(sid, act)
-	case actFold, actExpand:
+	case actConfirm, actFold, actExpand:
 		m.toggleToolCard(sid)
+	case actMoveUp, actPrevTurn, actPageUp, actHalfPageUp, actTop:
+		m.scrollSession(sid, act)
+	case actMoveDown, actNextTurn, actPageDown, actHalfPageDown, actBottom:
+		m.scrollSession(sid, act)
 	}
 	return m, nil
-}
-
-func (m *Model) scrollSession(sid string, act keyAction) {
-	sm := m.state.Sessions[sid]
-	if sm == nil {
-		return
-	}
-	body := clampInt(m.size.Height-3, 1, maxHeight)
-	total := transcript.EstimateTotalHeight(sm, clampInt(m.size.Width, minWidth, maxWidth), m.cache)
-	maxTop := maxInt(total-body, 0)
-	top := m.scrollTop
-	follow := m.followTail
-	switch act {
-	case actMoveUp:
-		top, follow = top-1, false
-	case actMoveDown:
-		top, follow = top+1, true
-	case actPrevTurn:
-		top, follow = top-5, false
-	case actNextTurn:
-		top, follow = top+5, true
-	case actPageUp:
-		top, follow = top-body, false
-	case actPageDown:
-		top, follow = top+body, true
-	case actTop:
-		top, follow = 0, false
-	case actBottom:
-		top, follow = maxTop, true
-	}
-	m.scrollTop = clampInt(top, 0, maxTop)
-	m.followTail = follow && m.scrollTop >= maxTop
-}
-
-// toggleToolCard expands or collapses the last tool card in the active
-// transcript, revealing inline diff hunks (0825).
-func (m *Model) toggleToolCard(sid string) {
-	sm := m.state.Sessions[sid]
-	if sm == nil {
-		return
-	}
-	for i := len(sm.Entries) - 1; i >= 0; i-- {
-		if sm.Entries[i].Kind == reducer.EntryToolCall {
-			c := *sm
-			c.Entries = append([]reducer.Entry(nil), sm.Entries...)
-			c.Entries[i].Expanded = !c.Entries[i].Expanded
-			m.state.Sessions[sid] = &c
-			return
-		}
-	}
 }
 
 func moveCardSelection(ids []string, current, dir int) int {

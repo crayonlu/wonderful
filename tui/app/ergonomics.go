@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/subagents"
 	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
@@ -77,8 +78,9 @@ func (m *Model) handlePaste(v tea.PasteMsg) tea.Cmd {
 	return m.refreshPalette(sid)
 }
 
-// handleSafeCtrlC implements AC-0838-3's escalation ladder:
-// dismiss overlay -> cancel modal -> clear draft -> arm/execute 1.5s quit.
+// handleSafeCtrlC implements AC-0838-3's escalation ladder, revised by 0852:
+// dismiss overlay -> cancel modal -> (working: clear draft or cancel turn) ->
+// arm/execute 1.5s quit.
 func (m *Model) handleSafeCtrlC() tea.Cmd {
 	if m.helpOpen {
 		m.closeHelp()
@@ -86,6 +88,14 @@ func (m *Model) handleSafeCtrlC() tea.Cmd {
 	}
 	if m.paletteKind != paletteNone {
 		m.closePalette()
+		return nil
+	}
+	if m.picker != nil {
+		m.picker = nil
+		return nil
+	}
+	if m.searchActive {
+		m.closeSearch()
 		return nil
 	}
 	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
@@ -100,7 +110,31 @@ func (m *Model) handleSafeCtrlC() tea.Cmd {
 		return m.handleRewindKey(esc)
 	}
 	now := m.now().UnixMilli()
-	if sid := m.activeSessionID(); sid != "" && m.draftOf(sid) != "" {
+	sid := m.activeSessionID()
+	// 0852: child sessions are read-only; Ctrl+C never sends a prompt and only
+	// cancels when the child declared the cancel capability.
+	if sid != "" && m.isChildSession(sid) {
+		sm := m.state.Sessions[sid]
+		var parent *reducer.SessionModel
+		if sm != nil {
+			parent = m.state.Sessions[sm.ParentSessionID]
+		}
+		if action, ok := subagents.Cancel(parent, sid); ok {
+			return m.callCmd("session/cancel", map[string]any{"sessionId": action.SessionID})
+		}
+		return nil
+	}
+	if sid != "" && m.isWorking(sid) {
+		// 0852: a running parent turn absorbs Ctrl+C before the quit ladder.
+		m.quitArmedUntil = 0
+		if m.draftOf(sid) != "" {
+			m.setDraft(sid, "")
+			m.setNotice("Draft cleared")
+			return nil
+		}
+		return m.interruptWorkingTurn(sid)
+	}
+	if sid != "" && m.draftOf(sid) != "" {
 		m.setDraft(sid, "")
 		m.quitArmedUntil = now + quitConfirmWindowMS
 		m.setNotice("Draft cleared · Press Ctrl+C again to quit")

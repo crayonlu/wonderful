@@ -53,7 +53,7 @@ func RenderDiffCard(c DiffCard, width int, th theme.Theme) []string {
 		}
 	}
 	if truncated {
-		hint := fmt.Sprintf("  … (%d changed lines; Tab to expand)", totalChanges)
+		hint := fmt.Sprintf("  … (%d changed lines; Enter to expand)", totalChanges)
 		out = append(out, textutil.Truncate(hint, width))
 	}
 	return out

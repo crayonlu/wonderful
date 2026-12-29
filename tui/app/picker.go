@@ -14,9 +14,10 @@ const (
 	pickerKindModel  = "model"
 	pickerKindEffort = "effort"
 	pickerKindTheme  = "theme"
+	pickerKindResume = "resume"
 )
 
-// pickerItem is one selectable option in a model or effort picker (0841).
+// pickerItem is one selectable option in a model, effort, theme or resume picker.
 type pickerItem struct {
 	ID          string
 	Label       string
@@ -24,10 +25,10 @@ type pickerItem struct {
 }
 
 // pickerModal is the shared centered rounded-border picker for /model,
-// /effort and /theme (0841/0846). When used inline as an argument combobox it
-// renders above the composer instead of as a centered modal.
+// /effort, /theme and /resume (0841/0846/0851). When used inline as an
+// argument combobox it renders above the composer instead of as a centered modal.
 type pickerModal struct {
-	Kind      string // "model" | "effort" | "theme"
+	Kind      string // "model" | "effort" | "theme" | "resume"
 	Title     string
 	Current   string
 	Filter    string
@@ -160,6 +161,14 @@ func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	name := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
+	// 0851: /resume opens the session picker; /resume <id> loads directly.
+	if name == "resume" {
+		if len(fields) == 1 {
+			return m.openResumePicker(), true
+		}
+		arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
+		return m.loadResumeSession(arg), true
+	}
 	if len(fields) > 1 {
 		if kind, ok := closedSetArgKind(name); ok && kind == pickerKindTheme {
 			arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
@@ -269,7 +278,8 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 			// Combobox: no match and non-empty filter submits a custom value
 			// (model ID or theme name). Empty filter keeps the modal open with
 			// a hint instead of silently ignoring Enter (0846).
-			if custom := strings.TrimSpace(p.Filter); custom != "" && p.Kind != pickerKindEffort {
+			if custom := strings.TrimSpace(p.Filter); custom != "" &&
+				p.Kind != pickerKindEffort && p.Kind != pickerKindResume {
 				return m.pickerSubmit(p, pickerItem{ID: custom, Label: custom})
 			}
 			return nil
@@ -298,6 +308,10 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 			m.setNotice("theme set to " + item.ID)
 		}
 		return nil
+	}
+	if p.Kind == pickerKindResume {
+		m.picker = nil
+		return m.loadResumeSession(item.ID)
 	}
 	op, key := "model.set", "model"
 	if p.Kind == pickerKindEffort {
@@ -352,6 +366,8 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 	if len(items) == 0 {
 		filter := strings.TrimSpace(p.Filter)
 		switch {
+		case p.Kind == pickerKindResume:
+			out = append(out, paint(th, "muted", false, "  (no matching sessions)"))
 		case filter != "" && p.Kind != pickerKindEffort:
 			out = append(out, paint(th, "muted", false,
 				"  (no matching items) · Enter applies \""+filter+"\" as custom value"))

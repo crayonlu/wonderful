@@ -167,8 +167,8 @@ func TestAppInlineDiffExpandedToolCard(t *testing.T) {
 	if !strings.Contains(h.screen(), "± main.go") {
 		t.Fatalf("collapsed tool card should keep compact diff summary:\n%s", h.screen())
 	}
-	h.key("esc") // unfocus prompt -> CtxScrollback
-	h.key("tab") // expand last tool card
+	h.key("esc")   // unfocus prompt -> CtxScrollback
+	h.key("enter") // expand last tool card
 	screen := h.screen()
 	if !strings.Contains(screen, "main.go  +1 -1") || !strings.Contains(screen, "+ new line") || !strings.Contains(screen, "- old line") {
 		t.Fatalf("expanded inline diff hunks not rendered:\n%s", screen)

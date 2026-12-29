@@ -126,6 +126,28 @@ func TestResolveSlashDoesNotInterceptPaths(t *testing.T) {
 	}
 }
 
+func TestResolveSlashResumeAndQuit(t *testing.T) {
+	cmds := commands.Builtin()
+	if !commands.UIKindValid(commands.UIKindOpenResume) || !commands.UIKindValid(commands.UIKindQuitUI) {
+		t.Fatal("open_resume and quit_ui must be in the closed UI action set")
+	}
+	for _, tc := range []struct {
+		raw, command, uiKind string
+	}{
+		{"/resume", "resume", commands.UIKindOpenResume},
+		{"/quit", "quit", commands.UIKindQuitUI},
+		{"/exit", "quit", commands.UIKindQuitUI},
+	} {
+		res := commands.ResolveSlashInput(tc.raw, cmds, nil)
+		if !res.Handled || res.Command != tc.command || res.UIAction != tc.uiKind || res.OpID != "" {
+			t.Fatalf("%q resolution = %+v, want uiKind %q and no op", tc.raw, res, tc.uiKind)
+		}
+	}
+	if res := commands.ResolveSlashInput("/usr/bin", cmds, nil); res.Handled {
+		t.Fatalf("/usr/bin was intercepted as a command: %+v", res)
+	}
+}
+
 func TestVisibleCommandsFuzzyRanking(t *testing.T) {
 	cmds := commands.Builtin()
 	got := commands.VisibleCommands("mod", cmds, 15)

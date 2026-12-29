@@ -6,10 +6,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/textutil"
 )
 
 // placeholderWorking replaces the focused composer hint while a live turn runs.
 const placeholderWorking = "Type to steer live turn… (Enter steer · Ctrl+J follow-up · Ctrl+X interrupt)"
+
+// followUpQueueMaxLines is the number of queued previews shown above the composer.
+const followUpQueueMaxLines = 3
 
 // uiKindFollowUp is the local UI action for the /followup <text> fallback.
 const uiKindFollowUp = "follow_up"
@@ -73,6 +77,28 @@ func (m *Model) followUpBadge(sid string) string {
 		preview = string(r[:maxPreview]) + "…"
 	}
 	return fmt.Sprintf("↳ queued follow-up (%d): %s", len(queued), preview)
+}
+
+// followUpQueueLines renders up to three numbered follow-up previews above the
+// composer, with a "+N more" summary when the queue is deeper (0852).
+func followUpQueueLines(items []string, width int) []string {
+	if len(items) == 0 || width < 3 {
+		return nil
+	}
+	const maxPreview = 60
+	n := minInt(len(items), followUpQueueMaxLines)
+	out := make([]string, 0, n+1)
+	for i := range n {
+		preview := oneLineText(items[i])
+		if r := []rune(preview); len(r) > maxPreview {
+			preview = string(r[:maxPreview]) + "…"
+		}
+		out = append(out, textutil.Truncate(fmt.Sprintf("↳ %d. %s", i+1, preview), width))
+	}
+	if extra := len(items) - n; extra > 0 {
+		out = append(out, textutil.Truncate(fmt.Sprintf("↳ +%d more", extra), width))
+	}
+	return out
 }
 
 // submitLiveSteer routes a non-slash Enter press during a working turn to steer.
