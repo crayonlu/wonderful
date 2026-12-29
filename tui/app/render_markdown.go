@@ -12,32 +12,31 @@ import (
 )
 
 var (
-	reHeading  = regexp.MustCompile(`^(#{1,3}\s+.*)$`)
+	reHeading  = regexp.MustCompile(`^(#{1,6}[ \t]+.*)$`)
 	reListItem = regexp.MustCompile(`^(\s*(?:[-*+]|\d+[.)])\s+)(.*)$`)
 	reDiffLine = regexp.MustCompile(`^([ 0-9]*[0-9][ 0-9]*)([+-])( .*)$`)
 )
 
 // styleInline applies lightweight pure-Markdown inline styling: `code` in
-// accent and **bold** in bold. All other text keeps the theme's foreground.
+// accent and **bold** in bold, with the marker characters removed so the
+// rendered text shows the style itself.
 func styleInline(th theme.Theme, s string) string {
-	if isMono(th) || s == "" {
-		return s
+	if s == "" {
+		return ""
 	}
 	var out strings.Builder
 	for i := 0; i < len(s); {
 		if s[i] == '`' {
 			if j := strings.IndexByte(s[i+1:], '`'); j >= 0 {
-				end := i + 1 + j
-				out.WriteString(paint(th, "accent", false, s[i:end+1]))
-				i = end + 1
+				out.WriteString(paint(th, "accent", false, s[i+1:i+1+j]))
+				i = i + 2 + j
 				continue
 			}
 		}
 		if strings.HasPrefix(s[i:], "**") {
 			if j := strings.Index(s[i+2:], "**"); j >= 0 {
-				end := i + 2 + j
-				out.WriteString(paint(th, "", true, s[i:end+2]))
-				i = end + 2
+				out.WriteString(paint(th, "", true, s[i+2:i+2+j]))
+				i = i + 4 + j
 				continue
 			}
 		}
@@ -67,7 +66,7 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 			}
 			out = append(out, styleMarkdownLine(th, l.Text))
 		case reducer.EntryUser:
-			out = append(out, paint(th, "accent", true, "▎ ")+styleImageBadges(th, l.Text))
+			out = append(out, paint(th, "accent", true, "▎ ")+styleImageBadges(th, stripHarnessUserText(l.Text)))
 		case reducer.EntryThinking:
 			out = append(out, paint(th, "muted", false, l.Text))
 		case reducer.EntryToolCall:
@@ -91,11 +90,11 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 }
 
 func styleMarkdownLine(th theme.Theme, s string) string {
-	if isMono(th) || s == "" {
-		return s
+	if s == "" {
+		return ""
 	}
 	if reHeading.MatchString(s) {
-		return paint(th, "accent", true, s)
+		return paint(th, "accent", true, plainMarkdown(s))
 	}
 	if m := reListItem.FindStringSubmatch(s); m != nil {
 		return paint(th, "muted", false, m[1]) + styleInline(th, m[2])

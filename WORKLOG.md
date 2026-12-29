@@ -17,6 +17,18 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-29T03:36Z — Agent — Recheck overlay frames after slash-palette shrink (0848)
+- Where: tui/tests/app · cursor/tui-overlay-fidelity-54ad · uncommitted
+- Did: Replayed real PTY bytes for the remaining overlay defects. View() was already full-width and clean; Bubble Tea redraws a shrinking overlay with a scroll region plus CSI S. pyte.ByteStream handles CSI X/K and DECSTBM but ignores CSI S, which made slash rows look leftover. Added View() coverage for slash-then-/theme shrink and help over the empty dashboard.
+- Verified: gofmt clean on touched Go files; tui tests/app and tests/toolkit -race; server TestSyntheticUserMessagesAreNotProjected; check-file-size; rebuilt dist/bin/wf-tui and wf-server. Real PTY 120x36 frames for session, slash, /theme after slash, /effort, and help are clean when CSI S is applied to the raw bytes.
+- Next: Commit and open the review PR. Real PTY frames for session, slash, /theme, /effort, and help are clean once CSI S is applied.
+
+## 2026-12-29T03:20Z — Agent — Overlay clear, hidden harness context, Markdown marker cleanup (0848)
+- Where: tui/app, tui/textutil, tui/transcript, server/app · main · uncommitted
+- Did: Spec 0848. Overlay and status rows are padded to the full terminal width with theme background. User transcript strips injected runtime-context / Skills blocks, and the server no longer projects synthetic user messages. Markdown bold/code/headings render without marker characters. Dashboard summaries use the same plain-text strip. Header chips omit zero counts.
+- Verified: tui tests/app and tests/toolkit -race; server synthetic-user test; check-file-size. Real PTY review still shows leftover glyphs on the session rule/status rows and on /theme and /effort pickers after a taller slash palette. Those frames are not accepted yet.
+- Next: Finish real-terminal clear of rows that shrink or change height, then re-capture session, slash, theme, effort, and help before commit.
+
 ## 2026-12-28T00:20+08:00 — Agent — Closed-set comboboxes for /model /theme and numbered wf init (0846–0847)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main`

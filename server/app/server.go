@@ -251,7 +251,9 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		evs, complete := s.hub.SinceSeq(p.SessionID, p.SinceSeq)
 		out := []map[string]any{}
 		for _, e := range evs {
-			out = append(out, sessionUpdateFromEnvelope(e))
+			if upd := sessionUpdateFromEnvelope(e); upd != nil {
+				out = append(out, upd)
+			}
 		}
 		return map[string]any{"updates": out, "requiresReload": !complete, "lastSeq": s.hub.LastSeq(p.SessionID)}, nil
 	case "_com.wonderful/session/steer", "_com.wonderful/session/follow_up":

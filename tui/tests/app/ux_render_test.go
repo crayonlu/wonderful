@@ -48,7 +48,10 @@ func TestUXThemeColoringAndMono(t *testing.T) {
 			h.m.SelectSession("s2")
 		}
 		raw := rawScreen(h)
-		if strings.Contains(raw, "\x1b") {
+		// Mono must stay free of SGR colour escapes. Full-width rows, not CSI
+		// erase sequences, are what clear a previous frame on a real terminal.
+		plain := raw
+		if strings.Contains(plain, "\x1b") {
 			preview := raw
 			if len(preview) > 200 {
 				preview = preview[:200]
@@ -60,7 +63,8 @@ func TestUXThemeColoringAndMono(t *testing.T) {
 		}
 	}
 	h.key("?")
-	if strings.Contains(rawScreen(h), "\x1b") {
+	monoHelp := rawScreen(h)
+	if strings.Contains(monoHelp, "\x1b") {
 		t.Fatalf("Mono help modal emitted ANSI escapes")
 	}
 }
@@ -85,10 +89,13 @@ func TestUXMarkdownAndDiffStyling(t *testing.T) {
 	})
 	raw := rawScreen(h)
 	plain := ansi.Strip(raw)
-	for _, want := range []string{"# Heading One", "## Heading Two", "│ fmt.Println", "Use `code` and **bold**", "- list item", "[image: shot.png]"} {
+	for _, want := range []string{"Heading One", "Heading Two", "│ fmt.Println", "Use code and bold", "- list item", "[image: shot.png]"} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("markdown text missing %q:\n%s", want, plain)
 		}
+	}
+	if strings.Contains(plain, "**") || strings.Contains(plain, "Use `code`") {
+		t.Fatalf("markdown markers leaked:\n%s", plain)
 	}
 	th := theme.Dark()
 	for _, color := range []string{colorRGB(th.Accent), colorRGB(th.Muted)} {

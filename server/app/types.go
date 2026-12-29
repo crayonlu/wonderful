@@ -5,6 +5,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/crayonlu/wonderful/server/hub"
 	"github.com/crayonlu/wonderful/server/proto"
@@ -131,8 +132,20 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 	case env.Replay:
 		// Replay payloads produced by replayHistory are already session/update maps.
 		return wrapReplayMeta(env)
-	case kind == "user_image_chunk":
-		upd = map[string]any{"sessionUpdate": "user_message_chunk", "content": ev.Content}
+	case kind == "user_image_chunk" || kind == "user_text_chunk" || kind == "user_message_chunk":
+		// Harness-injected user chunks must never appear as user turns (0848).
+		if isSyntheticUserEnvelope(env, ev) {
+			return nil
+		}
+		if kind == "user_image_chunk" {
+			upd = map[string]any{"sessionUpdate": "user_message_chunk", "content": ev.Content}
+		} else {
+			text := firstNonEmpty(ev.Text, eventContentText(ev.Content), payloadText(ev.Payload))
+			if text == "" {
+				return nil
+			}
+			upd = map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": text}}
+		}
 	case kind == "tool_content":
 		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "content": ev.Content}
 	case kind == "thinking_delta" || kind == "agent_thought_chunk":
@@ -195,6 +208,46 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 			"com.wonderful/event": env.Payload,
 		},
 	}
+}
+
+// isSyntheticUserEnvelope reports whether a live user chunk carries harness
+// context (runtime-context, system-reminder, synthetic reason) rather than the
+// user's own words (0848).
+func isSyntheticUserEnvelope(env hub.EventEnvelope, ev eventEnvelopeData) bool {
+	var meta struct {
+		SyntheticReason string `json:"synthetic_reason"`
+		Meta            struct {
+			SyntheticReason string `json:"com.wonderful/synthetic_reason"`
+		} `json:"_meta"`
+	}
+	if json.Unmarshal(env.Payload, &meta) == nil &&
+		(meta.SyntheticReason != "" || meta.Meta.SyntheticReason != "") {
+		return true
+	}
+	for _, text := range []string{ev.Text, ev.Message, payloadText(ev.Payload), eventContentText(ev.Content)} {
+		if looksLikeSyntheticUserText(text) {
+			return true
+		}
+	}
+	return false
+}
+
+func looksLikeSyntheticUserText(s string) bool {
+	return strings.Contains(s, "<runtime-context>") || strings.Contains(s, "<system-reminder>")
+}
+
+// eventContentText extracts text from a single ACP content block.
+func eventContentText(raw json.RawMessage) string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return ""
+	}
+	var c struct {
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &c) == nil {
+		return c.Text
+	}
+	return ""
 }
 
 // payloadText extracts a string payload emitted by wfcore.ReportToolProgress

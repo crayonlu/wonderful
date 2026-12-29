@@ -43,7 +43,7 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 	out := make([]string, availH)
 	for i, l := range cardLines {
 		if top+i < availH {
-			out[top+i] = strings.Repeat(" ", left) + textutil.Truncate(l, boxW)
+			out[top+i] = bgSpaces(th, left) + textutil.Truncate(l, boxW)
 		}
 	}
 	return out
@@ -70,7 +70,7 @@ func framePaletteBox(th theme.Theme, title, slot string, body []string, width in
 	lines := strings.Split(card, "\n")
 	left := (width - boxW) / 2
 	for i, l := range lines {
-		lines[i] = strings.Repeat(" ", left) + textutil.Truncate(l, boxW)
+		lines[i] = bgSpaces(th, left) + textutil.Truncate(l, boxW)
 	}
 	return lines
 }
