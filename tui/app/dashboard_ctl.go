@@ -108,6 +108,12 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case isSubmitKey(k):
+			// 0859: on an empty dashboard a "/quit" draft is a local quit,
+			// not a prompt to dispatch to a new session.
+			if dashboardQuitCommand(m.dashDraft) {
+				_ = m.Close()
+				return m, tea.Quit
+			}
 			if m.dashDraft != "" {
 				m.pendingPrompt = m.dashDraft
 				m.dashDraft = ""
@@ -159,6 +165,12 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.dashFilter = ""
 		m.dashFocus = dashboard.ZoneList
 		return m, nil
+	}
+	// 0859: /quit and /exit are local quit commands even on the Dashboard,
+	// where "/" otherwise opens roster search (0823).
+	if m.dashSearch && isSubmitKey(k) && dashboardQuitCommand(m.dashFilter) {
+		_ = m.Close()
+		return m, tea.Quit
 	}
 
 	act := resolveKey(keyStroke(k), keyCtxDashboard, m.vimMode)
@@ -247,6 +259,15 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, tea.Batch(cmds...)
+}
+
+// dashboardQuitCommand reports whether a Dashboard search filter or quick
+// dispatch draft is the local /quit (or /exit) command rather than a search
+// query (0859). Both "quit" (filter text after "/") and "/quit" (draft) match.
+func dashboardQuitCommand(filterOrDraft string) bool {
+	s := strings.ToLower(strings.TrimSpace(filterOrDraft))
+	s = strings.TrimPrefix(s, "/")
+	return s == "quit" || s == "exit"
 }
 
 func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState) (dashboard.KeyEvent, bool) {

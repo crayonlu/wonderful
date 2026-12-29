@@ -17,6 +17,17 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-29T14:10Z — Agent — Real PTY e2e gate and defects it found (0857–0860)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Ran a real `wf-tui` 120×36 PTY against a real `wf-server` and a fake OpenAI SSE provider. Model/`View()` tests were green, but the PTY loop found three product bugs and one harness gap. Landed:
+  - `0858`: `session/load` now clears cached entries before Seq==0 replay, so Ctrl+R resume no longer duplicates the transcript.
+  - `0859`: Dashboard `/quit` and `/exit` quit instead of becoming `Search: quit`; Dashboard Ctrl+P palette can filter and run `/quit`.
+  - `0860`: a successful turn returning the session to idle clears the previous `! error:` ribbon.
+  - `0857`: `screengrid` now handles DECSTBM / CSI S/T/X; `tui/tests/e2e` drives the real binaries on a PTY for resume, recovery, permission approve, and Dashboard `/quit`.
+- Verified: `(cd tui && gofmt/vet/go test -race ./...)` all packages pass, including `tests/e2e` and `tests/screengrid`; `check-issues` (107), `check-docs` (865), `check-file-size`, `check-ac-tests` (880). Independent PTY repro after the fixes: resume reply count 1, error banner gone after recovery, Dashboard `/quit` exits.
+- Next: commit and push `0857`–`0860` to `origin/main`.
+
 ## 2026-12-29T13:28Z — Agent — Clear dashboard roster ghosts after view switch (0856)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

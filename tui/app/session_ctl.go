@@ -6,10 +6,13 @@ import (
 	"os"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/reducer"
 )
 
 // syncSession attaches the client to one non-child session on demand.
-// ACP forbids session/load on child sessions (0830).
+// ACP forbids session/load on child sessions (0830); before replaying, drop
+// cached transcript entries so --resume and rewind reloads stay deduplicated
+// (0858).
 func (m *Model) syncSession(sid string) tea.Cmd {
 	if sid == "" {
 		return nil
@@ -17,6 +20,7 @@ func (m *Model) syncSession(sid string) tea.Cmd {
 	if sm := m.state.Sessions[sid]; sm != nil && sm.IsChild {
 		return nil
 	}
+	m.reduce(reducer.ClearSessionEntriesMsg{SessionID: sid})
 	return m.callCmd("session/load", map[string]any{"sessionId": sid})
 }
 

@@ -1,7 +1,7 @@
 // Package screengrid interprets a narrow ANSI subset into a virtual terminal
 // character grid for PTY assertions (issue 0831). It is a test helper, not a
-// renderer: it understands cursor positioning, erase, CR/LF, tabs and auto-wrap,
-// and skips SGR colour sequences.
+// renderer: it understands cursor positioning, erase, CR/LF, tabs, auto-wrap,
+// scroll regions (DECSTBM), SU/SD and ECH, and skips SGR colour sequences.
 package screengrid
 
 import (
@@ -19,6 +19,9 @@ type Grid struct {
 	cell [][]rune
 	cx   int
 	cy   int
+	// scrollTop and scrollBottom are the inclusive 0-based DECSTBM margins.
+	scrollTop    int
+	scrollBottom int
 	// pending holds an incomplete escape sequence split across writes.
 	pending []byte
 }
@@ -31,7 +34,7 @@ func New(cols, rows int) *Grid {
 	if rows < 1 {
 		rows = 1
 	}
-	g := &Grid{cols: cols, rows: rows}
+	g := &Grid{cols: cols, rows: rows, scrollBottom: rows - 1}
 	g.cell = make([][]rune, rows)
 	for i := range g.cell {
 		g.cell[i] = blankRow(cols)
@@ -63,6 +66,7 @@ func (g *Grid) Resize(cols, rows int) {
 		g.cell[i] = blankRow(cols)
 	}
 	g.cx, g.cy = 0, 0
+	g.scrollTop, g.scrollBottom = 0, rows-1
 	g.pending = nil
 }
 
@@ -191,6 +195,14 @@ func (g *Grid) stepCSI(b []byte) int {
 		g.eraseScreen(first(n))
 	case 'K':
 		g.eraseLine(first(n))
+	case 'S':
+		g.scrollUp(max1(first(n)))
+	case 'T':
+		g.scrollDown(max1(first(n)))
+	case 'r':
+		g.setScrollRegion(n)
+	case 'X':
+		g.eraseCharacters(max1(first(n)))
 	case 'm':
 		// SGR: colours/styles are irrelevant to the character grid.
 	}
@@ -242,54 +254,6 @@ func (g *Grid) moveTo(row, col int) {
 		col = g.cols - 1
 	}
 	g.cy, g.cx = row, col
-}
-
-func (g *Grid) eraseScreen(mode int) {
-	switch mode {
-	case 0:
-		for c := g.cx; c < g.cols; c++ {
-			g.cell[g.cy][c] = ' '
-		}
-		for r := g.cy + 1; r < g.rows; r++ {
-			g.cell[r] = blankRow(g.cols)
-		}
-	case 1:
-		for r := 0; r < g.cy; r++ {
-			g.cell[r] = blankRow(g.cols)
-		}
-		for c := 0; c <= g.cx && c < g.cols; c++ {
-			g.cell[g.cy][c] = ' '
-		}
-	default: // 2/3
-		for r := 0; r < g.rows; r++ {
-			g.cell[r] = blankRow(g.cols)
-		}
-	}
-}
-
-func (g *Grid) eraseLine(mode int) {
-	switch mode {
-	case 0:
-		for c := g.cx; c < g.cols; c++ {
-			g.cell[g.cy][c] = ' '
-		}
-	case 1:
-		for c := 0; c <= g.cx && c < g.cols; c++ {
-			g.cell[g.cy][c] = ' '
-		}
-	default:
-		g.cell[g.cy] = blankRow(g.cols)
-	}
-}
-
-func (g *Grid) newline() {
-	if g.cy == g.rows-1 {
-		// Scroll up by one row.
-		copy(g.cell, g.cell[1:])
-		g.cell[g.rows-1] = blankRow(g.cols)
-		return
-	}
-	g.cy++
 }
 
 func (g *Grid) put(r rune) {

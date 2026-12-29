@@ -78,6 +78,8 @@ func resumePickerItems(sessions []resumeSession, st *reducer.UiState) []pickerIt
 }
 
 // loadResumeSession switches to sid and requests session/load (0851).
+// Cached entries are cleared before replay so a resumed session never shows
+// its live turns twice (0858).
 func (m *Model) loadResumeSession(sid string) tea.Cmd {
 	sid = strings.TrimSpace(sid)
 	if sid == "" {
@@ -86,5 +88,6 @@ func (m *Model) loadResumeSession(sid string) tea.Cmd {
 	m.tr.TrackSession(sid)
 	m.selectSession(sid)
 	m.syncSessionState(sid)
+	m.reduce(reducer.ClearSessionEntriesMsg{SessionID: sid})
 	return m.callCmd("session/load", map[string]any{"sessionId": sid})
 }

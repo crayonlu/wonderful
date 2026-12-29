@@ -104,6 +104,7 @@ func (m *Model) cwdOf(sid string) string {
 
 func (m *Model) closePalette() {
 	m.paletteKind = paletteNone
+	m.paletteQuery = ""
 	m.palette = nil
 	m.atCands = nil
 	m.argBox = nil
@@ -137,6 +138,7 @@ func (m *Model) openCommandPalette() tea.Cmd {
 	}
 	m.palette = visibleCommands("", m.effectiveCommands(), m.availableOps)
 	m.paletteKind = paletteSlash
+	m.paletteQuery = ""
 	m.paletteSelected = 0
 	return nil
 }
@@ -265,6 +267,9 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	if text == "" {
 		return nil
 	}
+	// 0860: submitting new input dismisses stale failure ribbons; a fresh
+	// failure pushes a new error via reportError/pushError.
+	m.clearErrors()
 	if _, ok := trimSlashHelp(text); ok {
 		m.consumeDraft(sid)
 		m.openHelp()
@@ -337,7 +342,7 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindOpenRewind:
 		return m.openRewind(sid)
 	case commands.UIKindClearView:
-		m.errors = nil
+		m.clearErrors()
 		m.setNotice("")
 		m.scrollTop = 0
 		m.followTail = true

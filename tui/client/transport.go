@@ -409,6 +409,16 @@ func (t *Transport) resumeSessions(gen uint64) {
 			map[string]any{"sessionId": sid, "sinceSeq": seq}, &res)
 		cancel()
 		if err != nil || res.RequiresReload {
+			// A full session/load replays history with Seq==0 updates; tell the
+			// UI to drop its cached transcript before those frames arrive (0858).
+			params, _ := json.Marshal(map[string]any{"sessionId": sid})
+			select {
+			case t.inCh <- Inbound{Kind: InboundSessionReload, Method: "session/load", Params: params}:
+			default:
+				t.mu.Lock()
+				t.lagged++
+				t.mu.Unlock()
+			}
 			lctx, lcancel := context.WithTimeout(t.ctx, 10*time.Second)
 			_ = t.callOnConn(lctx, gen, out, "session/load", map[string]any{"sessionId": sid}, nil)
 			lcancel()

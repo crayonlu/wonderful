@@ -38,6 +38,13 @@ func (m *Model) handleInbound(in client.Inbound) []tea.Cmd {
 	case client.InboundLagged:
 		m.pushError(errors.New("WF0819: inbound lagged, resyncing session"))
 		return []tea.Cmd{m.syncOnReady(m.tr.Generation())}
+	case client.InboundSessionReload:
+		var p struct {
+			SessionID string `json:"sessionId"`
+		}
+		if json.Unmarshal(in.Params, &p) == nil && p.SessionID != "" {
+			m.reduce(reducer.ClearSessionEntriesMsg{SessionID: p.SessionID})
+		}
 	}
 	return nil
 }

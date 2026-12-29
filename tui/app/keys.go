@@ -98,6 +98,30 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if act == actNone && isSubmitKey(k) {
 		act = actComplete
 	}
+	// 0859: the Dashboard Ctrl+P palette has no session draft to type into, so
+	// filter its command list directly (e.g. "quit" selects /quit).
+	if m.state.View == reducer.ViewDashboard && m.paletteKind == paletteSlash {
+		switch act {
+		case actInsertRune:
+			m.paletteQuery += printable(k)
+			m.palette = visibleCommands(m.paletteQuery, m.effectiveCommands(), m.availableOps)
+			m.paletteSelected = 0
+			return m, nil
+		case actBackspace:
+			r := []rune(m.paletteQuery)
+			if len(r) > 0 {
+				m.paletteQuery = string(r[:len(r)-1])
+			}
+			m.palette = visibleCommands(m.paletteQuery, m.effectiveCommands(), m.availableOps)
+			m.paletteSelected = 0
+			return m, nil
+		case actClearLine:
+			m.paletteQuery = ""
+			m.palette = visibleCommands("", m.effectiveCommands(), m.availableOps)
+			m.paletteSelected = 0
+			return m, nil
+		}
+	}
 	switch act {
 	case actMoveUp:
 		if n > 0 {

@@ -11,6 +11,20 @@ import (
 // syncOnReady calls session/list, subscribes to roster/changed, discovers the
 // server op/skill catalogues and (on the first connection) loads transcripts.
 func (m *Model) syncOnReady(gen uint64) tea.Cmd {
+	if m.tr == nil || m.tr.Generation() != gen {
+		return nil
+	}
+	// The initial sync replays every tracked session via session/load; clear
+	// cached entries first so replay is the single source of truth (0858).
+	if gen == 1 || !m.synced {
+		ids := make([]string, 0, len(m.state.Sessions))
+		for sid := range m.state.Sessions {
+			ids = append(ids, sid)
+		}
+		for _, sid := range ids {
+			m.reduce(reducer.ClearSessionEntriesMsg{SessionID: sid})
+		}
+	}
 	return func() tea.Msg {
 		if m.tr == nil || m.tr.Generation() != gen {
 			return nil

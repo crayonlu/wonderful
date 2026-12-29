@@ -81,10 +81,15 @@ type Model struct {
 	rewindID  string
 	acpReqIDs map[string]json.RawMessage
 	errors    []string
+	errorSeq  uint64 // 0860: increments on every pushError to guard idle clearing
 	notice    string
 	synced    bool
 	done      chan struct{}
 	closeOnce sync.Once
+
+	// 0860: per-session activity/error sequence tracking for error ribbon lifecycle.
+	lastActivity map[string]string
+	turnErrorSeq map[string]uint64
 
 	// 0828: ui config, focus layer and per-session turn timers.
 	vimMode       bool
@@ -107,6 +112,7 @@ type Model struct {
 	availableOps    map[string]bool
 	skills          []skillSpec
 	paletteKind     paletteKind
+	paletteQuery    string
 	paletteSelected int
 	palette         []rankedCommand
 	atCands         []commands.FileMatch
@@ -215,6 +221,7 @@ func New(cfg Config) *Model {
 		cursorPos: map[string]int{}, dashCollapsed: map[string]bool{},
 		dashExpandedMore: map[string]bool{}, dashPinned: map[string]bool{},
 		followUps: map[string][]string{}, subagentSelected: -1,
+		lastActivity: map[string]string{}, turnErrorSeq: map[string]uint64{},
 	}
 	if cfgErr != nil {
 		m.pushError(cfgErr)
@@ -327,59 +334,4 @@ func (m *Model) setView(v reducer.ViewKind) {
 // selectSession updates the active session and view via the pure reducer.
 func (m *Model) selectSession(sid string) {
 	m.reduce(reducer.SelectSessionMsg{SessionID: sid})
-}
-
-func (m *Model) pushError(err error) {
-	if err == nil {
-		return
-	}
-	s := err.Error()
-	if s == "" {
-		return
-	}
-	m.errors = append(m.errors, s)
-	if len(m.errors) > 3 {
-		m.errors = m.errors[len(m.errors)-3:]
-	}
-}
-
-func (m *Model) setNotice(s string) {
-	m.notice = oneLineText(s)
-}
-
-func (m *Model) syncTurnTimers() {
-	now := m.now()
-	for sid, row := range m.state.Roster {
-		if row.Activity == "working" {
-			if _, ok := m.turnStart[sid]; !ok {
-				m.turnStart[sid] = now
-			}
-			continue
-		}
-		delete(m.turnStart, sid)
-		// 0836: queued follow-up badges belong to the active turn only.
-		delete(m.followUps, sid)
-	}
-	for sid := range m.turnStart {
-		if _, ok := m.state.Roster[sid]; !ok {
-			delete(m.turnStart, sid)
-		}
-	}
-	for sid := range m.followUps {
-		if row, ok := m.state.Roster[sid]; !ok || row.Activity != "working" {
-			delete(m.followUps, sid)
-		}
-	}
-}
-
-func (m *Model) turnSeconds(sid string) int64 {
-	start, ok := m.turnStart[sid]
-	if !ok {
-		return 0
-	}
-	d := m.now().Sub(start)
-	if d < 0 {
-		return 0
-	}
-	return int64(d / time.Second)
 }

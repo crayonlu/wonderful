@@ -177,6 +177,10 @@ keys (`kind.name`).
 | 0854 | `tui.boxed-composer` | Rounded boxed session composer with model caption on the bottom edge | M10 | 0824, 0848, 0849 | grok `prompt_widget/mod.rs` |
 | 0855 | `tui.glamour-markdown` | Assistant Markdown via cached `charm.land/glamour/v2` | M10 | 0805, 0821, 0848 | ADR 0009; `docs/012` |
 | 0856 | `tui.view-switch-clear` | Empty rows paint theme background so dashboard→session leaves no roster ghosts | M10 | 0848, 0849, 0854 | `tui/app/render.go`; PTY 2026-12-29 |
+| 0857 | `testkit.tui-pty-e2e` | Real `wf-tui` PTY + real `wf-server` daily-loop e2e gate | M10 | 0831, 0845, 0856 | `tui/pty`; `tui/screengrid` |
+| 0858 | `tui.resume-replay-dedup` | `session/load` clears transcript before replay so resume does not duplicate turns | M10 | 0820, 0851 | `tui/app/resume_picker.go`; PTY 2026-12-29 |
+| 0859 | `tui.dashboard-quit` | Dashboard `/quit` `/exit` quit instead of starting search | M10 | 0823, 0851, 0853 | `tui/app/dashboard_ctl.go`; PTY 2026-12-29 |
+| 0860 | `tui.error-ribbon-clear` | Successful recovery clears the previous failure banner | M10 | 0837, 0845 | `tui/app/app.go`; PTY 2026-12-29 |
 
 ## Quality & process (09xx/10xx)
 

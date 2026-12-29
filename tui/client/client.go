@@ -62,6 +62,10 @@ const (
 	// InboundLagged marks that the bounded inbound queue overflowed and some
 	// notifications were dropped; the consumer should re-sync (session/load).
 	InboundLagged
+	// InboundSessionReload marks that the transport is about to issue a full
+	// session/load replay for the session named in Params; the UI must clear
+	// its cached transcript before applying the replay (0858).
+	InboundSessionReload
 )
 
 // Inbound is one message from the server to the UI.
