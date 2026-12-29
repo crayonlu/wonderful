@@ -117,8 +117,9 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 	return tea.Tick(tickInterval, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// Update implements tea.Model.
-func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+// update implements the core message switch for tea.Model; the exported Update
+// wrapper in view_clear.go adds the view-change tea.ClearScreen command (0856).
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.size = view.Size{

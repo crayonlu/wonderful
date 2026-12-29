@@ -176,6 +176,7 @@ keys (`kind.name`).
 | 0853 | `tui.pty-chrome-defects` | Slash Esc clears `/` draft; empty `?` opens help; `/quit` exits | M10 | 0829, 0849, 0851 | PTY 2026-12-29; grok slash Esc / `/quit` |
 | 0854 | `tui.boxed-composer` | Rounded boxed session composer with model caption on the bottom edge | M10 | 0824, 0848, 0849 | grok `prompt_widget/mod.rs` |
 | 0855 | `tui.glamour-markdown` | Assistant Markdown via cached `charm.land/glamour/v2` | M10 | 0805, 0821, 0848 | ADR 0009; `docs/012` |
+| 0856 | `tui.view-switch-clear` | Empty rows paint theme background so dashboard→session leaves no roster ghosts | M10 | 0848, 0849, 0854 | `tui/app/render.go`; PTY 2026-12-29 |
 
 ## Quality & process (09xx/10xx)
 

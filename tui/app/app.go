@@ -151,6 +151,9 @@ type Model struct {
 	searchQuery   string
 	searchMatches []int
 	searchIndex   int
+
+	// 0856: full screen clear requested on Dashboard↔Session view switches.
+	viewClearPending bool
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.
@@ -306,15 +309,19 @@ func (m *Model) Close() error {
 }
 
 func (m *Model) reduce(msg reducer.Msg) {
+	prev := m.state.View
 	next, _ := reducer.Reduce(m.state, msg)
 	m.state = next
+	m.markViewChange(prev, next.View)
 }
 
 // setView switches the top-level view without mutating the previous state.
 func (m *Model) setView(v reducer.ViewKind) {
+	prev := m.state.View
 	next := *m.state
 	next.View = v
 	m.state = &next
+	m.markViewChange(prev, next.View)
 }
 
 // selectSession updates the active session and view via the pure reducer.

@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-29T13:28Z — Agent — Clear dashboard roster ghosts after view switch (0856)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Real PTY `--new` left a dashboard roster row (`<sid> ○ idle … now`) on the session screen. Empty rows were padded with unstyled spaces, so Bubble Tea skipped them; even after painting theme-background spaces, differential redraw still skipped the middle rows. Landed `0856`: `overlayBgLine` now strips trailing unstyled spaces and fills with theme background; Dashboard↔Session transitions emit `tea.ClearScreen`.
+- Verified: `(cd tui && gofmt/vet/go test -race ./...)` all packages pass; `check-issues` (103), `check-docs` (865), `check-file-size`, `check-ac-tests` (869). Named tests `TestAppSessionEmptyLinesUseThemeBackground`, `TestAppViewSwitchRequestsClearScreen`, `TestAppOverlayClearsUnderlyingTranscript` pass. Real PTY 120×36 `--new` screen has no roster ghost; header chips sit on the title row.
+- Next: commit and push `0856` to `origin/main`.
+
 ## 2026-12-29T12:32Z — Agent — Grok Build TUI parity: shortcuts bar, turn nav, resume picker, live-turn cancel (0849–0852)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

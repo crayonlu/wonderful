@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/shortcuts"
@@ -19,13 +20,62 @@ import (
 const shortcutsMinHeight = 8
 
 // overlayBgLine paints dst on a full-width opaque theme-background row so
-// underlying transcript text cannot bleed into slash/picker/help cards.
+// underlying transcript text cannot bleed into slash/picker/help cards and
+// view switches leave no ghosts from the previous frame (issue 0856).
 func overlayBgLine(th theme.Theme, dst string, width int) string {
 	line := textutil.Truncate(dst, width)
 	if isMono(th) || th.Bg == "" {
 		return textutil.Pad(line, width)
 	}
+	// finalizeScreen pads empty rows with unstyled spaces; unless those are
+	// removed first, width is already full and no themed background is added.
+	line = trimTrailingUnstyledSpaces(line)
 	return line + bgSpaces(th, width-textutil.Width(line))
+}
+
+// trimTrailingUnstyledSpaces drops trailing space cells that are not covered by
+// an active SGR style while keeping ANSI sequences and styled spaces intact.
+func trimTrailingUnstyledSpaces(s string) string {
+	p := ansi.NewParser()
+	var state byte
+	styled := false
+	keep := 0
+	for i := 0; i < len(s); {
+		_, cellWidth, n, next := ansi.DecodeSequence(s[i:], state, p)
+		seq := s[i : i+n]
+		if cellWidth == 0 {
+			if ansi.HasCsiPrefix(seq) && strings.HasSuffix(seq, "m") {
+				styled = sgrSetsStyle(p.Params())
+			}
+		} else if seq != " " || styled {
+			keep = i + n
+		}
+		state = next
+		i += n
+	}
+	return s[:keep]
+}
+
+// sgrSetsStyle reports whether an SGR sequence leaves a non-default style
+// active. A bare CSI m or any top-level 0 parameter resets all attributes.
+func sgrSetsStyle(params ansi.Params) bool {
+	styled := false
+	sub := false
+	for i, p := range params {
+		if i > 0 && !params[i-1].HasMore() {
+			sub = false
+		}
+		if sub {
+			continue
+		}
+		if val := p.Param(0); val == 0 {
+			styled = false
+		} else {
+			styled = true
+			sub = val == 38 || val == 48
+		}
+	}
+	return styled
 }
 
 // View renders the connected TUI on the alternate screen.
