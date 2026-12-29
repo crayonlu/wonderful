@@ -3,7 +3,6 @@ package app_test
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -28,10 +27,10 @@ func modalPermNil(m *app.Model) bool {
 }
 
 func TestRealServerTUIZeroConfigDispatchAutoTitleAndPin(t *testing.T) {
-	sse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, sseOpenAIText("AUTH_MIDDLEWARE_FIXED"))
-	}))
+	})
 	defer sse.Close()
 	proc := startRealServer(t, sse.URL)
 	h := newRealTUI(t, proc)
@@ -69,7 +68,7 @@ func TestRealServerTUIZeroConfigDispatchAutoTitleAndPin(t *testing.T) {
 func TestRealServerTUIPermissionShowsRealTargetAndExecutesTool(t *testing.T) {
 	var targetRef atomic.Pointer[string]
 	var hits atomic.Int64
-	sse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		if hits.Add(1) == 1 {
 			args := fmt.Sprintf(`{"path":%q,"content":"written-by-tool"}`, *targetRef.Load())
@@ -77,7 +76,7 @@ func TestRealServerTUIPermissionShowsRealTargetAndExecutesTool(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, sseOpenAIText("DONE_WRITING"))
-	}))
+	})
 	defer sse.Close()
 	proc := startRealServer(t, sse.URL)
 	// Short absolute path inside the server's workspace so the modal renders it
@@ -114,7 +113,7 @@ func TestRealServerTUIPermissionShowsRealTargetAndExecutesTool(t *testing.T) {
 
 func TestRealServerTUISlashFeedbackAndRecoveryFromFailure(t *testing.T) {
 	var hits atomic.Int64
-	sse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		if hits.Add(1) == 1 {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -122,7 +121,7 @@ func TestRealServerTUISlashFeedbackAndRecoveryFromFailure(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, sseOpenAIText("SECOND_TURN_OK"))
-	}))
+	})
 	defer sse.Close()
 	proc := startRealServer(t, sse.URL)
 	h := newRealTUI(t, proc)

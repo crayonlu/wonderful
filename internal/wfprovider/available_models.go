@@ -35,6 +35,16 @@ func AvailableModels(configPath, defaultModel, sessionModel string, getenv func(
 		for _, name := range names {
 			add(cfg.Providers[name].Model)
 		}
+		extraNames := make([]string, 0, len(cfg.ExtraModels))
+		for name := range cfg.ExtraModels {
+			extraNames = append(extraNames, name)
+		}
+		sort.Strings(extraNames)
+		for _, name := range extraNames {
+			for _, id := range cfg.ExtraModels[name] {
+				add(id)
+			}
+		}
 	}
 
 	var explicit *ProviderConfig

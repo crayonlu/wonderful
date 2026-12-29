@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-29T14:48Z — Agent — Live gateway models and PTY size matrix (0861–0862)
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Real-path probe against the local OpenAI-compatible gateway showed zero-config still defaulted to `gpt-4o`, and `WF_MODEL` was not registered. Landed `0861`: custom `OPENAI_BASE_URL` now reads `GET /v1/models`, registers remote IDs plus `WF_MODEL`, and picks a remote default when `gpt-4o` is absent. Landed `0862`: PTY e2e now runs 215×59, 63×55, 80×24, 40×20, 48×28 and 72×22, plus an optional live-gateway render at 120×36 and 40×20.
+- Verified: `go test -race ./tests/wfprovider ./tests/wfrun` and `(cd tui && go test -race ./tests/e2e ./tests/app)` pass; `check-issues` (109), `check-docs` (865), `check-file-size`, `check-ac-tests` (885). Live PTY with only gateway base URL + key completed turns at 120×36 and 40×20, including a zero-config run with no `WF_MODEL`. Size-matrix fake-SSE renders passed at every listed viewport.
+- Next: commit and push `0861`–`0862` to `origin/main`.
+
 ## 2026-12-29T14:10Z — Agent — Real PTY e2e gate and defects it found (0857–0860)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

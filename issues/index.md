@@ -181,6 +181,8 @@ keys (`kind.name`).
 | 0858 | `tui.resume-replay-dedup` | `session/load` clears transcript before replay so resume does not duplicate turns | M10 | 0820, 0851 | `tui/app/resume_picker.go`; PTY 2026-12-29 |
 | 0859 | `tui.dashboard-quit` | Dashboard `/quit` `/exit` quit instead of starting search | M10 | 0823, 0851, 0853 | `tui/app/dashboard_ctl.go`; PTY 2026-12-29 |
 | 0860 | `tui.error-ribbon-clear` | Successful recovery clears the previous failure banner | M10 | 0837, 0845 | `tui/app/app.go`; PTY 2026-12-29 |
+| 0861 | `provider.gateway-model-discovery` | Custom OpenAI gateways register remote model IDs and honour `WF_MODEL` | M10 | 0103, 0839, 0846 | OpenAI `GET /v1/models`; magpie live 2026-12-29 |
+| 0862 | `testkit.pty-size-matrix` | PTY e2e at real desktop, split-pane, and phone sizes, plus optional live gateway | M10 | 0854, 0855, 0857, 0861 | local tty 215×59 / 63×55 |
 
 ## Quality & process (09xx/10xx)
 

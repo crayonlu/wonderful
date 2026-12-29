@@ -3,7 +3,6 @@ package app_test
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -13,10 +12,10 @@ import (
 // "(no matching items)") and Enter must update the roster ModelID.
 func TestRealServerTUIModelPickerListsConfiguredModels(t *testing.T) {
 	t.Run("zero-config OpenAI env", func(t *testing.T) {
-		sse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, sseOpenAIText("ZERO_CONFIG_READY"))
-		}))
+		})
 		defer sse.Close()
 		proc := startRealServer(t, sse.URL)
 		h := newRealTUI(t, proc)
@@ -48,10 +47,10 @@ func TestRealServerTUIModelPickerListsConfiguredModels(t *testing.T) {
 	})
 
 	t.Run("explicit multi-provider config", func(t *testing.T) {
-		sse := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprint(w, sseOpenAIText("CONFIGURED_READY"))
-		}))
+		})
 		defer sse.Close()
 		cfg := fmt.Sprintf(`
 [plugins.options.provider.goai]

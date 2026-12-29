@@ -44,5 +44,14 @@ func writeSSE(w http.ResponseWriter, body string) {
 }
 
 func newFakeSSE(handler func(w http.ResponseWriter, r *http.Request)) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(handler))
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Zero-config gateway discovery (0861) probes GET .../models before the
+		// first chat turn; answer it without invoking scripted handlers.
+		if r.Method == http.MethodGet && (r.URL.Path == "/models" || r.URL.Path == "/v1/models") {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprint(w, `{"object":"list","data":[]}`)
+			return
+		}
+		handler(w, r)
+	}))
 }

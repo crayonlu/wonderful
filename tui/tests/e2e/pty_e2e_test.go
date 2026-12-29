@@ -20,7 +20,7 @@ func TestPTYE2EDashboardNewPromptResumeQuit(t *testing.T) {
 	})
 	defer sse.Close()
 	srv := startServer(t, sse.URL)
-	ui := startTUI(t, srv)
+	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
 	sendKeys(t, ui, "n")
@@ -66,7 +66,7 @@ func TestPTYE2EFailureRecoveryClearsErrorBanner(t *testing.T) {
 	})
 	defer sse.Close()
 	srv := startServer(t, sse.URL)
-	ui := startTUI(t, srv)
+	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
 	sendKeys(t, ui, "n")
@@ -103,7 +103,7 @@ func TestPTYE2EPermissionApproveDismissesModal(t *testing.T) {
 	srv := startServer(t, sse.URL)
 	target := filepath.Join(srv.ws, "notes.txt")
 	targetRef.Store(&target)
-	ui := startTUI(t, srv)
+	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
 	sendKeys(t, ui, "n")
@@ -135,7 +135,7 @@ func TestPTYE2EDashboardSlashQuitExits(t *testing.T) {
 	})
 	defer sse.Close()
 	srv := startServer(t, sse.URL)
-	ui := startTUI(t, srv)
+	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
 	sendKeys(t, ui, "n")

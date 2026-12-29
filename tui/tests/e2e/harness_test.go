@@ -103,7 +103,12 @@ var blockedEnv = []string{
 // discovery is driven solely by our fake OpenAI base URL. pty.StartTuiPTY
 // inherits os.Environ(), so blocked keys are explicitly overridden to "".
 func isolatedEnvMap(home, baseURL string) map[string]string {
-	env := map[string]string{"HOME": home, "TERM": "xterm-256color", "WF_TUI_CONFIG": ""}
+	// Real terminals render colour; clear inherited NO_COLOR/TERM=dumb so PTY
+	// e2e exercises styled Markdown and themed overlays (issue 0862).
+	env := map[string]string{
+		"HOME": home, "TERM": "xterm-256color", "COLORTERM": "truecolor",
+		"NO_COLOR": "", "WF_TUI_CONFIG": "",
+	}
 	for _, k := range blockedEnv {
 		env[k] = ""
 	}
@@ -135,6 +140,16 @@ type e2eServer struct {
 
 func startServer(t *testing.T, sseURL string) *e2eServer {
 	t.Helper()
+	return startServerWithEnv(t, func(home string) map[string]string {
+		return isolatedEnvMap(home, sseURL)
+	})
+}
+
+// startServerWithEnv launches wf-server with an explicit environment map
+// computed from its temp home directory, allowing live gateway credentials to
+// be injected without writing them to disk (issue 0862).
+func startServerWithEnv(t *testing.T, envForHome func(home string) map[string]string) *e2eServer {
+	t.Helper()
 	requireBinaries(t)
 	// macOS caps sun_path at 104 bytes; t.TempDir() paths are too long.
 	dir, err := os.MkdirTemp("/tmp", "wfe2e")
@@ -152,7 +167,7 @@ func startServer(t *testing.T, sseURL string) *e2eServer {
 	}
 	logs := &lockedBuffer{}
 	cmd := exec.Command(srvBin, "--socket", sock, "--session-dir", sessions, "--binary-version", "0.1.0")
-	cmd.Env = envSlice(isolatedEnvMap(home, sseURL))
+	cmd.Env = envSlice(envForHome(home))
 	cmd.Stdout, cmd.Stderr = logs, logs
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start wf-server: %v", err)
@@ -175,11 +190,13 @@ func startServer(t *testing.T, sseURL string) *e2eServer {
 	return nil
 }
 
-func startTUI(t *testing.T, srv *e2eServer, extra ...string) pty.Session {
+// startTUI launches wf-tui on a cols x rows PTY. Existing 0857 tests pass
+// ptyCols/ptyRows (120x36) to keep their original viewport.
+func startTUI(t *testing.T, cols, rows int, srv *e2eServer, extra ...string) pty.Session {
 	t.Helper()
 	requireBinaries(t)
 	args := append([]string{"--socket", srv.sock, "--cwd", srv.ws}, extra...)
-	return pty.StartTuiPTY(t, tuiBin, args, isolatedEnvMap(srv.home, ""), ptyCols, ptyRows)
+	return pty.StartTuiPTY(t, tuiBin, args, isolatedEnvMap(srv.home, ""), cols, rows)
 }
 
 func sendKeys(t *testing.T, s pty.Session, keys string) {

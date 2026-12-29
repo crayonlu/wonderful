@@ -117,6 +117,14 @@ func (p *FakeProvider) Bodies() []string {
 }
 
 func (p *FakeProvider) handle(w http.ResponseWriter, r *http.Request) {
+	// Zero-config gateway discovery (0861) probes GET /v1/models before the
+	// first turn. Answer it without consuming a scripted SSE step or recording
+	// a provider request.
+	if r.Method == http.MethodGet && (r.URL.Path == "/models" || r.URL.Path == "/v1/models") {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"object":"list","data":[]}`)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	wire := WireOpenAI
 	if strings.Contains(r.URL.Path, "messages") {

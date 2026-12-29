@@ -37,6 +37,10 @@ type ProviderConfig struct {
 	DefaultWire  message.WireFormat      `json:"default_wire"`
 	DefaultModel string                  `json:"default_model,omitempty"`
 	Providers    map[string]ProviderSpec `json:"providers"`
+	// ExtraModels maps a provider name to additional model IDs sharing its wire
+	// and credentials (remote gateway catalogue and WF_MODEL, 0861). Never holds
+	// secrets.
+	ExtraModels map[string][]string `json:"extra_models,omitempty"`
 }
 
 type rawConfig struct {
@@ -137,7 +141,10 @@ func LoadProviderConfig(path string) (*ProviderConfig, error) {
 // DumpRedacted returns a config safe to paste into an issue. ProviderSpec only
 // holds refs/env names, so no secret bytes are present by construction.
 func (c *ProviderConfig) DumpRedacted() *ProviderConfig {
-	out := &ProviderConfig{DefaultWire: c.DefaultWire, DefaultModel: c.DefaultModel, Providers: map[string]ProviderSpec{}}
+	out := &ProviderConfig{
+		DefaultWire: c.DefaultWire, DefaultModel: c.DefaultModel,
+		Providers: map[string]ProviderSpec{}, ExtraModels: map[string][]string{},
+	}
 	names := make([]string, 0, len(c.Providers))
 	for n := range c.Providers {
 		names = append(names, n)
@@ -145,6 +152,14 @@ func (c *ProviderConfig) DumpRedacted() *ProviderConfig {
 	sort.Strings(names)
 	for _, n := range names {
 		out.Providers[n] = c.Providers[n]
+	}
+	extraNames := make([]string, 0, len(c.ExtraModels))
+	for n := range c.ExtraModels {
+		extraNames = append(extraNames, n)
+	}
+	sort.Strings(extraNames)
+	for _, n := range extraNames {
+		out.ExtraModels[n] = append([]string(nil), c.ExtraModels[n]...)
 	}
 	return out
 }
@@ -221,24 +236,42 @@ func Configure(ctx context.Context, cfg *ProviderConfig, store wfcore.Credential
 		// Pass the resolved wire to the builder so a kind can choose its
 		// adapter (e.g. google-generative-ai vs google-interactions).
 		spec.Wire = wire
-		in := BuildInput{Spec: spec, Key: key, Secrets: secrets}
-		if err := info.Validate(in); err != nil {
+		if err := info.Validate(BuildInput{Spec: spec, Key: key, Secrets: secrets}); err != nil {
 			return err
 		}
-		lm, err := info.Build(in)
-		if err != nil {
+		if err := registerOneModel(spec.Model, spec, info, key, secrets, wire); err != nil {
 			return err
 		}
-		RegisterModel(spec.Model, lm, wire)
-		// Prompt caching is on by default on the Anthropic wire; a vendor gateway
-		// that rejects cache_control can turn the breakpoints off explicitly.
-		if v, _ := spec.Options["prompt_cache"].(string); v == "off" {
-			SetPromptCacheDisabled(spec.Model, true)
+		// Remote catalogue IDs and WF_MODEL share this provider's wire and key.
+		for _, id := range cfg.ExtraModels[name] {
+			if id == "" || id == spec.Model {
+				continue
+			}
+			if err := registerOneModel(id, spec, info, key, secrets, wire); err != nil {
+				// Untrusted remote IDs must not abort startup.
+				continue
+			}
 		}
-		// Anthropic-wire endpoints expose POST /v1/messages/count_tokens.
-		if info.AcceptsWire(message.WireAnthropicMessages) && wire == message.WireAnthropicMessages {
-			registerCountEndpoint(spec.Model, spec.BaseURL, key)
-		}
+	}
+	return nil
+}
+
+func registerOneModel(id string, spec ProviderSpec, info *KindInfo, key string, secrets map[string]string, wire message.WireFormat) error {
+	inSpec := spec
+	inSpec.Model = id
+	lm, err := info.Build(BuildInput{Spec: inSpec, Key: key, Secrets: secrets})
+	if err != nil {
+		return err
+	}
+	RegisterModel(id, lm, wire)
+	// Prompt caching is on by default on the Anthropic wire; a vendor gateway
+	// that rejects cache_control can turn the breakpoints off explicitly.
+	if v, _ := spec.Options["prompt_cache"].(string); v == "off" {
+		SetPromptCacheDisabled(id, true)
+	}
+	// Anthropic-wire endpoints expose POST /v1/messages/count_tokens.
+	if info.AcceptsWire(message.WireAnthropicMessages) && wire == message.WireAnthropicMessages {
+		registerCountEndpoint(id, spec.BaseURL, key)
 	}
 	return nil
 }
