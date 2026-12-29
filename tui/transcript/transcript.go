@@ -106,7 +106,7 @@ func firstLine(s string) string {
 func layoutEntry(e *reducer.Entry, width int) []Line {
 	switch e.Kind {
 	case reducer.EntryUser:
-		return prefixBlock("› ", e.Text, width, e)
+		return prefixBlock("› ", textutil.StripHarnessUserText(e.Text), width, e)
 	case reducer.EntryAssistantText:
 		return plainBlock(e.Text, width, e)
 	case reducer.EntryThinking:

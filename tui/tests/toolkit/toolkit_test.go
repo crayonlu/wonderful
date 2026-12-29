@@ -92,6 +92,9 @@ func TestTextUtilWidthAndTruncateCJK(t *testing.T) {
 	if w := textutil.Width("中文"); w != 4 {
 		t.Fatalf("Width(中文) = %d, want 4", w)
 	}
+	if w := textutil.Width("中文\x1b[K"); w != 4 {
+		t.Fatalf("Width(中文 + CSI K) = %d, want 4", w)
+	}
 }
 
 func TestProptestTruncatePreservesANSIAndWidth(t *testing.T) {

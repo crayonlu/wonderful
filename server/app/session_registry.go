@@ -394,6 +394,12 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 		for _, m := range e.Model {
 			switch v := m.(type) {
 			case message.ItemUser:
+				// Harness-injected user messages (runtime context, system
+				// reminders, hook metadata) are not user turns: never project
+				// them as user_message_chunk on replay (0848).
+				if message.IsSyntheticUser(v) || wfdurable.IsRuntimeContext(v) {
+					continue
+				}
 				for _, c := range v.Content {
 					if c.Text != "" {
 						out = append(out, map[string]any{

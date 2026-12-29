@@ -10,7 +10,18 @@ import (
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
+	"github.com/crayonlu/wonderful/tui/theme"
 )
+
+// overlayBgLine paints dst on a full-width opaque theme-background row so
+// underlying transcript text cannot bleed into slash/picker/help cards.
+func overlayBgLine(th theme.Theme, dst string, width int) string {
+	line := textutil.Truncate(dst, width)
+	if isMono(th) || th.Bg == "" {
+		return textutil.Pad(line, width)
+	}
+	return line + bgSpaces(th, width-textutil.Width(line))
+}
 
 // View renders the connected TUI on the alternate screen.
 func (m *Model) View() tea.View {
@@ -29,7 +40,11 @@ func (m *Model) renderScreen(width, height int) string {
 	m.overlayPalette(lines, width, height)
 	m.overlayModal(lines, width, height)
 	for i := range lines {
-		lines[i] = textutil.Pad(textutil.Truncate(lines[i], width), width)
+		// Bubble Tea parses View content into cells and drops CSI erase
+		// sequences, so every row must itself occupy the full terminal width.
+		// Theme-background spaces are drawn; trailing unstyled spaces are not
+		// a reliable clear on a real PTY.
+		lines[i] = overlayBgLine(m.cfg.Theme, lines[i], width)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -46,11 +61,11 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 	th := m.cfg.Theme
 	idx := clampInt(m.composerTop-1, 1, maxInt(height-2, 1))
 	if m.notice != "" && idx >= 1 {
-		lines[idx] = paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, width))
+		lines[idx] = overlayBgLine(th, paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, width)), width)
 		idx--
 	}
 	for i := len(m.errors) - 1; i >= 0 && idx >= 1; i-- {
-		lines[idx] = paint(th, "danger", false, textutil.Truncate("! error: "+oneLineText(m.errors[i]), width))
+		lines[idx] = overlayBgLine(th, paint(th, "danger", false, textutil.Truncate("! error: "+oneLineText(m.errors[i]), width)), width)
 		idx--
 	}
 }
@@ -69,7 +84,7 @@ func (m *Model) overlayStatus(lines []string, width int) {
 		}
 		right += " " + paint(th, slot, true, badge)
 	}
-	lines[len(lines)-1] = joinLeftRight(left, right, width)
+	lines[len(lines)-1] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
 }
 
 // overlayPalette renders the / or @ completion box strictly above the
@@ -112,7 +127,7 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 	start := composerTop - len(box)
 	for i, l := range box {
 		if start+i < height-1 {
-			lines[start+i] = textutil.Truncate(l, width)
+			lines[start+i] = overlayBgLine(th, l, width)
 		}
 	}
 }
@@ -143,7 +158,7 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	}
 	for i, l := range card {
 		if i < len(lines)-1 && l != "" {
-			lines[i] = textutil.Truncate(l, width)
+			lines[i] = overlayBgLine(th, l, width)
 		}
 	}
 }

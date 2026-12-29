@@ -25,7 +25,12 @@ func peekLines(sm *reducer.SessionModel, width int) []string {
 			text = e.Title
 		}
 		if text != "" {
-			lines = append(lines, textutil.Truncate(oneLineText(text), maxInt(width-4, 4)))
+			if e.Kind == reducer.EntryUser {
+				text = stripHarnessUserText(text)
+			}
+			if text != "" {
+				lines = append(lines, textutil.Truncate(oneLineText(text), maxInt(width-4, 4)))
+			}
 		}
 	}
 	return lines
@@ -158,7 +163,7 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	}
 	left += " " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	if r.Entry.LastTurnSummary != "" {
-		left += " " + paint(th, "muted", false, "· "+oneLineText(r.Entry.LastTurnSummary))
+		left += " " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
 	}
 	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS))
 	return joinLeftRight(left, right, width)

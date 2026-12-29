@@ -184,7 +184,9 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 				})
 				continue
 			}
-			_ = c.Notify("session/update", sessionUpdateFromEnvelope(env))
+			if upd := sessionUpdateFromEnvelope(env); upd != nil {
+				_ = c.Notify("session/update", upd)
+			}
 		}
 	}()
 }

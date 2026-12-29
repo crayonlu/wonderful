@@ -163,6 +163,7 @@ keys (`kind.name`).
 | 0845 | `testkit.real-server-tui-e2e` | Real `tui/app.Model` ↔ real `wf-server` full-chain contract test suite (zero mock drift) | M9 | 0839, 0840, 0844 | `tui/tests/commands`; `0844` |
 | 0846 | `tui.closed-set-combobox` | Closed-set slash args open filterable pickers; real `model.list` returns usable models | M9 | 0829, 0837, 0841, 0845 | `internal/wfcontrol/catalog.go`; `tui/app/picker.go` |
 | 0847 | `cli.init-select` | `wf init` numbered provider/model selection instead of typed kind names | M9 | 0839, 0103 | `internal/wfcli/init.go`; `internal/wfprovider/kinds.go` |
+| 0848 | `tui.overlay-and-style-fidelity` | Overlay/status clear previous glyphs; hide injected context; clean Markdown | M9 | 0821, 0828, 0829, 0846 | `tui/app/render.go`; `server/app/session_registry.go` |
 
 ## Quality & process (09xx/10xx)
 

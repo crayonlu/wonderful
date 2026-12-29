@@ -40,12 +40,25 @@ func paint(th theme.Theme, slot string, bold bool, s string) string {
 	return st.Render(s)
 }
 
+// bgSpaces returns n visible columns of spaces painted with the theme
+// background, so blank overlay rows stay opaque over the transcript underneath.
+func bgSpaces(th theme.Theme, n int) string {
+	if n <= 0 || isMono(th) || th.Bg == "" {
+		return strings.Repeat(" ", maxInt(n, 0))
+	}
+	return th.Style("").Render(strings.Repeat(" ", n))
+}
+
 // borderStyle returns a lipgloss rounded border style coloured by the theme.
 func borderStyle(th theme.Theme, slot, title string) lipgloss.Style {
 	_ = title
 	st := lipgloss.NewStyle().Border(lipgloss.RoundedBorder())
 	if !isMono(th) {
 		st = st.BorderForeground(lipgloss.Color(semanticColor(th, slot)))
+		if th.Bg != "" {
+			bg := lipgloss.Color(th.Bg)
+			st = st.Background(bg).BorderBackground(bg)
+		}
 	}
 	return st
 }
@@ -72,6 +85,12 @@ func semanticColor(th theme.Theme, slot string) string {
 // joinLeftRight places left and right on one line of exactly width columns,
 // truncating left first while keeping ANSI escape sequences balanced.
 func joinLeftRight(left, right string, width int) string {
+	return joinLeftRightBg(theme.Theme{}, left, right, width)
+}
+
+// joinLeftRightBg is joinLeftRight with a theme-background gap so status rows
+// overwrite the full width instead of leaving a transparent strip.
+func joinLeftRightBg(th theme.Theme, left, right string, width int) string {
 	if width < 1 {
 		width = 1
 	}
@@ -88,7 +107,7 @@ func joinLeftRight(left, right string, width int) string {
 	if gap < 0 {
 		gap = 0
 	}
-	return l + strings.Repeat(" ", gap) + right
+	return l + bgSpaces(th, gap) + right
 }
 
 // centerLine centers s within width visible columns.
@@ -106,14 +125,21 @@ func centerLine(th theme.Theme, slot string, bold bool, s string, width int) str
 }
 
 // headerLines renders the two-line themed header: bold accent title with
-// semantic status chips, followed by a subtle rule with an optional pill.
+// semantic status chips for non-zero counts, followed by a subtle rule with an
+// optional pill.
 func headerLines(th theme.Theme, title string, counts map[string]int, width int, pill string) []string {
 	titlePart := paint(th, "accent", true, "◆ "+title)
 	var chips []string
-	chips = append(chips, paint(th, "needs_input", false, "● "+strconv.Itoa(counts["needs_input"])+" awaiting"))
-	chips = append(chips, paint(th, "working", false, "⠋ "+strconv.Itoa(counts["working"])+" working"))
-	chips = append(chips, paint(th, "muted", false, "○ "+strconv.Itoa(counts["idle"])+" idle"))
-	line0 := joinLeftRight(titlePart, strings.Join(chips, "  "), width)
+	if counts["needs_input"] > 0 {
+		chips = append(chips, paint(th, "needs_input", false, "● "+strconv.Itoa(counts["needs_input"])+" awaiting"))
+	}
+	if counts["working"] > 0 {
+		chips = append(chips, paint(th, "working", false, "⠋ "+strconv.Itoa(counts["working"])+" working"))
+	}
+	if counts["idle"] > 0 {
+		chips = append(chips, paint(th, "muted", false, "○ "+strconv.Itoa(counts["idle"])+" idle"))
+	}
+	line0 := joinLeftRightBg(th, titlePart, strings.Join(chips, "  "), width)
 	return []string{line0, horizontalRule(th, width, pill)}
 }
 
