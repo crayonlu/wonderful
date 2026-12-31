@@ -198,8 +198,11 @@ func TestParentWithSubagentCardsAndChildDetailGolden(t *testing.T) {
 	if !strings.Contains(got, "● needs input") || !strings.Contains(got, "◌ reviewer") || !strings.Contains(got, "○ explorer") {
 		t.Fatalf("cards missing state glyphs:\n%s", got)
 	}
-	if !strings.Contains(got, "read-only observer") || !strings.Contains(got, "Esc returns to parent") {
+	if !strings.Contains(got, "read-only observer") {
 		t.Fatalf("child banner missing read-only notice:\n%s", got)
+	}
+	if strings.Contains(got, "[needs input]") {
+		t.Fatalf("card duplicated [needs input] badge:\n%s", got)
 	}
 	p := filepath.Join(dir, "parent_cards_and_child_80.golden")
 	if os.Getenv("UPDATE_GOLDEN") == "1" {

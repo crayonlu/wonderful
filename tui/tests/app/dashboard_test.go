@@ -38,7 +38,7 @@ func TestAppDashboardSearchAndEscLadder(t *testing.T) {
 	h.key("/")
 	h.runes("beta")
 	screen := h.screen()
-	if !strings.Contains(screen, "Search: beta") || !strings.Contains(screen, "beta-session") {
+	if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› beta") || !strings.Contains(screen, "beta-session") {
 		t.Fatalf("search filter not applied:\n%s", screen)
 	}
 	if strings.Contains(screen, "alpha-session") || strings.Contains(screen, "gamma-session") {
@@ -46,7 +46,7 @@ func TestAppDashboardSearchAndEscLadder(t *testing.T) {
 	}
 	h.key("esc") // closes search (filter remains for the next ladder step)
 	h.key("esc") // clears filter
-	if strings.Contains(h.screen(), "Search:") {
+	if strings.Contains(h.screen(), "╭ Search ") {
 		t.Fatalf("Esc ladder did not close search:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "alpha-session") {

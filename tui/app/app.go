@@ -102,6 +102,7 @@ type Model struct {
 	headless     bool
 	helpOpen     bool
 	helpFilter   string
+	helpScroll   int
 	historyOpen  bool
 	historyIndex int
 	composerTop  int

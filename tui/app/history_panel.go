@@ -80,11 +80,18 @@ func (m *Model) renderHistoryOverlay(width, height int) []string {
 		start = m.historyIndex - maxRows + 1
 	}
 	for i := start; i < len(items) && i < start+maxRows; i++ {
+		selected := i == m.historyIndex
 		mark := "  "
-		if i == m.historyIndex {
-			mark = "▌ "
+		if selected {
+			mark = paint(th, "accent", true, "▌ ")
 		}
-		body = append(body, paint(th, "", i == m.historyIndex, textutil.Truncate(mark+items[i], inner)))
+		text := items[i]
+		if selected {
+			text = paint(th, "accent", true, text)
+		} else {
+			text = paint(th, "", false, text)
+		}
+		body = append(body, textutil.Truncate(mark+text, inner))
 	}
 	return frameModal(th, "history", "accent", body, width, height, m.composerTop)
 }

@@ -52,10 +52,12 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 			}
 			selected := i == m.subagentSelected
 			marker := selectMarkerIdle
+			slot := ""
 			if selected {
 				marker = selectMarker
+				slot = "accent"
 			}
-			cards = append(cards, insetLine(paint(th, "accent", selected,
+			cards = append(cards, insetLine(paint(th, slot, selected,
 				textutil.Truncate(marker+subagents.RenderCard(v), inner)), pad, width))
 		}
 	}
@@ -101,17 +103,21 @@ func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, h
 	banner := subagents.RenderChildBanner(sm, v)
 	lines := m.sessionHeaderLines(banner, width)
 	action := childBanner
-	info := "read-only observer"
+	var stateInfo string
 	if v != nil {
 		if v.HasCancelCap {
 			action = "Ctrl+X cancels · " + childBanner
 		}
-		info += " · " + v.State
+		if v.State != "" {
+			stateInfo = v.State
+		}
 	}
 	composer := []string{
 		insetLine(horizontalRule(th, inner, ""), pad, width),
 		insetLine(paint(th, "accent", true, selectMarker)+paint(th, "", false, textutil.Truncate(action, maxInt(inner-2, 1))), pad, width),
-		insetLine(paint(th, "muted", false, textutil.Truncate(info, inner)), pad, width),
+	}
+	if stateInfo != "" {
+		composer = append(composer, insetLine(paint(th, "muted", false, textutil.Truncate(stateInfo, inner)), pad, width))
 	}
 	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
 	viewStart := len(lines)

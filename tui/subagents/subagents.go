@@ -78,11 +78,15 @@ func RenderCard(v reducer.SubagentView) string {
 	if title == "" {
 		title = v.ID
 	}
-	line := StateGlyph(v.State) + " " + title
+	glyph := StateGlyph(v.State)
+	label := stateLabel(v.State)
+	line := glyph + " " + title
 	if v.Description != "" {
 		line += " · " + v.Description
 	}
-	line += "  [" + stateLabel(v.State) + "]"
+	if !strings.Contains(glyph, label) {
+		line += "  [" + label + "]"
+	}
 	if v.StopReason != "" {
 		line += " (" + v.StopReason + ")"
 	}
@@ -103,19 +107,14 @@ func stateLabel(state string) string {
 }
 
 // RenderChildBanner is the read-only banner shown at the top of a child
-// session detail view.
+// session detail view. Action hints live once in the footer action bar.
 func RenderChildBanner(sm *reducer.SessionModel, v *reducer.SubagentView) string {
 	if sm == nil || !sm.IsChild {
 		return ""
 	}
 	banner := fmt.Sprintf("child session %s (read-only observer)", sm.SessionID)
-	if v != nil {
-		if v.Title != "" {
-			banner += " · " + v.Title
-		}
-		if v.HasCancelCap {
-			banner += " · Ctrl+X cancels"
-		}
+	if v != nil && v.Title != "" {
+		banner += " · " + v.Title
 	}
-	return banner + " · Esc returns to parent"
+	return banner
 }

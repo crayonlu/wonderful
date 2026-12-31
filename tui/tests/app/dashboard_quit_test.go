@@ -26,7 +26,7 @@ func TestAppDashboardSlashQuitExits(t *testing.T) {
 				h.ready()
 				seedThreeSessions(h)
 				h.runes(slash)
-				if got := strings.TrimSpace(strings.TrimPrefix(slash, "/")); !strings.Contains(h.screen(), "Search: "+got) {
+				if got := strings.TrimSpace(strings.TrimPrefix(slash, "/")); !strings.Contains(h.screen(), "╭ Search ") || !strings.Contains(h.screen(), "› "+got) {
 					t.Fatalf("%s did not start dashboard search:\n%s", slash, h.screen())
 				}
 				cmd := h.m.ApplyKey(submit.key)
@@ -56,7 +56,7 @@ func TestAppDashboardSlashQuitExits(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(h.screen(), "Search: hello") {
+	if !strings.Contains(h.screen(), "╭ Search ") || !strings.Contains(h.screen(), "› hello") {
 		t.Fatalf("/hello did not stay in dashboard search:\n%s", h.screen())
 	}
 	if h.rpc.callCount("session/prompt") != 0 {

@@ -113,7 +113,7 @@ func (m *Model) scrollSessionLines(sid string, delta int) {
 	if sm == nil {
 		return
 	}
-	body := clampInt(m.size.Height-3, 1, maxHeight)
+	body := m.sessionViewportHeight()
 	total := transcript.EstimateTotalHeight(sm, transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth)), m.cache)
 	maxTop := maxInt(total-body, 0)
 	top := m.scrollTop

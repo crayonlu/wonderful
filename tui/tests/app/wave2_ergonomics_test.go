@@ -347,7 +347,7 @@ func TestDashboardSearchCaretFilterPillAndPermissionFooter(t *testing.T) {
 	h.key("/")
 	h.runes("beta")
 	screen := h.screen()
-	if !strings.Contains(screen, "Search: beta▏") {
+	if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› beta▏") {
 		t.Fatalf("dashboard search caret missing:\n%s", screen)
 	}
 	footer := strings.Split(screen, "\n")
@@ -357,7 +357,7 @@ func TestDashboardSearchCaretFilterPillAndPermissionFooter(t *testing.T) {
 	}
 	h.key("esc")
 	screen = h.screen()
-	if strings.Contains(screen, "Search:") {
+	if strings.Contains(screen, "╭ Search ") {
 		t.Fatalf("first Esc did not leave search mode:\n%s", screen)
 	}
 	if !strings.Contains(screen, `Filtered: "beta"`) || !strings.Contains(screen, "Esc clear") {

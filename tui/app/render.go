@@ -64,16 +64,67 @@ func (m *Model) renderScreenLines(width, height int) []string {
 	return m.renderDashboardLines(width, height)
 }
 
+func (m *Model) errorBannerRows() int {
+	n := len(m.errors)
+	if m.notice != "" {
+		n++
+	}
+	return n
+}
+
+func (m *Model) sessionBottomStripRows(width, height int) int {
+	if m.state.View != reducer.ViewSession || m.blockViewerOpen {
+		return 0
+	}
+	sid := m.activeSessionID()
+	sm := m.state.Sessions[sid]
+	if sm != nil && sm.IsChild {
+		return 0
+	}
+	if sm != nil && len(sm.SubagentIDs) > 0 {
+		searchRows := 0
+		if m.searchActive {
+			searchRows = 1
+		}
+		cardRows := 2
+		for _, id := range sm.SubagentIDs {
+			if _, ok := sm.Subagents[id]; ok {
+				cardRows++
+			}
+		}
+		headerRows := 2
+		if height >= 14 {
+			headerRows = 3
+		}
+		composerRows := len(m.renderSessionComposer(sid, width, height, headerRows+searchRows))
+		availCards := maxInt(height-headerRows-searchRows-composerRows-1, 0)
+		return searchRows + minInt(cardRows, availCards)
+	}
+	rows := len(m.sessionLiveLines(sid, width, height))
+	if m.searchActive {
+		rows++
+	}
+	return rows
+}
+
 func (m *Model) overlayErrors(lines []string, width, height int) {
+	if m.notice == "" && len(m.errors) == 0 {
+		return
+	}
 	th := m.cfg.Theme
 	pad := layoutPad(width)
 	inner := contentWidth(width)
-	idx := clampInt(m.composerTop-1, 1, maxInt(height-2, 1))
-	if m.notice != "" && idx >= 1 {
+	stripRows := m.sessionBottomStripRows(width, height)
+	minIdx := 1
+	if height >= 4 {
+		minIdx = 2 // preserve the 2-row header
+	}
+	idx := minInt(m.composerTop-stripRows-1, maxInt(height-2, 1))
+	if m.notice != "" && idx >= minIdx {
 		lines[idx] = overlayBgLine(th, insetLine(paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, inner)), pad, width), width)
 		idx--
 	}
-	for i := len(m.errors) - 1; i >= 0 && idx >= 1; i-- {
+	for i := len(m.errors) - 1; i >= 0 && idx >= minIdx; i-- {
 		lines[idx] = overlayBgLine(th, insetLine(paint(th, "danger", false, textutil.Truncate("! error: "+oneLineText(m.errors[i]), inner)), pad, width), width)
 		idx--
 	}

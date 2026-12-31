@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/textutil"
 )
@@ -74,6 +75,22 @@ func (m *Model) handleBlockViewerKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func wrapBlockViewerLines(text string, inner int) []string {
+	if inner < 1 {
+		inner = 1
+	}
+	raw := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	wrapped := make([]string, 0, len(raw))
+	for _, line := range raw {
+		if line == "" {
+			wrapped = append(wrapped, "")
+			continue
+		}
+		wrapped = append(wrapped, strings.Split(ansi.Hardwrap(line, inner, true), "\n")...)
+	}
+	return wrapped
+}
+
 // renderBlockViewerLines fills the session screen with the latest block text.
 func (m *Model) renderBlockViewerLines(width, height int) []string {
 	th := m.cfg.Theme
@@ -84,9 +101,12 @@ func (m *Model) renderBlockViewerLines(width, height int) []string {
 	if height > 1 {
 		out[1] = insetLine(horizontalRule(th, inner, ""), pad, width)
 	}
-	body := strings.Split(m.blockViewerText, "\n")
+	body := wrapBlockViewerLines(m.blockViewerText, inner)
 	viewH := maxInt(height-3, 1)
 	maxScroll := maxInt(len(body)-viewH, 0)
+	if m.blockViewerScroll < 0 {
+		m.blockViewerScroll = 0
+	}
 	if m.blockViewerScroll > maxScroll {
 		m.blockViewerScroll = maxScroll
 	}

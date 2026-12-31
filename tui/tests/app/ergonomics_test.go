@@ -28,7 +28,7 @@ func TestAppMouseWheelScrollsTranscriptAndDashboard(t *testing.T) {
 	if !strings.Contains(screen, "↑ Scrolled · End to follow") {
 		t.Fatalf("wheel up did not detach from followTail:\n%s", screen)
 	}
-	if strings.Contains(screen, "scroll-line-060") || !strings.Contains(screen, "scroll-line-038") {
+	if strings.Contains(screen, "scroll-line-060") || !strings.Contains(screen, "scroll-line-043") {
 		t.Fatalf("wheel up did not scroll up 3 lines from the tail:\n%s", screen)
 	}
 	for range 30 {

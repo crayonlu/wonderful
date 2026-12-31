@@ -45,7 +45,7 @@ func assistantMarkdownMap(sm *reducer.SessionModel, visible []transcript.Line, w
 		}
 		plain := plainEntryLines(e, width)
 		rich := markdown.Render(e.Text, width, th)
-		out[e.ID] = styledAssistant{plain: plain, styled: alignAssistant(plain, rich, th)}
+		out[e.ID] = styledAssistant{plain: plain, styled: alignAssistant(plain, rich, width, th)}
 	}
 	return out
 }
@@ -81,7 +81,7 @@ func plainEntryLines(e *reducer.Entry, width int) []string {
 // scroll positions (which are computed from plain line counts) stay exact.
 // Glamour adds blank separator lines between Markdown blocks; those are dropped
 // while fence markers are hidden and fenced code keeps the "│ " gutter.
-func alignAssistant(plain, rich []string, th theme.Theme) []string {
+func alignAssistant(plain, rich []string, width int, th theme.Theme) []string {
 	var styled []string
 	for _, line := range rich {
 		if strings.TrimSpace(xansi.Strip(line)) != "" {
@@ -101,7 +101,11 @@ func alignAssistant(plain, rich []string, th theme.Theme) []string {
 			continue
 		}
 		if ri >= len(styled) {
-			out[i] = fallbackAssistantLine(th, trimmed, inCode)
+			if inCode {
+				out[i] = fallbackAssistantLine(th, p, true, width)
+			} else {
+				out[i] = fallbackAssistantLine(th, trimmed, false, width)
+			}
 			continue
 		}
 		best := ri
@@ -114,16 +118,35 @@ func alignAssistant(plain, rich []string, th theme.Theme) []string {
 		s := styled[best]
 		ri = best + 1
 		if inCode {
-			s = paint(th, "muted", false, "│ ") + s
+			s = wrapGutteredCodeLine(th, s, width)
 		}
 		out[i] = s
 	}
 	return out
 }
 
-func fallbackAssistantLine(th theme.Theme, s string, inCode bool) string {
+// wrapGutteredCodeLine wraps a styled fenced-code line to width-2 display cells
+// before prepending the 2-cell "│ " gutter so wide code never overflows canvas width.
+func wrapGutteredCodeLine(th theme.Theme, s string, width int) string {
+	if width <= 2 {
+		return xansi.Truncate(s, maxInt(width, 1), "")
+	}
+	codeW := width - 2
+	gutter := paint(th, "muted", false, "│ ")
+	wrapped := xansi.Hardwrap(s, codeW, true)
+	parts := strings.Split(wrapped, "\n")
+	if len(parts) > 1 && xansi.Strip(parts[len(parts)-1]) == "" {
+		parts = parts[:len(parts)-1]
+	}
+	for i, part := range parts {
+		parts[i] = gutter + part
+	}
+	return strings.Join(parts, "\n")
+}
+
+func fallbackAssistantLine(th theme.Theme, s string, inCode bool, width int) string {
 	if inCode {
-		return paint(th, "muted", false, "│ ") + paint(th, "accent", false, s)
+		return wrapGutteredCodeLine(th, paint(th, "accent", false, s), width)
 	}
 	return styleMarkdownLine(th, s)
 }

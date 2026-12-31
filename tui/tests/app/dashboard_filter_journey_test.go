@@ -182,7 +182,7 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 		if strings.Contains(screen, "Keybindings") {
 			t.Fatalf("typing ? during search opened Help modal:\n%s", screen)
 		}
-		if !strings.Contains(screen, "Search: nq?") {
+		if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› nq?▏") {
 			t.Fatalf("search box dropped n/q/? runes:\n%s", screen)
 		}
 		assertNoAccidentalSessionOrPrompt(t, h, "typing n/q/? in search")
@@ -199,7 +199,7 @@ func TestDashboardFilterDirectEnterSelection(t *testing.T) {
 		assertOpenedSession(t, h, "s-idle2", "Enter directly after /beta from initial state")
 
 		h.m.RunCmd(h.m.ApplyKey(ctrlRune('\\')))
-		if strings.Contains(h.screen(), "Search:") {
+		if strings.Contains(h.screen(), "╭ Search ") {
 			t.Fatalf("active search remained open after opening session and returning:\n%s", h.screen())
 		}
 	})
@@ -232,7 +232,7 @@ func TestDashboardFilterDirectEnterSelection(t *testing.T) {
 		assertOpenedSession(t, h, "s-idle2", "Down + Enter while searching /beta")
 
 		h.m.RunCmd(h.m.ApplyKey(ctrlRune('\\')))
-		if strings.Contains(h.screen(), "Search:") {
+		if strings.Contains(h.screen(), "╭ Search ") {
 			t.Fatalf("opening filtered session via Down+Enter left Search input active on return:\n%s", h.screen())
 		}
 	})
@@ -255,7 +255,7 @@ func TestDashboardFilterEditQueryBackspaceAndSlash(t *testing.T) {
 		if strings.Contains(screen, "Press Delete again") {
 			t.Fatalf("Backspace during dashboard search armed session delete:\n%s", screen)
 		}
-		if !strings.Contains(screen, "Search: be▏") {
+		if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› be▏") {
 			t.Fatalf("Backspace twice did not trim query to \"be\":\n%s", screen)
 		}
 		assertNoAccidentalSessionOrPrompt(t, h, "Backspace during search")
@@ -266,7 +266,7 @@ func TestDashboardFilterEditQueryBackspaceAndSlash(t *testing.T) {
 		h.key("/")
 		h.runes("ws/billing")
 		screen := h.screen()
-		if !strings.Contains(screen, "Search: ws/billing▏") {
+		if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› ws/billing▏") {
 			t.Fatalf("typing '/' inside active search cleared or corrupted query:\n%s", screen)
 		}
 		if !strings.Contains(screen, "beta-billing") || strings.Contains(screen, "alpha-api") {

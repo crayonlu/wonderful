@@ -224,7 +224,7 @@ func horizontalRule(th theme.Theme, width int, pill string) string {
 func activityBadge(th theme.Theme, activity, frame string) string {
 	switch activity {
 	case "needs_input":
-		return paint(th, "needs_input", true, "● needs_input")
+		return paint(th, "needs_input", true, "● needs input")
 	case "working":
 		return paint(th, "working", true, frame+" working")
 	case "idle":
@@ -239,7 +239,7 @@ func activityBadge(th theme.Theme, activity, frame string) string {
 		if activity == "" {
 			activity = "idle"
 		}
-		return paint(th, "muted", false, "○ "+activity)
+		return paint(th, "muted", false, "○ "+strings.ReplaceAll(activity, "_", " "))
 	}
 }
 

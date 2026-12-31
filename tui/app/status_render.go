@@ -144,6 +144,9 @@ func renderSlashPalette(items []rankedCommand, selected, width int, th theme.The
 		}
 	}
 	maxCol := clampInt(width*42/100, 14, 28)
+	if capW := maxInt(width-2, 1); maxCol > capW {
+		maxCol = capW
+	}
 	if leftCol > maxCol {
 		leftCol = maxCol
 	}
@@ -156,8 +159,14 @@ func renderSlashPalette(items []rankedCommand, selected, width int, th theme.The
 			marker = paint(th, "accent", true, "▌ ")
 		}
 		name := "/" + spec.Name
-		extra := strings.TrimPrefix(leftTexts[i], name)
-		pad := maxInt(leftCol-textutil.Width(leftTexts[i]), 0) + 2
+		left := textutil.Truncate(leftTexts[i], leftCol)
+		shownName := left
+		extra := ""
+		if strings.HasPrefix(left, name) {
+			shownName = name
+			extra = strings.TrimPrefix(left, name)
+		}
+		pad := maxInt(leftCol-textutil.Width(left), 0) + 2
 
 		var desc strings.Builder
 		if spec.Description != "" {
@@ -173,13 +182,13 @@ func renderSlashPalette(items []rankedCommand, selected, width int, th theme.The
 		gap := strings.Repeat(" ", pad)
 		var line string
 		if !item.Available {
-			line = marker + th.Style("muted").Render(leftTexts[i]+gap+desc.String())
+			line = marker + paint(th, "muted", false, left+gap+desc.String())
 		} else if i == selected {
-			line = marker + paint(th, "accent", true, name) +
-				th.Style("muted").Render(extra+gap+desc.String())
+			line = marker + paint(th, "accent", true, shownName) +
+				paint(th, "muted", false, extra+gap+desc.String())
 		} else {
-			line = marker + th.Style("").Render(name) +
-				th.Style("muted").Render(extra+gap+desc.String())
+			line = marker + paint(th, "", false, shownName) +
+				paint(th, "muted", false, extra+gap+desc.String())
 		}
 		lines = append(lines, textutil.Truncate(line, width))
 	}
@@ -203,7 +212,7 @@ func renderArgPalette(p *pickerModal, selected, width int, th theme.Theme) strin
 	for i, it := range items {
 		marker := "  "
 		if i == selected {
-			marker = "▌ "
+			marker = paint(th, "accent", true, "▌ ")
 		}
 		current := "  "
 		if it.ID == p.Current {
@@ -243,13 +252,13 @@ func renderAtPalette(cands []commands.FileMatch, selected, width int, th theme.T
 	for i, c := range cands {
 		marker := "  "
 		if i == selected {
-			marker = "▌ "
+			marker = paint(th, "accent", true, "▌ ")
 		}
 		label := commands.ATTrigger + c.Path
 		if i == selected {
-			lines = append(lines, textutil.Truncate(marker+th.Style("accent").Render(label), width))
+			lines = append(lines, textutil.Truncate(marker+paint(th, "accent", true, label), width))
 		} else {
-			lines = append(lines, textutil.Truncate(marker+th.Style("").Render(label), width))
+			lines = append(lines, textutil.Truncate(marker+paint(th, "", false, label), width))
 		}
 	}
 	if len(cands) == 0 {

@@ -5,6 +5,59 @@ import (
 	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
+// sessionViewportHeight returns the visible transcript viewport height for the
+// active session, matching renderSessionLines and subagent detail views so
+// scroll bounds, PgUp/PgDn, and mouse wheel math never diverge from rendering.
+func (m *Model) sessionViewportHeight() int {
+	width := clampInt(m.size.Width, minWidth, maxWidth)
+	height := clampInt(m.size.Height, minHeight, maxHeight)
+	sid := m.activeSessionID()
+	sm := m.state.Sessions[sid]
+	if sm != nil && sm.IsChild {
+		// Child detail: 2 header rows, 3 banner/action rows, 1 footer row.
+		return maxInt(height-2-3-1, 1)
+	}
+	if sm != nil && len(sm.SubagentIDs) > 0 {
+		return maxInt(m.parentSubagentViewportHeight(sid, sm, width, height), 1)
+	}
+	return maxInt(m.computeSessionLayout(sid, width, height).body, 1)
+}
+
+func (m *Model) parentSubagentViewportHeight(sid string, sm *reducer.SessionModel, width, height int) int {
+	headerRows := 2
+	if height >= 14 {
+		headerRows = 3
+	}
+	searchRows := 0
+	if m.searchActive {
+		searchRows = 1
+	}
+	cardRows := 2
+	for _, id := range sm.SubagentIDs {
+		if _, ok := sm.Subagents[id]; ok {
+			cardRows++
+		}
+	}
+	composerRows := len(m.renderSessionComposer(sid, width, height, headerRows+searchRows))
+	reserved := 1
+	preComposerGap := 0
+	if height >= 12 {
+		preComposerGap = 1
+	}
+	body := height - headerRows - searchRows - composerRows - reserved - preComposerGap - cardRows
+	if body < 0 {
+		preComposerGap = 0
+		body = height - headerRows - searchRows - composerRows - reserved - cardRows
+	}
+	if body < 0 {
+		body = 0
+	}
+	if availCards := maxInt(height-headerRows-searchRows-composerRows-reserved, 0); availCards < cardRows {
+		body = 0
+	}
+	return body
+}
+
 // scrollSession moves the transcript viewport according to the resolved
 // scrollback action, including real user-turn jumps and half-page scrolls (0850).
 func (m *Model) scrollSession(sid string, act keyAction) {
@@ -12,7 +65,7 @@ func (m *Model) scrollSession(sid string, act keyAction) {
 	if sm == nil {
 		return
 	}
-	body := clampInt(m.size.Height-3, 1, maxHeight)
+	body := m.sessionViewportHeight()
 	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 	total := transcript.EstimateTotalHeight(sm, width, m.cache)
 	maxTop := maxInt(total-body, 0)
@@ -20,8 +73,14 @@ func (m *Model) scrollSession(sid string, act keyAction) {
 	follow := m.followTail
 	switch act {
 	case actMoveUp:
+		if follow {
+			top = maxTop
+		}
 		top, follow = top-1, false
 	case actMoveDown:
+		if follow {
+			top = maxTop
+		}
 		top, follow = top+1, true
 	case actPrevTurn, actNextTurn:
 		// While following the tail m.scrollTop is stale; anchor jumps at maxTop.

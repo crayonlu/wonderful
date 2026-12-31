@@ -151,27 +151,38 @@ func TestAppShiftArrowJumpsUserTurns(t *testing.T) {
 	if !h.m.FollowTail() {
 		t.Fatal("expected initial followTail")
 	}
-	// From the tail, Shift+Up lands on the 2nd user turn (line 25), then the 1st (line 0).
+	// From the tail, Shift+Up lands on the 3rd user turn (line 50), then the 2nd (line 25), then the 1st (line 0).
+	shift(tea.KeyUp)
+	if got := h.m.ScrollTop(); got != 50 {
+		t.Fatalf("first Shift+Up scrollTop = %d, want 50", got)
+	}
+	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_THREE") {
+		t.Fatalf("first Shift+Up viewport top = %q, want USER_TURN_THREE", line)
+	}
 	shift(tea.KeyUp)
 	if got := h.m.ScrollTop(); got != 25 {
-		t.Fatalf("first Shift+Up scrollTop = %d, want 25", got)
+		t.Fatalf("second Shift+Up scrollTop = %d, want 25", got)
 	}
 	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_TWO") {
-		t.Fatalf("first Shift+Up viewport top = %q, want USER_TURN_TWO", line)
+		t.Fatalf("second Shift+Up viewport top = %q, want USER_TURN_TWO", line)
 	}
 	shift(tea.KeyUp)
 	if got := h.m.ScrollTop(); got != 0 {
-		t.Fatalf("second Shift+Up scrollTop = %d, want 0", got)
+		t.Fatalf("third Shift+Up scrollTop = %d, want 0", got)
 	}
 	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_ONE") {
-		t.Fatalf("second Shift+Up viewport top = %q, want USER_TURN_ONE", line)
+		t.Fatalf("third Shift+Up viewport top = %q, want USER_TURN_ONE", line)
 	}
 	shift(tea.KeyDown)
 	if got := h.m.ScrollTop(); got != 25 {
 		t.Fatalf("Shift+Down scrollTop = %d, want 25", got)
 	}
 	shift(tea.KeyDown)
-	if got := h.m.ScrollTop(); got < 40 || !h.m.FollowTail() {
+	if got := h.m.ScrollTop(); got != 50 {
+		t.Fatalf("second Shift+Down scrollTop = %d, want 50", got)
+	}
+	shift(tea.KeyDown)
+	if got := h.m.ScrollTop(); got < 50 || !h.m.FollowTail() {
 		t.Fatalf("Shift+Down at last turn scrollTop = %d followTail=%v, want bottom", got, h.m.FollowTail())
 	}
 	_ = h.m.Close()
@@ -186,12 +197,16 @@ func TestAppShiftArrowJumpsUserTurns(t *testing.T) {
 	h2.m.SelectSession("s1")
 	h2.key("esc")
 	h2.key("H")
+	if got := h2.m.ScrollTop(); got != 50 {
+		t.Fatalf("Vim H scrollTop = %d, want 50", got)
+	}
+	h2.key("H")
 	if got := h2.m.ScrollTop(); got != 25 {
-		t.Fatalf("Vim H scrollTop = %d, want 25", got)
+		t.Fatalf("second Vim H scrollTop = %d, want 25", got)
 	}
 	h2.key("H")
 	if got := h2.m.ScrollTop(); got != 0 {
-		t.Fatalf("second Vim H scrollTop = %d, want 0", got)
+		t.Fatalf("third Vim H scrollTop = %d, want 0", got)
 	}
 	h2.key("L")
 	if got := h2.m.ScrollTop(); got != 25 {

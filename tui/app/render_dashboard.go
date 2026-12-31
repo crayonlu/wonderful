@@ -147,7 +147,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	if !boxedComposerFits(width, height, chromeRows) {
 		return []string{
 			insetLine(paint(th, "border", false, strings.Repeat("─", inner)), pad, width),
-			insetLine(m.dashboardDispatchLine(inner), pad, width),
+			insetLine(m.dashboardDispatchLine(inner, false), pad, width),
 		}
 	}
 	focused := m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
@@ -155,7 +155,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	if m.dashSearch {
 		topCaption = "Search"
 	}
-	body := []string{m.dashboardDispatchLine(composerContentWidth(width))}
+	body := []string{m.dashboardDispatchLine(composerContentWidth(width), true)}
 	return renderBoxedComposer(th, width, focused, body, topCaption)
 }
 
@@ -242,32 +242,75 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	if r.Kind == dashboard.RowMore {
 		return paint(th, "muted", false, textutil.Truncate("  "+r.Label, width))
 	}
-	title := r.Entry.Title
+	if width < 1 {
+		return ""
+	}
+	title := oneLineText(r.Entry.Title)
 	if title == "" {
 		title = r.Entry.SessionID
 	}
 	prefix := "  "
-	name := title
 	if selected {
 		prefix = paint(th, "accent", true, "▌ ")
-		name = paint(th, "accent", true, title)
 	}
-	left := prefix + name
+	pin := ""
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-		left += " " + paint(th, "muted", false, "★")
+		pin = " " + paint(th, "muted", false, "★")
 	}
-	left += "  " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
-	if r.Entry.LastTurnSummary != "" {
-		left += "  " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
-	}
+	badge := activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS))
+
+	prefixW, pinW, badgeW, rightW := textutil.Width(prefix), textutil.Width(pin), textutil.Width(badge), textutil.Width(right)
+	availLeft := width - rightW - 1
+	if availLeft < 1 {
+		return joinLeftRight(prefix+title, right, width)
+	}
+	badgeSep, badgeSepW := "  ", 2
+	titleBudget := availLeft - (prefixW + pinW + badgeSepW + badgeW)
+	if titleBudget < 1 {
+		badgeSep, badgeSepW = " ", 1
+		titleBudget = availLeft - (prefixW + pinW + badgeSepW + badgeW)
+	}
+
+	var left string
+	if titleBudget >= 1 {
+		truncTitle := textutil.Truncate(title, titleBudget)
+		name := truncTitle
+		if selected {
+			name = paint(th, "accent", true, truncTitle)
+		}
+		left = prefix + name + pin + badgeSep + badge
+		if r.Entry.LastTurnSummary != "" {
+			if rem := availLeft - (prefixW + textutil.Width(truncTitle) + pinW + badgeSepW + badgeW); rem >= 6 {
+				if sum := plainMarkdown(oneLineText(r.Entry.LastTurnSummary)); sum != "" {
+					left += "  " + paint(th, "muted", false, textutil.Truncate("· "+sum, rem-2))
+				}
+			}
+		}
+	} else {
+		name := title
+		if selected {
+			name = paint(th, "accent", true, title)
+		}
+		left = prefix + name + pin + badgeSep + badge
+	}
 	return joinLeftRight(left, right, width)
 }
 
-func (m *Model) dashboardDispatchLine(width int) string {
+func (m *Model) dashboardDispatchLine(width int, boxed bool) string {
 	th := m.cfg.Theme
 	if m.dashSearch {
-		return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter+"▏", width))
+		if !boxed {
+			return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter+"▏", width))
+		}
+		if m.dashFilter == "" {
+			return paint(th, "accent", true, "› ") +
+				paint(th, "accent", true, "▏") +
+				paint(th, "muted", false, textutil.Truncate("Filter sessions…", maxInt(width-3, 0)))
+		}
+		avail := maxInt(width-2, 1)
+		return paint(th, "accent", true, "› ") +
+			composerLineDisplay(th, m.dashFilter, avail, true, len([]rune(m.dashFilter)))
 	}
 	focused := m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
 	if m.dashDraft != "" {

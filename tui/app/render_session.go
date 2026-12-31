@@ -19,6 +19,72 @@ const (
 
 const placeholderShellPrompt = "Run a shell command…"
 
+type sessionLayout struct {
+	headerRows     int
+	live           []string
+	search         []string
+	composer       []string
+	bannerSlots    int
+	preComposerGap int
+	body           int
+}
+
+func (m *Model) sessionLiveLines(sid string, width, height int) []string {
+	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := contentWidth(width)
+	var live []string
+	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
+		label := spinnerFrame(m.spinnerFrame) + " Working · " +
+			strconv.FormatInt(m.turnSeconds(sid), 10) + "s"
+		live = append(live, insetLine(paint(th, "working", true, textutil.Truncate(label, inner)), pad, width))
+	}
+	if m.isWorking(sid) && len(m.followUps[sid]) > 0 {
+		if height < 14 {
+			if badge := m.followUpBadge(sid); badge != "" {
+				live = append(live, insetLine(paint(th, "working", false, textutil.Truncate(badge, inner)), pad, width))
+			}
+		} else {
+			for _, line := range followUpQueueLines(m.followUps[sid], inner) {
+				live = append(live, insetLine(paint(th, "working", false, line), pad, width))
+			}
+		}
+	}
+	return live
+}
+
+func (m *Model) computeSessionLayout(sid string, width, height int) sessionLayout {
+	pad := layoutPad(width)
+	inner := contentWidth(width)
+	headerRows := 2
+	if height >= 14 {
+		headerRows = 3 // 2 header lines + breathing row below header rule
+	}
+	var search []string
+	if m.searchActive {
+		search = []string{insetLine(m.renderSearchBar(inner), pad, width)}
+	}
+	live := m.sessionLiveLines(sid, width, height)
+	composer := m.renderSessionComposer(sid, width, height, headerRows+len(live)+len(search))
+	reserved := 1 // single bottom footer row
+	avail := maxInt(height-headerRows-len(live)-len(search)-len(composer)-reserved, 0)
+	bannerSlots := minInt(m.errorBannerRows(), avail)
+	preComposerGap := 0
+	if bannerSlots == 0 && height >= 12 && avail >= 1 {
+		preComposerGap = 1
+	}
+	body := maxInt(avail-bannerSlots-preComposerGap, 0)
+	return sessionLayout{
+		headerRows:     headerRows,
+		live:           live,
+		search:         search,
+		composer:       composer,
+		bannerSlots:    bannerSlots,
+		preComposerGap: preComposerGap,
+		body:           body,
+	}
+}
+
 // renderSessionLines renders the full themed session detail view.
 func (m *Model) renderSessionLines(width, height int) []string {
 	if m.blockViewerOpen {
@@ -43,54 +109,23 @@ func (m *Model) renderSessionLines(width, height int) []string {
 		return finalizeScreen(lines, width, height)
 	}
 
-	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	layout := m.computeSessionLayout(sid, width, height)
 	lines := m.sessionHeaderLines(title, width)
 	if height >= 14 {
 		lines = append(lines, "") // breathing row below header rule
 	}
-	var search []string
-	if m.searchActive {
-		search = []string{insetLine(m.renderSearchBar(inner), pad, width)}
-	}
-	var live []string
-	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
-		label := spinnerFrame(m.spinnerFrame) + " Working · " +
-			strconv.FormatInt(m.turnSeconds(sid), 10) + "s"
-		live = append(live, insetLine(paint(th, "working", true, textutil.Truncate(label, inner)), pad, width))
-	}
-	if m.isWorking(sid) {
-		if badge := m.followUpBadge(sid); badge != "" {
-			live = append(live, insetLine(paint(th, "working", false, textutil.Truncate(badge, inner)), pad, width))
-		}
-		for _, line := range followUpQueueLines(m.followUps[sid], inner) {
-			live = append(live, insetLine(paint(th, "working", false, line), pad, width))
-		}
-	}
-	composer := m.renderSessionComposer(sid, width, height, len(lines)+len(live)+len(search))
-	reserved := 1 // single bottom footer row
-	preComposerGap := 0
-	if height >= 12 {
-		preComposerGap = 1
-	}
-	body := height - len(lines) - len(live) - len(search) - len(composer) - reserved - preComposerGap
-	if body < 0 {
-		preComposerGap = 0
-		body = height - len(lines) - len(live) - len(search) - len(composer) - reserved
-	}
-	if body < 0 {
-		body = 0
-	}
 	viewStart := len(lines)
-	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop, viewStart)...)
-	if preComposerGap > 0 {
+	lines = append(lines, m.styledViewport(sm, width, layout.body, m.scrollTop, viewStart)...)
+	if layout.preComposerGap > 0 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, live...)
-	lines = append(lines, search...)
+	for range layout.bannerSlots {
+		lines = append(lines, "")
+	}
+	lines = append(lines, layout.live...)
+	lines = append(lines, layout.search...)
 	m.composerTop = len(lines)
-	lines = append(lines, composer...)
+	lines = append(lines, layout.composer...)
 	lines = append(lines, "")
 	return finalizeScreen(lines, width, height)
 }
@@ -168,11 +203,6 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 		} else {
 			line = paint(m.cfg.Theme, "", false, l.Text)
 		}
-		if l.Kind == reducer.EntryUser {
-			line = paintUserBand(m.cfg.Theme, insetLine(line, pad, width), width)
-		} else {
-			line = insetLine(line, pad, width)
-		}
 		hiddenFence := l.Kind == reducer.EntryAssistantText && strings.HasPrefix(strings.TrimSpace(l.Text), "```")
 		if hiddenFence {
 			if prevBlank {
@@ -181,14 +211,20 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 			}
 			line = ""
 		}
-		if strings.TrimSpace(line) == "" && prevBlank {
-			prevID = l.EntryID
-			continue
+		for _, part := range strings.Split(line, "\n") {
+			if l.Kind == reducer.EntryUser {
+				part = paintUserBand(m.cfg.Theme, insetLine(part, pad, width), width)
+			} else {
+				part = insetLine(part, pad, width)
+			}
+			if strings.TrimSpace(part) == "" && prevBlank {
+				continue
+			}
+			spaced = append(spaced, part)
+			rowIDs = append(rowIDs, l.EntryID)
+			prevBlank = strings.TrimSpace(part) == ""
 		}
-		spaced = append(spaced, line)
-		rowIDs = append(rowIDs, l.EntryID)
 		prevID = l.EntryID
-		prevBlank = strings.TrimSpace(line) == ""
 	}
 
 	if len(spaced) > body {
@@ -234,8 +270,6 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	body := m.composerContentLines(sid, composerContentWidth(width))
 	top := ""
 	switch {
-	case m.searchActive:
-		top = "Search"
 	case m.shellMode:
 		top = "Shell"
 	case m.planMode:

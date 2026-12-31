@@ -71,8 +71,8 @@ func TestAppWorkingCtrlJQueuesFollowUpWithBadge(t *testing.T) {
 	if len(follows) != 1 || follows[0].Params["sessionId"] != "s1" || follows[0].Params["text"] != "follow up task" {
 		t.Fatalf("follow_up call = %+v", follows)
 	}
-	if !strings.Contains(h.screen(), "↳ queued follow-up (1): follow up task") {
-		t.Fatalf("queued follow-up badge missing:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "↳ 1. follow up task") {
+		t.Fatalf("queued follow-up entry missing:\n%s", h.screen())
 	}
 	if got := h.m.State().Sessions["s1"].Draft; got != "" {
 		t.Fatalf("draft not cleared after Ctrl+J: %q", got)
@@ -88,18 +88,18 @@ func TestAppWorkingCtrlJQueuesFollowUpWithBadge(t *testing.T) {
 	if len(follows) != 2 || follows[1].Params["text"] != "second task" {
 		t.Fatalf("/followup call = %+v", follows)
 	}
-	if !strings.Contains(h.screen(), "↳ queued follow-up (2): second task") {
-		t.Fatalf("second queued follow-up badge missing:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "↳ 2. second task") {
+		t.Fatalf("second queued follow-up entry missing:\n%s", h.screen())
 	}
 
-	// Returning to idle clears the queued badge automatically.
+	// Returning to idle clears the queued display automatically.
 	seedSession(h, "s1", "live-session", "/tmp", "idle")
 	h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{map[string]any{
 		"sessionId": "s1", "title": "live-session", "cwd": "/tmp",
 		"activity": "idle", "modelId": "fake/model",
 	}}})
-	if strings.Contains(h.screen(), "queued follow-up") {
-		t.Fatalf("queued follow-up badge persisted after idle:\n%s", h.screen())
+	if strings.Contains(h.screen(), "↳ 1. follow up task") || strings.Contains(h.screen(), "queued follow-up") {
+		t.Fatalf("queued follow-up persisted after idle:\n%s", h.screen())
 	}
 }
 

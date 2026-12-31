@@ -158,7 +158,22 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		lines = append(lines, "Rewind — loading checkpoints…")
 	case PhasePicker:
 		lines = append(lines, fmt.Sprintf("Rewind — choose a checkpoint (%d)", len(s.Points)), "")
-		for i, p := range s.Points {
+		hintLines := 0
+		if s.Hint != "" {
+			hintLines = 1
+		}
+		avail := height - 4 - hintLines
+		start, end := 0, len(s.Points)
+		if len(s.Points) > avail && avail > 0 {
+			start, end = rewindWindow(len(s.Points), s.Selected, avail)
+		}
+		showUp := avail >= 2 && start > 0 && (avail >= 3 || end == len(s.Points))
+		showDown := avail >= 2 && end < len(s.Points) && (avail >= 3 || !showUp)
+		if showUp {
+			lines = append(lines, textutil.Truncate(fmt.Sprintf("  ↑ %d more", start), width))
+		}
+		for i := start; i < end; i++ {
+			p := s.Points[i]
 			marker := "  "
 			if i == s.Selected {
 				marker = "▌ "
@@ -170,6 +185,9 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 			}
 			lines = append(lines, textutil.Truncate(fmt.Sprintf("%s#%d %s %2d files %s",
 				marker, p.EntryID, p.CreatedAt, p.FileSnapshots, textutil.Truncate(preview, rest)), width))
+		}
+		if showDown {
+			lines = append(lines, textutil.Truncate(fmt.Sprintf("  ↓ %d more", len(s.Points)-end), width))
 		}
 		if s.Hint != "" {
 			lines = append(lines, textutil.Truncate("note: "+s.Hint, width))
@@ -228,4 +246,43 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		lines[i] = textutil.Pad(textutil.Truncate(lines[i], width), width)
 	}
 	return strings.Join(lines, "\n")
+}
+
+// rewindWindow computes the visible slice [start, end) of n checkpoints around
+// sel so that sel is always visible and the slice plus any ↑/↓ overflow rows
+// fits within avail rows.
+func rewindWindow(n, sel, avail int) (start, end int) {
+	if n <= 0 || avail <= 0 {
+		return 0, 0
+	}
+	if n <= avail {
+		return 0, n
+	}
+	if sel < 0 {
+		sel = 0
+	}
+	if sel >= n {
+		sel = n - 1
+	}
+	if avail == 1 {
+		return sel, sel + 1
+	}
+	if avail == 2 {
+		if sel == 0 {
+			return 0, 1
+		}
+		if sel == n-1 {
+			return n - 1, n
+		}
+		return sel, sel + 1
+	}
+	midSlots := avail - 2
+	start = sel - midSlots/2
+	if start <= 0 {
+		return 0, avail - 1
+	}
+	if start+(avail-1) >= n {
+		return n - (avail - 1), n
+	}
+	return start, start + midSlots
 }

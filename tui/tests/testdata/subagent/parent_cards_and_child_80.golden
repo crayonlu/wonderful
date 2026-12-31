@@ -1,5 +1,5 @@
 parent session p1
   ◌ reviewer · 审查鉴权逻辑  [running]
-  ● needs input tester · run tests  [needs input]
+  ● needs input tester · run tests
   ○ explorer  [idle] (end_turn)
-child session c1 (read-only observer) · reviewer · Ctrl+X cancels · Esc returns to parent
+child session c1 (read-only observer) · reviewer

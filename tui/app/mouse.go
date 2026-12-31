@@ -23,6 +23,7 @@ func (m *Model) overlayCapturesMouse() bool {
 func (m *Model) handleOverlayWheel(dir int) bool {
 	switch {
 	case m.helpOpen:
+		m.scrollHelp(dir)
 		return true
 	case m.paletteKind != paletteNone && !m.decisionOpen():
 		m.movePaletteSelection(dir)
