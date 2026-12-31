@@ -44,11 +44,11 @@ func (r *SessionRegistry) Fork(ctx context.Context, srcID string) (string, error
 		return "", closeErr
 	}
 
-	cwd, title, _ := r.Meta(srcID)
+	cwd, title, model := r.Meta(srcID)
 	if cwd == "" {
 		cwd, title, _ = r.ReadDiskInfo(srcID)
 	}
-	if _, err := r.ensureRuntime(ctx, dstID, cwd, title, false); err != nil {
+	if _, err := r.ensureRuntime(ctx, dstID, cwd, title, model, false); err != nil {
 		return "", err
 	}
 	return dstID, nil

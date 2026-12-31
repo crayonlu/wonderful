@@ -63,7 +63,7 @@ func newSessionRegistry(opts Options, sessionDir, baseCfg string, onLifecycle fu
 
 // New creates a brand-new session id (or uses meta.sessionId when non-existing)
 // for an absolute, existing cwd (ACP session/new contract).
-func (r *SessionRegistry) New(ctx context.Context, cwd string, meta map[string]any) (string, error) {
+func (r *SessionRegistry) New(ctx context.Context, cwd string, meta map[string]any, model string) (string, error) {
 	if cwd == "" || !filepath.IsAbs(cwd) {
 		return "", RPCError(-32602, "WF4100", "session.new", "cwd must be an absolute path")
 	}
@@ -92,7 +92,7 @@ func (r *SessionRegistry) New(ctx context.Context, cwd string, meta map[string]a
 	if meta != nil {
 		title, _ = meta["title"].(string)
 	}
-	if _, err := r.ensureRuntime(ctx, id, cwd, title, true); err != nil {
+	if _, err := r.ensureRuntime(ctx, id, cwd, title, model, true); err != nil {
 		return "", err
 	}
 	return id, nil
@@ -131,7 +131,7 @@ func (r *SessionRegistry) Driver(id string) (wfrun.TurnDriver, bool) {
 }
 
 // ensureRuntime loads a session at most once even under concurrent callers.
-func (r *SessionRegistry) ensureRuntime(ctx context.Context, id, cwd, title string, allowNew bool) (*sessEntry, error) {
+func (r *SessionRegistry) ensureRuntime(ctx context.Context, id, cwd, title, model string, allowNew bool) (*sessEntry, error) {
 	r.mu.Lock()
 	if e, ok := r.entries[id]; ok {
 		ch := e.loading
@@ -158,17 +158,23 @@ func (r *SessionRegistry) ensureRuntime(ctx context.Context, id, cwd, title stri
 			return nil, RPCError(-32602, "WF4100", "session.load", "unknown session "+id)
 		}
 	}
-	e := &sessEntry{id: id, cwd: cwd, title: title, loading: make(chan struct{}), createdAt: nowMillis()}
+	e := &sessEntry{id: id, cwd: cwd, title: title, model: model, loading: make(chan struct{}), createdAt: nowMillis()}
 	r.entries[id] = e
 	r.mu.Unlock()
 
 	drv, err := r.openDriver(ctx, e)
+	resolved := ""
+	if err == nil && e.model == "" {
+		resolved = modelFromRuntime(drv, r.opts.DefaultModel, r.baseCfg)
+	}
 	r.mu.Lock()
 	e.drv = drv
 	e.err = err
 	e.loadingDone()
 	if err != nil {
 		delete(r.entries, id)
+	} else if e.model == "" {
+		e.model = resolved
 	}
 	r.mu.Unlock()
 	if err != nil {
@@ -249,7 +255,7 @@ func (r *SessionRegistry) Resume(ctx context.Context, id, cwd string) error {
 	if c == "" {
 		c = r.cwdForSession(id)
 	}
-	_, err := r.ensureRuntime(context.WithoutCancel(ctx), id, c, "", false)
+	_, err := r.ensureRuntime(context.WithoutCancel(ctx), id, c, "", "", false)
 	return err
 }
 
@@ -326,6 +332,22 @@ func (r *SessionRegistry) SetTitle(id, title string) {
 	r.mu.Lock()
 	if e, ok := r.entries[id]; ok {
 		e.title = title
+	}
+	r.mu.Unlock()
+}
+
+func (r *SessionRegistry) SetModel(id, model string) {
+	r.mu.Lock()
+	if e, ok := r.entries[id]; ok {
+		e.model = model
+	}
+	r.mu.Unlock()
+}
+
+func (r *SessionRegistry) TouchIfIdle(id string, now int64) {
+	r.mu.Lock()
+	if e, ok := r.entries[id]; ok {
+		e.lastTouch.Store(now)
 	}
 	r.mu.Unlock()
 }

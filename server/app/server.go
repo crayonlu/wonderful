@@ -99,7 +99,7 @@ func New(opts Options) (*Server, error) {
 		rosterSubs: map[uint64]*transport.Conn{}, lastActive: time.Now(),
 		interactions: r, ShutdownDone: make(chan struct{}),
 	}
-	s.reg = newSessionRegistry(opts, opts.SessionDir, opts.ConfigPath, func() { s.recomputeRoster() })
+	s.reg = newSessionRegistry(opts, opts.SessionDir, resolveConfigPath(opts.ConfigPath), func() { s.recomputeRoster() })
 	s.reg.seams = func(sessionID string) wfrun.SessionSeams { return s.seamsForSession(sessionID) }
 	s.roster = roster.NewTracker()
 	s.roster.OnChanged = func(ch roster.RosterChanged) {
@@ -289,7 +289,12 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 			SessionID string `json:"sessionId"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
-		_ = s.CancelSession(p.SessionID)
+		if p.SessionID == "" {
+			return nil, RPCError(-32602, "WF8102", m.Method, "sessionId is required")
+		}
+		if err := s.CancelSession(p.SessionID); err != nil {
+			return nil, asRPCError(err)
+		}
 		return map[string]any{}, nil
 	}
 	return nil, &proto.Error{Code: proto.CodeMethodNotFound, Message: "method not found: " + m.Method}

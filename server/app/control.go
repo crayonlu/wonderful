@@ -28,9 +28,10 @@ func (s *Server) handleOpCall(c *transport.Conn, raw json.RawMessage) (any, *pro
 	if p.Args == nil {
 		p.Args = json.RawMessage(`{}`)
 	}
+	cfgPath := resolveConfigPath(s.opts.ConfigPath)
 	cx := &wfcontrol.ControlCtx{
 		Surface:    wfcontrol.SurfaceSDK,
-		ConfigPath: s.opts.ConfigPath,
+		ConfigPath: cfgPath,
 		Caps:       s.defaultControlCaps(),
 		Conv:       wfdurable.RootConversationID,
 	}
@@ -41,7 +42,11 @@ func (s *Server) handleOpCall(c *transport.Conn, raw json.RawMessage) (any, *pro
 		if st, err := wfcontrol.StoredStateIfSession(cx); err == nil {
 			sessionModel = st.Model
 		}
-		return wfprovider.AvailableModels(cx.ConfigPath, s.opts.DefaultModel, sessionModel, os.Getenv)
+		path := cx.ConfigPath
+		if path == "" {
+			path = cfgPath
+		}
+		return wfprovider.AvailableModels(path, s.opts.DefaultModel, sessionModel, os.Getenv)
 	}
 	var sessToClose *wfdurable.Session
 	if p.SessionID != "" {
@@ -68,7 +73,40 @@ func (s *Server) handleOpCall(c *transport.Conn, raw json.RawMessage) (any, *pro
 	if err != nil {
 		return nil, controlErrorToRPC(err)
 	}
+	s.syncRosterAfterOp(p.SessionID, p.Op, p.Args)
 	return map[string]any{"ok": true, "result": out}, nil
+}
+
+// syncRosterAfterOp keeps the live roster in step with mutating control ops so
+// other attached clients see model/title changes without waiting for a later
+// unrelated recompute.
+func (s *Server) syncRosterAfterOp(sessionID, op string, args json.RawMessage) {
+	if sessionID == "" {
+		return
+	}
+	switch op {
+	case "model.set":
+		var a struct {
+			Model string `json:"model"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if a.Model != "" {
+			s.reg.SetModel(sessionID, a.Model)
+		}
+		s.recomputeRoster()
+	case "session.rename":
+		var a struct {
+			Title string `json:"title"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if a.Title != "" {
+			s.reg.SetTitle(sessionID, a.Title)
+			if s.opts.Store != nil {
+				_ = s.opts.Store.SetTitleOverride(sessionID, a.Title)
+			}
+		}
+		s.recomputeRoster()
+	}
 }
 
 func (s *Server) defaultControlCaps() wfcore.CapabilityMask {

@@ -24,16 +24,9 @@ func (s *Server) rpcSessionNew(c *transport.Conn, raw json.RawMessage) (any, *pr
 		Model string         `json:"model"`
 	}
 	_ = json.Unmarshal(raw, &p)
-	id, err := s.reg.New(context.WithoutCancel(c.Context()), p.Cwd, p.Meta)
+	id, err := s.reg.New(context.WithoutCancel(c.Context()), p.Cwd, p.Meta, p.Model)
 	if err != nil {
 		return nil, asRPCError(err)
-	}
-	if p.Model != "" {
-		s.reg.mu.Lock()
-		if e, ok := s.reg.entries[id]; ok {
-			e.model = p.Model
-		}
-		s.reg.mu.Unlock()
 	}
 	s.storeTouch([]string{id})
 	s.attachClient(c, id, false)
@@ -58,7 +51,7 @@ func (s *Server) rpcSessionLoad(c *transport.Conn, raw json.RawMessage, replay b
 		return nil, RPCError(proto.CodeMethodNotFound, "WF8101", method, "subagent child sessions do not support "+method)
 	}
 	ctx := context.WithoutCancel(c.Context())
-	if _, err := s.reg.ensureRuntime(ctx, p.SessionID, p.Cwd, "", false); err != nil {
+	if _, err := s.reg.ensureRuntime(ctx, p.SessionID, p.Cwd, "", "", false); err != nil {
 		return nil, asRPCError(err)
 	}
 	s.storeTouch([]string{p.SessionID})
@@ -270,9 +263,12 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	resp, err := drv.SubmitPrompt(turnCtx, text, sessionSink{srv: s, sessionID: p.SessionID})
 	s.recomputeRoster()
 	if err != nil {
-		if !isTurnInterrupted(resp.Exit, err) {
-			s.reg.SetTerminal(p.SessionID, "failed")
+		if isTurnInterrupted(resp.Exit, err) {
+			s.recomputeRoster()
+			_ = c.Respond(m.ID, map[string]any{"stopReason": "cancelled", "usage": resp.Usage}, nil)
+			return
 		}
+		s.reg.SetTerminal(p.SessionID, "failed")
 		s.recomputeRoster()
 		_ = c.Respond(m.ID, nil, asRPCError(err))
 		return
@@ -367,7 +363,10 @@ func (s *Server) CancelSession(sessionID string) error {
 	}
 	s.cancelSessionInteractions(sessionID)
 	if drv, ok := s.reg.Driver(sessionID); ok {
-		_ = drv.Interrupt(context.Background())
+		if err := drv.Interrupt(context.Background()); err != nil {
+			s.recomputeRoster()
+			return err
+		}
 	}
 	s.recomputeRoster()
 	return nil
@@ -457,8 +456,8 @@ func (s *Server) recomputeRoster() {
 			contextPercent = contextPercentOf(drv)
 		}
 		act := roster.DeriveActivity(pending, state, jobs, true, roster.Activity(s.reg.TerminalOf(id)))
-		if e, ok := s.reg.entries[id]; ok && act == roster.ActIdle {
-			e.lastTouch.Store(now)
+		if act == roster.ActIdle {
+			s.reg.TouchIfIdle(id, now)
 		}
 		resident[id] = roster.RosterEntry{
 			SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: act,
