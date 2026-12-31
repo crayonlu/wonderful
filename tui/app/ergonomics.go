@@ -45,6 +45,59 @@ func (m *Model) handleMouseWheel(v tea.MouseWheelMsg) {
 	m.saveDashboardUX(next)
 }
 
+// handleMouseClick focuses the composer when clicked, switches to scrollback
+// when clicking the transcript, and selects/opens dashboard session rows.
+func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
+	if v.Button != tea.MouseLeft {
+		return nil
+	}
+	if m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
+		m.rewind != nil || m.picker != nil || m.historyOpen ||
+		m.queueOpen || m.todosOpen || m.blockViewerOpen {
+		return nil
+	}
+	height := clampInt(m.size.Height, minHeight, maxHeight)
+	composerTop := m.composerTop
+	if composerTop <= 0 {
+		composerTop = maxInt(height-4, 2)
+	}
+	if m.state.View == reducer.ViewSession {
+		if v.Y >= composerTop && v.Y < height-1 {
+			m.promptFocused = true
+			return nil
+		}
+		if v.Y >= 2 && v.Y < composerTop {
+			m.closePalette()
+			m.promptFocused = false
+		}
+		return nil
+	}
+	// Dashboard view.
+	if v.Y >= composerTop && v.Y < height-1 {
+		m.dashSearch = false
+		m.dashFocus = dashboard.ZoneDispatch
+		return nil
+	}
+	if rowIdx, ok := m.dashRowY[v.Y]; ok {
+		rows := m.dashboardRows()
+		if rowIdx >= 0 && rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowEntry {
+			m.dashFocus = dashboard.ZoneList
+			if m.selected == rowIdx {
+				sid := rows[rowIdx].SessionID
+				m.tr.TrackSession(sid)
+				m.selectSession(sid)
+				m.syncSessionState(sid)
+				m.promptFocused = true
+				return m.syncSession(sid)
+			}
+			m.selected = rowIdx
+			return nil
+		}
+	}
+	m.dashFocus = dashboard.ZoneList
+	return nil
+}
+
 func (m *Model) scrollSessionLines(sid string, delta int) {
 	sm := m.state.Sessions[sid]
 	if sm == nil {

@@ -210,6 +210,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		m.handleMouseWheel(v)
 		return m, m.spinnerTickCmd()
+	case tea.MouseClickMsg:
+		return m, tea.Batch(m.handleMouseClick(v), m.spinnerTickCmd())
 	case tea.PasteMsg:
 		return m, tea.Batch(m.handlePaste(v), m.spinnerTickCmd())
 	case actionDoneMsg:

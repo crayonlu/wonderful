@@ -98,6 +98,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 		listSpace = 0
 	}
 
+	m.dashRowY = map[int]int{}
 	if len(rows) == 0 && !m.dashSearch {
 		lines = append(lines, m.dashboardEmptyState(listSpace, width)...)
 	} else {
@@ -114,6 +115,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			if emitted >= listSpace {
 				break
 			}
+			m.dashRowY[len(lines)] = i
 			isSel := i == m.selected
 			lines = append(lines, insetLine(m.renderDashboardRow(r, isSel, inner, now), pad, width))
 			emitted++
@@ -148,7 +150,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 			insetLine(m.dashboardDispatchLine(inner), pad, width),
 		}
 	}
-	focused := m.dashSearch || m.dashDraft != "" || m.selectedDashboardSession() == ""
+	focused := m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || m.selectedDashboardSession() == ""
 	topCaption := ""
 	if m.dashSearch {
 		topCaption = "Search"
@@ -251,6 +253,11 @@ func (m *Model) dashboardDispatchLine(width int) string {
 		return paint(th, "accent", true, "› ") +
 			paint(th, "", false, textutil.Truncate(m.dashDraft, maxInt(width-3, 0))) +
 			paint(th, "accent", true, "▏")
+	}
+	if m.dashFocus == dashboard.ZoneDispatch {
+		return paint(th, "accent", true, "› ") +
+			paint(th, "accent", true, "▏") +
+			paint(th, "muted", false, textutil.Truncate("Start a task…", maxInt(width-3, 0)))
 	}
 	return paint(th, "accent", true, "› ") +
 		paint(th, "muted", false, textutil.Truncate("Start a task…", width-2))

@@ -92,13 +92,19 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openHelp()
 		return m, nil
 	}
-	// 0840: on an empty dashboard, typing a task drafts it live in the bottom
-	// dispatch bar; Enter creates a session and submits the draft as a prompt.
-	if !m.dashSearch && empty {
+	// On an empty dashboard or when the user explicitly focused the dashboard
+	// composer (e.g. by clicking it), typing drafts a task in the bottom box
+	// and Enter creates a new session and submits it.
+	dispatchFocused := m.dashFocus == dashboard.ZoneDispatch
+	if !m.dashSearch && (empty || dispatchFocused) {
 		switch {
 		case s == "esc":
 			if m.dashDraft != "" {
 				m.dashDraft = ""
+				return m, nil
+			}
+			if dispatchFocused {
+				m.dashFocus = dashboard.ZoneList
 				return m, nil
 			}
 		case s == "backspace" || s == "delete":
@@ -108,7 +114,7 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case isSubmitKey(k):
-			// 0859: on an empty dashboard a "/quit" draft is a local quit,
+			// 0859: on a dashboard composer a "/quit" draft is a local quit,
 			// not a prompt to dispatch to a new session.
 			if dashboardQuitCommand(m.dashDraft) {
 				_ = m.Close()
@@ -117,12 +123,13 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			if m.dashDraft != "" {
 				m.pendingPrompt = m.dashDraft
 				m.dashDraft = ""
+				m.dashFocus = dashboard.ZoneList
 				return m, m.newSession()
 			}
 			return m, nil
 		default:
 			text := printable(k)
-			if text != "" && (m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
+			if text != "" && (dispatchFocused || m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
 				m.dashDraft += text
 				return m, nil
 			}

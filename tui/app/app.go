@@ -118,6 +118,7 @@ type Model struct {
 
 	// 0823: dashboard interaction state.
 	dashFocus           dashboard.FocusZone
+	dashRowY            map[int]int
 	dashPeek            bool
 	dashPreview         bool
 	dashSearch          bool
