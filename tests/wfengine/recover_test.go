@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zendev-sh/goai/provider"
+
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfengine"
@@ -186,5 +188,134 @@ func TestStopErrorExitsError(t *testing.T) {
 	}
 	if out.Reason.Kind != wfcore.ExitError {
 		t.Fatalf("reason = %s, want error", out.Reason.Kind)
+	}
+}
+
+func countRecoveryReminders(msgs []message.Message) int {
+	n := 0
+	for _, m := range msgs {
+		u, ok := m.(message.ItemUser)
+		if ok && u.SyntheticReason == message.SyntheticSystemReminder {
+			if u.ID == "trunc-continue" || u.ID == "empty-continue" || u.ID == "tooluse-continue" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func collectTextDeltas(s *agentSink) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var b strings.Builder
+	for _, ev := range s.evs {
+		if d, ok := ev.(wfcore.TextDelta); ok {
+			b.WriteString(d.Text)
+		}
+	}
+	return b.String()
+}
+
+// Repeated reasoning-only generations must not stack duplicate empty-continue
+// reminders in the request, wire payload, or durable log.
+func TestReasoningOnlyRetriesDoNotDuplicateReminder(t *testing.T) {
+	p := &fakeProvider{steps: []step{
+		{deltas: []wfcore.Delta{{Reasoning: "thought 1"}, {FinishReason: message.StopEndTurn}}},
+		{deltas: []wfcore.Delta{{Reasoning: "thought 2"}, {FinishReason: message.StopEndTurn}}},
+		{deltas: []wfcore.Delta{{Text: "final answer"}, {FinishReason: message.StopEndTurn}}},
+	}}
+	log := &fakeLog{msgs: []message.Message{user("u1", "solve it")}}
+	as := &agentSink{}
+	eng := wfengine.New(wfengine.Options{Provider: p, Events: &sink2{}, AgentSink: as})
+	out, err := eng.RunTurn(context.Background(), &wfcore.TurnCtx{
+		Chain: "c1", Model: "m", Log: log,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Reason.Kind != wfcore.ExitStop {
+		t.Fatalf("reason = %s, want stop", out.Reason.Kind)
+	}
+	if p.callCount() != 3 {
+		t.Fatalf("provider calls = %d, want 3", p.callCount())
+	}
+	reqs := p.requests()
+	for i := 1; i < len(reqs); i++ {
+		if got := countRecoveryReminders(reqs[i]); got != 1 {
+			t.Fatalf("req[%d] recovery reminders = %d, want 1: %#v", i, got, reqs[i])
+		}
+		if _, ok := reqs[i][len(reqs[i])-1].(message.ItemUser); !ok {
+			t.Fatalf("req[%d] should end with user reminder, got %T", i, reqs[i][len(reqs[i])-1])
+		}
+		wire, err := message.ToGoAIMessages(reqs[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(wire) != 2 || wire[0].Role != provider.RoleUser || wire[1].Role != provider.RoleUser {
+			t.Fatalf("req[%d] wire messages = %#v, want [user, reminder]", i, wire)
+		}
+	}
+	if got := countRecoveryReminders(log.msgs); got != 1 {
+		t.Fatalf("log recovery reminders = %d, want 1: %#v", got, log.msgs)
+	}
+	if got := collectTextDeltas(as); got != "final answer" {
+		t.Fatalf("streamed text = %q, want %q", got, "final answer")
+	}
+}
+
+// Whitespace-only generations are blank: retrying must not leave a trailing
+// assistant message on the wire or stack duplicate reminders.
+func TestWhitespaceOnlyRetriesDoNotLeaveTrailingAssistant(t *testing.T) {
+	p := &fakeProvider{steps: []step{
+		{deltas: []wfcore.Delta{{Text: "  \n "}, {FinishReason: message.StopEndTurn}}},
+		{deltas: []wfcore.Delta{{Text: "\t"}, {FinishReason: message.StopEndTurn}}},
+		{deltas: []wfcore.Delta{{Text: "real answer"}, {FinishReason: message.StopEndTurn}}},
+	}}
+	eng := wfengine.New(wfengine.Options{Provider: p, Events: &sink2{}})
+	out, err := eng.RunTurn(context.Background(), &wfcore.TurnCtx{
+		Chain: "c1", Model: "m", Messages: []message.Message{user("u1", "hi")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Reason.Kind != wfcore.ExitStop || p.callCount() != 3 {
+		t.Fatalf("out=%+v calls=%d", out, p.callCount())
+	}
+	req2 := p.requests()[2]
+	if got := countRecoveryReminders(req2); got != 1 {
+		t.Fatalf("req[2] recovery reminders = %d, want 1: %#v", got, req2)
+	}
+	wire, err := message.ToGoAIMessages(req2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wire[len(wire)-1].Role != provider.RoleUser {
+		t.Fatalf("req[2] wire tail role = %s, want user: %#v", wire[len(wire)-1].Role, wire)
+	}
+}
+
+// Alternating blank StopEndTurn and blank StopLength must share the blank
+// retry budget and never stack two recovery reminders back-to-back.
+func TestAlternatingBlankStopEndAndStopLengthBounded(t *testing.T) {
+	p := &fakeProvider{steps: []step{
+		{deltas: []wfcore.Delta{{Reasoning: "r1"}, {FinishReason: message.StopEndTurn}}},
+		{deltas: []wfcore.Delta{{Reasoning: "r2"}, {FinishReason: message.StopLength}}},
+		{deltas: []wfcore.Delta{{Reasoning: "r3"}, {FinishReason: message.StopLength}}},
+	}}
+	eng := wfengine.New(wfengine.Options{Provider: p, Events: &sink2{}})
+	out, err := eng.RunTurn(context.Background(), &wfcore.TurnCtx{
+		Chain: "c1", Model: "m", Messages: []message.Message{user("u1", "hi")},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Reason.Kind != wfcore.ExitTruncated {
+		t.Fatalf("reason = %s, want truncated", out.Reason.Kind)
+	}
+	if p.callCount() != 3 {
+		t.Fatalf("provider calls = %d, want 3 (initial + 2 blank recoveries)", p.callCount())
+	}
+	if got := countRecoveryReminders(p.requests()[2]); got != 1 {
+		t.Fatalf("req[2] recovery reminders = %d, want 1: %#v", got, p.requests()[2])
 	}
 }

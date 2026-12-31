@@ -16,9 +16,10 @@ const (
 	// a length-stopped text answer is continued instead of reported complete.
 	maxTruncRecoveries = 3
 
-	emptyRecoveryText = "Your last response was empty. Continue the task: call a tool if work remains, or give the user a complete answer."
-	truncRecoveryText = "Output token limit hit. Resume directly — no apology, no recap. Pick up mid-thought if that is where the cut happened. Break remaining work into smaller pieces."
-	toolUseNoCallText = "The last response ended as a tool call, but no complete tool call arrived. Re-issue the tool call with a name and complete JSON arguments."
+	emptyRecoveryText      = "Your last response was empty. Continue the task: call a tool if work remains, or give the user a complete answer."
+	truncRecoveryText      = "Output token limit hit. Resume directly from where you stopped — do not repeat text you already wrote, no apology, no recap. Break remaining work into smaller pieces."
+	truncBlankRecoveryText = "Output token limit hit before any visible response or tool call was produced. Keep reasoning brief and respond directly with a tool call or a concise answer."
+	toolUseNoCallText      = "The last response ended as a tool call, but no complete tool call arrived. Re-issue the tool call with a name and complete JSON arguments."
 )
 
 // assistantVisibleText is the user-facing assistant text, ignoring reasoning.
@@ -113,4 +114,22 @@ func injectReminder(cx *wfcore.TurnCtx, gen message.Generation, id, text string)
 		return u, err
 	}
 	return u, nil
+}
+
+func isRecoveryReminderID(id message.MessageID) bool {
+	return id == "trunc-continue" || id == "empty-continue" || id == "tooluse-continue"
+}
+
+// hasTailRecoveryReminder reports whether the last wire-visible item in msgs
+// is already a turn-recovery reminder. Skipping duplicate injections prevents
+// back-to-back recovery instructions when blank or reasoning-only retries stack.
+func hasTailRecoveryReminder(msgs []message.Message) bool {
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if a, ok := msgs[i].(message.ItemAssistant); ok && isBlankAssistant(a) {
+			continue
+		}
+		u, ok := msgs[i].(message.ItemUser)
+		return ok && u.SyntheticReason == message.SyntheticSystemReminder && isRecoveryReminderID(u.ID)
+	}
+	return false
 }

@@ -136,28 +136,42 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				}
 				return nil, err
 			}
-			if cx.Log != nil {
-				if err := cx.Log.RecordAssistant(gen, assistant, calls); err != nil {
-					return nil, err
+			blankNoCalls := len(calls) == 0 && isBlankAssistant(assistant)
+			if !blankNoCalls {
+				if cx.Log != nil {
+					if err := cx.Log.RecordAssistant(gen, assistant, calls); err != nil {
+						return nil, err
+					}
 				}
-			}
-			msgs = append(msgs, assistant)
-			for _, c := range calls {
-				msgs = append(msgs, c)
+				msgs = append(msgs, assistant)
+				for _, c := range calls {
+					msgs = append(msgs, c)
+				}
 			}
 			if len(calls) == 0 {
 				r.transition(StateTurnEnd)
-				// A length stop is a half-written answer. Recover in-loop so
-				// the model can finish, and only report truncated after the
-				// recovery budget is spent.
+				// A length stop is a half-written answer (or reasoning that
+				// exhausted the output budget before emitting visible text).
+				// Recover in-loop so the model can finish, and only report
+				// truncated after the recovery budget is spent.
 				if assistant.Stop == message.StopLength {
-					if truncRecoveries < maxTruncRecoveries {
-						u, ierr := injectReminder(cx, gen, "trunc-continue", truncRecoveryText)
-						if ierr != nil {
-							return nil, ierr
+					canRecover := truncRecoveries < maxTruncRecoveries && (!blankNoCalls || emptyRecoveries < maxEmptyRecoveries)
+					if canRecover {
+						text := truncRecoveryText
+						if blankNoCalls {
+							text = truncBlankRecoveryText
 						}
-						msgs = append(msgs, u)
+						if !hasTailRecoveryReminder(msgs) {
+							u, ierr := injectReminder(cx, gen, "trunc-continue", text)
+							if ierr != nil {
+								return nil, ierr
+							}
+							msgs = append(msgs, u)
+						}
 						truncRecoveries++
+						if blankNoCalls {
+							emptyRecoveries++
+						}
 						continue
 					}
 					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
@@ -179,7 +193,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				}
 				// Empty / reasoning-only / tool_use-without-calls would
 				// otherwise look like a successful stop and stall the session.
-				if isBlankAssistant(assistant) || assistant.Stop == message.StopToolUse {
+				if blankNoCalls || assistant.Stop == message.StopToolUse {
 					if emptyRecoveries < maxEmptyRecoveries {
 						text := emptyRecoveryText
 						id := "empty-continue"
@@ -187,11 +201,13 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 							text = toolUseNoCallText
 							id = "tooluse-continue"
 						}
-						u, ierr := injectReminder(cx, gen, id, text)
-						if ierr != nil {
-							return nil, ierr
+						if !hasTailRecoveryReminder(msgs) {
+							u, ierr := injectReminder(cx, gen, id, text)
+							if ierr != nil {
+								return nil, ierr
+							}
+							msgs = append(msgs, u)
 						}
-						msgs = append(msgs, u)
 						emptyRecoveries++
 						continue
 					}
@@ -233,7 +249,8 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			var followUps []message.Message
 			var interrupted bool
 			var stopTurn wfcore.ExitKind
-			if truncatedToolBatch(assistant, calls) {
+			truncated := truncatedToolBatch(assistant, calls)
+			if truncated {
 				results = e.truncatedResults(cx, gen, calls)
 			} else {
 				results, followUps, interrupted, stopTurn = e.runTools(runCtx, cx, gen, calls)
@@ -281,7 +298,19 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitInterrupted})
 				return exit(chain, gen, wfcore.ExitInterrupted, usage), nil
 			}
-			if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
+			if truncated {
+				// Truncated tool batches already returned WF3006 results without
+				// executing tools: bound retries by the truncation budget rather
+				// than stacking a duplicate WF9001 guard reminder or looping.
+				if truncRecoveries >= maxTruncRecoveries {
+					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+						Reason: wfcore.ExitReason{Kind: wfcore.ExitTruncated}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitTruncated})
+					r.transition(StateIdle)
+					return exit(chain, gen, wfcore.ExitTruncated, usage), nil
+				}
+				truncRecoveries++
+			} else if reason, reminder := e.guard(r, calls, results, gen); reason != nil {
 				r.transition(StatePaused)
 				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
 				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step, Reason: *reason, Messages: msgs})
