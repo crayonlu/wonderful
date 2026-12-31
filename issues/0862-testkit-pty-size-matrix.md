@@ -34,7 +34,7 @@
 2. 尺寸矩阵：`215×59`（本机桌面）、`63×55`（本机窄栏）、`80×24`、`40×20`（手机竖屏）、`48×28`（Termux）、`72×22`（手机横屏）。
 3. 每个尺寸：`--new` 或 `n` 进入会话，发送 prompt，等到 idle 回复；断言屏幕行宽不超过 cols、composer 仍在、无 panic。
 4. Markdown 回复在 idle 后不得出现 ` ``` `。
-5. Live 路径：若设置 `WF_LIVE_BASE_URL` + `WF_LIVE_API_KEY`（及可选 `WF_LIVE_MODEL`），用真实网关再跑 `120×36` 与 `40×20`；未设置则 skip，不把密钥写入仓库。
+5. Live 路径：若设置 `WF_LIVE_BASE_URL` + `WF_LIVE_API_KEY`（及可选 `WF_LIVE_MODEL`），用真实网关再跑本机桌面 `215×59` 与手机 `40×20`。`120×36` 只是旧 CI 默认画布，不是个人电脑尺寸。未设置则 skip，不把密钥写入仓库。
 6. 发现的渲染缺陷在本 issue 或后续 issue 修掉后再标 AC。
 
 ## 4. 接口与契约 (Interface & contracts)
@@ -62,7 +62,7 @@ func TestPTYE2ELiveGatewayRender(t *testing.T)
 |---|---|---|---|
 | AC-0862-1 | 215×59、63×55、80×24、40×20、48×28、72×22 上真实 PTY 完成 prompt/回复且行宽不越界 | `TestPTYE2ESizeMatrixRender` | ✅ |
 | AC-0862-2 | idle 后 Markdown 回复不泄漏 ` ``` ` | `TestPTYE2ESizeMatrixRender` | ✅ |
-| AC-0862-3 | 设置 live 环境变量时，真实网关在 120×36 与 40×20 渲染出助手回复 | `TestPTYE2ELiveGatewayRender` | ✅ |
+| AC-0862-3 | 设置 live 环境变量时，真实网关在本机桌面 215×59 与手机 40×20 渲染出助手回复 | `TestPTYE2ELiveGatewayRender` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

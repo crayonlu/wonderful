@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T06:55Z — Agent — Live PTY uses the real desktop size 215×59
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: The live gateway render had been using 120×36, which is smaller than this machine's actual terminal. Remeasured local ttys: desktop sessions are `215×59` at `3225×2065` px. Updated `0862` so live render runs at `215×59` and `40×20`.
+- Verified: `TestPTYE2ELiveGatewayRender` passed at `215×59` and `40×20`. A zero-config live PTY at `215×59` showed the assistant line `PC_SIZE_OK` with the boxed composer intact.
+- Next: commit and push the desktop live-size correction.
+
 ## 2026-12-29T14:48Z — Agent — Live gateway models and PTY size matrix (0861–0862)
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

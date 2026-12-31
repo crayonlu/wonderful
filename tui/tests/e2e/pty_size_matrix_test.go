@@ -115,7 +115,7 @@ func TestPTYE2ELiveGatewayRender(t *testing.T) {
 		t.Skip("set WF_LIVE_BASE_URL and WF_LIVE_API_KEY to run live gateway render")
 	}
 	model := os.Getenv("WF_LIVE_MODEL")
-	for _, sz := range []struct{ cols, rows int }{{120, 36}, {40, 20}} {
+	for _, sz := range []struct{ cols, rows int }{{215, 59}, {40, 20}} {
 		sz := sz
 		t.Run(fmt.Sprintf("%dx%d", sz.cols, sz.rows), func(t *testing.T) {
 			srv := startServerWithEnv(t, func(home string) map[string]string {
