@@ -448,22 +448,7 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 						imageContentBlock(att.Mime, uri, att.Sha256, att.Width, att.Height)))
 				}
 			case message.ItemAssistant:
-				for _, b := range v.Content {
-					if b.Text == "" {
-						continue
-					}
-					update := "agent_message_chunk"
-					if b.Type == "reasoning" || b.Type == "thinking" {
-						update = "agent_thought_chunk"
-					}
-					out = append(out, map[string]any{
-						"sessionId": sessionID,
-						"update": map[string]any{
-							"sessionUpdate": update,
-							"content":       map[string]any{"type": "text", "text": b.Text},
-						},
-					})
-				}
+				out = append(out, replayAssistantUpdates(sessionID, v.Content)...)
 			case message.ItemToolCall:
 				upd := map[string]any{
 					"sessionUpdate": "tool_call", "toolCallId": v.ID,
@@ -499,6 +484,42 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 		}
 	}
 	return out
+}
+
+// replayAssistantUpdates projects one stored assistant message. Thinking and
+// reasoning blocks are emitted before text so replay matches live streaming
+// order even when a provider stored Content as [text, thinking]. Relative
+// order within thinking blocks and within text blocks is preserved.
+func replayAssistantUpdates(sessionID string, blocks []message.AssistantBlock) []map[string]any {
+	var thinking, rest []message.AssistantBlock
+	for _, b := range blocks {
+		if b.Text == "" {
+			continue
+		}
+		if b.Type == "reasoning" || b.Type == "thinking" {
+			thinking = append(thinking, b)
+			continue
+		}
+		rest = append(rest, b)
+	}
+	out := make([]map[string]any, 0, len(thinking)+len(rest))
+	for _, b := range thinking {
+		out = append(out, assistantReplayUpdate(sessionID, "agent_thought_chunk", b.Text))
+	}
+	for _, b := range rest {
+		out = append(out, assistantReplayUpdate(sessionID, "agent_message_chunk", b.Text))
+	}
+	return out
+}
+
+func assistantReplayUpdate(sessionID, update, text string) map[string]any {
+	return map[string]any{
+		"sessionId": sessionID,
+		"update": map[string]any{
+			"sessionUpdate": update,
+			"content":       map[string]any{"type": "text", "text": text},
+		},
+	}
 }
 
 func isValidSessionID(id string) bool {

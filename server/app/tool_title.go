@@ -124,6 +124,13 @@ func clipTitle(s string) string {
 	return string(runes[:toolTitleMaxRunes-1]) + "…"
 }
 
+// enrichProjectedSessionUpdate fills live tool_call titles/args and attaches
+// tool result text onto completed tool_call_update frames.
+func (s *Server) enrichProjectedSessionUpdate(sessionID string, params map[string]any) {
+	s.enrichProjectedToolCall(sessionID, params)
+	s.enrichProjectedToolFinished(sessionID, params)
+}
+
 // enrichProjectedToolCall fills rawInput from the durable log when the live
 // tool_started event omitted arguments, then replaces a bare tool name with a
 // human-readable title (path or command summary).

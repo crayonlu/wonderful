@@ -89,9 +89,11 @@ func MapACPToolKind(kind string) string {
 		return "edit"
 	case "shell_run", "run_shell", "shell", "execute":
 		return "execute"
-	case "fs_read", "read":
+	case "fs_read", "read", "read_file", "cat":
 		return "read"
-	case "net_egress", "fetch":
+	case "list_dir", "list", "ls", "glob", "grep", "search", "find", "filename_search":
+		return "search"
+	case "net_egress", "fetch", "web_fetch":
 		return "fetch"
 	case "think", "thinking":
 		return "think"
@@ -178,8 +180,8 @@ func sessionUpdateFromEnvelope(env hub.EventEnvelope) map[string]any {
 			st = "failed"
 		}
 		upd = map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": toolID, "status": st}
-		if summary := firstNonEmpty(ev.Text, payloadText(ev.Payload)); summary != "" {
-			upd["content"] = []map[string]any{{"type": "content", "content": map[string]any{"type": "text", "text": summary}}}
+		if outText := boundedTail(toolFinishedOutputText(ev), replayOutputCap); outText != "" {
+			upd["content"] = toolOutputContent(outText)
 		} else if len(ev.Content) > 0 && string(ev.Content) != "null" {
 			upd["content"] = ev.Content
 		}

@@ -178,7 +178,7 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 				continue
 			}
 			if upd := sessionUpdateFromEnvelope(env); upd != nil {
-				s.enrichProjectedToolCall(sessionID, upd)
+				s.enrichProjectedSessionUpdate(sessionID, upd)
 				_ = c.Notify("session/update", upd)
 			}
 		}

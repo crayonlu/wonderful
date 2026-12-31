@@ -257,7 +257,7 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		out := []map[string]any{}
 		for _, e := range evs {
 			if upd := sessionUpdateFromEnvelope(e); upd != nil {
-				s.enrichProjectedToolCall(p.SessionID, upd)
+				s.enrichProjectedSessionUpdate(p.SessionID, upd)
 				out = append(out, upd)
 			}
 		}
