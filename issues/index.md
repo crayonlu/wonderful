@@ -192,6 +192,7 @@ keys (`kind.name`).
 | 0869 | `tui.scrollback-copy-block` | Scrollback `y` copies the last assistant reply | M10 | 0842, 0850 | grok `03-keyboard-shortcuts.md:81` |
 | 0870 | `tui.session-export` | `/export` writes the current session to Markdown | M10 | 0821, 0829 | grok `04-slash-commands.md:63` |
 | 0871 | `tui.history-panel` | Empty-prompt Up opens a visible prompt history panel | M10 | 0824, 0854 | grok `03-keyboard-shortcuts.md:261` |
+| 0872 | `tui.error-ribbon-race` | Failed-turn error banners survive a late working roster snapshot | M10 | 0860, 0857 | CI 52924364658 macos PTY |
 
 ## Quality & process (09xx/10xx)
 

@@ -26,6 +26,18 @@ func (m *Model) setNotice(s string) {
 	m.notice = oneLineText(s)
 }
 
+// snapshotTurnErrors records errorSeq at prompt submit so a later working
+// roster update cannot hide a failure that already arrived (issue 0872).
+func (m *Model) snapshotTurnErrors(sid string) {
+	if sid == "" {
+		return
+	}
+	if m.turnErrorSeq == nil {
+		m.turnErrorSeq = map[string]uint64{}
+	}
+	m.turnErrorSeq[sid] = m.errorSeq
+}
+
 func (m *Model) syncTurnTimers() {
 	now := m.now()
 	if m.lastActivity == nil {
@@ -40,7 +52,11 @@ func (m *Model) syncTurnTimers() {
 		if row.Activity == "working" {
 			if _, ok := m.turnStart[sid]; !ok {
 				m.turnStart[sid] = now
-				m.turnErrorSeq[sid] = m.errorSeq
+				// 0872: keep the snapshot taken at prompt submit so a failure
+				// that arrives before the working roster cannot be cleared.
+				if _, snapped := m.turnErrorSeq[sid]; !snapped {
+					m.turnErrorSeq[sid] = m.errorSeq
+				}
 			}
 			continue
 		}

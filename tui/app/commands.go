@@ -274,6 +274,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	// 0860: submitting new input dismisses stale failure ribbons; a fresh
 	// failure pushes a new error via reportError/pushError.
 	m.clearErrors()
+	m.snapshotTurnErrors(sid)
 	if _, ok := trimSlashHelp(text); ok {
 		m.consumeDraft(sid)
 		m.openHelp()

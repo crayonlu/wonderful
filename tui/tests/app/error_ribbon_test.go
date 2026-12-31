@@ -4,6 +4,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/crayonlu/wonderful/tui/client"
 )
@@ -83,4 +84,42 @@ func TestAppErrorBannerClearsAfterSuccessfulTurn(t *testing.T) {
 	h.runes("/clear")
 	h.key("enter")
 	assertBanner(false, "after /clear")
+}
+
+func TestErrorBannerSurvivesLateWorkingSnapshot(t *testing.T) {
+	h := newHarness(t, func(r *fakeRPC) {
+		r.setHandler("session/prompt", func(map[string]any) any {
+			return rpcFailure{
+				Code: -32000, Message: "WF2002 provider_retry_exhausted",
+				Data: client.ErrorData{Code: "WF9001"},
+			}
+		})
+	})
+	h.ready()
+	seedSession(h, "s1", "race-session", "/tmp", "idle")
+	h.m.SelectSession("s1")
+	h.runes("first turn")
+	h.key("enter")
+
+	const banner = "WF9001: WF2002 provider_retry_exhausted"
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && !strings.Contains(h.screen(), "! error: "+banner) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !strings.Contains(h.screen(), "! error: "+banner) {
+		t.Fatalf("failure banner missing before late working:\n%s", h.screen())
+	}
+	set := func(activity string) {
+		row := map[string]any{
+			"sessionId": "s1", "title": "race-session", "cwd": "/tmp",
+			"activity": activity, "modelId": "fake/model",
+			"lastChangeUnixMs": h.clock.UnixMilli(),
+		}
+		h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{row}})
+	}
+	set("working")
+	set("idle")
+	if !strings.Contains(h.screen(), "! error: "+banner) {
+		t.Fatalf("late working snapshot cleared the failure banner:\n%s", h.screen())
+	}
 }

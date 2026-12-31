@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T08:05Z — Agent — Keep failure banners when working roster arrives late
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: CI `tui (macos-latest)` failed `TestPTYE2EFailureRecoveryClearsErrorBanner` because a prompt error could arrive before the roster `working` snapshot, so the later idle transition cleared the banner. Landed `0872`: snapshot `errorSeq` at prompt submit and do not overwrite that snapshot on a late `working` update.
+- Verified: `TestErrorBannerSurvivesLateWorkingSnapshot`, `TestAppErrorBannerClearsAfterSuccessfulTurn`, and the PTY recovery test passed locally.
+- Next: push the race fix and re-watch CI.
+
 ## 2026-12-31T07:50Z — Agent — Scrollback copy, session export, and history panel
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
