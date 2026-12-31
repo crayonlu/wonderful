@@ -55,9 +55,10 @@ func TestPTYE2EDashboardNewPromptResumeQuit(t *testing.T) {
 // TestPTYE2EFailureRecoveryClearsErrorBanner verifies that a provider 500 on
 // turn one followed by a successful turn two removes the failure ribbon (0860).
 func TestPTYE2EFailureRecoveryClearsErrorBanner(t *testing.T) {
-	var hits atomic.Int64
+	var failFirstTurn atomic.Bool
+	failFirstTurn.Store(true)
 	sse := newFakeSSE(func(w http.ResponseWriter, r *http.Request) {
-		if hits.Add(1) == 1 {
+		if failFirstTurn.Load() {
 			w.WriteHeader(http.StatusInternalServerError)
 			fmt.Fprint(w, `{"error":"upstream failure"}`)
 			return
@@ -73,6 +74,7 @@ func TestPTYE2EFailureRecoveryClearsErrorBanner(t *testing.T) {
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "first turn\r")
 	waitScreen(t, ui, "! error:", 12*time.Second)
+	failFirstTurn.Store(false)
 
 	sendKeys(t, ui, "second turn\r")
 	waitScreen(t, ui, "RECOVER_OK", 15*time.Second)
@@ -109,11 +111,11 @@ func TestPTYE2EPermissionApproveDismissesModal(t *testing.T) {
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "write notes\r")
-	waitScreen(t, ui, "permission required", 12*time.Second)
+	waitScreen(t, ui, "Permission required", 12*time.Second)
 	waitScreen(t, ui, target, 5*time.Second)
 
 	sendKeys(t, ui, "\r") // approve
-	waitGone(t, ui, "permission required", 10*time.Second)
+	waitGone(t, ui, "Permission required", 10*time.Second)
 	waitScreen(t, ui, "DONE_WRITING", 12*time.Second)
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {

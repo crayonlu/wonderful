@@ -67,8 +67,8 @@ var helpSections = []struct {
 	}},
 	{"Prompt Editor", []helpRow{
 		{"←/→ · Home/End", "move · start/end"},
-		{"⌫ · Del · ^W/U/K", "delete · word · lines"},
-		{"Enter · Alt+Enter · ^J/^S", "send · newline · follow-up · stash"},
+		{"Bksp · Del · ^W/U/K", "delete · word · lines"},
+		{"Enter · Alt+Enter · Shift+Enter · ^J/^S", "send · newline · follow-up · stash"},
 	}},
 	{"Modals", []helpRow{
 		{"↑/↓ · 1-9 · Tab · Enter · Esc", "select · focus · confirm · cancel"},
@@ -96,25 +96,12 @@ func helpBodyBudget(height int) int {
 	return maxInt(height-5, 4)
 }
 
-// renderHelpBody builds the 2-column keybindings cheat sheet body with
-// breathing space between sections and above the footer when the terminal
-// is tall enough to show every section.
-func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
-	innerW := modalContentWidth(width)
-	usable := helpBodyBudget(height)
-	leftCol := clampInt(innerW*38/100, 14, 30)
-	rightCol := maxInt(innerW-leftCol-3, 8)
+type helpSection struct {
+	title string
+	rows  []helpRow
+}
 
-	type section struct {
-		title string
-		rows  []helpRow
-	}
-	var sections []section
-	matched := 0
-	compactNeed := 1 // title
-	if filter != "" {
-		compactNeed++
-	}
+func helpMatchedSections(filter string) (sections []helpSection, matched int) {
 	for _, sec := range helpSections {
 		var rows []helpRow
 		for _, r := range sec.rows {
@@ -125,57 +112,141 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 		if len(rows) == 0 {
 			continue
 		}
-		sections = append(sections, section{title: sec.title, rows: rows})
-		compactNeed += 1 + len(rows)
+		sections = append(sections, helpSection{title: sec.title, rows: rows})
 		matched += len(rows)
 	}
-	if filter != "" && matched == 0 {
-		compactNeed += 2
+	return sections, matched
+}
+
+func helpColumnTitles(side string) map[string]bool {
+	if side == "left" {
+		return map[string]bool{"Dashboard": true, "Prompt Editor": true, "Modals": true}
 	}
-	compactNeed += 2 // rule + footer
-	sectionGaps := 0
-	if height >= 36 && compactNeed+len(sections)+1 <= usable {
-		sectionGaps = 1
+	return map[string]bool{"Session & Scrollback": true, "Simple vs Vim": true}
+}
+
+func splitHelpColumns(sections []helpSection) (left, right []helpSection) {
+	leftWant := helpColumnTitles("left")
+	rightWant := helpColumnTitles("right")
+	for _, sec := range sections {
+		switch {
+		case leftWant[sec.title]:
+			left = append(left, sec)
+		case rightWant[sec.title]:
+			right = append(right, sec)
+		}
 	}
-	footerGap := 0
-	if height >= 32 && compactNeed+len(sections)*sectionGaps+1 <= usable {
-		footerGap = 1
+	return left, right
+}
+
+func renderHelpSectionLines(th theme.Theme, sections []helpSection, colW int, gaps bool) []string {
+	if colW < 8 {
+		colW = 8
 	}
+	keyW := clampInt(colW*46/100, 10, 22)
+	descW := maxInt(colW-keyW-2, 6)
+	var lines []string
+	for i, sec := range sections {
+		if gaps && i > 0 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, paint(th, "accent", true, textutil.Truncate(sec.title, colW)))
+		for _, r := range sec.rows {
+			k := textutil.Pad(textutil.Truncate(paint(th, "", true, r.key), keyW), keyW)
+			d := textutil.Truncate(paint(th, "muted", false, r.desc), descW)
+			lines = append(lines, textutil.Truncate(k+"  "+d, colW))
+		}
+	}
+	return lines
+}
+
+func joinHelpColumns(th theme.Theme, left, right []string, innerW int) []string {
+	gutter := "    "
+	colW := maxInt((innerW-textutil.Width(gutter))/2, 8)
+	n := maxInt(len(left), len(right))
+	out := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		l, r := "", ""
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(right) {
+			r = right[i]
+		}
+		l = textutil.Pad(textutil.Truncate(l, colW), colW)
+		r = textutil.Truncate(r, colW)
+		out = append(out, l+gutter+r)
+	}
+	_ = th
+	return out
+}
+
+// renderHelpBody builds the keybindings cheat sheet. Desktop widths use a
+// balanced two-column layout; narrower screens stay single-column.
+func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
+	innerW := helpContentWidth(width)
+	usable := helpBodyBudget(height)
+	sections, matched := helpMatchedSections(filter)
+	leftSecs, rightSecs := splitHelpColumns(sections)
+	twoCol := width >= modalHelpDesktopMin && (filter == "" || (len(leftSecs) > 0 && len(rightSecs) > 0))
 
 	var body []string
 	body = append(body, paint(th, "accent", true, "Keybindings"))
 	if filter != "" {
 		body = append(body, paint(th, "accent", false, "Filter: "+filter+"▏"))
 	}
+
 	shown := 0
-	for _, sec := range sections {
-		if len(body)+2 >= usable {
-			break
-		}
-		if sectionGaps > 0 {
-			body = append(body, "")
-		}
-		body = append(body, paint(th, "accent", true, sec.title))
-		for _, r := range sec.rows {
+	if twoCol {
+		gaps := height >= 32
+		left := renderHelpSectionLines(th, leftSecs, maxInt((innerW-4)/2, 8), gaps)
+		right := renderHelpSectionLines(th, rightSecs, maxInt((innerW-4)/2, 8), gaps)
+		joined := joinHelpColumns(th, left, right, innerW)
+		for _, line := range joined {
 			if len(body) >= usable-2 {
 				break
 			}
-			shown++
-			k := textutil.Pad(textutil.Truncate(paint(th, "", true, r.key), leftCol), leftCol)
-			d := textutil.Truncate(paint(th, "muted", false, r.desc), rightCol)
-			body = append(body, k+"   "+d)
+			body = append(body, line)
+		}
+		shown = matched
+	} else {
+		leftCol := clampInt(innerW*38/100, 14, 30)
+		rightCol := maxInt(innerW-leftCol-3, 8)
+		sectionGaps := 0
+		if height >= 36 {
+			sectionGaps = 1
+		}
+		for _, sec := range sections {
+			if len(body)+2 >= usable {
+				break
+			}
+			if sectionGaps > 0 {
+				body = append(body, "")
+			}
+			body = append(body, paint(th, "accent", true, sec.title))
+			for _, r := range sec.rows {
+				if len(body) >= usable-2 {
+					break
+				}
+				shown++
+				k := textutil.Pad(textutil.Truncate(paint(th, "", true, r.key), leftCol), leftCol)
+				d := textutil.Truncate(paint(th, "muted", false, r.desc), rightCol)
+				body = append(body, k+"   "+d)
+			}
 		}
 	}
 	if filter != "" && shown == 0 {
 		body = append(body, "", paint(th, "muted", false, "(no matching shortcuts)"))
 	}
-	if footerGap > 0 {
+	if height >= 32 {
 		body = append(body, "")
 	}
-	body = append(body, paint(th, "border", false, strings.Repeat("─", minInt(innerW, 48))))
+	body = append(body, paint(th, "border", false, strings.Repeat("─", innerW)))
 	return appendModalFooter(body, "type to filter · Esc close", innerW, th)
 }
 
 func (m *Model) renderHelpOverlay(width, height int) []string {
-	return frameModal(m.cfg.Theme, "help", "accent", renderHelpBody(m.cfg.Theme, width, height, m.helpFilter), width, height)
+	return frameModalWithMax(m.cfg.Theme, "help", "accent",
+		renderHelpBody(m.cfg.Theme, width, height, m.helpFilter),
+		width, height, helpModalMaxWidth(width), m.composerTop)
 }

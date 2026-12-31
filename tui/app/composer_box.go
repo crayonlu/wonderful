@@ -28,7 +28,7 @@ func composerInnerPad(boxW int) int {
 // composerContentWidth returns the text width available inside the boxed
 // composer for a terminal of width columns.
 func composerContentWidth(width int) int {
-	boxW := maxInt(width-2*layoutPad(width), 3)
+	boxW := maxInt(contentWidth(width), 3)
 	hPad := composerInnerPad(boxW)
 	return maxInt(boxW-2-2*hPad, 1)
 }
@@ -38,7 +38,7 @@ func composerContentWidth(width int) int {
 // content lines, and a clean uninterrupted bottom `╰─╯` rule.
 func renderBoxedComposer(th theme.Theme, width int, focused bool, body []string, topCaption ...string) []string {
 	outer := layoutPad(width)
-	boxW := maxInt(width-2*outer, 3)
+	boxW := maxInt(contentWidth(width), 3)
 	slot := "border"
 	if focused {
 		slot = "accent"

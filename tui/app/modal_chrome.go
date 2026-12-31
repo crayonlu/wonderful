@@ -11,23 +11,43 @@ import (
 )
 
 const (
-	modalMaxWidth        = 84
-	modalDesktopMaxWidth = 140
-	modalDesktopMinTerm  = 120
+	modalMaxWidth        = 82
+	modalPaletteMaxWidth = 80
+	modalHelpMaxWidth    = 102
+	modalHelpNarrowMax   = 78
+	modalHelpDesktopMin  = 108
+	modalPlanMaxWidth    = 96
+	selectMarker         = "▌ "
+	selectMarkerIdle     = "  "
 )
 
-// modalWidth is the card width for overlays. Narrow terminals keep the 84-col
-// cap; desktops at or above 120 columns grow up to 140 so model lists and help
-// use the extra space without overflowing (issue 0864).
-func modalWidth(termWidth int) int {
-	capW := modalMaxWidth
-	if termWidth >= modalDesktopMinTerm {
-		capW = modalDesktopMaxWidth
-	}
+// overlayBounds is a screen-space rectangle recorded for overlay hit-testing.
+type overlayBounds struct {
+	X, Y, W, H int
+}
+
+// modalWidthCapped is the card width for overlays, never exceeding maxW and
+// leaving a 2-column gutter on each side of the terminal.
+func modalWidthCapped(termWidth, maxW int) int {
 	if termWidth < 30 {
 		return maxInt(termWidth, 1)
 	}
-	return minInt(termWidth-4, capW)
+	if maxW < 1 {
+		maxW = modalMaxWidth
+	}
+	return minInt(termWidth-4, maxW)
+}
+
+// modalWidth is the default overlay card width (82 columns on desktop).
+func modalWidth(termWidth int) int {
+	return modalWidthCapped(termWidth, modalMaxWidth)
+}
+
+func helpModalMaxWidth(termWidth int) int {
+	if termWidth >= modalHelpDesktopMin {
+		return modalHelpMaxWidth
+	}
+	return modalHelpNarrowMax
 }
 
 // modalPadding returns the horizontal and vertical inner padding inside a
@@ -43,18 +63,46 @@ func modalPadding(width, height int) (hPad, vPad int) {
 	return 0, 0
 }
 
-// modalContentWidth returns the text width available inside a modal's borders
-// and inner horizontal padding.
-func modalContentWidth(width int) int {
+// modalContentWidthCapped returns the text width available inside a modal's
+// borders and inner horizontal padding for a given card cap.
+func modalContentWidthCapped(width, maxW int) int {
+	boxW := modalWidthCapped(width, maxW)
 	hPad, _ := modalPadding(width, 24)
-	return maxInt(modalWidth(width)-2-2*hPad, 16)
+	return maxInt(boxW-2-2*hPad, 16)
+}
+
+// modalContentWidth returns the text width available inside a default modal.
+func modalContentWidth(width int) int {
+	return modalContentWidthCapped(width, modalMaxWidth)
+}
+
+func helpContentWidth(width int) int {
+	return modalContentWidthCapped(width, helpModalMaxWidth(width))
+}
+
+// modalAvailHeight caps the overlay so it never overwrites the composer top
+// border, and leaves at least 4 rows at the bottom on comfortable screens.
+func modalAvailHeight(height, composerTop int) int {
+	availH := maxInt(height-1, 0)
+	if composerTop > 0 && composerTop < availH {
+		availH = composerTop
+	}
+	if height >= 16 {
+		availH = minInt(availH, height-4)
+	}
+	return availH
 }
 
 // frameModal wraps body in a centered rounded-border card with comfortable
 // inner padding. On very narrow terminals (< 30 columns) it falls back to
 // plain centered lines so no characters are lost to borders.
-func frameModal(th theme.Theme, title, slot string, body []string, width, height int) []string {
-	availH := maxInt(height-1, 0)
+func frameModal(th theme.Theme, title, slot string, body []string, width, height, composerTop int) []string {
+	return frameModalWithMax(th, title, slot, body, width, height, modalMaxWidth, composerTop)
+}
+
+// frameModalWithMax is frameModal with an explicit card-width cap.
+func frameModalWithMax(th theme.Theme, title, slot string, body []string, width, height, maxW, composerTop int) []string {
+	availH := modalAvailHeight(height, composerTop)
 	if availH == 0 {
 		return nil
 	}
@@ -68,7 +116,7 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 		}
 		return out
 	}
-	boxW := modalWidth(width)
+	boxW := modalWidthCapped(width, maxW)
 	hPad, vPad := modalPadding(width, height)
 	innerW := maxInt(boxW-2-2*hPad, 1)
 	padded := padBodyLines(body, innerW)
@@ -93,9 +141,7 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 	card := borderStyle(th, slot, title).Width(boxW).
 		Render(strings.Join(padded, "\n"))
 	cardLines := strings.Split(card, "\n")
-	// Keep the bottom border above the reserved footer row: the card starts
-	// at row 2 and overlayModal skips the last screen line.
-	limit := maxInt(height-3, 1)
+	limit := maxInt(availH-2, 1)
 	if len(cardLines) > limit {
 		if limit >= 2 {
 			bottom := cardLines[len(cardLines)-1]
@@ -106,6 +152,9 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 	}
 	left := (width - boxW) / 2
 	top := maxInt(2, 2+(availH-2-len(cardLines))/2)
+	if top+len(cardLines) > availH {
+		top = maxInt(0, availH-len(cardLines))
+	}
 	out := make([]string, availH)
 	for i, l := range cardLines {
 		if top+i < availH {
@@ -133,7 +182,7 @@ func paletteContentWidth(width int) int {
 	if width >= 60 {
 		hPad = 2
 	}
-	return maxInt(modalWidth(width)-2-2*hPad, 1)
+	return maxInt(modalWidthCapped(width, modalPaletteMaxWidth)-2-2*hPad, 1)
 }
 
 // framePaletteBox renders a rounded-border completion box anchored above the
@@ -142,7 +191,7 @@ func framePaletteBox(th theme.Theme, title, slot string, body []string, width in
 	if width < 30 {
 		return append([]string{textutil.Truncate(title, width)}, body...)
 	}
-	boxW := modalWidth(width)
+	boxW := modalWidthCapped(width, modalPaletteMaxWidth)
 	hPad := 1
 	if width >= 60 {
 		hPad = 2
@@ -163,27 +212,34 @@ func framePaletteBox(th theme.Theme, title, slot string, body []string, width in
 	return lines
 }
 
+func compactTrailingBlanks(lines []string) []string {
+	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines
+}
+
 // styledPermissionBody renders the permission modal body with semantic option
 // and command highlighting.
 func styledPermissionBody(m prompt.PermissionModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	raw := strings.Split(prompt.RenderPermissionModal(m, innerW, height, th), "\n")
+	innerW := modalContentWidthCapped(width, modalMaxWidth)
+	raw := compactTrailingBlanks(strings.Split(prompt.RenderPermissionModal(m, innerW, height, th), "\n"))
 	out := make([]string, 0, len(raw))
 	for _, l := range raw {
 		trimmed := strings.TrimSpace(l)
 		switch {
-		case strings.Contains(trimmed, "permission required"):
+		case strings.Contains(strings.ToLower(trimmed), "permission required"):
 			out = append(out, paint(th, "needs_input", true, l))
-		case strings.HasPrefix(trimmed, "command:") || strings.HasPrefix(trimmed, "path:"):
+		case strings.HasPrefix(trimmed, "command:") || strings.HasPrefix(trimmed, "path:") || strings.HasPrefix(trimmed, "agent says:"):
 			out = append(out, paint(th, "accent", false, l))
-		case strings.HasPrefix(trimmed, "options:"):
+		case strings.EqualFold(trimmed, "options"):
 			out = append(out, paint(th, "muted", false, l))
-		case strings.HasPrefix(trimmed, "› ") || (len(trimmed) > 2 && trimmed[0] >= '1' && trimmed[0] <= '9' && trimmed[1] == ')'):
+		case strings.HasPrefix(trimmed, selectMarker) || (len(trimmed) > 2 && trimmed[0] >= '1' && trimmed[0] <= '9' && trimmed[1] == ')'):
 			slot := "accent"
-			if strings.Contains(trimmed, "[reject") {
+			if strings.Contains(strings.ToLower(trimmed), "reject") {
 				slot = "danger"
 			}
-			if strings.HasPrefix(trimmed, "› ") {
+			if strings.HasPrefix(trimmed, selectMarker) {
 				out = append(out, paint(th, slot, true, l))
 			} else {
 				out = append(out, paint(th, "muted", false, l))
@@ -198,21 +254,22 @@ func styledPermissionBody(m prompt.PermissionModalModel, width, height int, th t
 }
 
 func styledAskBody(m prompt.AskModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	raw := renderAskModalLines(m, innerW, height)
+	innerW := modalContentWidthCapped(width, modalMaxWidth)
+	raw := compactTrailingBlanks(renderAskModalLines(m, innerW, height))
 	out := make([]string, 0, len(raw))
 	for i, l := range raw {
+		trimmed := strings.TrimSpace(l)
 		switch {
-		case i == 0 || strings.HasPrefix(strings.TrimSpace(l), "[ask_user]"):
+		case i == 0 || strings.HasPrefix(trimmed, "Question"):
 			out = append(out, paint(th, "needs_input", true, l))
-		case strings.HasPrefix(l, "› [x] "), strings.HasPrefix(l, "  [x] "),
-			strings.HasPrefix(l, "› [ ] "), strings.HasPrefix(l, "  [ ] "):
-			out = append(out, styleAskOption(th, l[:2], l[2:6], l[6:]))
+		case strings.HasPrefix(l, selectMarker+"[x] "), strings.HasPrefix(l, selectMarkerIdle+"[x] "),
+			strings.HasPrefix(l, selectMarker+"[ ] "), strings.HasPrefix(l, selectMarkerIdle+"[ ] "):
+			out = append(out, styleAskOption(th, l[:len(selectMarker)], l[len(selectMarker):len(selectMarker)+4], l[len(selectMarker)+4:]))
 		case strings.HasPrefix(l, "[x] "):
 			out = append(out, paint(th, "success", true, "[x] ")+paint(th, "", false, l[4:]))
 		case strings.HasPrefix(l, "[ ] "):
 			out = append(out, paint(th, "muted", false, l))
-		case strings.HasPrefix(l, "1-9 select"):
+		case strings.HasPrefix(trimmed, "1-9 select"):
 			out = append(out, paint(th, "muted", false, l))
 		default:
 			out = append(out, paint(th, "", false, l))
@@ -226,7 +283,7 @@ func styledAskBody(m prompt.AskModalModel, width, height int, th theme.Theme) []
 func styleAskOption(th theme.Theme, mark, box, label string) string {
 	styledMark := mark
 	styledLabel := paint(th, "", false, label)
-	if mark == "› " {
+	if mark == selectMarker {
 		styledMark = paint(th, "accent", true, mark)
 		styledLabel = paint(th, "accent", true, label)
 	}
@@ -243,15 +300,15 @@ func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
 		return nil
 	}
 	q := m.Questions[m.Page]
-	head := "[ask_user]"
+	head := "Question"
 	if q.Header != "" {
-		head += " " + q.Header
+		head += " · " + q.Header
 	}
-	lines = append(lines, head, q.Question)
+	lines = append(lines, head, "", q.Question, "")
 	for i, opt := range q.Options {
-		mark := "  "
+		mark := selectMarkerIdle
 		if i == m.Highlight {
-			mark = "› "
+			mark = selectMarker
 		}
 		checked := "[ ] "
 		if m.Checked[m.Page][i] {
@@ -260,9 +317,9 @@ func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
 		lines = append(lines, mark+checked+opt.Label)
 	}
 	if m.Note != "" {
-		lines = append(lines, "note: "+m.Note)
+		lines = append(lines, "", "note: "+m.Note)
 	}
-	lines = append(lines, "1-9 select · Enter confirm · Esc cancel")
+	lines = append(lines, "", "1-9 select · Enter confirm · Esc cancel")
 	for len(lines) < height {
 		lines = append(lines, "")
 	}
@@ -276,16 +333,14 @@ func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
 }
 
 func styledPlanBody(m planreview.PlanReviewModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	// Render with extra height so the pure renderer's footer hint is not
-	// truncated, then collapse blank filler lines for a compact card.
+	innerW := modalContentWidthCapped(width, modalPlanMaxWidth)
 	raw := compactBlankLines(strings.Split(planreview.RenderPlanReview(m, innerW, height+2, th), "\n"))
 	out := make([]string, 0, len(raw))
 	for i, l := range raw {
 		switch {
 		case i == 0 || strings.HasPrefix(l, "Plan review — "):
 			out = append(out, paint(th, "accent", true, l))
-		case strings.HasPrefix(l, "▸ "):
+		case strings.HasPrefix(l, selectMarker):
 			out = append(out, paint(th, "accent", true, l))
 		case strings.HasPrefix(l, "Comment: "):
 			out = append(out, paint(th, "accent", false, l))
@@ -299,14 +354,14 @@ func styledPlanBody(m planreview.PlanReviewModalModel, width, height int, th the
 }
 
 func styledRewindBody(s *rewind.UIState, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	raw := strings.Split(rewind.Render(s, innerW, height, th), "\n")
+	innerW := modalContentWidthCapped(width, modalMaxWidth)
+	raw := compactTrailingBlanks(strings.Split(rewind.Render(s, innerW, height, th), "\n"))
 	out := make([]string, 0, len(raw))
 	for i, l := range raw {
 		switch {
 		case i == 0 || strings.HasPrefix(l, "Rewind — "):
 			out = append(out, paint(th, "accent", true, l))
-		case strings.HasPrefix(l, "▸ "):
+		case strings.HasPrefix(l, selectMarker):
 			out = append(out, paint(th, "accent", true, l))
 		case strings.Contains(l, "U undo restore"):
 			out = append(out, paint(th, "success", false, l))
@@ -330,13 +385,17 @@ func compactBlankLines(lines []string) []string {
 		out = append(out, l)
 		blank = empty
 	}
-	return out
+	return compactTrailingBlanks(out)
 }
 
 func appendModalFooter(lines []string, hint string, width int, th theme.Theme) []string {
 	styled := paint(th, "muted", false, textutil.Truncate(hint, width))
 	for i := len(lines) - 1; i >= 0; i-- {
 		if strings.TrimSpace(lines[i]) != "" {
+			if i+1 < len(lines) || strings.TrimSpace(lines[i]) != "" {
+				lines = append(lines[:i+1], "", styled)
+				return lines
+			}
 			lines = append(lines[:i+1], styled)
 			return lines
 		}

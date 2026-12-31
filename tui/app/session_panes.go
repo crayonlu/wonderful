@@ -48,7 +48,7 @@ func (m *Model) toggleQueuePane(sid string) {
 	queued := m.followUps[sid]
 	if len(queued) == 0 {
 		m.queueOpen = false
-		m.setNotice("No queued follow-up")
+		m.setNotice("No queued follow-ups")
 		return
 	}
 	m.queueOpen = !m.queueOpen
@@ -72,6 +72,9 @@ func (m *Model) renderQueueOverlay(width, height int) []string {
 	body := []string{paint(th, "accent", true, "Follow-up queue"), ""}
 	_, vPad := modalPadding(width, height)
 	maxRows := maxInt(height-10-2*vPad, 1)
+	if len(items) == 0 {
+		body = append(body, paint(th, "muted", false, "No queued follow-ups"))
+	}
 	for i, item := range items {
 		if i >= maxRows {
 			body = append(body, paint(th, "muted", false, fmt.Sprintf("+%d more", len(items)-i)))
@@ -83,13 +86,13 @@ func (m *Model) renderQueueOverlay(width, height int) []string {
 		body = append(body, "")
 	}
 	body = append(body, paint(th, "muted", false, "Esc close"))
-	return frameModal(th, "Follow-up queue", "accent", body, width, height)
+	return frameModal(th, "Follow-up queue", "accent", body, width, height, m.composerTop)
 }
 
 func (m *Model) planPaneLines(sid string) []string {
 	sm := m.state.Sessions[sid]
 	if sm == nil {
-		return []string{"No plan"}
+		return []string{"No plan items yet"}
 	}
 	var lines []string
 	for _, e := range sm.Entries {
@@ -99,7 +102,7 @@ func (m *Model) planPaneLines(sid string) []string {
 		lines = append(lines, strings.Split(e.Text, "\n")...)
 	}
 	if len(lines) == 0 {
-		return []string{"No plan"}
+		return []string{"No plan items yet"}
 	}
 	return lines
 }
@@ -114,13 +117,13 @@ func (m *Model) renderTodosOverlay(width, height int) []string {
 		if i >= maxRows {
 			break
 		}
-		body = append(body, textutil.Truncate(line, inner))
+		body = append(body, stylePlanLine(th, textutil.Truncate(line, inner)))
 	}
 	if height >= 16 {
 		body = append(body, "")
 	}
 	body = append(body, paint(th, "muted", false, "Esc close"))
-	return frameModal(th, "Todos", "accent", body, width, height)
+	return frameModal(th, "Todos", "accent", body, width, height, m.composerTop)
 }
 
 func (m *Model) closeSessionPanes() {

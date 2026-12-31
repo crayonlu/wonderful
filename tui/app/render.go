@@ -6,6 +6,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/shortcuts"
@@ -31,6 +32,10 @@ func (m *Model) View() tea.View {
 }
 
 func (m *Model) renderScreen(width, height int) string {
+	m.modalBounds = overlayBounds{}
+	m.paletteBounds = overlayBounds{}
+	m.paletteRowY = map[int]int{}
+	m.modalRowY = map[int]int{}
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
 	m.overlayFooter(lines, width)
@@ -57,7 +62,7 @@ func (m *Model) renderScreenLines(width, height int) []string {
 func (m *Model) overlayErrors(lines []string, width, height int) {
 	th := m.cfg.Theme
 	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
+	inner := contentWidth(width)
 	idx := clampInt(m.composerTop-1, 1, maxInt(height-2, 1))
 	if m.notice != "" && idx >= 1 {
 		lines[idx] = overlayBgLine(th, insetLine(paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, inner)), pad, width), width)
@@ -77,7 +82,7 @@ func (m *Model) overlayFooter(lines []string, width int) {
 	}
 	th := m.cfg.Theme
 	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
+	inner := contentWidth(width)
 	left := m.footerLeft(th, inner)
 	right := m.footerRight(th, inner, left)
 	lines[len(lines)-1] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
@@ -186,7 +191,6 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, contentW, m.cfg.Theme), "\n")
 	}
 	body = append([]string{paint(th, "accent", true, header), ""}, body...)
-	body = append(body, "", paint(th, "muted", false, "↑/↓ select · Tab complete · Enter run/apply · Esc close"))
 	box := framePaletteBox(th, header, "accent", body, width)
 	composerTop := clampInt(m.composerTop, 2, height-1)
 	gap := 0
@@ -205,11 +209,23 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 		box = box[len(box)-avail:]
 	}
 	start := composerTop - gap - len(box)
+	item := 0
 	for i, l := range box {
 		if start+i < height-1 {
 			lines[start+i] = overlayBgLine(th, l, width)
+			plain := strings.TrimSpace(ansi.Strip(l))
+			if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") ||
+				plain == "" || strings.HasPrefix(plain, "/ ") || strings.HasPrefix(plain, "@ ") {
+				continue
+			}
+			if strings.Contains(plain, header) {
+				continue
+			}
+			m.paletteRowY[item] = start + i
+			item++
 		}
 	}
+	m.paletteBounds = boundsFromLines(box, start, width)
 }
 
 func (m *Model) overlayModal(lines []string, width, height int) {
@@ -220,19 +236,19 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 		card = m.renderHelpOverlay(width, height)
 	case m.perm != nil:
 		body := styledPermissionBody(*m.perm, width, minInt(height-2, 16), th)
-		card = frameModal(th, "permission", "needs_input", body, width, height)
+		card = frameModalWithMax(th, "permission", "needs_input", body, width, height, modalMaxWidth, m.composerTop)
 	case m.ask != nil:
 		body := styledAskBody(*m.ask, width, minInt(height-2, 14), th)
-		card = frameModal(th, "ask_user", "needs_input", body, width, height)
+		card = frameModalWithMax(th, "Question", "needs_input", body, width, height, modalMaxWidth, m.composerTop)
 	case m.plan != nil:
 		body := styledPlanBody(*m.plan, width, minInt(height-2, 20), th)
-		card = frameModal(th, "plan review", "accent", body, width, height)
+		card = frameModalWithMax(th, "plan review", "accent", body, width, height, modalPlanMaxWidth, m.composerTop)
 	case m.rewind != nil:
 		body := styledRewindBody(m.rewind, width, minInt(height-2, 16), th)
-		card = frameModal(th, "rewind", "accent", body, width, height)
+		card = frameModalWithMax(th, "rewind", "accent", body, width, height, modalMaxWidth, m.composerTop)
 	case m.picker != nil:
 		body := renderPickerBody(m.picker, width, height, th)
-		card = frameModal(th, m.picker.Title, "accent", body, width, height)
+		card = frameModalWithMax(th, m.picker.Title, "accent", body, width, height, modalMaxWidth, m.composerTop)
 	case m.historyOpen:
 		card = m.renderHistoryOverlay(width, height)
 	case m.queueOpen:
@@ -242,11 +258,54 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	default:
 		return
 	}
+	row := 0
 	for i, l := range card {
 		if i < len(lines)-1 && l != "" {
 			lines[i] = overlayBgLine(th, l, width)
+			plain := strings.TrimSpace(ansi.Strip(l))
+			if strings.Contains(plain, selectMarker) || (len(plain) > 1 && plain[0] >= '1' && plain[0] <= '9' && (plain[1] == ')' || plain[1] == '.')) {
+				m.modalRowY[row] = i
+				row++
+			}
 		}
 	}
+	m.modalBounds = boundsFromLines(card, 0, width)
+}
+
+func boundsFromLines(lines []string, originY, width int) overlayBounds {
+	first, last := -1, -1
+	left, right := width, 0
+	for i, l := range lines {
+		plain := ansi.Strip(l)
+		if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") || strings.Contains(plain, "│") {
+			if first < 0 {
+				first = i
+			}
+			last = i
+			if x := strings.Index(plain, "╭"); x >= 0 && x < left {
+				left = x
+			}
+			if x := strings.Index(plain, "╰"); x >= 0 && x < left {
+				left = x
+			}
+			if x := strings.Index(plain, "│"); x >= 0 && x < left {
+				left = x
+			}
+			if x := strings.LastIndex(plain, "╮"); x >= 0 && x+len("╮") > right {
+				right = x + len("╮")
+			}
+			if x := strings.LastIndex(plain, "╯"); x >= 0 && x+len("╯") > right {
+				right = x + len("╯")
+			}
+			if x := strings.LastIndex(plain, "│"); x >= 0 && x+len("│") > right {
+				right = x + len("│")
+			}
+		}
+	}
+	if first < 0 || last < first || right <= left {
+		return overlayBounds{}
+	}
+	return overlayBounds{X: left, Y: originY + first, W: right - left, H: last - first + 1}
 }
 
 func splitLines(s string, height, width int) []string {

@@ -45,7 +45,7 @@ func (m *Model) renderSessionLines(width, height int) []string {
 
 	th := m.cfg.Theme
 	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
+	inner := contentWidth(width)
 	lines := m.sessionHeaderLines(title, width)
 	if height >= 14 {
 		lines = append(lines, "") // breathing row below header rule
@@ -170,9 +170,21 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 		} else {
 			line = insetLine(line, pad, width)
 		}
+		hiddenFence := l.Kind == reducer.EntryAssistantText && strings.HasPrefix(strings.TrimSpace(l.Text), "```")
+		if hiddenFence {
+			if prevBlank {
+				prevID = l.EntryID
+				continue
+			}
+			line = ""
+		}
+		if strings.TrimSpace(line) == "" && prevBlank {
+			prevID = l.EntryID
+			continue
+		}
 		spaced = append(spaced, line)
 		prevID = l.EntryID
-		prevBlank = strings.TrimSpace(l.Text) == ""
+		prevBlank = strings.TrimSpace(line) == ""
 	}
 
 	if len(spaced) > body {

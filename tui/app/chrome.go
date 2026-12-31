@@ -122,11 +122,16 @@ func centerStyledLine(_ theme.Theme, styled string, width int) string {
 	return strings.Repeat(" ", left) + styled + strings.Repeat(" ", width-w-left)
 }
 
+const maxCanvasWidth = 128
+
 // layoutPad returns the symmetric outer horizontal gutter for a terminal of
 // width columns so content never scrapes the terminal edges on desktop/laptop
-// sizes while preserving every column on tiny (<50) screens.
+// sizes while preserving every column on tiny (<50) screens. Ultra-wide
+// terminals keep the workspace centered in a 128-column canvas.
 func layoutPad(width int) int {
 	switch {
+	case width > 132:
+		return (width - maxCanvasWidth) / 2
 	case width >= 120:
 		return 2
 	case width >= 50:
@@ -139,14 +144,18 @@ func layoutPad(width int) int {
 // contentWidth returns the usable width inside symmetric outer gutters.
 func contentWidth(width int) int {
 	pad := layoutPad(width)
-	return maxInt(width-2*pad, 1)
+	w := maxInt(width-2*pad, 1)
+	if width > 132 && w > maxCanvasWidth {
+		return maxCanvasWidth
+	}
+	return w
 }
 
-// transcriptWrapWidth is the prose wrap width used by the session viewport:
-// content width inside the outer gutter, capped at 116 columns on ultra-wide
-// terminals so reading measure stays comfortable.
+// transcriptWrapWidth is the prose wrap width used by the session viewport.
+// It matches the centered canvas so header, transcript, composer and footer
+// share one column on ultra-wide monitors.
 func transcriptWrapWidth(width int) int {
-	return minInt(contentWidth(width), 116)
+	return contentWidth(width)
 }
 
 // insetLine indents s by pad leading spaces and fits it within width columns.
@@ -163,7 +172,7 @@ func insetLine(s string, pad, width int) string {
 // an optional pill.
 func headerLines(th theme.Theme, title string, counts map[string]int, width int, pill string) []string {
 	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
+	inner := contentWidth(width)
 	titlePart := paint(th, "accent", true, "◆ "+title)
 	var chips []string
 	if counts["needs_input"] > 0 {
@@ -189,7 +198,7 @@ func dashboardHeaderLines(th theme.Theme, counts map[string]int, width int, empt
 		return lines
 	}
 	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
+	inner := contentWidth(width)
 	titlePart := paint(th, "accent", true, "◆ wonderful")
 	lines[0] = insetLine(joinLeftRight(titlePart, emptyRight, inner), pad, width)
 	return lines

@@ -61,7 +61,7 @@ func (m *AskModalModel) CloseByRemote() {
 		return
 	}
 	m.Closed = true
-	m.Note = "已由其他客户端处理"
+	m.Note = "Handled by another client"
 }
 
 func (m *AskModalModel) customSlot() int {

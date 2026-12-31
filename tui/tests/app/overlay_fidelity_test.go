@@ -95,9 +95,16 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 	for i, l := range lines {
 		plain := ansi.Strip(l)
 		if first < 0 && strings.Contains(plain, "/ commands") {
+			// Walk back to the palette's top border.
 			first = i
+			for j := i; j >= 0; j-- {
+				if strings.Contains(ansi.Strip(lines[j]), "╭") {
+					first = j
+					break
+				}
+			}
 		}
-		if first >= 0 && strings.Contains(plain, "↑/↓ select") {
+		if first >= 0 && strings.Contains(plain, "╰") {
 			last = i
 			break
 		}

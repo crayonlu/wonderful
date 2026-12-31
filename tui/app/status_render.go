@@ -242,5 +242,8 @@ func renderAtPalette(cands []commands.FileMatch, selected, width int, th theme.T
 			lines = append(lines, textutil.Truncate(marker+th.Style("").Render(label), width))
 		}
 	}
+	if len(cands) == 0 {
+		lines = append(lines, paint(th, "muted", false, "  (no matching files)"))
+	}
 	return strings.Join(lines, "\n")
 }

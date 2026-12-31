@@ -36,7 +36,7 @@ func TestAppParentSubagentCardsAndReadOnlyChild(t *testing.T) {
 	h.m.SelectSession("p1")
 
 	screen := h.screen()
-	if !strings.Contains(screen, "子代理活动 (1)") || !strings.Contains(screen, "child-worker") {
+	if !strings.Contains(screen, "Subagents (1)") || !strings.Contains(screen, "child-worker") {
 		t.Fatalf("parent subagent cards not rendered:\n%s", screen)
 	}
 

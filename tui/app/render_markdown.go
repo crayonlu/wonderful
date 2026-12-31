@@ -64,7 +64,7 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string,
 			trimmed := strings.TrimSpace(l.Text)
 			if strings.HasPrefix(trimmed, "```") {
 				inCode = !inCode
-				out = append(out, paint(th, "muted", false, l.Text))
+				out = append(out, "")
 				continue
 			}
 			if inCode {

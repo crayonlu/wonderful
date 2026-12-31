@@ -165,7 +165,7 @@ func toolCard(e *reducer.Entry, width int) []Line {
 			lines = append(lines, Line{Text: textutil.Truncate("  ± "+d.Path, width), EntryID: e.ID, Kind: e.Kind})
 		}
 	}
-	if e.RawOutput != "" {
+	if strings.TrimSpace(e.RawOutput) != "" {
 		out := toolOutputLines(e, width)
 		if e.Expanded || len(out) <= toolCollapseLines {
 			lines = append(lines, out...)
@@ -184,7 +184,7 @@ func toolOutputLines(e *reducer.Entry, width int) []Line {
 	if avail < 1 {
 		avail = 1
 	}
-	wrapped := wrapLines(e.RawOutput, avail)
+	wrapped := wrapLines(normalizeToolOutput(e.RawOutput), avail)
 	if len(wrapped) == 0 {
 		return []Line{{Text: textutil.Truncate(gutter, width), EntryID: e.ID, Kind: e.Kind}}
 	}
@@ -242,6 +242,47 @@ func prefixBlock(prefix, text string, width int, e *reducer.Entry) []Line {
 		out = append(out, Line{Text: textutil.Truncate(s, width), EntryID: e.ID, Kind: e.Kind})
 	}
 	return out
+}
+
+func trimTrailingBlankLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for len(lines) > 0 && strings.TrimSpace(strings.TrimRight(lines[len(lines)-1], "\r")) == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
+}
+
+// normalizeToolOutput trims trailing blank rows and strips a common leading
+// indent shared by every non-empty line (for example read's line-number pad).
+func normalizeToolOutput(s string) string {
+	s = trimTrailingBlankLines(s)
+	lines := strings.Split(s, "\n")
+	minLead := -1
+	for _, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		n := 0
+		for n < len(l) && l[n] == ' ' {
+			n++
+		}
+		if minLead < 0 || n < minLead {
+			minLead = n
+		}
+	}
+	if minLead <= 0 {
+		return s
+	}
+	for i, l := range lines {
+		l = strings.TrimRight(l, "\r")
+		if len(l) >= minLead && strings.TrimSpace(l[:minLead]) == "" {
+			lines[i] = l[minLead:]
+		} else {
+			lines[i] = l
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func wrapLines(text string, width int) []Line {

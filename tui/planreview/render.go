@@ -56,7 +56,8 @@ func RenderPlanReview(m PlanReviewModalModel, width, height int, th theme.Theme)
 
 	var lines []string
 	lines = append(lines, textutil.Truncate("Plan review — "+StatusLabel(hasPlan), width))
-	bodyHeight := height - 5
+	lines = append(lines, "")
+	bodyHeight := height - 8
 	if bodyHeight < 0 {
 		bodyHeight = 0
 	}
@@ -67,10 +68,11 @@ func RenderPlanReview(m PlanReviewModalModel, width, height int, th theme.Theme)
 			lines = append(lines, "")
 		}
 	}
+	lines = append(lines, "")
 	for i, label := range optionLabels {
 		marker := "  "
 		if i == m.Selected && m.Focus == FocusPlanPrompt {
-			marker = "▸ "
+			marker = "▌ "
 		}
 		lines = append(lines, textutil.Truncate(marker+itoa(i+1)+". "+label, width))
 	}
@@ -81,7 +83,7 @@ func RenderPlanReview(m PlanReviewModalModel, width, height int, th theme.Theme)
 		comment = m.Hint
 	}
 	lines = append(lines, textutil.Truncate(comment, width))
-	lines = append(lines, textutil.Truncate("Tab focus · Enter confirm · Esc back (no direct approve/quit)", width))
+	lines = append(lines, textutil.Truncate("Tab focus · Enter confirm · Esc back", width))
 
 	if len(lines) > height {
 		lines = lines[:height]

@@ -39,17 +39,36 @@ func latestBlockText(sm *reducer.SessionModel) string {
 func (m *Model) openBlockViewer(sid string) {
 	m.blockViewerOpen = true
 	m.blockViewerText = latestBlockText(m.state.Sessions[sid])
+	m.blockViewerScroll = 0
 	m.closePalette()
 }
 
 func (m *Model) closeBlockViewer() {
 	m.blockViewerOpen = false
 	m.blockViewerText = ""
+	m.blockViewerScroll = 0
 }
 
 func (m *Model) handleBlockViewerKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	if s == "esc" || s == "v" || printable(k) == "v" {
+	switch s {
+	case "esc", "v":
+		m.closeBlockViewer()
+		return m, nil
+	case "up", "k":
+		m.blockViewerScroll = maxInt(m.blockViewerScroll-1, 0)
+		return m, nil
+	case "down", "j":
+		m.blockViewerScroll++
+		return m, nil
+	case "pgup":
+		m.blockViewerScroll = maxInt(m.blockViewerScroll-8, 0)
+		return m, nil
+	case "pgdown":
+		m.blockViewerScroll += 8
+		return m, nil
+	}
+	if printable(k) == "v" {
 		m.closeBlockViewer()
 	}
 	return m, nil
@@ -58,19 +77,31 @@ func (m *Model) handleBlockViewerKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // renderBlockViewerLines fills the session screen with the latest block text.
 func (m *Model) renderBlockViewerLines(width, height int) []string {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := contentWidth(width)
 	out := make([]string, height)
-	out[0] = paint(th, "accent", true, textutil.Truncate("Block", width))
+	out[0] = insetLine(paint(th, "accent", true, textutil.Truncate("◆ Block", inner)), pad, width)
+	if height > 1 {
+		out[1] = insetLine(horizontalRule(th, inner, ""), pad, width)
+	}
 	body := strings.Split(m.blockViewerText, "\n")
-	row := 1
-	for _, line := range body {
-		if row >= height-1 {
-			break
-		}
-		out[row] = textutil.Truncate(line, width)
+	viewH := maxInt(height-4, 1)
+	maxScroll := maxInt(len(body)-viewH, 0)
+	if m.blockViewerScroll > maxScroll {
+		m.blockViewerScroll = maxScroll
+	}
+	start := m.blockViewerScroll
+	row := 2
+	for i := start; i < len(body) && row < height-2; i++ {
+		out[row] = insetLine(textutil.Truncate(body[i], inner), pad, width)
 		row++
 	}
-	if height > 1 {
-		out[height-1] = paint(th, "muted", false, textutil.Truncate("Esc close", width))
+	if height > 2 {
+		out[height-2] = insetLine(horizontalRule(th, inner, ""), pad, width)
 	}
+	if height > 1 {
+		out[height-1] = insetLine(paint(th, "muted", false, textutil.Truncate("↑/↓ scroll · Esc close", inner)), pad, width)
+	}
+	m.composerTop = height - 1
 	return finalizeScreen(out, width, height)
 }

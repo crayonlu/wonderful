@@ -83,7 +83,7 @@ func (m *PlanReviewModalModel) CloseByRemote() {
 		return
 	}
 	m.Closed = true
-	m.Hint = "已由其他客户端处理"
+	m.Hint = "Handled by another client"
 }
 
 // HandleKey applies one key press. A closed modal ignores keys and never emits

@@ -284,7 +284,7 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 	out := []string{
 		paint(th, "accent", true, p.Title),
 		paint(th, "accent", false, "Filter: "+p.Filter+"▏"),
-		paint(th, "border", false, strings.Repeat("─", minInt(inner, 48))),
+		paint(th, "border", false, strings.Repeat("─", inner)),
 		"",
 	}
 	items := p.filtered()

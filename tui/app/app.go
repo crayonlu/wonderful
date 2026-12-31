@@ -170,6 +170,13 @@ type Model struct {
 	todosOpen       bool
 	rawMarkdown     bool
 	planMode        bool
+
+	// Overlay hit-test bounds recorded each frame for mouse click/wheel.
+	modalBounds       overlayBounds
+	paletteBounds     overlayBounds
+	paletteRowY       map[int]int
+	modalRowY         map[int]int
+	blockViewerScroll int
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.

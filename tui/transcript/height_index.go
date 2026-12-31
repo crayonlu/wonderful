@@ -166,12 +166,12 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 		} else {
 			h += len(e.Diffs)
 		}
-		if e.RawOutput != "" {
+		if strings.TrimSpace(e.RawOutput) != "" {
 			avail := width - textutil.Width("  │ ")
 			if avail < 1 {
 				avail = 1
 			}
-			n := wrappedLineCount(e.RawOutput, avail)
+			n := wrappedLineCount(normalizeToolOutput(e.RawOutput), avail)
 			if e.Expanded || n <= toolCollapseLines {
 				h += n
 			} else {

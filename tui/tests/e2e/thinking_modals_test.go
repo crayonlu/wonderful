@@ -57,11 +57,8 @@ func TestPTYE2EModelPickerWiderOnDesktop(t *testing.T) {
 			}
 		}
 	}
-	if width <= 84 {
-		t.Fatalf("desktop model picker width = %d, want > 84:\n%s", width, screen)
-	}
-	if width > 211 {
-		t.Fatalf("desktop model picker overflow width = %d:\n%s", width, screen)
+	if width < 72 || width > 82 {
+		t.Fatalf("desktop model picker width = %d, want 72..82:\n%s", width, screen)
 	}
 	assertViewportClean(t, ui, 215, 59)
 }

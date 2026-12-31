@@ -157,11 +157,11 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 	case PhaseLoading:
 		lines = append(lines, "Rewind — loading checkpoints…")
 	case PhasePicker:
-		lines = append(lines, fmt.Sprintf("Rewind — choose a checkpoint (%d)", len(s.Points)))
+		lines = append(lines, fmt.Sprintf("Rewind — choose a checkpoint (%d)", len(s.Points)), "")
 		for i, p := range s.Points {
 			marker := "  "
 			if i == s.Selected {
-				marker = "▸ "
+				marker = "▌ "
 			}
 			preview := p.PromptPreview
 			rest := width - textutil.Width(marker) - 28
@@ -174,9 +174,9 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		if s.Hint != "" {
 			lines = append(lines, textutil.Truncate("note: "+s.Hint, width))
 		}
-		lines = append(lines, "↑/↓ select · Enter confirm · Esc close")
+		lines = append(lines, "", "↑/↓ select · Enter confirm · Esc close")
 	case PhaseConfirm:
-		lines = append(lines, "Rewind — confirm")
+		lines = append(lines, "Rewind — confirm", "")
 		if p, ok := s.SelectedPoint(); ok {
 			lines = append(lines, textutil.Truncate(fmt.Sprintf("target: #%d %s", p.EntryID, p.PromptPreview), width))
 		}
@@ -185,7 +185,7 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		if s.Hint != "" {
 			lines = append(lines, textutil.Truncate(s.Hint, width))
 		}
-		lines = append(lines, "S scope · F force · Enter run · Esc back")
+		lines = append(lines, "", "S scope · F force · Enter run · Esc back")
 	case PhaseResult:
 		r := s.Result
 		if r == nil {
@@ -193,9 +193,9 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 			break
 		}
 		if r.Success {
-			lines = append(lines, "Rewind — done")
+			lines = append(lines, "Rewind — done", "")
 		} else {
-			lines = append(lines, "Rewind — not applied")
+			lines = append(lines, "Rewind — not applied", "")
 		}
 		if r.PromptText != "" {
 			lines = append(lines, textutil.Truncate("prompt: "+r.PromptText, width))
@@ -216,7 +216,7 @@ func Render(s *UIState, width, height int, th theme.Theme) string {
 		if r.CanUndo {
 			undo = "U undo restore"
 		}
-		lines = append(lines, undo+" · Esc back")
+		lines = append(lines, "", undo+" · Esc back")
 	}
 	if len(lines) > height {
 		lines = lines[:height]

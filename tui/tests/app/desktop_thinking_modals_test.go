@@ -38,14 +38,54 @@ func TestModalWidthGrowsOnDesktop(t *testing.T) {
 		h.key("?")
 		return modalCardWidth(h.screen())
 	}
-	if got := measure(215, 59); got <= 84 || got > 140 {
-		t.Fatalf("desktop help card width = %d, want 85..140", got)
+	if got := measure(215, 59); got < 96 || got > 104 {
+		t.Fatalf("desktop help card width = %d, want 96..104", got)
 	}
 	if got := measure(80, 24); got <= 0 || got > 76 {
 		t.Fatalf("80-col help card width = %d, want 1..76", got)
 	}
 	if got := measure(40, 20); got <= 0 || got > 36 {
 		t.Fatalf("40-col help card width = %d, want 1..36", got)
+	}
+
+	h := newHarness(t, nil)
+	h.ready()
+	h.m.Update(tea.WindowSizeMsg{Width: 160, Height: 40})
+	seedSession(h, "s1", "help-balance", "/tmp", "idle")
+	h.m.SelectSession("s1")
+	h.key("?")
+	screen := h.screen()
+	plain := ansi.Strip(screen)
+	if !strings.Contains(plain, "Dashboard") || !strings.Contains(plain, "Session & Scrollback") {
+		t.Fatalf("desktop help missing two-column sections:\n%s", plain)
+	}
+	sameRow := false
+	for _, line := range strings.Split(plain, "\n") {
+		if strings.Contains(line, "Dashboard") && strings.Contains(line, "Session & Scrollback") {
+			sameRow = true
+			break
+		}
+	}
+	if !sameRow {
+		t.Fatalf("desktop help is not a balanced 2-column layout:\n%s", plain)
+	}
+	helpBottom, composerTop := -1, -1
+	seenHelp := false
+	for i, line := range strings.Split(plain, "\n") {
+		if strings.Contains(line, "Keybindings") {
+			seenHelp = true
+		}
+		if seenHelp && helpBottom < 0 && strings.Contains(line, "╰") {
+			helpBottom = i
+			continue
+		}
+		if helpBottom >= 0 && strings.Contains(line, "╭") {
+			composerTop = i
+			break
+		}
+	}
+	if helpBottom < 0 || composerTop < 0 || helpBottom >= composerTop {
+		t.Fatalf("help modal overlaps composer: helpBottom=%d composerTop=%d\n%s", helpBottom, composerTop, plain)
 	}
 }
 

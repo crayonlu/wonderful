@@ -88,7 +88,7 @@ func TestRealServerTUIPermissionShowsRealTargetAndExecutesTool(t *testing.T) {
 	h.runes("write notes")
 	h.key("enter")
 	h.waitFor(func() bool {
-		return strings.Contains(h.screen(), "permission required")
+		return strings.Contains(h.screen(), "Permission required")
 	}, "real session/request_permission modal")
 	screen := h.screen()
 	if !strings.Contains(screen, target) {
@@ -112,10 +112,11 @@ func TestRealServerTUIPermissionShowsRealTargetAndExecutesTool(t *testing.T) {
 }
 
 func TestRealServerTUISlashFeedbackAndRecoveryFromFailure(t *testing.T) {
-	var hits atomic.Int64
+	var failFirstTurn atomic.Bool
+	failFirstTurn.Store(true)
 	sse := startFakeModelSSE(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
-		if hits.Add(1) == 1 {
+		if failFirstTurn.Load() {
 			w.WriteHeader(http.StatusInternalServerError)
 			fmt.Fprint(w, `{"error":"upstream failure"}`)
 			return
@@ -134,6 +135,7 @@ func TestRealServerTUISlashFeedbackAndRecoveryFromFailure(t *testing.T) {
 		row, ok := h.rosterEntry(sid)
 		return ok && row.Activity == "failed"
 	}, "first turn failed activity from real server")
+	failFirstTurn.Store(false)
 
 	// /status must round-trip through the real op bridge and appear in the
 	// transcript as a readable key:value summary.

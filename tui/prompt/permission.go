@@ -31,7 +31,7 @@ type PermissionModalModel struct {
 	Options       []PermissionOption
 	Selected      int
 	ScrollOffset  int
-	Note          string // e.g. "已由其他客户端处理"
+	Note          string // e.g. "Handled by another client"
 	Closed        bool
 	ClosedAnswer  *PermissionAnswer
 }
@@ -48,7 +48,7 @@ func (m *PermissionModalModel) CloseByRemote() {
 		return
 	}
 	m.Closed = true
-	m.Note = "已由其他客户端处理"
+	m.Note = "Handled by another client"
 }
 
 // HandlePermissionKey applies one key press. A closed modal ignores keys and
@@ -155,28 +155,37 @@ func RenderPermissionModal(m PermissionModalModel, width, height int, th theme.T
 	var lines []string
 	add := func(s string) { lines = append(lines, s) }
 
-	add(fmt.Sprintf("[%s] permission required", nonEmpty(m.Kind, "other")))
+	add(fmt.Sprintf("Permission required · %s", nonEmpty(m.Kind, "other")))
 	if m.Title != "" {
+		add("")
 		add("agent says: " + strconv.Quote(m.Title))
 	}
 	if m.CommandText != "" {
+		add("")
 		add("command:")
 		lines = append(lines, wrapLossless(m.CommandText, width)...)
 	}
 	for _, loc := range m.Locations {
+		add("")
 		add("path:")
 		lines = append(lines, wrapLossless(loc, width)...)
 	}
 	if m.Note != "" {
+		add("")
 		add("note: " + m.Note)
 	}
-	add("options:")
+	add("")
+	add("Options")
 	for i, o := range m.Options {
 		marker := "  "
 		if i == m.Selected {
-			marker = "› "
+			marker = "▌ "
 		}
-		add(fmt.Sprintf("%s%d) [%s] %s", marker, i+1, o.Kind, o.Name))
+		label := o.Name
+		if label == "" {
+			label = readablePermissionKind(o.Kind)
+		}
+		add(fmt.Sprintf("%s%d) %s", marker, i+1, label))
 	}
 
 	start := m.ScrollOffset
@@ -206,4 +215,22 @@ func nonEmpty(a, b string) string {
 		return a
 	}
 	return b
+}
+
+func readablePermissionKind(kind string) string {
+	switch kind {
+	case "allow_once":
+		return "Allow once"
+	case "allow_always":
+		return "Allow always"
+	case "reject_once":
+		return "Reject once"
+	case "reject_always":
+		return "Reject always"
+	default:
+		if kind == "" {
+			return "Option"
+		}
+		return strings.ReplaceAll(kind, "_", " ")
+	}
 }

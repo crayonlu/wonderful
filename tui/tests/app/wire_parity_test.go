@@ -109,13 +109,13 @@ func TestPermissionModalShowsRealCommandAndDismissesImmediately(t *testing.T) {
 	if len(res) != 1 || res[0].Params["optionId"] != "allow-once" {
 		t.Fatalf("permission approval not sent: %+v", res)
 	}
-	if strings.Contains(h.screen(), "permission required") || len(h.m.State().Interactions) != 0 {
+	if strings.Contains(h.screen(), "Permission required") || len(h.m.State().Interactions) != 0 {
 		t.Fatalf("approved permission modal left a ghost:\n%s", h.screen())
 	}
 
 	h.request("session/request_permission", `"req-2"`, permissionRequest("int-perm-2", "/workspace/other.go"))
 	h.notify("_com.wonderful/interaction/resolved", map[string]any{"interactionId": "int-perm-2"})
-	if strings.Contains(h.screen(), "permission required") || len(h.m.State().Interactions) != 0 {
+	if strings.Contains(h.screen(), "Permission required") || len(h.m.State().Interactions) != 0 {
 		t.Fatalf("remote-resolved permission modal left a ghost:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "Interaction resolved by another client") {

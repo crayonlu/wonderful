@@ -30,41 +30,62 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 		title = row.Title
 	}
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := contentWidth(width)
 	lines := m.sessionHeaderLines(title, width)
-	composer := m.renderComposerLines(sid, width)
+	if height >= 14 {
+		lines = append(lines, "")
+	}
 	var search []string
 	if m.searchActive {
-		search = []string{m.renderSearchBar(width)}
+		search = []string{insetLine(m.renderSearchBar(inner), pad, width)}
 	}
 
 	var cards []string
 	if len(sm.SubagentIDs) > 0 {
-		cards = append(cards, paint(th, "accent", true, "子代理活动 ("+strconv.Itoa(len(sm.SubagentIDs))+")"))
+		cards = append(cards, insetLine(paint(th, "accent", true, "Subagents ("+strconv.Itoa(len(sm.SubagentIDs))+")"), pad, width))
+		cards = append(cards, insetLine(horizontalRule(th, inner, ""), pad, width))
 		for i, id := range sm.SubagentIDs {
 			v, ok := sm.Subagents[id]
 			if !ok {
 				continue
 			}
 			selected := i == m.subagentSelected
-			marker := "  "
+			marker := selectMarkerIdle
 			if selected {
-				marker = "› "
+				marker = selectMarker
 			}
-			cards = append(cards, paint(th, "accent", selected,
-				textutil.Truncate(marker+subagents.RenderCard(v), width)))
+			cards = append(cards, insetLine(paint(th, "accent", selected,
+				textutil.Truncate(marker+subagents.RenderCard(v), inner)), pad, width))
 		}
 	}
-	body := clampInt(height-len(lines)-len(search)-len(composer)-1, 0, maxHeight)
-	cardLines := minInt(len(cards), body)
-	lines = append(lines, m.styledViewport(sm, width, body-cardLines, m.scrollTop)...)
-	for len(lines) < height-len(search)-len(composer)-1-cardLines {
+	composer := m.renderSessionComposer(sid, width, height, len(lines)+len(search))
+	reserved := 1
+	preComposerGap := 0
+	if height >= 12 {
+		preComposerGap = 1
+	}
+	body := height - len(lines) - len(search) - len(composer) - reserved - preComposerGap - len(cards)
+	if body < 0 {
+		preComposerGap = 0
+		body = height - len(lines) - len(search) - len(composer) - reserved - len(cards)
+	}
+	if body < 0 {
+		body = 0
+	}
+	cardLines := minInt(len(cards), maxInt(height-len(lines)-len(search)-len(composer)-reserved, 0))
+	if cardLines < len(cards) {
+		body = 0
+	}
+	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	if preComposerGap > 0 {
 		lines = append(lines, "")
 	}
 	lines = append(lines, cards[:cardLines]...)
-	for len(lines) < height-len(search)-len(composer)-1 {
+	lines = append(lines, search...)
+	for len(lines) < height-len(composer)-1 {
 		lines = append(lines, "")
 	}
-	lines = append(lines, search...)
 	m.composerTop = len(lines)
 	lines = append(lines, composer...)
 	lines = append(lines, "")
@@ -73,6 +94,8 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 
 func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, height int) string {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := contentWidth(width)
 	v := m.parentSubagentView(sm)
 	banner := subagents.RenderChildBanner(sm, v)
 	lines := m.sessionHeaderLines(banner, width)
@@ -85,9 +108,9 @@ func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, h
 		info += " · " + v.State
 	}
 	composer := []string{
-		paint(th, "muted", false, strings.Repeat("─", width)),
-		paint(th, "accent", true, "› ") + paint(th, "", false, textutil.Truncate(action, width-2)),
-		paint(th, "muted", false, textutil.Truncate(info, width)),
+		insetLine(horizontalRule(th, inner, ""), pad, width),
+		insetLine(paint(th, "accent", true, selectMarker)+paint(th, "", false, textutil.Truncate(action, maxInt(inner-2, 1))), pad, width),
+		insetLine(paint(th, "muted", false, textutil.Truncate(info, inner)), pad, width),
 	}
 	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
 	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
