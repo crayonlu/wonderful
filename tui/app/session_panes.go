@@ -68,15 +68,19 @@ func (m *Model) renderQueueOverlay(width, height int) []string {
 	sid := m.activeSessionID()
 	items := m.followUps[sid]
 	th := m.cfg.Theme
-	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	body := []string{paint(th, "accent", true, "Follow-up queue")}
-	maxRows := maxInt(height-8, 1)
+	inner := modalContentWidth(width)
+	body := []string{paint(th, "accent", true, "Follow-up queue"), ""}
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
 	for i, item := range items {
 		if i >= maxRows {
 			body = append(body, paint(th, "muted", false, fmt.Sprintf("+%d more", len(items)-i)))
 			break
 		}
 		body = append(body, textutil.Truncate(fmt.Sprintf("%d. %s", i+1, oneLineText(item)), inner))
+	}
+	if height >= 16 {
+		body = append(body, "")
 	}
 	body = append(body, paint(th, "muted", false, "Esc close"))
 	return frameModal(th, "Follow-up queue", "accent", body, width, height)
@@ -102,14 +106,18 @@ func (m *Model) planPaneLines(sid string) []string {
 
 func (m *Model) renderTodosOverlay(width, height int) []string {
 	th := m.cfg.Theme
-	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	body := []string{paint(th, "accent", true, "Todos")}
-	maxRows := maxInt(height-8, 1)
+	inner := modalContentWidth(width)
+	body := []string{paint(th, "accent", true, "Todos"), ""}
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
 	for i, line := range m.planPaneLines(m.activeSessionID()) {
 		if i >= maxRows {
 			break
 		}
 		body = append(body, textutil.Truncate(line, inner))
+	}
+	if height >= 16 {
+		body = append(body, "")
 	}
 	body = append(body, paint(th, "muted", false, "Esc close"))
 	return frameModal(th, "Todos", "accent", body, width, height)

@@ -122,10 +122,48 @@ func centerStyledLine(_ theme.Theme, styled string, width int) string {
 	return strings.Repeat(" ", left) + styled + strings.Repeat(" ", width-w-left)
 }
 
-// headerLines renders the two-line themed header: bold accent title with
-// semantic status chips for non-zero counts, followed by a subtle rule with an
-// optional pill.
+// layoutPad returns the symmetric outer horizontal gutter for a terminal of
+// width columns so content never scrapes the terminal edges on desktop/laptop
+// sizes while preserving every column on tiny (<50) screens.
+func layoutPad(width int) int {
+	switch {
+	case width >= 120:
+		return 2
+	case width >= 50:
+		return 1
+	default:
+		return 0
+	}
+}
+
+// contentWidth returns the usable width inside symmetric outer gutters.
+func contentWidth(width int) int {
+	pad := layoutPad(width)
+	return maxInt(width-2*pad, 1)
+}
+
+// transcriptWrapWidth is the prose wrap width used by the session viewport:
+// content width inside the outer gutter, capped at 116 columns on ultra-wide
+// terminals so reading measure stays comfortable.
+func transcriptWrapWidth(width int) int {
+	return minInt(contentWidth(width), 116)
+}
+
+// insetLine indents s by pad leading spaces and fits it within width columns.
+func insetLine(s string, pad, width int) string {
+	if pad <= 0 {
+		return textutil.Truncate(s, width)
+	}
+	avail := maxInt(width-pad, 1)
+	return strings.Repeat(" ", pad) + textutil.Truncate(s, avail)
+}
+
+// headerLines renders the two-line themed header aligned to the outer gutter:
+// bold accent title with semantic status chips, followed by a subtle rule with
+// an optional pill.
 func headerLines(th theme.Theme, title string, counts map[string]int, width int, pill string) []string {
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	titlePart := paint(th, "accent", true, "◆ "+title)
 	var chips []string
 	if counts["needs_input"] > 0 {
@@ -137,8 +175,9 @@ func headerLines(th theme.Theme, title string, counts map[string]int, width int,
 	if counts["idle"] > 0 {
 		chips = append(chips, paint(th, "muted", false, "○ "+strconv.Itoa(counts["idle"])+" idle"))
 	}
-	line0 := joinLeftRight(titlePart, strings.Join(chips, "  "), width)
-	return []string{line0, horizontalRule(th, width, pill)}
+	line0 := insetLine(joinLeftRight(titlePart, strings.Join(chips, "  "), inner), pad, width)
+	line1 := insetLine(horizontalRule(th, inner, pill), pad, width)
+	return []string{line0, line1}
 }
 
 // horizontalRule renders a subtle ─ rule with an optional right-aligned pill.

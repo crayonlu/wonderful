@@ -40,12 +40,17 @@ func peekLines(sm *reducer.SessionModel, width int) []string {
 // renderDashboardLines renders the full themed dashboard screen.
 func (m *Model) renderDashboardLines(width, height int) []string {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	now := m.now().UnixMilli()
 	rows := dashboard.BuildDashboardRows(rosterSlice(m.state), m.dashboardOptions(), now)
 	counts := rosterCounts(m.state)
 
 	lines := headerLines(th, "wonderful / Dashboard", counts, width, "")
-	lines = append(lines, m.dashboardShortcutStrip(width))
+	lines = append(lines, insetLine(m.dashboardShortcutStrip(inner), pad, width))
+	if height >= 14 {
+		lines = append(lines, "") // breathing row below shortcut strip
+	}
 
 	if m.deleteArmedID != "" {
 		title := m.deleteArmedID
@@ -53,7 +58,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			title = row.Title
 		}
 		warn := `Press Delete again to delete "` + title + `" · Esc to cancel`
-		lines = append(lines, paint(th, "danger", true, textutil.Truncate(warn, width)))
+		lines = append(lines, insetLine(paint(th, "danger", true, textutil.Truncate(warn, inner)), pad, width))
 	}
 
 	var peek []string
@@ -63,18 +68,23 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
 				title = row.Title
 			}
-			peek = append(peek, paint(th, "muted", false, textutil.Truncate("── preview: "+title+" ──", width)))
-			for _, pl := range peekLines(m.state.Sessions[sid], width) {
-				peek = append(peek, paint(th, "muted", false, textutil.Truncate("  "+pl, width)))
+			peek = append(peek, "", insetLine(paint(th, "muted", false, textutil.Truncate("── preview: "+title+" ──", inner)), pad, width))
+			for _, pl := range peekLines(m.state.Sessions[sid], inner) {
+				peek = append(peek, insetLine(paint(th, "muted", false, textutil.Truncate("  "+pl, inner)), pad, width))
 			}
 		}
 	}
 
 	composer := m.renderDashboardComposer(width, height, len(lines)+len(peek))
-	footerRows := len(composer) + 1 // composer + bottom status/hints row
+	preGap := 0
+	if height >= 12 {
+		preGap = 1
+	}
+	footerRows := len(composer) + 1 + preGap // gap + composer + bottom footer
 	listSpace := height - len(lines) - len(peek) - footerRows
 	if listSpace < 0 {
 		peek = nil
+		preGap = 0
 		composer = m.renderDashboardComposer(width, height, len(lines))
 		footerRows = len(composer) + 1
 		listSpace = height - len(lines) - footerRows
@@ -86,11 +96,22 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 	if len(rows) == 0 && !m.dashSearch {
 		lines = append(lines, m.dashboardEmptyState(listSpace, width)...)
 	} else {
+		emitted := 0
+		seenSection := false
 		for i, r := range rows {
-			if i >= listSpace {
+			if r.Kind == dashboard.RowSectionHeader {
+				if seenSection && emitted+2 <= listSpace {
+					lines = append(lines, "")
+					emitted++
+				}
+				seenSection = true
+			}
+			if emitted >= listSpace {
 				break
 			}
-			lines = append(lines, m.renderDashboardRow(r, i == m.selected, width, now))
+			isSel := i == m.selected
+			lines = append(lines, insetLine(m.renderDashboardRow(r, isSel, inner, now), pad, width))
+			emitted++
 		}
 		for len(lines) < height-len(peek)-footerRows {
 			lines = append(lines, "")
@@ -103,7 +124,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 		}
 	}
 
-	for len(lines) < height-footerRows {
+	for len(lines) < height-len(composer)-1 {
 		lines = append(lines, "")
 	}
 	m.composerTop = len(lines)
@@ -114,10 +135,12 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 
 func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	if !boxedComposerFits(width, height, chromeRows) {
 		return []string{
-			paint(th, "border", false, strings.Repeat("─", maxInt(width, 0))),
-			m.dashboardDispatchLine(width),
+			insetLine(paint(th, "border", false, strings.Repeat("─", inner)), pad, width),
+			insetLine(m.dashboardDispatchLine(inner), pad, width),
 		}
 	}
 	caption := []string{m.dashboardWorkspaceLabel()}
@@ -126,7 +149,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	if m.dashSearch {
 		topCaption = "Search"
 	}
-	body := []string{m.dashboardDispatchLine(maxInt(width-2, 1))}
+	body := []string{m.dashboardDispatchLine(composerContentWidth(width))}
 	return renderBoxedComposer(th, width, focused, caption, body, topCaption)
 }
 
@@ -159,8 +182,8 @@ func (m *Model) dashboardShortcutStrip(width int) string {
 	if m.dashGrouping == dashboard.GroupByDir {
 		group = "dir"
 	}
-	strip := " [n] New  [/] Search  [Tab] Peek  [Ctrl+G] Group:" + group +
-		"  [Ctrl+T] Pin  [?] Help"
+	strip := "[n] New   [/] Search   [Tab] Peek   [Ctrl+G] Group:" + group +
+		"   [Ctrl+T] Pin   [?] Help"
 	return paint(th, "muted", false, textutil.Truncate(strip, width))
 }
 
@@ -170,11 +193,12 @@ func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 	if listSpace < 2 {
 		return out
 	}
-	if listSpace >= 8 && width >= 44 {
-		ruleW := minInt(width-8, 44)
+	if listSpace >= 10 && width >= 44 {
+		ruleW := minInt(width-12, 40)
 		block := []string{
 			centerLine(th, "accent", true, "◆ wonderful", width),
 			centerLine(th, "", true, "No active sessions", width),
+			"",
 			centerLine(th, "border", false, strings.Repeat("─", ruleW), width),
 		}
 		if ws := m.dashboardWorkspaceLabel(); ws != "" {
@@ -183,9 +207,10 @@ func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 		block = append(block,
 			"",
 			centerLine(th, "muted", false, "Press n to start a new session, or type a task below", width),
+			"",
 			centerStyledLine(th,
-				paint(th, "accent", true, "n")+paint(th, "muted", false, " new  ·  ")+
-					paint(th, "accent", true, "/")+paint(th, "muted", false, " search  ·  ")+
+				paint(th, "accent", true, "n")+paint(th, "muted", false, " new   ·   ")+
+					paint(th, "accent", true, "/")+paint(th, "muted", false, " search   ·   ")+
 					paint(th, "accent", true, "?")+paint(th, "muted", false, " help"),
 				width),
 		)
@@ -209,7 +234,7 @@ func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64) string {
 	th := m.cfg.Theme
 	if r.Kind == dashboard.RowSectionHeader {
-		label := " ── " + r.Label + " (" + strconv.Itoa(r.Count) + ") ────"
+		label := "── " + r.Label + " (" + strconv.Itoa(r.Count) + ") ────"
 		return paint(th, "muted", false, textutil.Truncate(label, width))
 	}
 	if r.Kind == dashboard.RowMore {
@@ -229,11 +254,11 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
 		left += " " + paint(th, "accent", true, "★ ")
 	}
-	left += " " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
+	left += "  " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	if r.Entry.LastTurnSummary != "" {
-		left += " " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
+		left += "  " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
 	}
-	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS)+" ")
+	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS))
 	return joinLeftRight(left, right, width)
 }
 

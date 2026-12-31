@@ -84,7 +84,7 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 		fmt.Fprintf(&transcript, "UNDERLYING_SENTINEL_%02d_CHANGE_FOR_CORRECTNESS_W_CONTEXT_TOKEN_STATUS\n", i)
 	}
 	seedAgentText(h, "s1", 1, transcript.String())
-	if !strings.Contains(h.screen(), "UNDERLYING_SENTINEL_00") {
+	if !strings.Contains(h.screen(), "UNDERLYING_SENTINEL_") {
 		t.Fatalf("transcript sentinel not visible before overlay:\n%s", h.screen())
 	}
 

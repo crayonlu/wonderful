@@ -61,19 +61,23 @@ func (m *Model) renderScreenLines(width, height int) []string {
 
 func (m *Model) overlayErrors(lines []string, width, height int) {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	idx := clampInt(m.composerTop-1, 1, maxInt(height-2, 1))
 	if m.notice != "" && idx >= 1 {
-		lines[idx] = overlayBgLine(th, paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, width)), width)
+		lines[idx] = overlayBgLine(th, insetLine(paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, inner)), pad, width), width)
 		idx--
 	}
 	for i := len(m.errors) - 1; i >= 0 && idx >= 1; i-- {
-		lines[idx] = overlayBgLine(th, paint(th, "danger", false, textutil.Truncate("! error: "+oneLineText(m.errors[i]), width)), width)
+		lines[idx] = overlayBgLine(th, insetLine(paint(th, "danger", false, textutil.Truncate("! error: "+oneLineText(m.errors[i]), inner)), pad, width), width)
 		idx--
 	}
 }
 
 func (m *Model) overlayStatus(lines []string, width int) {
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	right := paint(th, "muted", false, m.themeTag())
 	if badge := m.connectionBadge(); badge != "" {
 		slot := "needs_input"
@@ -83,19 +87,17 @@ func (m *Model) overlayStatus(lines []string, width int) {
 		right += " " + paint(th, slot, true, badge)
 	}
 	if m.state.View == reducer.ViewDashboard {
-		// The dashboard footer shares its bottom row with the mode/theme tag;
-		// hints come from shortcuts.DashboardHints (or the open overlay).
-		avail := maxInt(width-textutil.Width(right)-1, 0)
+		avail := maxInt(inner-textutil.Width(right)-2, 0)
 		left := paint(th, "muted", false, shortcuts.Bar(m.footerHints(), avail))
-		lines[len(lines)-1] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
+		lines[len(lines)-1] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
 		return
 	}
 	statusIdx := len(lines) - 1
 	if len(lines) >= shortcutsMinHeight {
 		statusIdx = len(lines) - 2
 	}
-	left := paintStatusText(th, m.renderStatusLine(width), status.ContextAlarm(m.statusState()))
-	lines[statusIdx] = overlayBgLine(th, joinLeftRightBg(th, left, right, width), width)
+	left := paintStatusText(th, m.renderStatusLine(inner), status.ContextAlarm(m.statusState()))
+	lines[statusIdx] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
 }
 
 // overlayShortcuts paints the bottom-most contextual shortcuts row in the
@@ -105,8 +107,10 @@ func (m *Model) overlayShortcuts(lines []string, width int) {
 		return
 	}
 	th := m.cfg.Theme
-	bar := shortcuts.Bar(m.footerHints(), width)
-	lines[len(lines)-1] = overlayBgLine(th, paint(th, "muted", false, bar), width)
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
+	bar := shortcuts.Bar(m.footerHints(), inner)
+	lines[len(lines)-1] = overlayBgLine(th, insetLine(paint(th, "muted", false, bar), pad, width), width)
 }
 
 // footerHints picks the hint set for the current overlay, view and turn state.
@@ -158,27 +162,36 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 			header = "/ " + m.argBox.Kind
 		}
 	}
+	contentW := paletteContentWidth(width)
 	var body []string
 	switch m.paletteKind {
 	case paletteSlash:
-		body = strings.Split(renderSlashPalette(m.palette, m.paletteSelected, width, m.cfg.Theme), "\n")
+		body = strings.Split(renderSlashPalette(m.palette, m.paletteSelected, contentW, m.cfg.Theme), "\n")
 	case paletteArg:
-		body = strings.Split(renderArgPalette(m.argBox, m.paletteSelected, width, m.cfg.Theme), "\n")
+		body = strings.Split(renderArgPalette(m.argBox, m.paletteSelected, contentW, m.cfg.Theme), "\n")
 	default:
-		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, width, m.cfg.Theme), "\n")
+		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, contentW, m.cfg.Theme), "\n")
 	}
-	body = append([]string{paint(th, "accent", true, header)}, body...)
-	body = append(body, paint(th, "muted", false, "↑/↓ select · Tab complete · Enter run/apply · Esc close"))
+	body = append([]string{paint(th, "accent", true, header), ""}, body...)
+	body = append(body, "", paint(th, "muted", false, "↑/↓ select · Tab complete · Enter run/apply · Esc close"))
 	box := framePaletteBox(th, header, "accent", body, width)
 	composerTop := clampInt(m.composerTop, 2, height-1)
-	avail := composerTop - 2 // keep at least 2 header lines intact
+	gap := 0
+	if composerTop-len(box) >= 4 {
+		gap = 1
+	}
+	avail := composerTop - 2 - gap // keep at least 2 header lines intact
+	if avail <= 0 {
+		gap = 0
+		avail = composerTop - 2
+	}
 	if avail <= 0 {
 		return
 	}
 	if len(box) > avail {
 		box = box[len(box)-avail:]
 	}
-	start := composerTop - len(box)
+	start := composerTop - gap - len(box)
 	for i, l := range box {
 		if start+i < height-1 {
 			lines[start+i] = overlayBgLine(th, l, width)

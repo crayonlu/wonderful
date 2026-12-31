@@ -162,12 +162,16 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 	case reducer.EntryToolCall:
 		h := 1
 		if e.Expanded && len(e.Diffs) > 0 {
-			h += len(diffCardLines(e, width))
+			h += len(diffCardLines(e, maxInt(width-2, 1)))
 		} else {
 			h += len(e.Diffs)
 		}
 		if e.RawOutput != "" {
-			n := wrappedLineCount(e.RawOutput, width)
+			avail := width - textutil.Width("  │ ")
+			if avail < 1 {
+				avail = 1
+			}
+			n := wrappedLineCount(e.RawOutput, avail)
 			if e.Expanded || n <= toolCollapseLines {
 				h += n
 			} else {
@@ -179,7 +183,14 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 		if !e.Expanded {
 			return 1
 		}
-		return wrappedLineCount(e.Text, width)
+		if strings.TrimSpace(e.Text) == "" {
+			return 1
+		}
+		avail := width - textutil.Width("◇ ")
+		if avail < 1 {
+			avail = 1
+		}
+		return wrappedLineCount(e.Text, avail)
 	case reducer.EntryUser:
 		avail := width - textutil.Width("› ")
 		if avail < 1 {

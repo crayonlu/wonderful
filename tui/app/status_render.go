@@ -92,43 +92,65 @@ func (m *Model) renderStatusLine(width int) string {
 
 // renderSlashPalette renders ranked slash palette entries using theme colours
 // only. It shows aliases, argument hints, source badges and unavailable ops.
+// renderSlashPalette renders ranked slash palette entries in a clean 2-column
+// layout (command + aliases aligned on the left, descriptions lined up on the right).
 func renderSlashPalette(items []rankedCommand, selected, width int, th theme.Theme) string {
 	if width < 1 {
 		width = 1
 	}
+	leftCol := 0
+	leftTexts := make([]string, len(items))
+	for i, item := range items {
+		spec := item.Spec
+		left := "/" + spec.Name
+		if len(spec.Aliases) > 0 {
+			left += " [" + strings.Join(spec.Aliases, ",") + "]"
+		}
+		if spec.ArgHint != "" {
+			left += " " + spec.ArgHint
+		}
+		leftTexts[i] = left
+		if w := textutil.Width(left); w > leftCol {
+			leftCol = w
+		}
+	}
+	maxCol := clampInt(width*42/100, 14, 28)
+	if leftCol > maxCol {
+		leftCol = maxCol
+	}
+
 	lines := make([]string, 0, len(items))
 	for i, item := range items {
 		spec := item.Spec
 		marker := "  "
 		if i == selected {
-			marker = "▌ "
+			marker = paint(th, "accent", true, "▌ ")
 		}
 		name := "/" + spec.Name
-		var detail strings.Builder
-		if len(spec.Aliases) > 0 {
-			detail.WriteString(" [" + strings.Join(spec.Aliases, ",") + "]")
-		}
-		if spec.ArgHint != "" {
-			detail.WriteString(" " + spec.ArgHint)
-		}
+		extra := strings.TrimPrefix(leftTexts[i], name)
+		pad := maxInt(leftCol-textutil.Width(leftTexts[i]), 0) + 2
+
+		var desc strings.Builder
 		if spec.Description != "" {
-			detail.WriteString("  " + spec.Description)
+			desc.WriteString(spec.Description)
 		}
 		if spec.Source == "skill" {
-			detail.WriteString(" [skill]")
+			desc.WriteString(" [skill]")
 		}
 		if !item.Available {
-			detail.WriteString(" [unavailable]")
+			desc.WriteString(" [unavailable]")
 		}
+
+		gap := strings.Repeat(" ", pad)
 		var line string
 		if !item.Available {
-			line = marker + th.Style("muted").Render(name+detail.String())
+			line = marker + th.Style("muted").Render(leftTexts[i]+gap+desc.String())
 		} else if i == selected {
-			line = marker + th.Style("accent").Render(name) +
-				th.Style("muted").Render(detail.String())
+			line = marker + paint(th, "accent", true, name) +
+				th.Style("muted").Render(extra+gap+desc.String())
 		} else {
 			line = marker + th.Style("").Render(name) +
-				th.Style("muted").Render(detail.String())
+				th.Style("muted").Render(extra+gap+desc.String())
 		}
 		lines = append(lines, textutil.Truncate(line, width))
 	}

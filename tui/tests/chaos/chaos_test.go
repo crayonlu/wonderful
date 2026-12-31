@@ -223,7 +223,11 @@ func TestChaosF6ResizeDuringTokenStream(t *testing.T) {
 
 	// Real binary on a real PTY: resizing must not crash it.
 	bin := buildTuiBinary(t)
-	sess := pty.StartTuiPTY(t, bin, nil, nil, 80, 24)
+	sess := pty.StartTuiPTY(t, bin, nil, map[string]string{
+		"WF_SERVER_SOCKET": "",
+		"WF_SERVER_BIN":    "",
+		"WF_SERVER_TOKEN":  "",
+	}, 80, 24)
 	if err := sess.WaitFor("wonderful", 10*time.Second); err != nil {
 		t.Fatal(err)
 	}

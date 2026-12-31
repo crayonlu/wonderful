@@ -62,10 +62,11 @@ func (m *Model) renderHistoryOverlay(width, height int) []string {
 	sid := m.activeSessionID()
 	items := m.drafts.History(sid)
 	th := m.cfg.Theme
-	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
-	body := []string{paint(th, "accent", true, "Prompt history")}
+	inner := modalContentWidth(width)
+	body := []string{paint(th, "accent", true, "Prompt history"), ""}
 	start := 0
-	maxRows := maxInt(height-8, 1)
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
 	if m.historyIndex >= maxRows {
 		start = m.historyIndex - maxRows + 1
 	}
@@ -75,6 +76,9 @@ func (m *Model) renderHistoryOverlay(width, height int) []string {
 			mark = "▌ "
 		}
 		body = append(body, paint(th, "", i == m.historyIndex, textutil.Truncate(mark+items[i], inner)))
+	}
+	if height >= 16 {
+		body = append(body, "")
 	}
 	body = append(body, paint(th, "muted", false, "↑/↓ select · Enter keep · Esc close"))
 	return frameModal(th, "history", "accent", body, width, height)

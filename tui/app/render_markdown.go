@@ -73,9 +73,15 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string,
 			}
 			out = append(out, styleMarkdownLine(th, l.Text))
 		case reducer.EntryUser:
-			out = append(out, paint(th, "accent", true, "▎ ")+paint(th, "", true, styleImageBadges(th, stripHarnessUserText(l.Text))))
+			userText := stripHarnessUserText(l.Text)
+			if strings.HasPrefix(userText, "› ") {
+				userText = strings.TrimPrefix(userText, "› ")
+			} else if strings.HasPrefix(userText, "  ") {
+				userText = strings.TrimPrefix(userText, "  ")
+			}
+			out = append(out, paint(th, "accent", true, "▎ ")+paint(th, "", true, styleImageBadges(th, userText)))
 		case reducer.EntryThinking:
-			out = append(out, paint(th, "muted", false, l.Text))
+			out = append(out, styleThinkingLine(th, l.Text))
 		case reducer.EntryToolCall:
 			out = append(out, styleToolLine(th, l.Text, frame))
 		case reducer.EntryPlan:
@@ -134,6 +140,26 @@ func styleImageBadges(th theme.Theme, s string) string {
 	return out.String()
 }
 
+func styleThinkingLine(th theme.Theme, s string) string {
+	if isMono(th) || s == "" {
+		return s
+	}
+	if strings.HasPrefix(s, "◇ thinking") {
+		rest := strings.TrimPrefix(s, "◇ thinking")
+		return paint(th, "muted", false, "◇ ") + paint(th, "accent", false, "thinking") +
+			paint(th, "muted", false, rest)
+	}
+	if strings.HasPrefix(s, "◇ ") {
+		return paint(th, "muted", false, "◇ ") + paint(th, "muted", false, strings.TrimPrefix(s, "◇ "))
+	}
+	if strings.HasPrefix(s, "· thinking:") {
+		rest := strings.TrimPrefix(s, "· thinking:")
+		return paint(th, "muted", false, "◇ ") + paint(th, "accent", false, "thinking") +
+			paint(th, "muted", false, " ·"+rest)
+	}
+	return paint(th, "muted", false, s)
+}
+
 func styleToolLine(th theme.Theme, s, frame string) string {
 	if isMono(th) || s == "" {
 		return s
@@ -148,23 +174,31 @@ func styleToolLine(th theme.Theme, s, frame string) string {
 		_ = frame
 		return paint(th, "working", true, glyph) + styleToolTitle(th, rest)
 	}
-	if strings.HasPrefix(s, "  ± ") || strings.HasPrefix(s, "  …") {
+	trimmed := strings.TrimLeft(s, " ")
+	indent := s[:len(s)-len(trimmed)]
+	if strings.HasPrefix(trimmed, "│ ") || strings.HasPrefix(trimmed, "│") {
+		body := strings.TrimPrefix(trimmed, "│")
+		body = strings.TrimPrefix(body, " ")
+		return paint(th, "muted", false, indent+"│ ") + paint(th, "", false, body)
+	}
+	if strings.HasPrefix(s, "  ± ") || strings.HasPrefix(s, "  …") || strings.HasPrefix(trimmed, "± ") {
 		return paint(th, "muted", false, s)
 	}
-	if strings.HasPrefix(s, "+++") || strings.HasPrefix(s, "---") {
+	if strings.HasPrefix(trimmed, "+++") || strings.HasPrefix(trimmed, "---") {
 		return paint(th, "muted", false, s)
 	}
-	if m := reDiffLine.FindStringSubmatch(s); m != nil {
+	diffSrc := trimmed
+	if m := reDiffLine.FindStringSubmatch(diffSrc); m != nil {
 		slot := "success"
 		if m[2] == "-" {
 			slot = "danger"
 		}
-		return paint(th, "muted", false, m[1]) + paint(th, slot, false, m[2]+m[3])
+		return paint(th, "", false, indent) + paint(th, "muted", false, m[1]) + paint(th, slot, false, m[2]+m[3])
 	}
 	if strings.Contains(s, "  +") && strings.Contains(s, " -") {
 		return paint(th, "accent", false, s)
 	}
-	return paint(th, "muted", false, "│ ") + paint(th, "", false, s)
+	return paint(th, "muted", false, s)
 }
 
 func splitTranscriptPrefix(s string) (string, string) {

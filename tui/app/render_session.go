@@ -49,23 +49,28 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	}
 
 	th := m.cfg.Theme
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
 	lines := m.sessionHeaderLines(title, width)
+	if height >= 14 {
+		lines = append(lines, "") // breathing row below header rule
+	}
 	var search []string
 	if m.searchActive {
-		search = []string{m.renderSearchBar(width)}
+		search = []string{insetLine(m.renderSearchBar(inner), pad, width)}
 	}
 	var live []string
 	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
 		label := spinnerFrame(m.spinnerFrame) + " Working… " +
 			strconv.FormatInt(m.turnSeconds(sid), 10) + "s · Ctrl+X interrupt"
-		live = append(live, paint(th, "working", true, textutil.Truncate(label, width)))
+		live = append(live, insetLine(paint(th, "working", true, textutil.Truncate(label, inner)), pad, width))
 	}
 	if m.isWorking(sid) {
 		if badge := m.followUpBadge(sid); badge != "" {
-			live = append(live, paint(th, "working", false, textutil.Truncate(badge, width)))
+			live = append(live, insetLine(paint(th, "working", false, textutil.Truncate(badge, inner)), pad, width))
 		}
-		for _, line := range followUpQueueLines(m.followUps[sid], width) {
-			live = append(live, paint(th, "working", false, line))
+		for _, line := range followUpQueueLines(m.followUps[sid], inner) {
+			live = append(live, insetLine(paint(th, "working", false, line), pad, width))
 		}
 	}
 	composer := m.renderSessionComposer(sid, width, height, len(lines)+len(live)+len(search))
@@ -73,11 +78,22 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	if showBar {
 		reserved++ // status line + bottom shortcuts bar
 	}
-	body := height - len(lines) - len(live) - len(search) - len(composer) - reserved
+	preComposerGap := 0
+	if height >= 12 {
+		preComposerGap = 1
+	}
+	body := height - len(lines) - len(live) - len(search) - len(composer) - reserved - preComposerGap
+	if body < 0 {
+		preComposerGap = 0
+		body = height - len(lines) - len(live) - len(search) - len(composer) - reserved
+	}
 	if body < 0 {
 		body = 0
 	}
 	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	if preComposerGap > 0 {
+		lines = append(lines, "")
+	}
 	lines = append(lines, live...)
 	lines = append(lines, search...)
 	m.composerTop = len(lines)
@@ -95,7 +111,8 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 }
 
 // styledViewport renders only the visible transcript window, preserving each
-// line's semantic Kind so the app can apply theme-aware styling.
+// line's semantic Kind, adding comfortable horizontal margins and 1-row
+// breathing space between distinct entries (user turns, thinking, tools, prose).
 func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) []string {
 	if body <= 0 {
 		return nil
@@ -103,56 +120,90 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	if sm == nil || len(sm.Entries) == 0 {
 		return m.sessionEmptyState(body, width)
 	}
+	pad := layoutPad(width)
+	wrapW := transcriptWrapWidth(width)
+
 	reqTop := top
 	if m.followTail {
 		reqTop = -1
 	}
-	res := transcript.RenderViewportLines(sm, width, body, reqTop, m.cache)
+	res := transcript.RenderViewportLines(sm, wrapW, body, reqTop, m.cache)
 	visible := res.Lines
 	if len(visible) > body {
 		visible = visible[:body]
 	}
 	var assistants map[string]styledAssistant
 	if !m.rawMarkdown {
-		assistants = assistantMarkdownMap(sm, visible, width, m.cfg.Theme, m.isWorking(sm.SessionID))
+		assistants = assistantMarkdownMap(sm, visible, wrapW, m.cfg.Theme, m.isWorking(sm.SessionID))
 	}
-	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame), assistants)
+	styled := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame), assistants)
 	if m.rawMarkdown {
 		for i, l := range visible {
 			if l.Kind == reducer.EntryAssistantText {
-				out[i] = l.Text
+				styled[i] = l.Text
 			}
-		}
-	}
-	for i, l := range visible {
-		if l.Kind == reducer.EntryUser {
-			out[i] = paintUserBand(m.cfg.Theme, out[i], width)
 		}
 	}
 	if m.searchActive && m.searchQuery != "" {
 		matches := m.searchMatchSet()
 		for i, l := range visible {
 			if matches[res.Top+i] {
-				out[i] = paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(l.Text, width))
+				styled[i] = paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(l.Text, wrapW))
 			}
 		}
 	}
-	for len(out) < body && len(out) < len(res.Lines) {
-		out = append(out, paint(m.cfg.Theme, "", false, res.Lines[len(out)].Text))
+
+	// Insert a subtle 1-row vertical gap between distinct entries so turns,
+	// thinking lines, tool cards and assistant replies breathe cleanly.
+	spaced := make([]string, 0, len(styled)+8)
+	prevID := ""
+	prevBlank := true
+	for i, l := range visible {
+		if prevID != "" && l.EntryID != prevID && !prevBlank {
+			spaced = append(spaced, "")
+			prevBlank = true
+		}
+		line := ""
+		if i < len(styled) {
+			line = styled[i]
+		} else {
+			line = paint(m.cfg.Theme, "", false, l.Text)
+		}
+		if l.Kind == reducer.EntryUser {
+			line = paintUserBand(m.cfg.Theme, insetLine(line, pad, width), width)
+		} else {
+			line = insetLine(line, pad, width)
+		}
+		spaced = append(spaced, line)
+		prevID = l.EntryID
+		prevBlank = strings.TrimSpace(l.Text) == ""
 	}
-	for len(out) < body {
-		out = append(out, "")
+
+	if len(spaced) > body {
+		if m.followTail {
+			spaced = spaced[len(spaced)-body:]
+		} else {
+			spaced = spaced[:body]
+		}
 	}
-	for i := range out {
-		out[i] = fitStyledLine(out[i], width)
+	for len(spaced) < body {
+		spaced = append(spaced, "")
 	}
-	return out
+	for i := range spaced {
+		spaced[i] = fitStyledLine(spaced[i], width)
+	}
+	return spaced
 }
 
 func (m *Model) sessionEmptyState(body, width int) []string {
 	th := m.cfg.Theme
 	out := make([]string, body)
-	if body >= 4 && width >= 30 {
+	if body >= 6 && width >= 30 {
+		mid := body / 2
+		out[mid-2] = centerLine(th, "accent", true, "◆ Session ready", width)
+		out[mid-1] = ""
+		out[mid] = centerLine(th, "muted", false, "Type a message below · / commands · @ files · ? help", width)
+	} else if body >= 4 && width >= 30 {
 		mid := body / 2
 		out[mid-1] = centerLine(th, "accent", true, "◆ Session ready", width)
 		out[mid] = centerLine(th, "muted", false, "Type a message below · / commands · @ files · ? help", width)
@@ -170,7 +221,7 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	if strings.TrimSpace(model) == "" {
 		model = "wonderful"
 	}
-	body := m.composerContentLines(sid, width-2)
+	body := m.composerContentLines(sid, composerContentWidth(width))
 	top := ""
 	if m.drafts != nil && m.drafts.HasStash(sid) {
 		top = "Stashed"

@@ -11,16 +11,39 @@ import (
 // borders and a usable prompt prefix inside the composer box.
 const boxedComposerMinWidth = 8
 
-// renderBoxedComposer draws the rounded prompt box: a top `╭─╮` divider, side
-// `│` borders around the 1..4 content lines, and a bottom `╰─╯` divider
-// embedding the caption. Unfocused chrome uses the theme's subtle border slot
-// (ANSI bright black); focused chrome uses the accent slot.
+// composerInnerPad returns the symmetric horizontal padding inside the rounded
+// composer borders so prompt text never touches the vertical border glyph.
+func composerInnerPad(boxW int) int {
+	if boxW >= 20 {
+		return 1
+	}
+	return 0
+}
+
+// composerContentWidth returns the text width available inside the boxed
+// composer for a terminal of width columns.
+func composerContentWidth(width int) int {
+	boxW := maxInt(width-2*layoutPad(width), 3)
+	hPad := composerInnerPad(boxW)
+	return maxInt(boxW-2-2*hPad, 1)
+}
+
+// renderBoxedComposer draws the rounded prompt box aligned to the outer gutter:
+// a top `╭─╮` divider, side `│` borders with breathing room around the 1..4
+// content lines, and a bottom `╰─╯` divider embedding the caption.
 func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []string, topCaption ...string) []string {
+	outer := layoutPad(width)
+	boxW := maxInt(width-2*outer, 3)
 	slot := "border"
 	if focused {
 		slot = "accent"
 	}
-	inner := maxInt(width-2, 1)
+	inner := maxInt(boxW-2, 1)
+	hPad := composerInnerPad(boxW)
+	textW := maxInt(inner-2*hPad, 1)
+	padStr := strings.Repeat(" ", hPad)
+	outerStr := strings.Repeat(" ", outer)
+
 	rule := paint(th, slot, false, strings.Repeat("─", inner))
 	side := paint(th, slot, false, "│")
 	top := paint(th, slot, false, "╭") + rule + paint(th, slot, false, "╮")
@@ -31,11 +54,12 @@ func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []
 		top = paint(th, slot, false, "╭") + paint(th, "needs_input", true, label) +
 			paint(th, slot, false, strings.Repeat("─", fill)) + paint(th, slot, false, "╮")
 	}
-	out := []string{top}
+	out := []string{outerStr + top}
 	for _, line := range body {
-		out = append(out, side+fitStyledLine(textutil.Pad(line, inner), inner)+side)
+		row := side + padStr + fitStyledLine(textutil.Pad(line, textW), textW) + padStr + side
+		out = append(out, outerStr+row)
 	}
-	out = append(out, composerBottomEdge(th, slot, inner, model))
+	out = append(out, outerStr+composerBottomEdge(th, slot, inner, model))
 	return out
 }
 

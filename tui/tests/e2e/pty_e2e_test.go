@@ -36,14 +36,14 @@ func TestPTYE2EDashboardNewPromptResumeQuit(t *testing.T) {
 
 	// Replay is asynchronous: keep sampling until the screen is stable so a
 	// late duplicate turn is caught (0858 / AC-0858-2). The header also carries
-	// the auto-title, so count the transcript's "› only once" user line.
+	// the auto-title, so count the transcript's "▎ only once" user line.
 	waitStable(t, ui, func() bool {
-		return countOccurrences(ui, "TURN_1_OK") == 1 && countOccurrences(ui, "› only once") == 1
+		return countOccurrences(ui, "TURN_1_OK") == 1 && countOccurrences(ui, "▎ only once") == 1
 	}, 700*time.Millisecond, 6*time.Second, "single copy of resumed transcript")
 	if n := countOccurrences(ui, "TURN_1_OK"); n != 1 {
 		t.Fatalf("resume duplicated assistant reply: %d copies\n%s", n, ui.Screen())
 	}
-	if n := countOccurrences(ui, "› only once"); n != 1 {
+	if n := countOccurrences(ui, "▎ only once"); n != 1 {
 		t.Fatalf("resume duplicated user prompt: %d copies\n%s", n, ui.Screen())
 	}
 

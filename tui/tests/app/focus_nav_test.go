@@ -63,6 +63,12 @@ func firstViewportLine(t *testing.T, h *harness) string {
 	if len(lines) < 3 {
 		t.Fatalf("screen too short:\n%s", h.screen())
 	}
+	// Header occupies rows 0-1; a breathing row may sit under the rule.
+	for i := 2; i < len(lines)-1; i++ {
+		if strings.TrimSpace(lines[i]) != "" {
+			return lines[i]
+		}
+	}
 	return lines[2]
 }
 

@@ -280,14 +280,16 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 }
 
 func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []string {
-	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
+	inner := modalContentWidth(width)
 	out := []string{
 		paint(th, "accent", true, p.Title),
 		paint(th, "accent", false, "Filter: "+p.Filter+"▏"),
-		paint(th, "muted", false, strings.Repeat("─", minInt(inner, 40))),
+		paint(th, "border", false, strings.Repeat("─", minInt(inner, 48))),
+		"",
 	}
 	items := p.filtered()
-	maxRows := maxInt(height-7, 1)
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
 	sel := clampInt(p.Selected, 0, maxInt(len(items)-1, 0))
 	start := 0
 	if sel >= maxRows {
@@ -331,6 +333,9 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 		default:
 			out = append(out, paint(th, "muted", false, "  (no matching items)"))
 		}
+	}
+	if height >= 16 {
+		out = append(out, "")
 	}
 	return appendModalFooter(out, "↑/↓ select · type to filter · Enter apply · Esc cancel", inner, th)
 }

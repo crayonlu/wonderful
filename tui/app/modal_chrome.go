@@ -30,9 +30,29 @@ func modalWidth(termWidth int) int {
 	return minInt(termWidth-4, capW)
 }
 
-// frameModal wraps body in a centered rounded-border card using only theme
-// colours. On very narrow terminals (< 30 columns) it falls back to plain
-// centered lines so no characters are lost to borders.
+// modalPadding returns the horizontal and vertical inner padding inside a
+// modal border, mirroring grok-build's modal_window.rs (generous 2-col / 1-row
+// padding on desktop; compact 1-col / 0-row on small terminals).
+func modalPadding(width, height int) (hPad, vPad int) {
+	if width >= 56 && height >= 14 {
+		return 2, 1
+	}
+	if width >= 36 {
+		return 1, 0
+	}
+	return 0, 0
+}
+
+// modalContentWidth returns the text width available inside a modal's borders
+// and inner horizontal padding.
+func modalContentWidth(width int) int {
+	hPad, _ := modalPadding(width, 24)
+	return maxInt(modalWidth(width)-2-2*hPad, 16)
+}
+
+// frameModal wraps body in a centered rounded-border card with comfortable
+// inner padding. On very narrow terminals (< 30 columns) it falls back to
+// plain centered lines so no characters are lost to borders.
 func frameModal(th theme.Theme, title, slot string, body []string, width, height int) []string {
 	availH := maxInt(height-1, 0)
 	if availH == 0 {
@@ -49,12 +69,40 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 		return out
 	}
 	boxW := modalWidth(width)
-	innerW := boxW - 2
-	card := borderStyle(th, slot, title).Width(innerW).
-		Render(strings.Join(padBodyLines(body, innerW), "\n"))
+	hPad, vPad := modalPadding(width, height)
+	innerW := maxInt(boxW-2-2*hPad, 1)
+	padded := padBodyLines(body, innerW)
+	if vPad > 0 && len(padded)+2+2*vPad <= availH-2 {
+		blank := strings.Repeat(" ", innerW)
+		withV := make([]string, 0, len(padded)+2*vPad)
+		for range vPad {
+			withV = append(withV, blank)
+		}
+		withV = append(withV, padded...)
+		for range vPad {
+			withV = append(withV, blank)
+		}
+		padded = withV
+	}
+	if hPad > 0 {
+		hp := strings.Repeat(" ", hPad)
+		for i, l := range padded {
+			padded[i] = hp + l + hp
+		}
+	}
+	card := borderStyle(th, slot, title).Width(boxW).
+		Render(strings.Join(padded, "\n"))
 	cardLines := strings.Split(card, "\n")
-	if len(cardLines) > availH {
-		cardLines = cardLines[:availH]
+	// Keep the bottom border above the reserved footer row: the card starts
+	// at row 2 and overlayModal skips the last screen line.
+	limit := maxInt(height-3, 1)
+	if len(cardLines) > limit {
+		if limit >= 2 {
+			bottom := cardLines[len(cardLines)-1]
+			cardLines = append(append([]string{}, cardLines[:limit-1]...), bottom)
+		} else {
+			cardLines = cardLines[:limit]
+		}
 	}
 	left := (width - boxW) / 2
 	top := maxInt(2, 2+(availH-2-len(cardLines))/2)
@@ -75,16 +123,38 @@ func padBodyLines(body []string, innerW int) []string {
 	return out
 }
 
+// paletteContentWidth returns the text width available inside the rounded
+// palette box after borders and horizontal inner padding.
+func paletteContentWidth(width int) int {
+	if width < 30 {
+		return maxInt(width, 1)
+	}
+	hPad := 1
+	if width >= 60 {
+		hPad = 2
+	}
+	return maxInt(modalWidth(width)-2-2*hPad, 1)
+}
+
 // framePaletteBox renders a rounded-border completion box anchored above the
-// composer (never overlapping it).
+// composer with comfortable inner horizontal padding.
 func framePaletteBox(th theme.Theme, title, slot string, body []string, width int) []string {
 	if width < 30 {
 		return append([]string{textutil.Truncate(title, width)}, body...)
 	}
 	boxW := modalWidth(width)
-	innerW := boxW - 2
-	card := borderStyle(th, slot, title).Width(innerW).
-		Render(strings.Join(padBodyLines(body, innerW), "\n"))
+	hPad := 1
+	if width >= 60 {
+		hPad = 2
+	}
+	innerW := maxInt(boxW-2-2*hPad, 1)
+	padded := padBodyLines(body, innerW)
+	hp := strings.Repeat(" ", hPad)
+	for i, l := range padded {
+		padded[i] = hp + l + hp
+	}
+	card := borderStyle(th, slot, title).Width(boxW).
+		Render(strings.Join(padded, "\n"))
 	lines := strings.Split(card, "\n")
 	left := (width - boxW) / 2
 	for i, l := range lines {

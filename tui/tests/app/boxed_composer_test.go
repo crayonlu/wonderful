@@ -65,7 +65,7 @@ func assertBoxedComposerRows(t *testing.T, lines []string, top, bottom, width in
 		}
 	}
 	for i := top + 1; i < bottom; i++ {
-		plain := ansi.Strip(lines[i])
+		plain := strings.TrimSpace(ansi.Strip(lines[i]))
 		if !strings.HasPrefix(plain, "│") || !strings.HasSuffix(plain, "│") {
 			t.Fatalf("composer body row %d lacks side borders: %q", i, plain)
 		}

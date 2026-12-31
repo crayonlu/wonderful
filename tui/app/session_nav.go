@@ -13,7 +13,7 @@ func (m *Model) scrollSession(sid string, act keyAction) {
 		return
 	}
 	body := clampInt(m.size.Height-3, 1, maxHeight)
-	width := clampInt(m.size.Width, minWidth, maxWidth)
+	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 	total := transcript.EstimateTotalHeight(sm, width, m.cache)
 	maxTop := maxInt(total-body, 0)
 	top := m.scrollTop

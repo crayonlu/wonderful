@@ -115,7 +115,7 @@ func (m *Model) recomputeSearchMatches() {
 	if sm == nil {
 		return
 	}
-	width := clampInt(m.size.Width, minWidth, maxWidth)
+	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 	lines := transcript.LayoutTranscript(sm, width, m.cache)
 	for i, l := range lines {
 		if strings.Contains(strings.ToLower(l.Text), q) {

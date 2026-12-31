@@ -110,10 +110,7 @@ func layoutEntry(e *reducer.Entry, width int) []Line {
 	case reducer.EntryAssistantText:
 		return plainBlock(e.Text, width, e)
 	case reducer.EntryThinking:
-		if e.Expanded {
-			return prefixBlock("· ", e.Text, width, e)
-		}
-		return []Line{{Text: textutil.Truncate("· thinking: "+firstLine(e.Text), width), EntryID: e.ID, Kind: e.Kind}}
+		return thinkingLines(e, width)
 	case reducer.EntryToolCall:
 		return toolCard(e, width)
 	case reducer.EntryPlan:
@@ -135,6 +132,21 @@ func layoutEntry(e *reducer.Entry, width int) []Line {
 	}
 }
 
+func thinkingLines(e *reducer.Entry, width int) []Line {
+	if !e.Expanded {
+		preview := firstLine(e.Text)
+		text := "◇ thinking"
+		if preview != "" {
+			text += " · " + preview
+		}
+		return []Line{{Text: textutil.Truncate(text, width), EntryID: e.ID, Kind: e.Kind}}
+	}
+	if strings.TrimSpace(e.Text) == "" {
+		return []Line{{Text: textutil.Truncate("◇ thinking", width), EntryID: e.ID, Kind: e.Kind}}
+	}
+	return prefixBlock("◇ ", e.Text, width, e)
+}
+
 func toolCard(e *reducer.Entry, width int) []Line {
 	title := e.Title
 	if title == "" {
@@ -145,23 +157,42 @@ func toolCard(e *reducer.Entry, width int) []Line {
 	}
 	lines := []Line{{Text: textutil.Truncate(statusGlyph(e.ToolStatus)+" "+title, width), EntryID: e.ID, Kind: e.Kind}}
 	if e.Expanded && len(e.Diffs) > 0 {
-		lines = append(lines, diffCardLines(e, width)...)
+		for _, l := range diffCardLines(e, maxInt(width-2, 1)) {
+			lines = append(lines, Line{Text: textutil.Truncate("  "+l.Text, width), EntryID: e.ID, Kind: e.Kind})
+		}
 	} else {
 		for _, d := range e.Diffs {
 			lines = append(lines, Line{Text: textutil.Truncate("  ± "+d.Path, width), EntryID: e.ID, Kind: e.Kind})
 		}
 	}
 	if e.RawOutput != "" {
-		out := wrapLines(e.RawOutput, width)
+		out := toolOutputLines(e, width)
 		if e.Expanded || len(out) <= toolCollapseLines {
 			lines = append(lines, out...)
 		} else {
 			lines = append(lines, out[:toolCollapseLines]...)
-			more := fmt.Sprintf("  … (%d lines; Enter to expand)", len(out))
+			more := fmt.Sprintf("  │ … (%d lines; Enter to expand)", len(out))
 			lines = append(lines, Line{Text: textutil.Truncate(more, width), EntryID: e.ID, Kind: e.Kind})
 		}
 	}
 	return lines
+}
+
+func toolOutputLines(e *reducer.Entry, width int) []Line {
+	gutter := "  │ "
+	avail := width - textutil.Width(gutter)
+	if avail < 1 {
+		avail = 1
+	}
+	wrapped := wrapLines(e.RawOutput, avail)
+	if len(wrapped) == 0 {
+		return []Line{{Text: textutil.Truncate(gutter, width), EntryID: e.ID, Kind: e.Kind}}
+	}
+	out := make([]Line, 0, len(wrapped))
+	for _, l := range wrapped {
+		out = append(out, Line{Text: textutil.Truncate(gutter+l.Text, width), EntryID: e.ID, Kind: e.Kind})
+	}
+	return out
 }
 
 // diffCardLines renders inline diff hunks for an expanded tool card using
@@ -385,4 +416,11 @@ func (c *RenderCache) renderTail(sm *reducer.SessionModel, width, height, before
 		Total:   total,
 		Layouts: c.LayoutCalls - before,
 	}
+}
+
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
 }
