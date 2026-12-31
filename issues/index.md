@@ -185,6 +185,10 @@ keys (`kind.name`).
 | 0862 | `testkit.pty-size-matrix` | PTY e2e at real desktop, split-pane, and phone sizes, plus optional live gateway | M10 | 0854, 0855, 0857, 0861 | local tty 215×59 / 63×55 |
 | 0863 | `engine.thinking-stream` | Reasoning deltas emit `thinking_delta` for headless, ACP, and TUI | M10 | 0103, 0701, 0834 | ACP `agent_thought_chunk`; magpie live 2026-12-31 |
 | 0864 | `tui.desktop-thinking-modals` | Desktop-width thinking cards, user bands, and wider modals | M10 | 0848, 0854, 0862, 0863 | grok thinking folds; local tty 215×59 |
+| 0865 | `tui.prompt-stash` | Ctrl+S stashes and restores the session draft | M10 | 0824, 0854 | grok `03-keyboard-shortcuts.md:262` |
+| 0866 | `tui.searchable-help` | Help overlay filters keybindings as you type | M10 | 0828, 0853, 0864 | grok command palette filter |
+| 0867 | `tui.thinking-expand-read` | Ctrl+E expands thinking and stops follow-tail for reading | M10 | 0842, 0863, 0864 | grok `03-keyboard-shortcuts.md:65` |
+| 0868 | `testkit.screengrid-reverse-index` | PTY screen grid honours RI/IND so stash restore redraws correctly | M10 | 0831, 0857 | VT100 ESC M / ESC D; PTY capture 2026-12-31 |
 
 ## Quality & process (09xx/10xx)
 

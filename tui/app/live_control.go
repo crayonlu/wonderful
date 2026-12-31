@@ -108,6 +108,7 @@ func (m *Model) submitLiveSteer(sid, text string) tea.Cmd {
 		return nil
 	}
 	m.consumeDraft(sid)
+	m.restoreStash(sid)
 	m.reduce(reducer.AppendEntryMsg{
 		SessionID: sid, Kind: reducer.EntryNotice, Text: "steer: " + text,
 	})

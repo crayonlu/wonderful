@@ -105,6 +105,7 @@ type Model struct {
 	tickRunning  bool
 	headless     bool
 	helpOpen     bool
+	helpFilter   string
 	composerTop  int
 
 	// 0829: per-session drafts/history and the server op/skill catalogue.

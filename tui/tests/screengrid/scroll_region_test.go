@@ -39,6 +39,21 @@ func TestScreenGridScrollRegionAndSU(t *testing.T) {
 	assertLines(t, g, []string{"", "abcdef", "next", "row4", "row5", ""}, "after DECSTBM reset + CSI S")
 }
 
+// TestScreenGridReverseIndexAndIndex verifies ESC M / ESC D move the cursor
+// and scroll only at the active region margins (issue 0868).
+func TestScreenGridReverseIndexAndIndex(t *testing.T) {
+	g := screengrid.New(8, 4)
+	g.Write([]byte("\x1b[1;1HAAAA\x1b[2;1HBBBB\x1b[3;1HCCCC\x1b[4;1HDDDD"))
+	g.Write([]byte("\x1b[3;1H\x1bMXX"))
+	assertLines(t, g, []string{"AAAA", "XXBB", "CCCC", "DDDD"}, "after RI from row 3")
+
+	g.Write([]byte("\x1b[2;1H\x1bDYY"))
+	assertLines(t, g, []string{"AAAA", "XXBB", "YYCC", "DDDD"}, "after IND from row 2")
+
+	g.Write([]byte("\x1b[1;1H\x1bMZZ"))
+	assertLines(t, g, []string{"ZZ", "AAAA", "XXBB", "YYCC"}, "after RI at top margin")
+}
+
 func assertLines(t *testing.T, g *screengrid.Grid, want []string, stage string) {
 	t.Helper()
 	got := g.Lines()

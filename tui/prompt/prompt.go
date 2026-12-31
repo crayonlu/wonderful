@@ -43,11 +43,15 @@ type DraftStore struct {
 	drafts  map[string]string
 	history map[string][]string
 	cursor  map[string]int // -1 = editing current draft
+	stash   map[string]string
 }
 
 // NewDraftStore returns an empty store.
 func NewDraftStore() *DraftStore {
-	return &DraftStore{drafts: map[string]string{}, history: map[string][]string{}, cursor: map[string]int{}}
+	return &DraftStore{
+		drafts: map[string]string{}, history: map[string][]string{},
+		cursor: map[string]int{}, stash: map[string]string{},
+	}
 }
 
 // Set stores the full (unfolded) draft text for a session.
@@ -84,6 +88,38 @@ func (d *DraftStore) Submit(sid string) string {
 	d.drafts[sid] = ""
 	d.cursor[sid] = -1
 	return text
+}
+
+// HasStash reports whether sid currently holds a stashed draft (issue 0865).
+func (d *DraftStore) HasStash(sid string) bool { return d.stash[sid] != "" }
+
+// Stash implements git-stash style draft save/restore. A non-empty draft is
+// stored and cleared; an empty draft pops the stash. restored is true when the
+// composer now holds the previously stashed text.
+func (d *DraftStore) Stash(sid string) (restored bool) {
+	if text := d.drafts[sid]; text != "" {
+		d.stash[sid] = text
+		d.drafts[sid] = ""
+		d.cursor[sid] = -1
+		return false
+	}
+	if d.stash[sid] == "" {
+		return false
+	}
+	d.drafts[sid] = d.stash[sid]
+	delete(d.stash, sid)
+	d.cursor[sid] = -1
+	return true
+}
+
+// PopStash returns and clears the stashed draft, if any.
+func (d *DraftStore) PopStash(sid string) (string, bool) {
+	text := d.stash[sid]
+	if text == "" {
+		return "", false
+	}
+	delete(d.stash, sid)
+	return text, true
 }
 
 // History returns the submitted prompts for a session (oldest first).

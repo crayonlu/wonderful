@@ -142,7 +142,11 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 		model = "wonderful"
 	}
 	body := m.composerContentLines(sid, width-2)
-	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, []string{model}, body)
+	top := ""
+	if m.drafts != nil && m.drafts.HasStash(sid) {
+		top = "Stashed"
+	}
+	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, []string{model}, body, top)
 }
 
 // renderComposerLines renders the plain divider and 1..4 draft lines (fallback

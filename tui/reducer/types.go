@@ -252,6 +252,15 @@ type SetAllExpandedMsg struct {
 
 func (SetAllExpandedMsg) msgKind() string { return "set_all_expanded" }
 
+// SetThinkingExpandedMsg sets Expanded on every thinking entry of one session
+// without touching tool cards (issue 0867).
+type SetThinkingExpandedMsg struct {
+	SessionID string
+	Expanded  bool
+}
+
+func (SetThinkingExpandedMsg) msgKind() string { return "set_thinking_expanded" }
+
 // ClearSessionEntriesMsg drops cached transcript entries before a reload after
 // a successful rewind (0844).
 type ClearSessionEntriesMsg struct{ SessionID string }

@@ -15,10 +15,7 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.handleSafeCtrlC()
 	}
 	if m.helpOpen {
-		if isHelpKey(k) || k.String() == "esc" || k.String() == "enter" {
-			m.closeHelp()
-		}
-		return m, nil
+		return m, m.handleHelpKey(k)
 	}
 	if m.perm != nil {
 		return m, m.handlePermissionKey(k)
@@ -65,6 +62,14 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if isCtrlKey(k, "f") && m.state.View == reducer.ViewSession {
 		m.openSearch()
+		return m, nil
+	}
+	// 0867: Ctrl+E expands/collapses thinking cards only while scrollback is
+	// focused. Prompt-focused Ctrl+E still jumps to end of line.
+	if isCtrlKey(k, "e") && m.state.View == reducer.ViewSession && !m.promptFocused {
+		return m, m.toggleThinkingCards()
+	}
+	if m.handleStashKey(k) {
 		return m, nil
 	}
 	// 0836: Ctrl+X interrupts a working parent turn from either CtxPrompt or

@@ -62,6 +62,7 @@ func DashboardHints() []Hint {
 // HelpHints are shown while the keybindings cheat sheet is open.
 func HelpHints() []Hint {
 	return []Hint{
+		{Keys: "type", Label: "filter", Pinned: true},
 		{Keys: "Esc", Label: "close", Pinned: true},
 		{Keys: "?", Label: "close"},
 	}

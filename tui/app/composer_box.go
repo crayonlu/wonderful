@@ -15,7 +15,7 @@ const boxedComposerMinWidth = 8
 // divider, side `│` borders around the 1..4 content lines, and a bottom `╰─╯`
 // divider embedding the model caption. Colours come only from th; Mono themes
 // still draw the box characters as plain text.
-func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []string) []string {
+func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []string, topCaption ...string) []string {
 	slot := "muted"
 	if focused {
 		slot = "accent"
@@ -23,9 +23,15 @@ func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []
 	inner := maxInt(width-2, 1)
 	rule := paint(th, slot, false, strings.Repeat("─", inner))
 	side := paint(th, slot, false, "│")
-	out := []string{
-		paint(th, slot, false, "╭") + rule + paint(th, slot, false, "╮"),
+	top := paint(th, slot, false, "╭") + rule + paint(th, slot, false, "╮")
+	if len(topCaption) > 0 && strings.TrimSpace(topCaption[0]) != "" && inner >= 3 {
+		caption := textutil.Truncate(strings.TrimSpace(topCaption[0]), inner-2)
+		label := " " + caption + " "
+		fill := maxInt(inner-textutil.Width(label), 0)
+		top = paint(th, slot, false, "╭") + paint(th, "needs_input", true, label) +
+			paint(th, slot, false, strings.Repeat("─", fill)) + paint(th, slot, false, "╮")
 	}
+	out := []string{top}
 	for _, line := range body {
 		out = append(out, side+fitStyledLine(textutil.Pad(line, inner), inner)+side)
 	}

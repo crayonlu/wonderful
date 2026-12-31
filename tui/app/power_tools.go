@@ -48,6 +48,42 @@ func (m *Model) toggleAllCards() tea.Cmd {
 	return nil
 }
 
+// toggleThinkingCards flips Expanded on thinking entries only and stops
+// follow-tail so a long reasoning block stays readable (issue 0867).
+func (m *Model) toggleThinkingCards() tea.Cmd {
+	sid := m.activeSessionID()
+	if sid == "" {
+		return nil
+	}
+	sm := m.state.Sessions[sid]
+	if sm == nil {
+		return nil
+	}
+	found, all := false, true
+	for i := range sm.Entries {
+		if sm.Entries[i].Kind != reducer.EntryThinking {
+			continue
+		}
+		found = true
+		if !sm.Entries[i].Expanded {
+			all = false
+		}
+	}
+	if !found {
+		return nil
+	}
+	expanded := !all
+	m.reduce(reducer.SetThinkingExpandedMsg{SessionID: sid, Expanded: expanded})
+	m.cache = transcript.NewRenderCache()
+	if expanded {
+		m.followTail = false
+		m.setNotice("Expanded thinking")
+	} else {
+		m.setNotice("Collapsed thinking")
+	}
+	return nil
+}
+
 // openSearch activates the inline Ctrl+F transcript search bar (0842).
 func (m *Model) openSearch() {
 	m.searchActive = true

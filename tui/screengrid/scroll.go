@@ -117,6 +117,30 @@ func (g *Grid) eraseCharacters(n int) {
 	}
 }
 
+// reverseIndex implements ESC M (RI): move up one row, or scroll the active
+// region down when the cursor is already on the top margin.
+func (g *Grid) reverseIndex() {
+	if g.cy == g.scrollTop {
+		g.scrollDown(1)
+		return
+	}
+	if g.cy > 0 {
+		g.cy--
+	}
+}
+
+// index implements ESC D (IND): move down one row, or scroll the active
+// region up when the cursor is already on the bottom margin.
+func (g *Grid) index() {
+	if g.cy == g.scrollBottom {
+		g.scrollUp(1)
+		return
+	}
+	if g.cy < g.rows-1 {
+		g.cy++
+	}
+}
+
 func (g *Grid) newline() {
 	if g.cy == g.scrollBottom && g.cy >= g.scrollTop {
 		// At the bottom margin: scroll only the active region and keep the

@@ -113,6 +113,12 @@ func (g *Grid) step() int {
 				}
 			}
 			return 0
+		case 'M':
+			g.reverseIndex()
+			return 2
+		case 'D':
+			g.index()
+			return 2
 		default:
 			return 2 // two-byte escape: ignore
 		}

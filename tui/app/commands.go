@@ -315,6 +315,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 		return m.submitLiveSteer(sid, text)
 	}
 	m.consumeDraft(sid)
+	m.restoreStash(sid)
 	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
 	return func() tea.Msg {
 		ctx, cancel := m.promptCtx()

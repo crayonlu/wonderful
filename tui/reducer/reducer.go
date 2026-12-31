@@ -74,6 +74,17 @@ func Reduce(st *UiState, msg Msg) (*UiState, []Effect) {
 				sm.Entries[i].Expanded = m.Expanded
 			}
 		}
+	case SetThinkingExpandedMsg:
+		old := next.Sessions[m.SessionID]
+		if old == nil {
+			break
+		}
+		sm := ensureSession(next, m.SessionID)
+		for i := range sm.Entries {
+			if sm.Entries[i].Kind == EntryThinking {
+				sm.Entries[i].Expanded = m.Expanded
+			}
+		}
 	case ClearSessionEntriesMsg:
 		if old := next.Sessions[m.SessionID]; old != nil {
 			c := *old

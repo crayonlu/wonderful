@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T07:35Z — Agent — Prompt stash, searchable help, thinking expand, PTY RI
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Landed `0865` Ctrl+S/Alt+S per-session draft stash with a `Stashed` composer caption and restore-after-send. Landed `0866` type-to-filter help. Landed `0867` scrollback Ctrl+E expands thinking only and drops follow-tail; prompt Ctrl+E still jumps to end of line. Landed `0868` because stash restore emits `ESC M` and the PTY grid had been ignoring reverse index, which made a correct restore look corrupted.
+- Verified: named AC tests passed; `go test -race ./...` passed in the root, `server/`, and `tui/` modules. Live 215×59 magpie PTY stashed and restored `STASH_LIVE_DRAFT`, showed thinking, then Ctrl+E expanded the reasoning and stopped follow-tail.
+- Next: keep closing remaining Grok gaps such as prompt history panel and copy-block.
+
 ## 2026-12-31T07:20Z — Agent — Stream reasoning live and widen desktop TUI chrome
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
