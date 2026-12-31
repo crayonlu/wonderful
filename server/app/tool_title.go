@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"unicode/utf8"
@@ -125,10 +126,12 @@ func clipTitle(s string) string {
 }
 
 // enrichProjectedSessionUpdate fills live tool_call titles/args and attaches
-// tool result text onto completed tool_call_update frames.
-func (s *Server) enrichProjectedSessionUpdate(sessionID string, params map[string]any) {
+// tool result text onto completed tool_call_update frames. When wait is true,
+// live streaming may briefly poll for durable tool results while honoring ctx.
+// Replay/catch-up callers pass wait=false so they never block.
+func (s *Server) enrichProjectedSessionUpdate(ctx context.Context, sessionID string, params map[string]any, wait bool) {
 	s.enrichProjectedToolCall(sessionID, params)
-	s.enrichProjectedToolFinished(sessionID, params)
+	s.enrichProjectedToolFinished(ctx, sessionID, params, wait)
 }
 
 // enrichProjectedToolCall fills rawInput from the durable log when the live

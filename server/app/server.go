@@ -64,12 +64,13 @@ type Server struct {
 	subagents map[string]*SubagentBinding
 	subOrder  map[string][]string
 
-	mu         sync.Mutex
-	clients    map[uint64]*transport.Conn
-	att        map[string]map[uint64]*clientAttachment
-	rosterSubs map[uint64]*transport.Conn
-	lastActive time.Time
-	draining   atomic.Bool
+	mu          sync.Mutex
+	clients     map[uint64]*transport.Conn
+	att         map[string]map[uint64]*clientAttachment
+	rosterSubs  map[uint64]*transport.Conn
+	lastActive  time.Time
+	draining    atomic.Bool
+	activePumps atomic.Int32
 	// OnShutdown is called after a drain completes (server process exits).
 	OnShutdown func()
 	// ShutdownDone is closed once drain finishes and OnShutdown is about to run.
@@ -135,6 +136,9 @@ func (s *Server) ClientCount() int {
 	return len(s.clients)
 }
 
+// ActivePumpCount returns how many live client event pump goroutines are running.
+func (s *Server) ActivePumpCount() int { return int(s.activePumps.Load()) }
+
 // HandleConnClose removes client subscriptions without cancelling its session
 // turns (client disconnect never kills background work).
 func (s *Server) HandleConnClose(c *transport.Conn) {
@@ -153,7 +157,9 @@ func (s *Server) HandleConnClose(c *transport.Conn) {
 	}
 	s.mu.Unlock()
 	for _, ca := range toStop {
-		ca.cancel()
+		if ca.cancel != nil {
+			ca.cancel()
+		}
 		ca.sub.Unsubscribe()
 	}
 }
@@ -257,7 +263,7 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		out := []map[string]any{}
 		for _, e := range evs {
 			if upd := sessionUpdateFromEnvelope(e); upd != nil {
-				s.enrichProjectedSessionUpdate(p.SessionID, upd)
+				s.enrichProjectedSessionUpdate(c.Context(), p.SessionID, upd, false)
 				out = append(out, upd)
 			}
 		}

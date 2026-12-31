@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -162,14 +163,39 @@ func existingToolContentBlocks(raw any) ([]any, bool) {
 	return blocks, hasDiff
 }
 
+// prependToolDiffContent prepends ACP diff blocks for write/edit tool calls
+// onto a tool_call_update without duplicating existing diff content.
+func prependToolDiffContent(upd map[string]any, name string, args json.RawMessage, cwd string) {
+	if upd == nil || (name != "write" && name != "edit") {
+		return
+	}
+	existing, hasDiff := existingToolContentBlocks(upd["content"])
+	if hasDiff {
+		return
+	}
+	diffs, ok := ToolEventToDiffContent(name, args, cwd)
+	if !ok || len(diffs) == 0 {
+		return
+	}
+	content := make([]any, 0, len(diffs)+len(existing))
+	for _, d := range diffs {
+		content = append(content, d)
+	}
+	content = append(content, existing...)
+	upd["content"] = content
+}
+
 // enrichProjectedToolFinished attaches durable tool-result text to a live
 // completed/failed tool_call_update when the wf.event.v1 frame omitted it.
-// ToolFinished is published before RecordToolResults, so this waits briefly
-// only while the session runtime is actively running and the tool call has not
-// been superseded by a later turn/step/reset/rewind.
-func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string]any) {
+// ToolFinished is published before RecordToolResults, so when wait is true
+// this polls briefly while the session runtime is actively running and the
+// tool call has not been superseded, honoring ctx.Done() immediately.
+func (s *Server) enrichProjectedToolFinished(ctx context.Context, sessionID string, params map[string]any, wait bool) {
 	if s == nil || params == nil {
 		return
+	}
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	upd, _ := params["update"].(map[string]any)
 	if upd == nil || upd["sessionUpdate"] != "tool_call_update" {
@@ -187,20 +213,16 @@ func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string
 	if toolUpdateHasText(upd) {
 		if !hasDiff {
 			if out := s.scanToolOutcome(sessionID, id); out.foundCall {
-				if diffs, ok := ToolEventToDiffContent(out.name, out.args, s.reg.cwdForSession(sessionID)); ok {
-					content := make([]any, 0, len(diffs)+len(existing))
-					for _, d := range diffs {
-						content = append(content, d)
-					}
-					content = append(content, existing...)
-					upd["content"] = content
-				}
+				prependToolDiffContent(upd, out.name, out.args, s.reg.cwdForSession(sessionID))
 			}
 		}
 		return
 	}
 	out := s.scanToolOutcome(sessionID, id)
-	if out.foundCall && !out.foundResult && !out.superseded && out.running {
+	if wait && out.foundCall && !out.foundResult && !out.superseded && out.running {
+		if ctx.Err() != nil {
+			return
+		}
 		deadline := time.Now().Add(toolResultWait)
 		step := toolResultPollInitial
 		for time.Now().Before(deadline) {
@@ -210,7 +232,13 @@ func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string
 				}
 				step = rem
 			}
-			time.Sleep(step)
+			timer := time.NewTimer(step)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return
+			case <-timer.C:
+			}
 			out = s.scanToolOutcome(sessionID, id)
 			if out.foundResult || !out.foundCall || out.superseded || !out.running {
 				break
@@ -227,19 +255,15 @@ func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string
 	if outText == "" {
 		return
 	}
-	content := make([]any, 0, len(existing)+3)
-	if !hasDiff {
-		if diffs, ok := ToolEventToDiffContent(out.name, out.args, s.reg.cwdForSession(sessionID)); ok {
-			for _, d := range diffs {
-				content = append(content, d)
-			}
-		}
-	}
+	content := make([]any, 0, len(existing)+1)
 	content = append(content, existing...)
 	for _, block := range toolOutputContent(outText) {
 		content = append(content, block)
 	}
 	upd["content"] = content
+	if !hasDiff {
+		prependToolDiffContent(upd, out.name, out.args, s.reg.cwdForSession(sessionID))
+	}
 }
 
 type toolOutcome struct {

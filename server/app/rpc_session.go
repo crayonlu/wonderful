@@ -51,7 +51,11 @@ func (s *Server) rpcSessionLoad(c *transport.Conn, raw json.RawMessage, replay b
 		return nil, RPCError(proto.CodeMethodNotFound, "WF8101", method, "subagent child sessions do not support "+method)
 	}
 	ctx := context.WithoutCancel(c.Context())
-	if _, err := s.reg.ensureRuntime(ctx, p.SessionID, p.Cwd, "", "", false); err != nil {
+	cwd := p.Cwd
+	if cwd == "" {
+		cwd = s.reg.cwdForSession(p.SessionID)
+	}
+	if _, err := s.reg.ensureRuntime(ctx, p.SessionID, cwd, "", "", false); err != nil {
 		return nil, asRPCError(err)
 	}
 	s.storeTouch([]string{p.SessionID})
@@ -69,7 +73,7 @@ func (s *Server) rpcSessionLoad(c *transport.Conn, raw json.RawMessage, replay b
 		sess := controlSessionOf(drv)
 		var paramsList []map[string]any
 		if sess != nil {
-			paramsList = buildReplayUpdates(sess, p.SessionID)
+			paramsList = buildReplayUpdates(sess, p.SessionID, s.reg.cwdForSession(p.SessionID))
 		}
 		for _, params := range paramsList {
 			_ = c.Notify("session/update", withReplayMeta(params))
@@ -161,7 +165,9 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 	ca.started = true
 	ctx, cancel := context.WithCancel(c.Context())
 	ca.cancel = cancel
+	s.activePumps.Add(1)
 	go func() {
+		defer s.activePumps.Add(-1)
 		defer ca.sub.Unsubscribe()
 		for {
 			env, err := ca.sub.Recv(ctx)
@@ -178,7 +184,10 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 				continue
 			}
 			if upd := sessionUpdateFromEnvelope(env); upd != nil {
-				s.enrichProjectedSessionUpdate(sessionID, upd)
+				s.enrichProjectedSessionUpdate(ctx, sessionID, upd, true)
+				if ctx.Err() != nil {
+					return
+				}
 				_ = c.Notify("session/update", upd)
 			}
 		}
@@ -261,6 +270,9 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	// client never cancels the turn (issue 0813 invariant).
 	turnCtx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
+	if cwd := s.reg.cwdForSession(p.SessionID); cwd != "" {
+		turnCtx = wfcore.WithScopeValue(turnCtx, wfcore.ScopeWorkspace, cwd)
+	}
 	resp, err := drv.SubmitPrompt(turnCtx, text, sessionSink{srv: s, sessionID: p.SessionID})
 	s.recomputeRoster()
 	if err != nil {
@@ -489,18 +501,12 @@ func (s *Server) recomputeRoster() {
 				if _, ok := resident[id]; ok {
 					continue
 				}
-				cwd := ""
-				title := ""
-				m, t, _ := s.reg.ReadDiskInfo(id)
-				cwd = m
-				if title == "" {
-					title = t
-				}
+				cwd, title, model, _ := s.reg.ReadDiskInfo(id)
 				if ov, ok := titleOv[id]; ok {
 					title = ov
 				}
 				all = append(all, roster.RosterEntry{
-					SessionID: id, Title: title, Cwd: cwd, Activity: roster.ActInactive,
+					SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: roster.ActInactive,
 					Resident: false, LastChangeUnixMS: now, Pinned: pinnedSet[id], Origin: "local",
 					GitBranch: roster.ReadGitBranch(cwd),
 				})

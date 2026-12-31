@@ -271,7 +271,7 @@ func (r *SessionRegistry) cwdForSession(id string) string {
 		return c
 	}
 	r.mu.Unlock()
-	cwd, _, _ := r.ReadDiskInfo(id)
+	cwd, _, _, _ := r.ReadDiskInfo(id)
 	return cwd
 }
 
@@ -372,22 +372,39 @@ func (r *SessionRegistry) TerminalOf(id string) string {
 	return r.terminal[id]
 }
 
-// ReadDiskInfo reads (cwd, title, entries) from a session DB on disk without
-// leaving detached handles open. Returns ok=false when the session file is missing.
-func (r *SessionRegistry) ReadDiskInfo(id string) (cwd, title string, entries []wfdurable.Entry) {
+// ReadDiskInfo reads (cwd, title, model, entries) from a session DB on disk
+// without leaving detached handles open.
+func (r *SessionRegistry) ReadDiskInfo(id string) (cwd, title, model string, entries []wfdurable.Entry) {
 	mgr, err := wfdurable.OpenManager(r.sessionDir)
 	if err != nil {
-		return "", "", nil
+		return "", "", "", nil
 	}
 	defer mgr.Close()
 	s, err := mgr.OpenDetached(id)
 	if err != nil || s == nil {
-		return "", "", nil
+		return "", "", "", nil
 	}
 	defer func() { _ = s.Close() }()
 	a := s.Agent(wfdurable.RootConversationID)
 	entries = s.Entries(wfdurable.RootConversationID)
-	return a.Cwd, "", entries
+	if st, err := wfcontrol.StoredState(s, wfdurable.RootConversationID); err == nil {
+		title = strings.TrimSpace(st.Title)
+		model = strings.TrimSpace(st.Model)
+	}
+	if model == "" || title == "" {
+		if st, err := wfcontrol.ReplayState(s, wfdurable.RootConversationID); err == nil {
+			if title == "" {
+				title = strings.TrimSpace(st.Title)
+			}
+			if model == "" {
+				model = strings.TrimSpace(st.Model)
+			}
+		}
+	}
+	if model == "" {
+		model = strings.TrimSpace(a.Model)
+	}
+	return a.Cwd, title, model, entries
 }
 
 func controlSessionOf(drv wfrun.TurnDriver) *wfdurable.Session {
@@ -412,11 +429,24 @@ func boundedTail(s string, limit int) string {
 	return marker + tail
 }
 
+type replayToolCall struct {
+	name string
+	args json.RawMessage
+}
+
 // buildReplayUpdates converts durable entries to ACP session/update params.
-func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any {
+func buildReplayUpdates(s *wfdurable.Session, sessionID, cwd string) []map[string]any {
+	if cwd == "" {
+		cwd = s.Agent(wfdurable.RootConversationID).Cwd
+	}
 	entries := s.Entries(wfdurable.RootConversationID)
+	callsByID := map[string]replayToolCall{}
 	var out []map[string]any
 	for _, e := range entries {
+		if e.Kind == wfdurable.KindReset {
+			clear(callsByID)
+			continue
+		}
 		for _, m := range e.Model {
 			switch v := m.(type) {
 			case message.ItemUser:
@@ -450,6 +480,10 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 			case message.ItemAssistant:
 				out = append(out, replayAssistantUpdates(sessionID, v.Content)...)
 			case message.ItemToolCall:
+				callsByID[string(v.ID)] = replayToolCall{
+					name: v.Name,
+					args: json.RawMessage(v.Arguments),
+				}
 				upd := map[string]any{
 					"sessionUpdate": "tool_call", "toolCallId": v.ID,
 					"title": ToolCallTitle(v.Name, v.Arguments),
@@ -474,10 +508,10 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 					"sessionUpdate": "tool_call_update", "toolCallId": v.ID, "status": st,
 				}
 				if outText := boundedTail(text.String(), replayOutputCap); outText != "" {
-					upd["content"] = []map[string]any{{
-						"type":    "content",
-						"content": map[string]any{"type": "text", "text": outText},
-					}}
+					upd["content"] = toolOutputContent(outText)
+				}
+				if call, ok := callsByID[string(v.ID)]; ok {
+					prependToolDiffContent(upd, call.name, call.args, cwd)
 				}
 				out = append(out, map[string]any{"sessionId": sessionID, "update": upd})
 			}
