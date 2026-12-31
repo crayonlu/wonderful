@@ -326,7 +326,7 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 }
 
 func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []string {
-	inner := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	out := []string{
 		paint(th, "accent", true, p.Title),
 		paint(th, "accent", false, "Filter: "+p.Filter+"▏"),

@@ -27,6 +27,24 @@ func openAIUsage(u *Usage) string {
 	return s + "}"
 }
 
+// SSEOpenAIReasoningThenText renders a reasoning_content delta followed by a
+// visible text delta, matching OpenAI-compatible gateways that stream thinking
+// before the reply (issue 0863).
+func SSEOpenAIReasoningThenText(reasoning, text, finish string, u *Usage) string {
+	var b strings.Builder
+	openAIChunk(&b, `"delta":{"reasoning_content":`+quote(reasoning)+`}`, "null", "")
+	openAIChunk(&b, `"delta":{"content":`+quote(text)+`}`, "null", "")
+	if finish != "" || u != nil {
+		usage := "null"
+		if u != nil {
+			usage = openAIUsage(u)
+		}
+		openAIChunk(&b, `"delta":{}`, quote(finish), usage)
+	}
+	b.WriteString("data: [DONE]\n\n")
+	return b.String()
+}
+
 // SSEOpenAIText renders an OpenAI chat-completions SSE stream with one text
 // delta and an optional finish/usage chunk.
 func SSEOpenAIText(text, finish string, u *Usage) string {

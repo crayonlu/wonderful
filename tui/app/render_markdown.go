@@ -233,3 +233,15 @@ func splitFirstRune(s string) (string, string) {
 func fitStyledLine(s string, width int) string {
 	return textutil.Truncate(s, width)
 }
+
+// paintUserBand pads a user transcript row to the full terminal width with the
+// theme background so the prompt is a scannable strip on desktop viewports
+// (issue 0864).
+func paintUserBand(th theme.Theme, line string, width int) string {
+	line = textutil.Truncate(line, width)
+	if isMono(th) || th.Bg == "" {
+		return textutil.Pad(line, width)
+	}
+	line = trimTrailingUnstyledSpaces(line)
+	return line + bgSpaces(th, width-textutil.Width(line))
+}

@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T07:20Z — Agent — Stream reasoning live and widen desktop TUI chrome
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Live magpie `stream-json` previously emitted only `text_delta` because the engine accumulated `Delta.Reasoning` without publishing it. Landed `0863`: `ThinkingDelta` marshals as `thinking_delta`, the turn loop forwards each non-empty reasoning chunk, and server projection already maps that to `agent_thought_chunk`. Landed `0864`: user transcript rows paint a full-width theme band, overlays grow to 140 columns on terminals ≥120, and PTY e2e asserts thinking at 215×59 and 40×20 plus a desktop `/model` card wider than 84.
+- Verified: named AC tests passed; `go test -race ./...` passed in the root, `server/`, and `tui/` modules. Live magpie `wf run --output-format stream-json` emitted 7 `thinking_delta` events. A real 215×59 PTY against magpie showed `· thinking: …` then `LIVE_TUI_OK`, and `/model` rendered a card wider than the old 84-col cap.
+- Next: continue remaining Grok TUI gaps (prompt stash, searchable help) after this lands.
+
 ## 2026-12-31T06:55Z — Agent — Live PTY uses the real desktop size 215×59
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

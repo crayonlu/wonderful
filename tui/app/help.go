@@ -53,7 +53,7 @@ var helpSections = []struct {
 
 // renderHelpBody builds the 2-column keybindings cheat sheet body.
 func renderHelpBody(th theme.Theme, width, height int) []string {
-	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	// frameModal reserves 2 rows of vertical margin plus 2 border rows, and
 	// the separator + footer add 2 rows; keep the card inside availH.
 	usable := maxInt(height-7, 4)

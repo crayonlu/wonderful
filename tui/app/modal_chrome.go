@@ -10,7 +10,25 @@ import (
 	"github.com/crayonlu/wonderful/tui/theme"
 )
 
-const modalMaxWidth = 84
+const (
+	modalMaxWidth        = 84
+	modalDesktopMaxWidth = 140
+	modalDesktopMinTerm  = 120
+)
+
+// modalWidth is the card width for overlays. Narrow terminals keep the 84-col
+// cap; desktops at or above 120 columns grow up to 140 so model lists and help
+// use the extra space without overflowing (issue 0864).
+func modalWidth(termWidth int) int {
+	capW := modalMaxWidth
+	if termWidth >= modalDesktopMinTerm {
+		capW = modalDesktopMaxWidth
+	}
+	if termWidth < 30 {
+		return maxInt(termWidth, 1)
+	}
+	return minInt(termWidth-4, capW)
+}
 
 // frameModal wraps body in a centered rounded-border card using only theme
 // colours. On very narrow terminals (< 30 columns) it falls back to plain
@@ -30,7 +48,7 @@ func frameModal(th theme.Theme, title, slot string, body []string, width, height
 		}
 		return out
 	}
-	boxW := minInt(width-4, modalMaxWidth)
+	boxW := modalWidth(width)
 	innerW := boxW - 2
 	card := borderStyle(th, slot, title).Width(innerW).
 		Render(strings.Join(padBodyLines(body, innerW), "\n"))
@@ -63,7 +81,7 @@ func framePaletteBox(th theme.Theme, title, slot string, body []string, width in
 	if width < 30 {
 		return append([]string{textutil.Truncate(title, width)}, body...)
 	}
-	boxW := minInt(width-4, modalMaxWidth)
+	boxW := modalWidth(width)
 	innerW := boxW - 2
 	card := borderStyle(th, slot, title).Width(innerW).
 		Render(strings.Join(padBodyLines(body, innerW), "\n"))
@@ -78,7 +96,7 @@ func framePaletteBox(th theme.Theme, title, slot string, body []string, width in
 // styledPermissionBody renders the permission modal body with semantic option
 // and command highlighting.
 func styledPermissionBody(m prompt.PermissionModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	raw := strings.Split(prompt.RenderPermissionModal(m, innerW, height, th), "\n")
 	out := make([]string, 0, len(raw))
 	for _, l := range raw {
@@ -110,7 +128,7 @@ func styledPermissionBody(m prompt.PermissionModalModel, width, height int, th t
 }
 
 func styledAskBody(m prompt.AskModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	raw := renderAskModalLines(m, innerW, height)
 	out := make([]string, 0, len(raw))
 	for i, l := range raw {
@@ -188,7 +206,7 @@ func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
 }
 
 func styledPlanBody(m planreview.PlanReviewModalModel, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	// Render with extra height so the pure renderer's footer hint is not
 	// truncated, then collapse blank filler lines for a compact card.
 	raw := compactBlankLines(strings.Split(planreview.RenderPlanReview(m, innerW, height+2, th), "\n"))
@@ -211,7 +229,7 @@ func styledPlanBody(m planreview.PlanReviewModalModel, width, height int, th the
 }
 
 func styledRewindBody(s *rewind.UIState, width, height int, th theme.Theme) []string {
-	innerW := maxInt(minInt(width-8, modalMaxWidth-2), 16)
+	innerW := maxInt(minInt(width-8, modalWidth(width)-2), 16)
 	raw := strings.Split(rewind.Render(s, innerW, height, th), "\n")
 	out := make([]string, 0, len(raw))
 	for i, l := range raw {

@@ -24,6 +24,13 @@ func sseOpenAIText(text string) string {
 	return openAISSEChunk(string(delta), nil) + openAISSEChunk(`{}`, "stop") + "data: [DONE]\n\n"
 }
 
+func sseOpenAIReasoningThenText(reasoning, text string) string {
+	r, _ := json.Marshal(map[string]any{"reasoning_content": reasoning})
+	delta, _ := json.Marshal(map[string]any{"content": text})
+	return openAISSEChunk(string(r), nil) + openAISSEChunk(string(delta), nil) +
+		openAISSEChunk(`{}`, "stop") + "data: [DONE]\n\n"
+}
+
 func sseOpenAIToolCall(id, name, args string) string {
 	mid := len(args) / 2
 	head, tail := args[:mid], args[mid:]

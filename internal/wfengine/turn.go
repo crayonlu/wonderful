@@ -417,6 +417,11 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		}
 		text += d.Text
 		reasoning += d.Reasoning
+		if d.Reasoning != "" && e.agentSink != nil {
+			// Reasoning is a first-class live stream (issue 0863); the durable
+			// assistant block still stores the aggregated text at commit.
+			_ = e.agentSink.OnAgent(ctx, wfcore.ThinkingDelta{Gen: gen, Text: d.Reasoning})
+		}
 		if d.Text != "" && e.agentSink != nil {
 			// Streaming consumers need every delta; the turn-finished event only
 			// carries the aggregated message.

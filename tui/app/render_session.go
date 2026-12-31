@@ -106,6 +106,11 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	}
 	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame),
 		assistantMarkdownMap(sm, visible, width, m.cfg.Theme, m.isWorking(sm.SessionID)))
+	for i, l := range visible {
+		if l.Kind == reducer.EntryUser {
+			out[i] = paintUserBand(m.cfg.Theme, out[i], width)
+		}
+	}
 	if m.searchActive && m.searchQuery != "" {
 		matches := m.searchMatchSet()
 		for i, l := range visible {

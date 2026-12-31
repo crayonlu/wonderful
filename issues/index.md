@@ -183,6 +183,8 @@ keys (`kind.name`).
 | 0860 | `tui.error-ribbon-clear` | Successful recovery clears the previous failure banner | M10 | 0837, 0845 | `tui/app/app.go`; PTY 2026-12-29 |
 | 0861 | `provider.gateway-model-discovery` | Custom OpenAI gateways register remote model IDs and honour `WF_MODEL` | M10 | 0103, 0839, 0846 | OpenAI `GET /v1/models`; magpie live 2026-12-29 |
 | 0862 | `testkit.pty-size-matrix` | PTY e2e at real desktop, split-pane, and phone sizes, plus optional live gateway | M10 | 0854, 0855, 0857, 0861 | local tty 215×59 / 63×55 |
+| 0863 | `engine.thinking-stream` | Reasoning deltas emit `thinking_delta` for headless, ACP, and TUI | M10 | 0103, 0701, 0834 | ACP `agent_thought_chunk`; magpie live 2026-12-31 |
+| 0864 | `tui.desktop-thinking-modals` | Desktop-width thinking cards, user bands, and wider modals | M10 | 0848, 0854, 0862, 0863 | grok thinking folds; local tty 215×59 |
 
 ## Quality & process (09xx/10xx)
 
