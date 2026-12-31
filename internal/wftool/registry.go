@@ -319,13 +319,13 @@ func (r *Registry) ExecuteBatchWithProgress(ctx context.Context, calls []wfcore.
 			}
 			callArgs = repaired
 		}
+		callArgs = aliasToolArgs(call.Name, callArgs)
 		if err := validate(schema, callArgs); err != nil {
-			results[i] = r.errResult(call, wfcore.WF3001, "schema: "+err.Error())
+			results[i] = r.errResult(call, wfcore.WF3001, formatSchemaError(call.Name, tool.Schema(), callArgs, err))
 			continue
 		}
 		valid[i] = true
 		args[i] = callArgs
-		_ = tool
 	}
 
 	// Partition consecutive safe calls; unsafe calls run alone.
@@ -405,7 +405,13 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 	if err != nil {
 		return r.errResult(call, wfcore.WF3004, err.Error())
 	}
-	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: out.Content, IsError: out.IsError,
+	content := out.Content
+	if out.IsError {
+		content = enrichToolError(call.Name, content)
+	} else {
+		content = enrichEmptyResult(call.Name, content)
+	}
+	res = wfcore.ToolResult{ID: call.ID, Name: call.Name, Content: content, IsError: out.IsError,
 		StopTurn: out.StopTurn, FollowUps: out.FollowUps, Reminders: out.Reminders}
 	// Reminders are advisory notes the tool attaches to its own output; they
 	// ride with the content so the model sees them in the same result.
@@ -438,6 +444,7 @@ func (r *Registry) invokeOne(ctx context.Context, call wfcore.ToolCall, tool wfc
 }
 
 func (r *Registry) errResult(call wfcore.ToolCall, code wfcore.WFCode, msg string) wfcore.ToolResult {
+	msg = enrichToolError(call.Name, msg)
 	return wfcore.ToolResult{ID: call.ID, Name: call.Name, IsError: true,
 		Content: r.redactText(string(code) + ": " + msg)}
 }

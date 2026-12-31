@@ -113,7 +113,24 @@ func registeredModel(id string) bool {
 	return err != nil && !strings.Contains(err.Error(), "unknown model")
 }
 
+func isolateDiscoverEnv(t *testing.T) {
+	t.Helper()
+	for _, k := range []string{
+		"ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL",
+		"OPENAI_API_KEY", "OPENAI_BASE_URL",
+		"DEEPSEEK_API_KEY", "DEEPSEEK_BASE_URL",
+		"GEMINI_API_KEY", "GEMINI_BASE_URL",
+		"GOOGLE_API_KEY", "GOOGLE_BASE_URL",
+		"OPENROUTER_API_KEY", "OPENROUTER_BASE_URL",
+		"XAI_API_KEY", "XAI_BASE_URL",
+		"OLLAMA_HOST", "WF_MODEL",
+	} {
+		t.Setenv(k, "")
+	}
+}
+
 func TestExplicitConfigWinsOverAutoDiscover(t *testing.T) {
+	isolateDiscoverEnv(t)
 	path := writeProviderConfig(t, `
 [plugins.options.provider.goai]
 default_wire = "openai-completions"
