@@ -3,14 +3,20 @@ package wfprovider
 import (
 	"context"
 	"errors"
+	"io"
+	"math"
 	"math/rand/v2"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/zendev-sh/goai"
+
+	"github.com/crayonlu/wonderful/internal/wfcore"
 )
 
 const (
@@ -53,8 +59,11 @@ func currentSleep() func(context.Context, time.Duration) error {
 }
 
 func defaultSleep(ctx context.Context, d time.Duration) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if d <= 0 {
-		return ctx.Err()
+		return nil
 	}
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -66,9 +75,10 @@ func defaultSleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// retryableError reports whether the typed policy retries err. Auth, quota and
-// billing failures never retry; transport, 5xx, 429 rate limits (including
-// campaign/global limits) and truncated streams do.
+// retryableError reports whether the typed policy retries err. Auth, quota,
+// billing, context-overflow and caller-cancellation failures never retry;
+// transport/EOF resets, 408/429/5xx (including 529 overloaded), transient
+// in-band SSE errors, and truncated streams (before any output) do.
 func retryableError(err error) bool {
 	if err == nil {
 		return false
@@ -76,16 +86,83 @@ func retryableError(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
+	var overflow *goai.ContextOverflowError
+	if errors.As(err, &overflow) {
+		return false
+	}
+	var panicErr *goai.PanicError
+	if errors.As(err, &panicErr) {
+		return false
+	}
 	if isAuthError(err) || isQuotaError(err) {
 		return false
 	}
 	var api *goai.APIError
 	if errors.As(err, &api) {
-		return api.IsRetryable || api.StatusCode >= 500 || api.StatusCode == 429
+		if api.IsRetryable || api.StatusCode >= 500 ||
+			api.StatusCode == http.StatusTooManyRequests ||
+			api.StatusCode == http.StatusRequestTimeout {
+			return true
+		}
+		// In-band SSE error events carry StatusCode == 0; retry only known
+		// transient rate-limit / overload / server-error markers.
+		if api.StatusCode == 0 {
+			return isRateLimitError(err) || isTransientStreamError(classifyText(err))
+		}
+		return false
+	}
+	if wfcore.CodeOf(err) == wfcore.WF2004 {
+		return true
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	if errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.ECONNABORTED) ||
+		errors.Is(err, syscall.ECONNREFUSED) ||
+		errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return true
 	}
 	lower := strings.ToLower(err.Error())
-	for _, s := range []string{"timeout", "connection", "unreachable", "unexpected eof", "stream", "broken pipe", "reset by peer"} {
+	if strings.HasSuffix(lower, ": eof") {
+		return true
+	}
+	for _, s := range []string{
+		"timeout",
+		"connection",
+		"unreachable",
+		"unexpected eof",
+		"broken pipe",
+		"reset by peer",
+		"http2: response body closed",
+		"goaway",
+		"stream error:",
+	} {
 		if strings.Contains(lower, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func isTransientStreamError(text string) bool {
+	for _, s := range []string{
+		"overloaded",
+		"server_error",
+		"internal_error",
+		"internal server error",
+		"service unavailable",
+		"service_unavailable",
+		"temporarily unavailable",
+		"bad gateway",
+		"gateway timeout",
+		"try again",
+	} {
+		if strings.Contains(text, s) {
 			return true
 		}
 	}
@@ -107,15 +184,7 @@ func isQuotaError(err error) bool {
 	if err == nil {
 		return false
 	}
-	text := classifyText(err)
-	if hasPermanentQuotaMarker(text) {
-		return true
-	}
-	var api *goai.APIError
-	if errors.As(err, &api) {
-		return false
-	}
-	return strings.Contains(text, "quota") || strings.Contains(text, "billing")
+	return hasPermanentQuotaMarker(classifyText(err))
 }
 
 func classifyText(err error) string {
@@ -145,11 +214,13 @@ func hasPermanentQuotaMarker(text string) bool {
 
 func isRateLimitError(err error) bool {
 	var api *goai.APIError
-	if errors.As(err, &api) && api.StatusCode == 429 {
+	if errors.As(err, &api) && api.StatusCode == http.StatusTooManyRequests {
 		return true
 	}
 	text := classifyText(err)
-	return strings.Contains(text, "rate_limit") || strings.Contains(text, "free_campaign_global_limit")
+	return strings.Contains(text, "rate_limit") ||
+		strings.Contains(text, "free_campaign_global_limit") ||
+		strings.Contains(text, "too many requests")
 }
 
 // backoff sleeps before attempt n (1-based). Rate limits use a longer
@@ -168,10 +239,10 @@ func backoffDelay(err error, attempt int) time.Duration {
 		return d
 	}
 	base := backoffBase5xx
-	cap := backoffCap5xx
+	limit := backoffCap5xx
 	if isRateLimitError(err) {
 		base = backoffBase429
-		cap = backoffCap429
+		limit = backoffCap429
 	}
 	shift := attempt - 1
 	if shift < 0 {
@@ -181,8 +252,8 @@ func backoffDelay(err error, attempt int) time.Duration {
 		shift = 4
 	}
 	d := base << shift
-	if d > cap {
-		d = cap
+	if d > limit {
+		d = limit
 	}
 	jitter := backoffJitterLow + rand.Float64()*backoffJitterSpan
 	d = time.Duration(float64(d) * jitter)
@@ -198,8 +269,8 @@ func retryAfterDelay(err error) time.Duration {
 		return 0
 	}
 	if ms, ok := headerValue(api.ResponseHeaders, "retry-after-ms"); ok {
-		if v, perr := strconv.ParseInt(strings.TrimSpace(ms), 10, 64); perr == nil && v > 0 {
-			return time.Duration(v) * time.Millisecond
+		if d := parseCappedDuration(ms, time.Millisecond, retryAfterCap); d > 0 {
+			return d
 		}
 	}
 	raw, ok := headerValue(api.ResponseHeaders, "retry-after")
@@ -207,15 +278,37 @@ func retryAfterDelay(err error) time.Duration {
 		return 0
 	}
 	raw = strings.TrimSpace(raw)
-	if secs, perr := strconv.Atoi(raw); perr == nil && secs >= 0 {
-		return time.Duration(secs) * time.Second
+	if d := parseCappedDuration(raw, time.Second, retryAfterCap); d > 0 {
+		return d
 	}
 	if date, perr := http.ParseTime(raw); perr == nil {
 		if delay := time.Until(date); delay > 0 {
+			if delay > retryAfterCap {
+				return retryAfterCap
+			}
 			return delay
 		}
 	}
 	return 0
+}
+
+// parseCappedDuration parses a positive integer or fractional count of unit
+// and caps it at max before converting to time.Duration to prevent int64
+// overflow on huge header values.
+func parseCappedDuration(raw string, unit, max time.Duration) time.Duration {
+	v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64)
+	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v <= 0 {
+		return 0
+	}
+	maxUnits := float64(max) / float64(unit)
+	if v >= maxUnits {
+		return max
+	}
+	d := time.Duration(v * float64(unit))
+	if d < time.Millisecond {
+		return time.Millisecond
+	}
+	return d
 }
 
 func headerValue(h map[string]string, key string) (string, bool) {

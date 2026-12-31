@@ -257,9 +257,12 @@ type goaiStream struct {
 	max  int
 
 	cur      *goai.TextStream
+	ch       <-chan provider.StreamChunk
+	cancel   context.CancelFunc
 	wire     message.WireFormat
 	attempts int
 	emitted  bool
+	finished bool
 	done     bool
 	// finish is the step's terminal reason. goai reports it on
 	// ChunkStepFinish; the final ChunkFinish often carries no reason at all,
@@ -267,15 +270,34 @@ type goaiStream struct {
 	finish message.StopReason
 }
 
+func (s *goaiStream) closeAttempt() {
+	if s.cancel != nil {
+		s.cancel()
+		s.cancel = nil
+	}
+	s.cur = nil
+	s.ch = nil
+}
+
 // ensure opens the request, retrying transport-level failures.
 func (s *goaiStream) ensure() error {
 	for {
-		cur, err := goai.StreamText(s.ctx, s.lm, s.opts...)
+		if err := s.ctx.Err(); err != nil {
+			return mapProviderError(err)
+		}
+		attemptCtx, attemptCancel := context.WithCancel(s.ctx)
+		cur, err := goai.StreamText(attemptCtx, s.lm, s.opts...)
 		if err == nil {
 			s.cur = cur
+			s.ch = cur.Stream()
+			s.cancel = attemptCancel
 			return nil
 		}
+		attemptCancel()
 		if !s.retry(err) {
+			if cerr := s.ctx.Err(); cerr != nil {
+				return mapProviderError(cerr)
+			}
 			return mapProviderError(err)
 		}
 	}
@@ -285,7 +307,7 @@ func (s *goaiStream) ensure() error {
 // emitted text or a tool call is never re-requested: replaying it would
 // duplicate output.
 func (s *goaiStream) retry(err error) bool {
-	if s.emitted || s.attempts >= s.max || s.ctx.Err() != nil || !retryableError(err) {
+	if s.emitted || s.finished || s.attempts >= s.max || s.ctx.Err() != nil || !retryableError(err) {
 		return false
 	}
 	s.attempts++
@@ -293,6 +315,7 @@ func (s *goaiStream) retry(err error) bool {
 		return false
 	}
 	s.done = false
+	s.finished = false
 	s.finish = ""
 	return true
 }
@@ -304,6 +327,11 @@ func (s *goaiStream) Next() (wfcore.Delta, bool, error) {
 		if s.done {
 			return wfcore.Delta{}, false, nil
 		}
+		if err := s.ctx.Err(); err != nil {
+			s.closeAttempt()
+			s.done = true
+			return wfcore.Delta{}, false, mapProviderError(err)
+		}
 		if s.cur == nil {
 			if err := s.ensure(); err != nil {
 				return wfcore.Delta{}, false, err
@@ -311,46 +339,58 @@ func (s *goaiStream) Next() (wfcore.Delta, bool, error) {
 		}
 		d, ok, err := s.nextChunk()
 		if err == nil {
-			if d.Text != "" || d.ToolCall != nil || d.Reasoning != "" {
+			if !ok {
+				s.closeAttempt()
+			}
+			if d.Text != "" || d.ToolCall != nil || d.Reasoning != "" || d.FinishReason != "" {
 				s.emitted = true
 			}
 			return d, ok, nil
 		}
-		s.cur = nil
+		s.closeAttempt()
 		if !s.retry(err) {
+			s.done = true
+			if cerr := s.ctx.Err(); cerr != nil {
+				return wfcore.Delta{}, false, mapProviderError(cerr)
+			}
 			return wfcore.Delta{}, false, mapProviderError(err)
 		}
 	}
 }
 
 func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
-	for ch := range s.cur.Stream() {
+	for {
+		if err := s.ctx.Err(); err != nil {
+			return wfcore.Delta{}, false, err
+		}
+		var (
+			ch provider.StreamChunk
+			ok bool
+		)
+		select {
+		case <-s.ctx.Done():
+			return wfcore.Delta{}, false, s.ctx.Err()
+		case ch, ok = <-s.ch:
+		}
+		if !ok {
+			break
+		}
 		switch ch.Type {
 		case provider.ChunkText:
 			return wfcore.Delta{Text: ch.Text}, true, nil
 		case provider.ChunkReasoning:
 			return wfcore.Delta{Reasoning: ch.Text}, true, nil
 		case provider.ChunkToolCall:
+			name := strings.TrimSpace(ch.ToolName)
+			if ch.ToolCallID == "" && name == "" {
+				continue
+			}
 			d := wfcore.Delta{}
 			if ch.ToolCallID != "" {
-				raw := strings.TrimSpace(ch.ToolInput)
-				var args json.RawMessage
-				switch {
-				case raw == "":
-					args = json.RawMessage(`{}`)
-				case json.Valid([]byte(raw)):
-					args = json.RawMessage(raw)
-				default:
-					// Never turn malformed tool arguments into an empty {} call.
-					// Carry the raw text as a JSON string so registry repair or
-					// schema validation sees it and rejects/repairs it explicitly.
-					encoded, _ := json.Marshal(raw)
-					args = encoded
-				}
 				d.ToolCall = &message.ItemToolCall{
 					ID:        message.ToolCallID(ch.ToolCallID),
-					Name:      ch.ToolName,
-					Arguments: args,
+					Name:      name,
+					Arguments: normalizeToolArgs(ch.ToolInput),
 					Gen:       1,
 				}
 			}
@@ -371,10 +411,16 @@ func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
 				return wfcore.Delta{}, false, &wfcore.WFError{Code: wfcore.WF2004, Op: "sse_incomplete",
 					Msg: "provider stream ended without finish_reason (possible bad SSE frames or truncation)"}
 			}
+			s.finished = true
 			d := wfcore.Delta{FinishReason: s.finish, Usage: mapUsageForWire(ch.Usage, s.wire)}
 			return d, true, nil
 		case provider.ChunkError:
-			return wfcore.Delta{}, false, ch.Error
+			err := ch.Error
+			if err == nil {
+				err = &wfcore.WFError{Code: wfcore.WF2004, Op: "sse_error",
+					Msg: "provider stream emitted empty error chunk"}
+			}
+			return wfcore.Delta{}, false, err
 		default:
 			// skip control chunks (tool-call deltas, step boundaries)
 			continue
@@ -388,6 +434,10 @@ func (s *goaiStream) nextChunk() (wfcore.Delta, bool, error) {
 	// is cancelled, so an aborted stream would otherwise look like a clean end.
 	if err := s.ctx.Err(); err != nil {
 		return wfcore.Delta{}, false, err
+	}
+	if !s.finished {
+		return wfcore.Delta{}, false, &wfcore.WFError{Code: wfcore.WF2004, Op: "sse_incomplete",
+			Msg: "provider stream closed before finish chunk (possible truncation or connection drop)"}
 	}
 	return wfcore.Delta{}, false, nil
 }
