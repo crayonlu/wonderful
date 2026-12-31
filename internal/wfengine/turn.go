@@ -280,6 +280,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 					return nil, err
 				}
 			}
+			e.emitToolsFinished(cx, gen, calls, results)
 			msgs = append(msgs, results...)
 			// A tool may append follow-up messages (grok's follow_ups): they
 			// ride immediately after its result, before the next request.

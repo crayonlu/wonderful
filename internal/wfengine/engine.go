@@ -251,22 +251,39 @@ func truncatedToolBatch(asst message.ItemAssistant, calls []message.ItemToolCall
 }
 
 // truncatedResults fails every call of a truncated batch without touching a
-// tool, while still emitting the tool lifecycle so stream consumers see it.
+// tool, while still emitting ToolStarted so stream consumers see the tool
+// lifecycle; ToolFinished is emitted by the caller after results are logged.
 func (e *Engine) truncatedResults(cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) []message.Message {
 	const text = "WF3006: the tool call was cut off by the output token limit before its arguments were complete, so nothing was executed. Re-issue it with a smaller payload (split a large write into several calls)."
 	out := make([]message.Message, len(calls))
 	for i, c := range calls {
 		e.emitAgent(wfcore.ToolStarted{Gen: gen, ID: c.ID, Name: c.Name})
-		e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: false})
 		if cx != nil && cx.Live != nil {
 			cx.Live.ToolStarted(gen, c)
-			cx.Live.ToolFinished(gen, c, true)
 		}
 		out[i] = message.ItemToolResult{
 			ID: c.ID, Content: []message.Content{{Type: "text", Text: text}}, IsError: true, Gen: gen,
 		}
 	}
 	return out
+}
+
+// emitToolsFinished notifies stream consumers and the live observer after tool
+// results have been normalized (fillEmptyToolResults) and durably committed to
+// cx.Log, so listeners reading the session log see the persisted results.
+func (e *Engine) emitToolsFinished(cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall, results []message.Message) {
+	for i, c := range calls {
+		isErr := true
+		if i < len(results) {
+			if tr, ok := results[i].(message.ItemToolResult); ok {
+				isErr = tr.IsError
+			}
+		}
+		e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: !isErr})
+		if cx != nil && cx.Live != nil {
+			cx.Live.ToolFinished(gen, c, isErr)
+		}
+	}
 }
 
 func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.Generation, calls []message.ItemToolCall) ([]message.Message, []message.Message, bool, wfcore.ExitKind) {
@@ -284,7 +301,11 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 			cx.Live.ToolStarted(gen, c)
 		}
 	}
-	finishTools := func(out []message.Message) {
+	recordToolTelemetry := func(out []message.Message) {
+		if cx == nil || cx.Telemetry == nil {
+			return
+		}
+		turn := wfcore.TurnID(cx.Chain, gen)
 		for i, c := range calls {
 			isErr := true
 			if i < len(out) {
@@ -292,15 +313,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 					isErr = tr.IsError
 				}
 			}
-			e.emitAgent(wfcore.ToolFinished{Gen: gen, ID: c.ID, Name: c.Name, OK: !isErr})
-			if cx != nil && cx.Live != nil {
-				cx.Live.ToolFinished(gen, c, isErr)
-			}
-			if cx != nil && cx.Telemetry != nil {
-				d := time.Since(starts[c.ID])
-				turn := wfcore.TurnID(cx.Chain, gen)
-				cx.Telemetry.Tool(cx.SessionID, turn, c.Name, d, !isErr)
-			}
+			cx.Telemetry.Tool(cx.SessionID, turn, c.Name, time.Since(starts[c.ID]), !isErr)
 		}
 	}
 	if e.registry != nil {
@@ -329,7 +342,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 				out[i] = message.ErrorToolResult(c.ID, gen, registryFailureText(err))
 			}
 		}
-		finishTools(out)
+		recordToolTelemetry(out)
 		return out, followUps, ctx.Err() != nil, stop
 	}
 	results := make([]message.ItemToolResult, len(calls))
@@ -368,7 +381,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 		}
 		out[i] = r
 	}
-	finishTools(out)
+	recordToolTelemetry(out)
 	stop := wfcore.ExitKind("")
 	for _, k := range stops {
 		if k != "" {
