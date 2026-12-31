@@ -141,7 +141,7 @@ func TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader(t *testing.T) {
 	if got := h.m.State().Roster["s1"].Title; got != "Renamed Title" {
 		t.Fatalf("roster title = %q, want Renamed Title", got)
 	}
-	if !strings.Contains(h.screen(), "wonderful / Renamed Title") || !strings.Contains(h.screen(), "new/model") {
+	if !strings.Contains(h.screen(), "wonderful · Renamed Title") || !strings.Contains(h.screen(), "new/model") {
 		t.Fatalf("header/status bar did not refresh instantly:\n%s", h.screen())
 	}
 }

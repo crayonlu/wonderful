@@ -14,10 +14,6 @@ import (
 	"github.com/crayonlu/wonderful/tui/theme"
 )
 
-// shortcutsMinHeight is the minimum screen height that can afford a dedicated
-// shortcuts bar below the session status line (issue 0849).
-const shortcutsMinHeight = 8
-
 // overlayBgLine pads dst to exactly width visible columns so every row cleanly
 // overwrites the previous frame on the terminal's native canvas.
 func overlayBgLine(_ theme.Theme, dst string, width int) string {
@@ -37,8 +33,7 @@ func (m *Model) View() tea.View {
 func (m *Model) renderScreen(width, height int) string {
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
-	m.overlayStatus(lines, width)
-	m.overlayShortcuts(lines, width)
+	m.overlayFooter(lines, width)
 	m.overlayPalette(lines, width, height)
 	m.overlayModal(lines, width, height)
 	for i := range lines {
@@ -74,43 +69,61 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 	}
 }
 
-func (m *Model) overlayStatus(lines []string, width int) {
+// overlayFooter paints one calm, horizontally balanced bottom row: metadata on
+// the left, contextual key hints on the right, aligned to the outer gutter.
+func (m *Model) overlayFooter(lines []string, width int) {
+	if len(lines) == 0 {
+		return
+	}
 	th := m.cfg.Theme
 	pad := layoutPad(width)
 	inner := maxInt(width-2*pad, 1)
-	right := paint(th, "muted", false, m.themeTag())
-	if badge := m.connectionBadge(); badge != "" {
-		slot := "needs_input"
-		if badge == "[offline]" {
-			slot = "danger"
-		}
-		right += " " + paint(th, slot, true, badge)
-	}
-	if m.state.View == reducer.ViewDashboard {
-		avail := maxInt(inner-textutil.Width(right)-2, 0)
-		left := paint(th, "muted", false, shortcuts.Bar(m.footerHints(), avail))
-		lines[len(lines)-1] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
-		return
-	}
-	statusIdx := len(lines) - 1
-	if len(lines) >= shortcutsMinHeight {
-		statusIdx = len(lines) - 2
-	}
-	left := paintStatusText(th, m.renderStatusLine(inner), status.ContextAlarm(m.statusState()))
-	lines[statusIdx] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
+	left := m.footerLeft(th, inner)
+	right := m.footerRight(th, inner, left)
+	lines[len(lines)-1] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
 }
 
-// overlayShortcuts paints the bottom-most contextual shortcuts row in the
-// session view. On short screens (< 8 rows) the status line keeps the last row.
-func (m *Model) overlayShortcuts(lines []string, width int) {
-	if m.state.View != reducer.ViewSession || len(lines) < shortcutsMinHeight {
-		return
+func (m *Model) footerLeft(th theme.Theme, inner int) string {
+	if m.state.View == reducer.ViewDashboard {
+		left := paint(th, "muted", false, textutil.Truncate(m.dashboardWorkspaceLabel(), inner))
+		if badge := m.connectionBadge(); badge != "" {
+			slot := "needs_input"
+			if badge == "[offline]" {
+				slot = "danger"
+			}
+			if left != "" {
+				left += paint(th, "muted", false, " · ")
+			}
+			left += paint(th, slot, true, badge)
+		}
+		return left
 	}
-	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := maxInt(width-2*pad, 1)
-	bar := shortcuts.Bar(m.footerHints(), inner)
-	lines[len(lines)-1] = overlayBgLine(th, insetLine(paint(th, "muted", false, bar), pad, width), width)
+	return paintStatusText(th, m.renderStatusLine(inner), status.ContextAlarm(m.statusState()))
+}
+
+func (m *Model) footerRight(th theme.Theme, inner int, left string) string {
+	badge := m.themeTag()
+	reserve := 0
+	if badge != "" {
+		reserve = textutil.Width(badge) + 1
+	}
+	leftW := textutil.Width(left)
+	budget := inner - reserve
+	if leftW > 0 {
+		budget = inner - minInt(leftW, inner/2) - 1 - reserve
+	}
+	if budget < 4 {
+		budget = maxInt(inner-reserve-1, 1)
+	}
+	hints := paintFooterHints(th, m.footerHints(), budget)
+	if badge == "" {
+		return hints
+	}
+	tag := paint(th, "muted", false, badge)
+	if hints == "" {
+		return tag
+	}
+	return hints + " " + tag
 }
 
 // footerHints picks the hint set for the current overlay, view and turn state.
@@ -134,7 +147,7 @@ func (m *Model) footerHints() []shortcuts.Hint {
 		if v == nil || !v.HasCancelCap {
 			out := hints[:0:0]
 			for _, h := range hints {
-				if h.Keys == "Ctrl+X" && h.Label == "cancel" {
+				if h.Keys == "^X" && h.Label == "cancel" {
 					continue
 				}
 				out = append(out, h)

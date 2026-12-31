@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	placeholderFocused   = "Ask wonderful… (/ commands · @ files · Alt+Enter newline · ? help)"
-	placeholderUnfocused = "Scrollback · Tab focus prompt · ↑/↓ scroll · Shift+↑/↓ turns · Esc dashboard"
+	placeholderFocused   = "Ask wonderful…"
+	placeholderUnfocused = "Type to reply…"
 	composerMaxLines     = 4
 )
 
-const placeholderShellPrompt = "Shell command"
+const placeholderShellPrompt = "Run a shell command…"
 
 // renderSessionLines renders the full themed session detail view.
 func (m *Model) renderSessionLines(width, height int) []string {
@@ -26,22 +26,17 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	}
 	sid := m.activeSessionID()
 	var sm *reducer.SessionModel
-	title := "wonderful / Session"
+	title := "Session"
 	if sid != "" {
 		sm = m.state.Sessions[sid]
 		if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
-			title = "wonderful / " + row.Title
+			title = row.Title
 		} else {
-			title = "wonderful / " + sid
+			title = sid
 		}
 	}
-	showBar := height >= shortcutsMinHeight
 	if sm != nil && (sm.IsChild || len(sm.SubagentIDs) > 0) {
-		detailHeight := height
-		if showBar {
-			detailHeight = height - 1
-		}
-		lines := strings.Split(m.renderSubagentDetail(sid, sm, width, detailHeight), "\n")
+		lines := strings.Split(m.renderSubagentDetail(sid, sm, width, height), "\n")
 		for len(lines) < height {
 			lines = append(lines, "")
 		}
@@ -74,10 +69,7 @@ func (m *Model) renderSessionLines(width, height int) []string {
 		}
 	}
 	composer := m.renderSessionComposer(sid, width, height, len(lines)+len(live)+len(search))
-	reserved := 1 // status line
-	if showBar {
-		reserved++ // status line + bottom shortcuts bar
-	}
+	reserved := 1 // single bottom footer row
 	preComposerGap := 0
 	if height >= 12 {
 		preComposerGap = 1
@@ -107,7 +99,11 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 	if !m.followTail {
 		pill = "↑ Scrolled · End to follow"
 	}
-	return headerLines(m.cfg.Theme, title, rosterCounts(m.state), width, pill)
+	label := "wonderful"
+	if strings.TrimSpace(title) != "" {
+		label = "wonderful · " + title
+	}
+	return headerLines(m.cfg.Theme, label, rosterCounts(m.state), width, pill)
 }
 
 // styledViewport renders only the visible transcript window, preserving each
@@ -202,11 +198,11 @@ func (m *Model) sessionEmptyState(body, width int) []string {
 		mid := body / 2
 		out[mid-2] = centerLine(th, "accent", true, "◆ Session ready", width)
 		out[mid-1] = ""
-		out[mid] = centerLine(th, "muted", false, "Type a message below · / commands · @ files · ? help", width)
+		out[mid] = centerLine(th, "muted", false, "Type a message below", width)
 	} else if body >= 4 && width >= 30 {
 		mid := body / 2
 		out[mid-1] = centerLine(th, "accent", true, "◆ Session ready", width)
-		out[mid] = centerLine(th, "muted", false, "Type a message below · / commands · @ files · ? help", width)
+		out[mid] = centerLine(th, "muted", false, "Type a message below", width)
 	}
 	return out
 }
@@ -217,16 +213,19 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	if !boxedComposerFits(width, height, chromeRows) {
 		return m.renderComposerLines(sid, width)
 	}
-	model := m.statusState().Model
-	if strings.TrimSpace(model) == "" {
-		model = "wonderful"
-	}
 	body := m.composerContentLines(sid, composerContentWidth(width))
 	top := ""
-	if m.drafts != nil && m.drafts.HasStash(sid) {
+	switch {
+	case m.searchActive:
+		top = "Search"
+	case m.shellMode:
+		top = "Shell"
+	case m.planMode:
+		top = "Plan"
+	case m.drafts != nil && m.drafts.HasStash(sid):
 		top = "Stashed"
 	}
-	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, []string{model}, body, top)
+	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, body, top)
 }
 
 // renderComposerLines renders the plain divider and 1..4 draft lines (fallback

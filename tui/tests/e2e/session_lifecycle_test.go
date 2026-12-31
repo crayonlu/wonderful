@@ -20,7 +20,7 @@ func TestPTYE2EDeleteCommandDoesNotPrompt(t *testing.T) {
 			srv := startServer(t, sse.URL)
 			ui := startTUI(t, sz.cols, sz.rows, srv)
 
-			waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+			waitScreen(t, ui, "Start a task", 10*time.Second)
 			sendKeys(t, ui, "n")
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
@@ -34,7 +34,7 @@ func TestPTYE2EDeleteCommandDoesNotPrompt(t *testing.T) {
 			}
 
 			sendKeys(t, ui, "/delete\r")
-			waitScreen(t, ui, "wonderful / Dashboard", 8*time.Second)
+			waitScreen(t, ui, "Start a task", 8*time.Second)
 			if strings.Contains(ui.Screen(), "› /delete") {
 				t.Fatalf("confirmed /delete leaked into the user transcript:\n%s", ui.Screen())
 			}
@@ -57,7 +57,7 @@ func TestPTYE2EUnknownSlashDoesNotPrompt(t *testing.T) {
 			srv := startServer(t, sse.URL)
 			ui := startTUI(t, sz.cols, sz.rows, srv)
 
-			waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+			waitScreen(t, ui, "Start a task", 10*time.Second)
 			sendKeys(t, ui, "n")
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
@@ -87,7 +87,7 @@ func TestPTYE2ELiveForkAndSlashGuards(t *testing.T) {
 		return env
 	})
 	ui := startTUI(t, 215, 59, srv)
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
@@ -106,7 +106,7 @@ func TestPTYE2ELiveForkAndSlashGuards(t *testing.T) {
 	waitScreen(t, ui, "FORK_SRC_OK", 15*time.Second)
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "\x1c")
-	waitScreen(t, ui, "wonderful / Dashboard", 8*time.Second)
+	waitScreen(t, ui, "Start a task", 8*time.Second)
 	waitScreen(t, ui, "2 idle", 8*time.Second)
 	assertViewportClean(t, ui, 215, 59)
 }

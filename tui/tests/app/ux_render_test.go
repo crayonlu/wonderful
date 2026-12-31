@@ -58,7 +58,7 @@ func TestUXThemeColoringAndMono(t *testing.T) {
 			}
 			t.Fatalf("Mono %s view emitted ANSI escapes: %q", view, preview)
 		}
-		if !strings.Contains(raw, "wonderful /") {
+		if !strings.Contains(raw, "◆ wonderful") {
 			t.Fatalf("Mono %s view missing header", view)
 		}
 	}

@@ -14,7 +14,7 @@ func TestAppWorkingSubmitSteersLiveTurn(t *testing.T) {
 	seedSession(h, "s1", "live-session", "/tmp", "working")
 	h.m.SelectSession("s1")
 
-	if !strings.Contains(h.screen(), "Type to steer live turn… (Enter steer · Ctrl+J follow-up · Ctrl+X interrupt)") {
+	if !strings.Contains(h.screen(), "Steer or queue a follow-up…") {
 		t.Fatalf("working placeholder missing:\n%s", h.screen())
 	}
 	h.runes("change direction")
@@ -165,7 +165,7 @@ func TestAppWorkingSlashDoesNotSteer(t *testing.T) {
 	if !strings.Contains(h.screen(), "[VIM]") {
 		t.Fatalf("/vim-mode did not resolve while working:\n%s", h.screen())
 	}
-	if !strings.Contains(h.screen(), "Type to steer live turn…") {
+	if !strings.Contains(h.screen(), "Steer or queue a follow-up…") {
 		t.Fatalf("working placeholder lost after slash commands:\n%s", h.screen())
 	}
 }

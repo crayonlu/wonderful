@@ -7,6 +7,7 @@ import (
 	"github.com/crayonlu/wonderful/tui/commands"
 	"github.com/crayonlu/wonderful/tui/config"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/shortcuts"
 	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
 	"github.com/crayonlu/wonderful/tui/theme"
@@ -88,6 +89,27 @@ func (m *Model) renderStatusLine(width int) string {
 	}
 	items = filtered
 	return status.RenderStatusLine(items, st, width)
+}
+
+// paintFooterHints paints key hints with the key in normal contrast and the
+// label muted, fitting into width by dropping unpinned hints first.
+func paintFooterHints(th theme.Theme, hints []shortcuts.Hint, width int) string {
+	kept := shortcuts.Fit(hints, width)
+	if len(kept) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(kept))
+	for _, h := range kept {
+		key := paint(th, "", false, h.Keys)
+		if h.Label == "" {
+			parts = append(parts, key)
+			continue
+		}
+		label := strings.TrimPrefix(h.Label, " ")
+		parts = append(parts, key+" "+paint(th, "muted", false, label))
+	}
+	line := strings.Join(parts, paint(th, "muted", false, " · "))
+	return textutil.Truncate(line, width)
 }
 
 // renderSlashPalette renders ranked slash palette entries using theme colours

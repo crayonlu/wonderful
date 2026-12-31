@@ -226,7 +226,7 @@ func TestAppHelpOverlayHidesDashboardEmptyState(t *testing.T) {
 	}
 	for i := first; i <= last; i++ {
 		plain := ansi.Strip(lines[i])
-		for _, leak := range []string{"No active sessions", "Press n to start", "type a task or press n"} {
+		for _, leak := range []string{"No active sessions", "Type a task below or press n", "Start a task"} {
 			if strings.Contains(plain, leak) {
 				t.Fatalf("help card row %d leaked dashboard text %q:\n%s", i, leak, plain)
 			}
@@ -245,7 +245,7 @@ func TestAppStatusLineClearsDashboardComposer(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()
 	seedSession(h, "s1", "status-session", "/tmp", "idle")
-	if !strings.Contains(h.screen(), "type a task or press n") {
+	if !strings.Contains(h.screen(), "Start a task") {
 		t.Fatalf("dashboard composer hint missing before entering session:\n%s", h.screen())
 	}
 	h.selectDashboardRow("status-session")
@@ -255,7 +255,7 @@ func TestAppStatusLineClearsDashboardComposer(t *testing.T) {
 	}
 	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
 	statusLine := lines[len(lines)-1]
-	if strings.Contains(ansi.Strip(statusLine), "type a task or press n") {
+	if strings.Contains(ansi.Strip(statusLine), "Start a task") {
 		t.Fatalf("dashboard composer hint leaked into session status line:\n%s", statusLine)
 	}
 }

@@ -74,8 +74,11 @@ func TestAppSlashUIActions(t *testing.T) {
 	}
 	h.runes("/vim-mode")
 	h.key("enter")
-	if !strings.Contains(h.screen(), "[SIMPLE]") {
-		t.Fatalf("toggle_vim did not return to SIMPLE:\n%s", h.screen())
+	if strings.Contains(h.screen(), "[VIM]") {
+		t.Fatalf("toggle_vim did not leave VIM:\n%s", h.screen())
+	}
+	if strings.Contains(h.screen(), "[SIMPLE]") {
+		t.Fatalf("default mode should stay unlabeled, found [SIMPLE]:\n%s", h.screen())
 	}
 
 	// open_dashboard

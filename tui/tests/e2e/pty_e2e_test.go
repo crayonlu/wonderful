@@ -22,7 +22,7 @@ func TestPTYE2EDashboardNewPromptResumeQuit(t *testing.T) {
 	srv := startServer(t, sse.URL)
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "only once\r")
@@ -68,7 +68,7 @@ func TestPTYE2EFailureRecoveryClearsErrorBanner(t *testing.T) {
 	srv := startServer(t, sse.URL)
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "first turn\r")
@@ -105,7 +105,7 @@ func TestPTYE2EPermissionApproveDismissesModal(t *testing.T) {
 	targetRef.Store(&target)
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "write notes\r")
@@ -137,11 +137,11 @@ func TestPTYE2EDashboardSlashQuitExits(t *testing.T) {
 	srv := startServer(t, sse.URL)
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "\x1c") // Ctrl+\ back to Dashboard
-	waitScreen(t, ui, "wonderful / Dashboard", 8*time.Second)
+	waitScreen(t, ui, "Start a task", 8*time.Second)
 	sendKeys(t, ui, "/quit\r")
 	waitExit(t, ui, 8*time.Second)
 }

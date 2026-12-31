@@ -175,9 +175,24 @@ func headerLines(th theme.Theme, title string, counts map[string]int, width int,
 	if counts["idle"] > 0 {
 		chips = append(chips, paint(th, "muted", false, "○ "+strconv.Itoa(counts["idle"])+" idle"))
 	}
-	line0 := insetLine(joinLeftRight(titlePart, strings.Join(chips, "  "), inner), pad, width)
+	right := strings.Join(chips, paint(th, "muted", false, " · "))
+	line0 := insetLine(joinLeftRight(titlePart, right, inner), pad, width)
 	line1 := insetLine(horizontalRule(th, inner, pill), pad, width)
 	return []string{line0, line1}
+}
+
+// dashboardHeaderLines renders `◆ wonderful` with session chips, or a subtle
+// workspace label on the right when the roster is empty.
+func dashboardHeaderLines(th theme.Theme, counts map[string]int, width int, emptyRight string) []string {
+	lines := headerLines(th, "wonderful", counts, width, "")
+	if emptyRight == "" {
+		return lines
+	}
+	pad := layoutPad(width)
+	inner := maxInt(width-2*pad, 1)
+	titlePart := paint(th, "accent", true, "◆ wonderful")
+	lines[0] = insetLine(joinLeftRight(titlePart, emptyRight, inner), pad, width)
+	return lines
 }
 
 // horizontalRule renders a subtle ─ rule with an optional right-aligned pill.

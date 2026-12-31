@@ -128,7 +128,7 @@ func RenderStatusLine(items []Item, st State, width int) string {
 				parts = append(parts, txt)
 			}
 		}
-		return strings.Join(parts, " │ ")
+		return strings.Join(parts, " · ")
 	}
 
 	out := render()

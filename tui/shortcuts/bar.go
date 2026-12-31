@@ -5,10 +5,9 @@ package shortcuts
 
 import "github.com/crayonlu/wonderful/tui/textutil"
 
-// Hint is one `Keys:Label` pair shown in the bottom shortcuts bar.
-// A label starting with a space is rendered space-separated (used by
-// DashboardHints to preserve the dashboard footer wording). Pinned hints
-// survive compact-mode truncation; unpinned ones are dropped right to left.
+// Hint is one `Keys Label` pair shown in the bottom footer.
+// Pinned hints survive compact-mode truncation; unpinned ones are dropped
+// right to left.
 type Hint struct {
 	Keys   string
 	Label  string
@@ -24,7 +23,50 @@ func renderHint(h Hint) string {
 	if h.Label[0] == ' ' {
 		return h.Keys + h.Label
 	}
-	return h.Keys + ":" + h.Label
+	return h.Keys + " " + h.Label
+}
+
+// Fit returns the hints that survive width fitting, dropping unpinned hints
+// from right to left. Callers paint the returned slice themselves.
+func Fit(hints []Hint, width int) []Hint {
+	if width <= 0 || len(hints) == 0 {
+		return nil
+	}
+	keep := make([]bool, len(hints))
+	for i := range hints {
+		keep[i] = true
+	}
+	visible := func() string {
+		var parts []string
+		for i, h := range hints {
+			if keep[i] {
+				parts = append(parts, renderHint(h))
+			}
+		}
+		return joinHints(parts)
+	}
+	line := visible()
+	for textutil.Width(line) > width {
+		drop := -1
+		for i := len(hints) - 1; i >= 0; i-- {
+			if !hints[i].Pinned && keep[i] {
+				drop = i
+				break
+			}
+		}
+		if drop < 0 {
+			break
+		}
+		keep[drop] = false
+		line = visible()
+	}
+	out := make([]Hint, 0, len(hints))
+	for i, h := range hints {
+		if keep[i] {
+			out = append(out, h)
+		}
+	}
+	return out
 }
 
 func joinHints(parts []string) string {

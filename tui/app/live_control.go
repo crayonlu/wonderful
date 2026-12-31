@@ -10,7 +10,7 @@ import (
 )
 
 // placeholderWorking replaces the focused composer hint while a live turn runs.
-const placeholderWorking = "Type to steer live turn… (Enter steer · Ctrl+J follow-up · Ctrl+X interrupt)"
+const placeholderWorking = "Steer or queue a follow-up…"
 
 // followUpQueueMaxLines is the number of queued previews shown above the composer.
 const followUpQueueMaxLines = 3

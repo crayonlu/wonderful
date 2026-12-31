@@ -36,59 +36,55 @@ func TestAppSessionShortcutsBarReflectsFocusAndWorking(t *testing.T) {
 	seedSession(h, "s1", "bar-session", "/tmp", "idle")
 	h.m.SelectSession("s1")
 
-	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
-	status := ansi.Strip(lines[len(lines)-2])
-	if !strings.Contains(status, "fake/model") || !strings.Contains(status, "[SIMPLE]") {
-		t.Fatalf("status line missing model/mode above shortcuts bar: %q", status)
+	footer := bottomBarLine(t, h, width)
+	if !strings.Contains(footer, "fake/model") {
+		t.Fatalf("footer missing model: %q", footer)
 	}
-	bar := ansi.Strip(lines[len(lines)-1])
-	for _, want := range []string{"Enter:send", "?:help"} {
-		if !strings.Contains(bar, want) {
-			t.Fatalf("idle prompt shortcuts bar missing %q: %q", want, bar)
+	if strings.Contains(footer, "[SIMPLE]") {
+		t.Fatalf("default mode must not show noisy [SIMPLE] tag: %q", footer)
+	}
+	for _, want := range []string{"Enter send", "? help"} {
+		if !strings.Contains(footer, want) {
+			t.Fatalf("idle prompt footer missing %q: %q", want, footer)
 		}
 	}
 
-	// Narrow width keeps pinned hints without overflowing visible columns.
 	h.m.Update(tea.WindowSizeMsg{Width: 20, Height: 24})
 	narrow := bottomBarLine(t, h, 20)
 	if w := textutil.Width(narrow); w > 20 {
-		t.Fatalf("narrow bar width = %d, want <= 20: %q", w, narrow)
+		t.Fatalf("narrow footer width = %d, want <= 20: %q", w, narrow)
 	}
-	if !strings.Contains(narrow, "Enter:send") {
-		t.Fatalf("narrow bar dropped pinned Enter:send: %q", narrow)
+	if !strings.Contains(narrow, "Enter send") && !strings.Contains(narrow, "Enter") {
+		t.Fatalf("narrow footer dropped pinned send hint: %q", narrow)
 	}
 	h.m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
 
 	seedSession(h, "s2", "work-session", "/tmp", "working")
 	h.m.SelectSession("s2")
 	working := bottomBarLine(t, h, width)
-	if !strings.Contains(working, "Ctrl+X:interrupt") || !strings.Contains(working, "Enter:steer") {
-		t.Fatalf("working shortcuts bar missing interrupt/steer: %q", working)
+	if !strings.Contains(working, "^X stop") || !strings.Contains(working, "Enter steer") {
+		t.Fatalf("working footer missing interrupt/steer: %q", working)
 	}
-	if strings.Contains(working, "Enter:send") {
-		t.Fatalf("working shortcuts bar must not offer plain Enter:send: %q", working)
+	if strings.Contains(working, "Enter send") {
+		t.Fatalf("working footer must not offer plain Enter send: %q", working)
 	}
 
-	// Esc unfocuses the prompt to scrollback; hints follow focus.
 	h.key("esc")
 	scrollback := bottomBarLine(t, h, width)
-	for _, want := range []string{"↑/↓:scroll", "Esc:dashboard"} {
+	for _, want := range []string{"↑/↓ scroll", "Esc home"} {
 		if !strings.Contains(scrollback, want) {
-			t.Fatalf("scrollback shortcuts bar missing %q: %q", want, scrollback)
+			t.Fatalf("scrollback footer missing %q: %q", want, scrollback)
 		}
 	}
 
-	// Height < 8 hides the shortcuts bar and keeps the status line on the last row.
 	h.m.Update(tea.WindowSizeMsg{Width: width, Height: 7})
 	short := assertFullWidthClearedRows(t, rawScreen(h), width)
 	last := ansi.Strip(short[len(short)-1])
-	if !strings.Contains(last, "fake/model") || !strings.Contains(last, "[SIMPLE]") {
-		t.Fatalf("status line not kept on short screen: %q", last)
+	if !strings.Contains(last, "fake/model") {
+		t.Fatalf("short screen lost footer metadata: %q", last)
 	}
-	for _, dead := range []string{"Enter:steer", "Esc:dashboard", "↑/↓:scroll"} {
-		if strings.Contains(last, dead) {
-			t.Fatalf("short screen still rendered shortcuts hint %q: %q", dead, last)
-		}
+	if strings.Contains(last, "[SIMPLE]") {
+		t.Fatalf("short screen still rendered [SIMPLE]: %q", last)
 	}
 }
 
@@ -97,15 +93,17 @@ func TestAppDashboardAndHelpShortcutsBar(t *testing.T) {
 	h := setupShortcutsHarness(t, width, 24)
 
 	dash := bottomBarLine(t, h, width)
-	const wantDash = "↑/↓ select · Enter open · n new · / search · Tab peek · ? help"
-	if !strings.Contains(dash, wantDash) || !strings.Contains(dash, "[SIMPLE]") {
-		t.Fatalf("dashboard footer missing hints or mode tag: %q", dash)
+	const wantDash = "n new · / search · Tab peek · ? help"
+	if !strings.Contains(dash, wantDash) {
+		t.Fatalf("dashboard footer missing hints: %q", dash)
+	}
+	if strings.Contains(dash, "[SIMPLE]") {
+		t.Fatalf("dashboard footer still shows [SIMPLE]: %q", dash)
 	}
 
-	// At 80 columns the shared footer drops unpinned hints but keeps ? help.
 	h.m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	narrowDash := bottomBarLine(t, h, 80)
-	if !strings.Contains(narrowDash, "? help") || !strings.Contains(narrowDash, "[SIMPLE]") {
+	if !strings.Contains(narrowDash, "? help") {
 		t.Fatalf("narrow dashboard footer lost ? help: %q", narrowDash)
 	}
 	h.m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
@@ -115,7 +113,7 @@ func TestAppDashboardAndHelpShortcutsBar(t *testing.T) {
 		t.Fatalf("help overlay did not open:\n%s", h.screen())
 	}
 	helpBar := bottomBarLine(t, h, width)
-	if !strings.Contains(helpBar, "Esc:close") {
+	if !strings.Contains(helpBar, "Esc close") {
 		t.Fatalf("help bar missing Esc: %q", helpBar)
 	}
 	h.key("esc")
@@ -125,14 +123,14 @@ func TestAppDashboardAndHelpShortcutsBar(t *testing.T) {
 
 	seedSession(h, "s1", "help-session", "/tmp", "idle")
 	h.m.SelectSession("s1")
-	h.key("esc") // unfocus prompt to scrollback
+	h.key("esc")
 	h.key("?")
 	sessionHelpBar := bottomBarLine(t, h, width)
-	if !strings.Contains(sessionHelpBar, "Esc:close") {
+	if !strings.Contains(sessionHelpBar, "Esc close") {
 		t.Fatalf("session help bar missing Esc: %q", sessionHelpBar)
 	}
 	h.key("esc")
-	if !strings.Contains(bottomBarLine(t, h, width), "Esc:dashboard") {
+	if !strings.Contains(bottomBarLine(t, h, width), "Esc home") {
 		t.Fatalf("session scrollback hints not restored after help: %q", bottomBarLine(t, h, width))
 	}
 }

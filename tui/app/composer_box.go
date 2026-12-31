@@ -13,11 +13,16 @@ const boxedComposerMinWidth = 8
 
 // composerInnerPad returns the symmetric horizontal padding inside the rounded
 // composer borders so prompt text never touches the vertical border glyph.
+// Matches Grok Build CHROME_PAD = 2 on comfortable widths.
 func composerInnerPad(boxW int) int {
-	if boxW >= 20 {
+	switch {
+	case boxW >= 24:
+		return 2
+	case boxW >= 16:
 		return 1
+	default:
+		return 0
 	}
-	return 0
 }
 
 // composerContentWidth returns the text width available inside the boxed
@@ -30,8 +35,8 @@ func composerContentWidth(width int) int {
 
 // renderBoxedComposer draws the rounded prompt box aligned to the outer gutter:
 // a top `╭─╮` divider, side `│` borders with breathing room around the 1..4
-// content lines, and a bottom `╰─╯` divider embedding the caption.
-func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []string, topCaption ...string) []string {
+// content lines, and a clean uninterrupted bottom `╰─╯` rule.
+func renderBoxedComposer(th theme.Theme, width int, focused bool, body []string, topCaption ...string) []string {
 	outer := layoutPad(width)
 	boxW := maxInt(width-2*outer, 3)
 	slot := "border"
@@ -59,36 +64,17 @@ func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []
 		row := side + padStr + fitStyledLine(textutil.Pad(line, textW), textW) + padStr + side
 		out = append(out, outerStr+row)
 	}
-	out = append(out, outerStr+composerBottomEdge(th, slot, inner, model))
+	bottom := paint(th, slot, false, "╰") + rule + paint(th, slot, false, "╯")
+	out = append(out, outerStr+bottom)
 	return out
-}
-
-// composerBottomEdge renders `╰` + model caption + `─` fill + `╯`, or a plain
-// bottom rule when the caption is empty.
-func composerBottomEdge(th theme.Theme, slot string, inner int, model []string) string {
-	start := paint(th, slot, false, "╰")
-	end := paint(th, slot, false, "╯")
-	caption := strings.TrimSpace(strings.Join(model, " "))
-	if caption == "" || inner < 3 {
-		return start + paint(th, slot, false, strings.Repeat("─", inner)) + end
-	}
-	caption = textutil.Truncate(caption, inner-2)
-	label := " " + caption + " "
-	fill := maxInt(inner-textutil.Width(label), 0)
-	return start + paint(th, "muted", false, label) +
-		paint(th, slot, false, strings.Repeat("─", fill)) + end
 }
 
 // boxedComposerFits reports whether the screen can afford the rounded composer
 // box (top edge, at least one content line, bottom edge) together with the
-// status line and contextual shortcuts bar.
+// single bottom footer row.
 func boxedComposerFits(width, height, chromeRows int) bool {
 	if width < boxedComposerMinWidth {
 		return false
 	}
-	reserved := 1 // status line
-	if height >= shortcutsMinHeight {
-		reserved++ // status line + bottom shortcuts bar
-	}
-	return height-chromeRows-reserved >= 3
+	return height-chromeRows-1 >= 3
 }

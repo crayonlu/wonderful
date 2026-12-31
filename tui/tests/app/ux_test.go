@@ -262,18 +262,17 @@ func TestUXDashboardEmptyStateShortcutsAndFooter(t *testing.T) {
 	h.ready()
 	screen := h.screen()
 	for _, want := range []string{
-		"◆ wonderful / Dashboard",
+		"◆ wonderful",
 		"No active sessions",
-		"Press n to start a new session, or type a task below",
-		"[n] New", "[/] Search", "[Tab] Peek", "[Ctrl+G] Group:", "[Ctrl+T] Pin", "[?] Help",
-		"↑/↓ select · Enter open · n new · / search · Tab peek · ? help",
-		"[SIMPLE]",
+		"Type a task below or press n to begin",
+		"n new · / search · Tab peek · ? help",
+		"Start a task…",
 	} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("dashboard empty state missing %q:\n%s", want, screen)
 		}
 	}
-	for _, dead := range []string{"+ New Agent", "Open Previous", "worktree: off", "0% ctx"} {
+	for _, dead := range []string{"+ New Agent", "Open Previous", "worktree: off", "0% ctx", "[n] New", "[SIMPLE]", "◆ wonderful / Dashboard"} {
 		if strings.Contains(screen, dead) {
 			t.Fatalf("dead/unrelated dashboard text %q present:\n%s", dead, screen)
 		}
@@ -294,11 +293,11 @@ func TestUXDashboardTabPeekEscAndDeleteArm(t *testing.T) {
 	})
 	h.key("down")
 	h.key("tab")
-	if !strings.Contains(h.screen(), "── preview: peek-session ──") || !strings.Contains(h.screen(), "preview-body-marker") {
+	if !strings.Contains(h.screen(), "preview · peek-session") || !strings.Contains(h.screen(), "preview-body-marker") {
 		t.Fatalf("Tab did not open peek panel:\n%s", h.screen())
 	}
 	h.key("esc")
-	if strings.Contains(h.screen(), "── preview:") {
+	if strings.Contains(h.screen(), "preview ·") {
 		t.Fatalf("Esc did not close peek panel:\n%s", h.screen())
 	}
 	h.key("tab")

@@ -1,36 +1,31 @@
 package shortcuts
 
-// SessionHints returns the contextual hints for the session view. The hints
-// follow the Grok Build shortcuts bar contract: focus and turn state decide
-// which actions are surfaced, and pinned hints survive compact truncation.
+// SessionHints returns the contextual hints for the session view. Focus and
+// turn state decide which actions are surfaced; pinned hints survive compact
+// truncation.
 func SessionHints(promptFocused, working, child, vim bool) []Hint {
 	if child {
 		return []Hint{
 			{Keys: "Esc", Label: "parent", Pinned: true},
-			{Keys: "Ctrl+X", Label: "cancel"},
+			{Keys: "^X", Label: "cancel"},
 		}
 	}
 	if promptFocused {
 		if working {
 			return []Hint{
 				{Keys: "Enter", Label: "steer"},
-				{Keys: "Ctrl+J", Label: "follow-up"},
-				{Keys: "Ctrl+X", Label: "interrupt", Pinned: true},
-				{Keys: "Tab", Label: "scrollback"},
+				{Keys: "^J", Label: "queue"},
+				{Keys: "^X", Label: "stop", Pinned: true},
 			}
 		}
 		out := []Hint{
 			{Keys: "Enter", Label: "send", Pinned: true},
-			{Keys: "Alt+Enter", Label: "newline"},
+			{Keys: "/", Label: "cmds"},
 		}
 		if vim {
 			out = append(out, Hint{Keys: "Esc", Label: "normal"})
 		}
-		return append(out,
-			Hint{Keys: "Tab", Label: "scrollback"},
-			Hint{Keys: "/", Label: "commands"},
-			Hint{Keys: "?", Label: "help", Pinned: true},
-		)
+		return append(out, Hint{Keys: "?", Label: "help", Pinned: true})
 	}
 	scrollKeys := "↑/↓"
 	if vim {
@@ -38,24 +33,19 @@ func SessionHints(promptFocused, working, child, vim bool) []Hint {
 	}
 	return []Hint{
 		{Keys: scrollKeys, Label: "scroll"},
-		{Keys: "Shift+↑/↓", Label: "turn"},
-		{Keys: "Space", Label: "type"},
-		{Keys: "Tab", Label: "prompt"}, // 0850: Tab toggles focus; Enter expands tool cards.
-		{Keys: "Esc", Label: "dashboard", Pinned: true},
+		{Keys: "Tab", Label: "prompt"},
+		{Keys: "Esc", Label: "home", Pinned: true},
 		{Keys: "?", Label: "help"},
 	}
 }
 
-// DashboardHints returns the dashboard footer hints, preserving the existing
-// `↑/↓ select · Enter open · n new · / search · Tab peek · ? help` wording.
+// DashboardHints returns the dashboard footer hints.
 func DashboardHints() []Hint {
 	return []Hint{
-		{Keys: "↑/↓", Label: " select", Pinned: true},
-		{Keys: "Enter", Label: " open"},
-		{Keys: "n", Label: " new"},
-		{Keys: "/", Label: " search"},
-		{Keys: "Tab", Label: " peek"},
-		{Keys: "?", Label: " help", Pinned: true},
+		{Keys: "n", Label: "new"},
+		{Keys: "/", Label: "search"},
+		{Keys: "Tab", Label: "peek"},
+		{Keys: "?", Label: "help", Pinned: true},
 	}
 }
 
@@ -82,7 +72,7 @@ func PaletteHints() []Hint {
 	return []Hint{
 		{Keys: "↑/↓", Label: "select"},
 		{Keys: "Tab", Label: "complete"},
-		{Keys: "Enter", Label: "run/apply"},
+		{Keys: "Enter", Label: "run"},
 		{Keys: "Esc", Label: "close", Pinned: true},
 	}
 }

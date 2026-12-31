@@ -240,7 +240,7 @@ func TestAppDashboardSessionPromptRoundTrip(t *testing.T) {
 
 	// Enter on the dashboard opens the first entry, then type and submit.
 	m.RunCmd(m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyEnter}))
-	waitScreen(t, m, "wonderful / "+created.SessionID, 10*time.Second)
+	waitScreen(t, m, "wonderful · "+created.SessionID, 10*time.Second)
 	for _, r := range "hi" {
 		m.RunCmd(m.ApplyKey(tea.KeyPressMsg{Text: string(r)}))
 	}

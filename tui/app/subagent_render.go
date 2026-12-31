@@ -25,9 +25,9 @@ func (m *Model) renderSubagentDetail(sid string, sm *reducer.SessionModel, width
 }
 
 func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, height int) string {
-	title := "wonderful / " + sid
+	title := sid
 	if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
-		title = "wonderful / " + row.Title
+		title = row.Title
 	}
 	th := m.cfg.Theme
 	lines := m.sessionHeaderLines(title, width)

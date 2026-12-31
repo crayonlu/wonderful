@@ -46,10 +46,15 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 	rows := dashboard.BuildDashboardRows(rosterSlice(m.state), m.dashboardOptions(), now)
 	counts := rosterCounts(m.state)
 
-	lines := headerLines(th, "wonderful / Dashboard", counts, width, "")
-	lines = append(lines, insetLine(m.dashboardShortcutStrip(inner), pad, width))
+	headerRight := ""
+	if len(rows) == 0 {
+		if ws := m.dashboardWorkspaceLabel(); ws != "" {
+			headerRight = paint(th, "muted", false, textutil.Truncate(ws, maxInt(inner/3, 8)))
+		}
+	}
+	lines := dashboardHeaderLines(th, counts, width, headerRight)
 	if height >= 14 {
-		lines = append(lines, "") // breathing row below shortcut strip
+		lines = append(lines, "") // breathing row below header rule
 	}
 
 	if m.deleteArmedID != "" {
@@ -68,7 +73,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
 				title = row.Title
 			}
-			peek = append(peek, "", insetLine(paint(th, "muted", false, textutil.Truncate("── preview: "+title+" ──", inner)), pad, width))
+			peek = append(peek, "", insetLine(paint(th, "muted", false, textutil.Truncate("preview · "+title, inner)), pad, width))
 			for _, pl := range peekLines(m.state.Sessions[sid], inner) {
 				peek = append(peek, insetLine(paint(th, "muted", false, textutil.Truncate("  "+pl, inner)), pad, width))
 			}
@@ -143,14 +148,13 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 			insetLine(m.dashboardDispatchLine(inner), pad, width),
 		}
 	}
-	caption := []string{m.dashboardWorkspaceLabel()}
 	focused := m.dashSearch || m.dashDraft != "" || m.selectedDashboardSession() == ""
 	topCaption := ""
 	if m.dashSearch {
 		topCaption = "Search"
 	}
 	body := []string{m.dashboardDispatchLine(composerContentWidth(width))}
-	return renderBoxedComposer(th, width, focused, caption, body, topCaption)
+	return renderBoxedComposer(th, width, focused, body, topCaption)
 }
 
 func (m *Model) dashboardWorkspaceLabel() string {
@@ -176,65 +180,41 @@ func shortenHomePath(p string) string {
 	return p
 }
 
-func (m *Model) dashboardShortcutStrip(width int) string {
-	th := m.cfg.Theme
-	group := "state"
-	if m.dashGrouping == dashboard.GroupByDir {
-		group = "dir"
-	}
-	strip := "[n] New   [/] Search   [Tab] Peek   [Ctrl+G] Group:" + group +
-		"   [Ctrl+T] Pin   [?] Help"
-	return paint(th, "muted", false, textutil.Truncate(strip, width))
-}
-
 func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 	th := m.cfg.Theme
 	out := make([]string, listSpace)
 	if listSpace < 2 {
 		return out
 	}
-	if listSpace >= 10 && width >= 44 {
-		ruleW := minInt(width-12, 40)
-		block := []string{
-			centerLine(th, "accent", true, "◆ wonderful", width),
-			centerLine(th, "", true, "No active sessions", width),
-			"",
-			centerLine(th, "border", false, strings.Repeat("─", ruleW), width),
-		}
-		if ws := m.dashboardWorkspaceLabel(); ws != "" {
-			block = append(block, centerLine(th, "muted", false, ws, width))
-		}
-		block = append(block,
-			"",
-			centerLine(th, "muted", false, "Press n to start a new session, or type a task below", width),
-			"",
-			centerStyledLine(th,
-				paint(th, "accent", true, "n")+paint(th, "muted", false, " new   ·   ")+
-					paint(th, "accent", true, "/")+paint(th, "muted", false, " search   ·   ")+
-					paint(th, "accent", true, "?")+paint(th, "muted", false, " help"),
-				width),
-		)
-		top := (listSpace - len(block)) / 2
-		if top < 0 {
-			top = 0
-		}
-		for i, line := range block {
-			if top+i < listSpace {
-				out[top+i] = line
-			}
+	block := []string{
+		centerLine(th, "accent", true, "◆ wonderful", width),
+		"",
+		centerLine(th, "", true, "No active sessions", width),
+		centerLine(th, "muted", false, "Type a task below or press n to begin", width),
+	}
+	if listSpace < len(block) {
+		out[listSpace/2-1] = centerLine(th, "", true, "No active sessions", width)
+		if listSpace/2 < listSpace {
+			out[listSpace/2] = centerLine(th, "muted", false, "Type a task below or press n to begin", width)
 		}
 		return out
 	}
-	out[listSpace/2-1] = centerLine(th, "accent", true, "No active sessions", width)
-	out[listSpace/2] = centerLine(th, "muted", false,
-		"Press n to start a new session, or type a task below", width)
+	top := (listSpace - len(block)) / 2
+	if top < 0 {
+		top = 0
+	}
+	for i, line := range block {
+		if top+i < listSpace {
+			out[top+i] = line
+		}
+	}
 	return out
 }
 
 func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64) string {
 	th := m.cfg.Theme
 	if r.Kind == dashboard.RowSectionHeader {
-		label := "── " + r.Label + " (" + strconv.Itoa(r.Count) + ") ────"
+		label := dashboardSectionTitle(r.Label) + " (" + strconv.Itoa(r.Count) + ")"
 		return paint(th, "muted", false, textutil.Truncate(label, width))
 	}
 	if r.Kind == dashboard.RowMore {
@@ -252,7 +232,7 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	}
 	left := prefix + name
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-		left += " " + paint(th, "accent", true, "★ ")
+		left += " " + paint(th, "muted", false, "★")
 	}
 	left += "  " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	if r.Entry.LastTurnSummary != "" {
@@ -273,7 +253,7 @@ func (m *Model) dashboardDispatchLine(width int) string {
 			paint(th, "accent", true, "▏")
 	}
 	return paint(th, "accent", true, "› ") +
-		paint(th, "muted", false, textutil.Truncate("type a task or press n for a new session", width-2))
+		paint(th, "muted", false, textutil.Truncate("Start a task…", width-2))
 }
 
 // renderStatusBadge returns the semantic connection badge text (empty when ready).
@@ -288,12 +268,13 @@ func (m *Model) connectionBadge() string {
 	}
 }
 
-// themeTag returns the key-mode label shown on the right of the status bar.
+// themeTag returns the key-mode label shown on the right of the footer.
+// Default mode stays unlabeled so the chrome stays quiet.
 func (m *Model) themeTag() string {
 	if m.vimMode {
 		return "[VIM]"
 	}
-	return "[SIMPLE]"
+	return ""
 }
 
 // paintStatusText applies semantic colouring to the configured status items.
@@ -303,7 +284,7 @@ func paintStatusText(th theme.Theme, s string, contextAlarm bool) string {
 	if s == "" || isMono(th) {
 		return s
 	}
-	parts := strings.Split(s, " │ ")
+	parts := strings.Split(s, " · ")
 	for i, part := range parts {
 		if contextAlarm && strings.HasSuffix(part, "% ctx") {
 			parts[i] = paint(th, "needs_input", true, part)
@@ -321,5 +302,26 @@ func paintStatusText(th theme.Theme, s string, contextAlarm bool) string {
 		}
 		parts[i] = paint(th, slot, false, part)
 	}
-	return strings.Join(parts, paint(th, "muted", false, " │ "))
+	return strings.Join(parts, paint(th, "muted", false, " · "))
+}
+
+func dashboardSectionTitle(label string) string {
+	switch label {
+	case "pinned":
+		return "Pinned"
+	case "needs_input":
+		return "Needs input"
+	case "working":
+		return "Working"
+	case "idle":
+		return "Idle"
+	case "inactive":
+		return "Inactive"
+	case "completed":
+		return "Completed"
+	case "failed":
+		return "Failed"
+	default:
+		return label
+	}
 }

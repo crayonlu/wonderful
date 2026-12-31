@@ -73,7 +73,7 @@ func TestAppDashboardGroupingAndPin(t *testing.T) {
 	if len(pins) != 1 || pins[0].Params["pinned"] != true {
 		t.Fatalf("Ctrl+T did not call workspace/pin: %+v", pins)
 	}
-	if !strings.Contains(h.screen(), "pinned") {
+	if !strings.Contains(h.screen(), "Pinned") {
 		t.Fatalf("pinned group not shown:\n%s", h.screen())
 	}
 }

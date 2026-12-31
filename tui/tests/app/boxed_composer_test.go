@@ -104,8 +104,8 @@ func TestAppComposerIsBoxed(t *testing.T) {
 			t.Fatalf("short composer should fall back to plain divider: %q", plain)
 		}
 	}
-	if !strings.Contains(ansi.Strip(short[len(short)-1]), "[SIMPLE]") {
-		t.Fatalf("short screen lost status line:\n%s", strings.Join(short, "\n"))
+	if last := ansi.Strip(short[len(short)-1]); !strings.Contains(last, "fake/model") && !strings.Contains(last, "Enter send") {
+		t.Fatalf("short screen lost footer:\n%s", strings.Join(short, "\n"))
 	}
 
 	// Mono theme still draws the rounded box with no ANSI colour escapes.
@@ -124,8 +124,16 @@ func TestAppComposerShowsModelOnBottomEdge(t *testing.T) {
 	h := setupBoxedComposerHarness(t, width, 24)
 	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
 	_, bottom := composerBoxBounds(t, lines)
-	if !strings.Contains(ansi.Strip(lines[bottom]), "fake/model") {
-		t.Fatalf("bottom edge missing current model: %q", ansi.Strip(lines[bottom]))
+	bottomPlain := ansi.Strip(lines[bottom])
+	if strings.Contains(bottomPlain, "fake/model") {
+		t.Fatalf("bottom edge must stay a clean rule, got model caption: %q", bottomPlain)
+	}
+	if !strings.Contains(bottomPlain, "╰") || !strings.Contains(bottomPlain, "╯") {
+		t.Fatalf("bottom edge missing rounded corners: %q", bottomPlain)
+	}
+	footer := ansi.Strip(lines[len(lines)-1])
+	if !strings.Contains(footer, "fake/model") {
+		t.Fatalf("footer missing current model: %q", footer)
 	}
 
 	row := map[string]any{
@@ -136,16 +144,11 @@ func TestAppComposerShowsModelOnBottomEdge(t *testing.T) {
 	h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{row}})
 	lines = assertFullWidthClearedRows(t, rawScreen(h), width)
 	_, bottom = composerBoxBounds(t, lines)
-	if !strings.Contains(ansi.Strip(lines[bottom]), "anthropic/claude-sonnet-4-5") {
-		t.Fatalf("bottom edge did not follow model change: %q", ansi.Strip(lines[bottom]))
+	if strings.Contains(ansi.Strip(lines[bottom]), "anthropic/claude-sonnet-4-5") {
+		t.Fatalf("bottom edge followed model change: %q", ansi.Strip(lines[bottom]))
 	}
-
-	row["modelId"] = ""
-	h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{row}})
-	lines = assertFullWidthClearedRows(t, rawScreen(h), width)
-	_, bottom = composerBoxBounds(t, lines)
-	if !strings.Contains(ansi.Strip(lines[bottom]), "wonderful") {
-		t.Fatalf("bottom edge missing wonderful fallback: %q", ansi.Strip(lines[bottom]))
+	if !strings.Contains(ansi.Strip(lines[len(lines)-1]), "anthropic/claude-sonnet-4-5") {
+		t.Fatalf("footer did not follow model change: %q", ansi.Strip(lines[len(lines)-1]))
 	}
 }
 
@@ -159,11 +162,12 @@ func TestAppComposerKeepsFourLineGrowth(t *testing.T) {
 		lines := assertFullWidthClearedRows(t, rawScreen(h), width)
 		top, bottom := composerBoxBounds(t, lines)
 		assertBoxedComposerRows(t, lines, top, bottom, width)
-		if bar := ansi.Strip(lines[len(lines)-1]); !strings.Contains(bar, "Enter:send") {
-			t.Fatalf("0849 shortcuts bar lost: %q", bar)
+		footer := ansi.Strip(lines[len(lines)-1])
+		if !strings.Contains(footer, "Enter send") {
+			t.Fatalf("footer hints lost: %q", footer)
 		}
-		if status := ansi.Strip(lines[len(lines)-2]); !strings.Contains(status, "fake/model") {
-			t.Fatalf("status line lost: %q", status)
+		if !strings.Contains(footer, "fake/model") {
+			t.Fatalf("footer model lost: %q", footer)
 		}
 		return bottom - top + 1
 	}

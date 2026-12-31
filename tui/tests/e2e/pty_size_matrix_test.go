@@ -66,7 +66,7 @@ func assertViewportClean(t *testing.T, ui pty.Session, cols, rows int) {
 func runMatrixTurn(t *testing.T, cols, rows int, srv *e2eServer, prompt, marker string, timeout time.Duration) {
 	t.Helper()
 	ui := startTUI(t, cols, rows, srv)
-	waitScreen(t, ui, "wonderful / Dashboard", 10*time.Second)
+	waitScreen(t, ui, "Start a task", 10*time.Second)
 	sendKeys(t, ui, "n")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, prompt+"\r")

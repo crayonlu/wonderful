@@ -22,7 +22,7 @@ func TestEmptyBangEntersShellMode(t *testing.T) {
 	}
 
 	h.key("esc")
-	if strings.Contains(h.screen(), "Shell command") {
+	if strings.Contains(h.screen(), "Run a shell command") {
 		t.Fatalf("Esc did not leave shell mode:\n%s", h.screen())
 	}
 
@@ -69,7 +69,7 @@ func TestScrollbackVOpensBlockViewer(t *testing.T) {
 	}
 	h.key("esc")
 	if strings.Contains(h.screen(), "Block") && !strings.Contains(h.screen(), "Ask wonderful") &&
-		!strings.Contains(h.screen(), "Scrollback") {
+		!strings.Contains(h.screen(), "Type to reply") {
 		t.Fatalf("Esc did not close block viewer:\n%s", h.screen())
 	}
 
