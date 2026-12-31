@@ -21,19 +21,19 @@ func TestUXThemeColoringAndMono(t *testing.T) {
 	h.ready()
 	seedSession(h, "s1", "color-session", "/tmp", "needs_input")
 
-	night := theme.Dark()
+	th := theme.Terminal()
 	styled := rawScreen(h)
 	if !strings.Contains(styled, "\x1b[") {
-		t.Fatalf("wonderful-night dashboard emitted no ANSI styling")
+		t.Fatalf("terminal dashboard emitted no ANSI styling")
 	}
-	if !strings.Contains(styled, colorRGB(night.Accent)) {
-		t.Fatalf("accent colour %s not found in themed dashboard", night.Accent)
+	if !strings.Contains(styled, colorFG(th.Accent)) {
+		t.Fatalf("accent colour %s not found in themed dashboard", th.Accent)
 	}
-	if !strings.Contains(styled, colorRGB(night.NeedsInput)) {
-		t.Fatalf("needs_input colour %s not found in themed dashboard", night.NeedsInput)
+	if !strings.Contains(styled, colorFG(th.NeedsInput)) {
+		t.Fatalf("needs_input colour %s not found in themed dashboard", th.NeedsInput)
 	}
 	h.m.SelectSession("s1")
-	if !strings.Contains(rawScreen(h), colorRGB(night.Accent)) {
+	if !strings.Contains(rawScreen(h), colorFG(th.Accent)) {
 		t.Fatalf("themed session header missing accent")
 	}
 
@@ -97,11 +97,12 @@ func TestUXMarkdownAndDiffStyling(t *testing.T) {
 	if strings.Contains(plain, "**") || strings.Contains(plain, "Use `code`") {
 		t.Fatalf("markdown markers leaked:\n%s", plain)
 	}
-	th := theme.Dark()
-	for _, color := range []string{colorRGB(th.Accent), colorRGB(th.Muted)} {
-		if !strings.Contains(raw, color) {
-			t.Fatalf("markdown styling missing theme colour %s", color)
-		}
+	th := theme.Terminal()
+	if !strings.Contains(raw, colorFG(th.Accent)) {
+		t.Fatalf("markdown styling missing accent colour %s", th.Accent)
+	}
+	if !strings.Contains(raw, "\x1b[2m") && !strings.Contains(raw, ";2m") {
+		t.Fatalf("markdown styling missing dim/faint muted SGR")
 	}
 	// Diff styling under expanded tool card.
 	h.key("esc")
@@ -130,8 +131,8 @@ func TestUXWorkingSpinnerAndScrolledBadge(t *testing.T) {
 	} else if b, ok := cmd().(tea.BatchMsg); !ok || len(b) != 3 {
 		t.Fatal("demand-driven tick command not added for working session")
 	}
-	th := theme.Dark()
-	if !strings.Contains(rawScreen(h), colorRGB(th.Working)) {
+	th := theme.Terminal()
+	if !strings.Contains(rawScreen(h), colorFG(th.Working)) {
 		t.Fatalf("working indicator not themed with Working colour")
 	}
 

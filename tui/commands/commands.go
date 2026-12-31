@@ -17,7 +17,6 @@ const (
 	UIKindNewSession    = "new_session"
 	UIKindOpenDashboard = "open_dashboard"
 	UIKindToggleVim     = "toggle_vim"
-	UIKindToggleTheme   = "toggle_theme"
 	UIKindClearView     = "clear_view"
 	UIKindOpenRewind    = "open_rewind"
 	UIKindOpenResume    = "open_resume"
@@ -28,7 +27,7 @@ const (
 
 var uiKinds = map[string]bool{
 	UIKindNewSession: true, UIKindOpenDashboard: true, UIKindToggleVim: true,
-	UIKindToggleTheme: true, UIKindClearView: true, UIKindOpenRewind: true,
+	UIKindClearView: true, UIKindOpenRewind: true,
 	UIKindOpenResume: true, UIKindQuitUI: true, UIKindForkSession: true,
 	UIKindDeleteSession: true,
 }
@@ -98,8 +97,6 @@ func Builtin() []CommandSpec {
 			Action: CommandAction{UIKind: UIKindOpenDashboard}, Source: "builtin", Category: "view"},
 		{Name: "vim-mode", Aliases: []string{"vim"}, Description: "Toggle Simple/Vim keys",
 			Action: CommandAction{UIKind: UIKindToggleVim}, Source: "builtin", Category: "view"},
-		{Name: "theme", Aliases: []string{"th"}, Description: "Choose the colour theme",
-			Action: CommandAction{UIKind: UIKindToggleTheme}, Source: "builtin", Category: "view"},
 		{Name: "rewind", Aliases: []string{"rw", "undo"}, Description: "Open rewind checkpoints",
 			Action: CommandAction{UIKind: UIKindOpenRewind}, Source: "builtin", Category: "recovery"},
 		{Name: "clear", Description: "Clear the current view",

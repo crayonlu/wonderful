@@ -15,87 +15,45 @@ import (
 )
 
 func TestThemeQuantizeProfiles(t *testing.T) {
-	themes := []theme.Theme{theme.Dark(), theme.Light(), theme.TokyoNight(), theme.TerminalDefault()}
-	levels := []theme.Level{theme.TrueColor, theme.ANSI256, theme.ANSI16, theme.Mono}
-	for _, base := range themes {
-		for _, lvl := range levels {
-			q := theme.Quantize(base, lvl)
-			if lvl == theme.Mono {
-				for name, v := range map[string]string{
-					"fg": q.FG, "muted": q.Muted, "accent": q.Accent, "working": q.Working,
-					"needs_input": q.NeedsInput, "success": q.Success, "danger": q.Danger, "bg": q.Bg,
-				} {
-					if v != "" {
-						t.Fatalf("%s mono quantize left %s=%q", base.Name, name, v)
-					}
-				}
-				continue
-			}
-			fields := map[string]string{
-				"fg": q.FG, "muted": q.Muted, "accent": q.Accent, "working": q.Working,
-				"needs_input": q.NeedsInput, "success": q.Success, "danger": q.Danger,
-			}
-			for name, v := range fields {
-				if v == "" {
-					t.Fatalf("%s level %d: %s empty", base.Name, lvl, name)
-				}
-				if strings.Contains(v, "\x1b") {
-					t.Fatalf("%s level %d: %s contains an escape sequence", base.Name, lvl, name)
-				}
-			}
-			if base.Bg != "" && q.Bg == "" {
-				t.Fatalf("%s level %d: bg became empty", base.Name, lvl)
-			}
+	base := theme.Terminal()
+	if base.Bg != "" || base.FG != "" || base.Muted != "" {
+		t.Fatalf("terminal theme must keep Bg/FG/Muted Reset: %+v", base)
+	}
+	if base.Border == "" || base.Accent == "" || base.Working == "" ||
+		base.NeedsInput == "" || base.Success == "" || base.Danger == "" {
+		t.Fatalf("terminal theme missing ANSI-16 semantic slot: %+v", base)
+	}
+	for _, lvl := range []theme.Level{theme.TrueColor, theme.ANSI256, theme.ANSI16} {
+		q := theme.Quantize(base, lvl)
+		if q != base {
+			t.Fatalf("level %d altered named ANSI-16 terminal theme: %+v", lvl, q)
 		}
 	}
-	if q := theme.Quantize(theme.Dark(), theme.TrueColor); q != theme.Dark() {
-		t.Fatal("truecolor quantization changed the theme")
+	mono := theme.Quantize(base, theme.Mono)
+	if !mono.IsMono() || mono.Accent != "" || mono.Border != "" || mono.Danger != "" {
+		t.Fatalf("mono quantize left colours: %+v", mono)
 	}
-	if theme.TerminalDefault().Bg != "" {
-		t.Fatal("terminal theme must not set a background")
+	// Muted uses SGR Faint/DIM rather than a hardcoded gray colour.
+	mutedOut := base.Style("muted").Render("hint")
+	if !strings.Contains(mutedOut, "\x1b[2m") {
+		t.Fatalf("muted style should use SGR dim (2): %q", mutedOut)
 	}
-	env := func(k string) string {
-		switch k {
-		case "COLORFGBG":
-			return "15;0"
-		case "TERM":
-			return "xterm-256color"
+	// NO_COLOR disables all ANSI escapes.
+	noColor := theme.Detect(func(k string) string {
+		if k == "NO_COLOR" {
+			return "1"
 		}
 		return ""
-	}
-	if th := theme.Resolve("auto", env, theme.TrueColor); th.Name != "dark" {
-		t.Fatalf("auto dark resolve = %q", th.Name)
-	}
-	lightEnv := func(k string) string {
-		if k == "COLORFGBG" {
-			return "0;15"
-		}
-		if k == "TERM" {
-			return "xterm-256color"
-		}
-		return ""
-	}
-	if th := theme.Resolve("auto", lightEnv, theme.TrueColor); th.Name != "light" {
-		t.Fatalf("auto light resolve = %q", th.Name)
-	}
-	if th := theme.Resolve("tokyo-night", env, theme.TrueColor); th.Name != "tokyo-night" {
-		t.Fatalf("tokyo resolve = %q", th.Name)
-	}
-	if th := theme.Resolve("terminal", env, theme.TrueColor); th.Bg != "" {
-		t.Fatalf("terminal resolve set bg %q", th.Bg)
-	}
-	if _, ok := theme.ByName("wonderful-night"); !ok {
-		t.Fatal("wonderful-night not registered")
-	}
-	if _, ok := theme.ByName("nope"); ok {
-		t.Fatal("unknown theme accepted")
+	}, theme.TrueColor)
+	if !noColor.IsMono() {
+		t.Fatalf("NO_COLOR did not produce Mono theme: %+v", noColor)
 	}
 }
 
 func TestThemeConfigAndAutoResolve(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.toml")
-	body := "[ui]\ntheme = \"tokyo-night\"\nvim_mode = true\nstatus_line = [\"model\", \"git\", \"connection\"]\n"
+	body := "[ui]\ntheme = \"terminal\"\nvim_mode = true\nstatus_line = [\"model\", \"git\", \"connection\"]\n"
 	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +61,7 @@ func TestThemeConfigAndAutoResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.UI.Theme != "tokyo-night" || !cfg.UI.VimMode || len(cfg.UI.StatusLine) != 3 {
+	if cfg.UI.Theme != "terminal" || !cfg.UI.VimMode || len(cfg.UI.StatusLine) != 3 {
 		t.Fatalf("loaded config = %+v", cfg)
 	}
 	if strings.Join(cfg.UI.StatusLine, ",") != "model,git,connection" {
@@ -114,11 +72,11 @@ func TestThemeConfigAndAutoResolve(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if def.UI.Theme != "auto" || def.UI.VimMode || strings.Join(def.UI.StatusLine, ",") != strings.Join(config.DefaultStatusLine, ",") {
+	if def.UI.Theme != "terminal" || def.UI.VimMode || strings.Join(def.UI.StatusLine, ",") != strings.Join(config.DefaultStatusLine, ",") {
 		t.Fatalf("defaults = %+v", def)
 	}
 	missing, err := config.Load(filepath.Join(dir, "absent.toml"))
-	if err != nil || missing.UI.Theme != "auto" {
+	if err != nil || missing.UI.Theme != "terminal" {
 		t.Fatalf("missing file = %+v err=%v", missing, err)
 	}
 	bad := filepath.Join(dir, "bad.toml")
@@ -127,10 +85,6 @@ func TestThemeConfigAndAutoResolve(t *testing.T) {
 	}
 	if _, err := config.Load(bad); err == nil {
 		t.Fatal("malformed TOML was accepted")
-	}
-
-	if th := theme.Resolve(cfg.UI.Theme, func(string) string { return "" }, theme.TrueColor); th.Name != "tokyo-night" {
-		t.Fatalf("config theme resolve = %q", th.Name)
 	}
 }
 

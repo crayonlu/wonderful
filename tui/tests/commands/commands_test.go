@@ -99,7 +99,7 @@ func TestResolveSlashOpArgsAndAliases(t *testing.T) {
 	}
 
 	// UI-only commands never produce an op.
-	for _, input := range []string{"/dashboard", "/vim-mode", "/theme", "/rewind", "/clear", "/new"} {
+	for _, input := range []string{"/dashboard", "/vim-mode", "/rewind", "/clear", "/new"} {
 		r := commands.ResolveSlashInput(input, cmds, nil)
 		if !r.Handled || r.UIAction == "" || r.OpID != "" {
 			t.Fatalf("%s resolution = %+v", input, r)

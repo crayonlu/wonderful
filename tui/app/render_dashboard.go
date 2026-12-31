@@ -116,7 +116,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	th := m.cfg.Theme
 	if !boxedComposerFits(width, height, chromeRows) {
 		return []string{
-			paint(th, "muted", false, strings.Repeat("─", maxInt(width, 0))),
+			paint(th, "border", false, strings.Repeat("─", maxInt(width, 0))),
 			m.dashboardDispatchLine(width),
 		}
 	}
@@ -175,7 +175,7 @@ func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 		block := []string{
 			centerLine(th, "accent", true, "◆ wonderful", width),
 			centerLine(th, "", true, "No active sessions", width),
-			centerLine(th, "muted", false, strings.Repeat("─", ruleW), width),
+			centerLine(th, "border", false, strings.Repeat("─", ruleW), width),
 		}
 		if ws := m.dashboardWorkspaceLabel(); ws != "" {
 			block = append(block, centerLine(th, "muted", false, ws, width))
@@ -219,30 +219,22 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	if title == "" {
 		title = r.Entry.SessionID
 	}
+	prefix := "  "
+	name := title
 	if selected {
-		sp := surfaceSpaces(th, 1)
-		left := paintSurface(th, "accent", true, "▌ ") + paintSurface(th, "accent", true, title)
-		if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-			left += sp + paintSurface(th, "accent", true, "★ ")
-		}
-		left += sp + activityBadgeSurface(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
-		if r.Entry.LastTurnSummary != "" {
-			left += sp + paintSurface(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
-		}
-		right := paintSurface(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS)+" ")
-		return joinLeftRightSurface(th, left, right, width)
+		prefix = paint(th, "accent", true, "▌ ")
+		name = paint(th, "accent", true, title)
 	}
-	sp := bgSpaces(th, 1)
-	left := bgSpaces(th, 2) + paint(th, "", false, title)
+	left := prefix + name
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-		left += sp + paint(th, "accent", true, "★ ")
+		left += " " + paint(th, "accent", true, "★ ")
 	}
-	left += sp + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
+	left += " " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	if r.Entry.LastTurnSummary != "" {
-		left += sp + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
+		left += " " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
 	}
 	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS)+" ")
-	return joinLeftRightBg(th, left, right, width)
+	return joinLeftRight(left, right, width)
 }
 
 func (m *Model) dashboardDispatchLine(width int) string {
@@ -271,13 +263,12 @@ func (m *Model) connectionBadge() string {
 	}
 }
 
-// themeTag returns the mode/theme label shown on the right of the status bar.
+// themeTag returns the key-mode label shown on the right of the status bar.
 func (m *Model) themeTag() string {
-	mode := "[SIMPLE]"
 	if m.vimMode {
-		mode = "[VIM]"
+		return "[VIM]"
 	}
-	return mode + " " + m.themeName
+	return "[SIMPLE]"
 }
 
 // paintStatusText applies semantic colouring to the configured status items.

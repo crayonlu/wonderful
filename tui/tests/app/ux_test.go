@@ -20,20 +20,29 @@ func altEnter() tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt}
 }
 
-// colorRGB returns the truecolor foreground SGR fragment emitted by lipgloss.
-func colorRGB(hex string) string {
-	if len(hex) != 7 || hex[0] != '#' {
-		return ""
-	}
-	channels := make([]uint64, 3)
-	for i := range channels {
-		v, err := strconv.ParseUint(hex[1+i*2:3+i*2], 16, 8)
-		if err != nil {
-			return ""
+// colorFG returns the foreground SGR parameter emitted by lipgloss for an
+// ANSI-16 colour index ("0"-"15") or hex RGB string.
+func colorFG(c string) string {
+	if n, err := strconv.Atoi(c); err == nil {
+		if n >= 0 && n <= 7 {
+			return fmt.Sprintf("%d", 30+n)
 		}
-		channels[i] = v
+		if n >= 8 && n <= 15 {
+			return fmt.Sprintf("%d", 90+(n-8))
+		}
 	}
-	return fmt.Sprintf("38;2;%d;%d;%d", channels[0], channels[1], channels[2])
+	if len(c) == 7 && c[0] == '#' {
+		channels := make([]uint64, 3)
+		for i := range channels {
+			v, err := strconv.ParseUint(c[1+i*2:3+i*2], 16, 8)
+			if err != nil {
+				return ""
+			}
+			channels[i] = v
+		}
+		return fmt.Sprintf("38;2;%d;%d;%d", channels[0], channels[1], channels[2])
+	}
+	return ""
 }
 
 func navKey(h *harness, code rune) {

@@ -82,8 +82,8 @@ func TestAppComposerIsBoxed(t *testing.T) {
 		t.Fatalf("composer box too short: top=%d bottom=%d", top, bottom)
 	}
 
-	accent := colorRGB(theme.Dark().Accent)
-	muted := colorRGB(theme.Dark().Muted)
+	accent := colorFG(theme.Terminal().Accent)
+	border := colorFG(theme.Terminal().Border)
 	if !strings.Contains(lines[top], accent) || !strings.Contains(lines[bottom], accent) {
 		t.Fatalf("focused composer border should use accent:\n%s\n%s", lines[top], lines[bottom])
 	}
@@ -91,8 +91,8 @@ func TestAppComposerIsBoxed(t *testing.T) {
 	lines = assertFullWidthClearedRows(t, rawScreen(h), width)
 	top, bottom = composerBoxBounds(t, lines)
 	assertBoxedComposerRows(t, lines, top, bottom, width)
-	if !strings.Contains(lines[top], muted) || !strings.Contains(lines[bottom], muted) {
-		t.Fatalf("unfocused composer border should use muted:\n%s\n%s", lines[top], lines[bottom])
+	if !strings.Contains(lines[top], border) || !strings.Contains(lines[bottom], border) {
+		t.Fatalf("unfocused composer border should use border slot:\n%s\n%s", lines[top], lines[bottom])
 	}
 
 	// Too-short height falls back to the plain single-line divider composer.
@@ -104,7 +104,7 @@ func TestAppComposerIsBoxed(t *testing.T) {
 			t.Fatalf("short composer should fall back to plain divider: %q", plain)
 		}
 	}
-	if !strings.Contains(ansi.Strip(short[len(short)-1]), "[SIMPLE] wonderful-night") {
+	if !strings.Contains(ansi.Strip(short[len(short)-1]), "[SIMPLE]") {
 		t.Fatalf("short screen lost status line:\n%s", strings.Join(short, "\n"))
 	}
 

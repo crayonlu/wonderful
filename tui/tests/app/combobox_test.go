@@ -82,45 +82,6 @@ func TestAppModelArgumentComboboxFiltersAndApplies(t *testing.T) {
 	}
 }
 
-// TestAppThemePickerSelectsNamedTheme verifies the four-theme combobox marks
-// the current theme and applies the selected theme to the footer (0846).
-func TestAppThemePickerSelectsNamedTheme(t *testing.T) {
-	h := newHarness(t, nil)
-	installPickerHandler(h)
-	h.writeConfig("[ui]\ntheme = \"wonderful-night\"\n")
-	h.rebuild()
-	h.ready()
-	seedSession(h, "s1", "theme-session", "/tmp", "idle")
-	h.m.SelectSession("s1")
-
-	h.runes("/theme")
-	h.key("enter")
-	screen := h.screen()
-	for _, want := range []string{"Choose theme", "● wonderful-night",
-		"wonderful-day", "tokyo-night", "terminal"} {
-		if !strings.Contains(screen, want) {
-			t.Fatalf("theme picker missing %q:\n%s", want, screen)
-		}
-	}
-	h.key("down")
-	h.key("down")
-	h.key("enter")
-	if strings.Contains(h.screen(), "Choose theme") {
-		t.Fatalf("theme picker did not close:\n%s", h.screen())
-	}
-	if !strings.Contains(h.screen(), "[SIMPLE] tokyo-night") {
-		t.Fatalf("footer did not reflect selected theme:\n%s", h.screen())
-	}
-
-	// Direct /theme <name> still applies without opening the picker.
-	h.runes("/theme wonderful-day")
-	h.key("enter")
-	if !strings.Contains(h.screen(), "[SIMPLE] wonderful-day") ||
-		strings.Contains(h.screen(), "Choose theme") {
-		t.Fatalf("direct /theme <name> did not apply:\n%s", h.screen())
-	}
-}
-
 // TestAppModelPickerAcceptsCustomFilter verifies combobox custom-value
 // submission and the empty-filter hint when no models are available (0846).
 func TestAppModelPickerAcceptsCustomFilter(t *testing.T) {

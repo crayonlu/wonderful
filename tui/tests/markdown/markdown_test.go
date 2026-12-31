@@ -19,7 +19,7 @@ func TestMarkdownGlamourHidesMarkersAndRendersItalic(t *testing.T) {
 		"```go\nfunc main() {}\n```\n\n" +
 		"| Name | Value |\n|---|---|\n| alpha | 1 |\n\n" +
 		"See [docs](https://example.com) for details."
-	lines := markdown.Render(src, 80, theme.Dark())
+	lines := markdown.Render(src, 80, theme.Terminal())
 	if len(lines) == 0 {
 		t.Fatal("glamour produced no lines")
 	}
@@ -50,7 +50,7 @@ func TestMarkdownGlamourHidesMarkersAndRendersItalic(t *testing.T) {
 
 func TestMarkdownGlamourCachesByWidth(t *testing.T) {
 	src := "**bold** and *italic* with `code` and a long sentence that wraps differently at narrow widths."
-	th := theme.Dark()
+	th := theme.Terminal()
 	_, _, misses0 := markdown.CacheStats()
 
 	first := markdown.Render(src, 80, th)
@@ -82,7 +82,7 @@ func TestMarkdownGlamourCachesByWidth(t *testing.T) {
 	if hits4 != hits2+1 || misses4 != misses3 {
 		t.Fatalf("cached narrow render: hits %d -> %d, misses %d -> %d", hits2, hits4, misses3, misses4)
 	}
-	_ = markdown.Render(src, 40, theme.Light())
+	_ = markdown.Render(src, 40, theme.Quantize(th, theme.Mono))
 	_, _, misses5 := markdown.CacheStats()
 	if misses5 != misses4+1 {
 		t.Fatalf("theme change: misses %d -> %d, want +1", misses4, misses5)

@@ -8,15 +8,15 @@ import (
 )
 
 // boxedComposerMinWidth is the narrowest width that leaves room for both side
-// borders and a usable prompt prefix inside the composer box (issue 0854).
+// borders and a usable prompt prefix inside the composer box.
 const boxedComposerMinWidth = 8
 
-// renderBoxedComposer draws the Grok-style rounded prompt box: a top `╭─╮`
-// divider, side `│` borders around the 1..4 content lines, and a bottom `╰─╯`
-// divider embedding the model caption. Colours come only from th; Mono themes
-// still draw the box characters as plain text.
+// renderBoxedComposer draws the rounded prompt box: a top `╭─╮` divider, side
+// `│` borders around the 1..4 content lines, and a bottom `╰─╯` divider
+// embedding the caption. Unfocused chrome uses the theme's subtle border slot
+// (ANSI bright black); focused chrome uses the accent slot.
 func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []string, topCaption ...string) []string {
-	slot := "muted"
+	slot := "border"
 	if focused {
 		slot = "accent"
 	}
@@ -33,12 +33,7 @@ func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []
 	}
 	out := []string{top}
 	for _, line := range body {
-		fitted := fitStyledLine(line, inner)
-		pad := inner - textutil.Width(fitted)
-		if pad > 0 {
-			fitted += bgSpaces(th, pad)
-		}
-		out = append(out, side+fitted+side)
+		out = append(out, side+fitStyledLine(textutil.Pad(line, inner), inner)+side)
 	}
 	out = append(out, composerBottomEdge(th, slot, inner, model))
 	return out
@@ -60,9 +55,9 @@ func composerBottomEdge(th theme.Theme, slot string, inner int, model []string) 
 		paint(th, slot, false, strings.Repeat("─", fill)) + end
 }
 
-// boxedComposerFits reports whether the session screen can afford the rounded
-// composer box (top edge, at least one content line, bottom edge) together with
-// the status line and contextual shortcuts bar.
+// boxedComposerFits reports whether the screen can afford the rounded composer
+// box (top edge, at least one content line, bottom edge) together with the
+// status line and contextual shortcuts bar.
 func boxedComposerFits(width, height, chromeRows int) bool {
 	if width < boxedComposerMinWidth {
 		return false

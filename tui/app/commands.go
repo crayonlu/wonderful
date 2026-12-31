@@ -355,9 +355,6 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindToggleVim:
 		m.vimMode = !m.vimMode
 		return nil
-	case commands.UIKindToggleTheme:
-		m.cycleTheme()
-		return nil
 	case commands.UIKindOpenDashboard:
 		m.promptFocused = false
 		m.setView(reducer.ViewDashboard)

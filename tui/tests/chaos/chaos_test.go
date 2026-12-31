@@ -209,7 +209,7 @@ func TestChaosF6ResizeDuringTokenStream(t *testing.T) {
 		sz := sizes[i%len(sizes)]
 		out := transcript.RenderDetail(transcript.DetailModel{
 			Title: "stream", Info: "streaming", Transcript: st.Sessions["s1"], FollowTail: true, Cache: cache,
-		}, sz.w, sz.h, theme.Dark())
+		}, sz.w, sz.h, theme.Terminal())
 		lines := strings.Split(out, "\n")
 		if len(lines) != sz.h {
 			t.Fatalf("resize %dx%d: %d lines", sz.w, sz.h, len(lines))
@@ -277,7 +277,7 @@ func TestChaosF7ProviderFaultShownNotCrash(t *testing.T) {
 	}}}
 	out := transcript.RenderDetail(transcript.DetailModel{
 		Title: "s1", Info: "error", Transcript: sm, FollowTail: true, Cache: transcript.NewRenderCache(),
-	}, 80, 20, theme.Dark())
+	}, 80, 20, theme.Terminal())
 	if !strings.Contains(out, "WF2004") {
 		t.Fatalf("error card not visible:\n%s", out)
 	}

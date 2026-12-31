@@ -13,11 +13,10 @@ import (
 const (
 	pickerKindModel  = "model"
 	pickerKindEffort = "effort"
-	pickerKindTheme  = "theme"
 	pickerKindResume = "resume"
 )
 
-// pickerItem is one selectable option in a model, effort, theme or resume picker.
+// pickerItem is one selectable option in a model, effort or resume picker.
 type pickerItem struct {
 	ID          string
 	Label       string
@@ -25,10 +24,10 @@ type pickerItem struct {
 }
 
 // pickerModal is the shared centered rounded-border picker for /model,
-// /effort, /theme and /resume (0841/0846/0851). When used inline as an
-// argument combobox it renders above the composer instead of as a centered modal.
+// /effort and /resume. When used inline as an argument combobox it renders
+// above the composer instead of as a centered modal.
 type pickerModal struct {
-	Kind      string // "model" | "effort" | "theme" | "resume"
+	Kind      string // "model" | "effort" | "resume"
 	Title     string
 	Current   string
 	Filter    string
@@ -42,16 +41,6 @@ var effortPickerItems = []pickerItem{
 	{ID: "medium", Label: "medium", Description: "balanced · default"},
 	{ID: "high", Label: "high", Description: "deeper reasoning"},
 	{ID: "max", Label: "max", Description: "maximum reasoning"},
-}
-
-var themePickerItems = themeItemsFrom(themeCycle)
-
-func themeItemsFrom(names []string) []pickerItem {
-	out := make([]pickerItem, 0, len(names))
-	for _, name := range names {
-		out = append(out, pickerItem{ID: name, Label: name})
-	}
-	return out
 }
 
 // filtered narrows Items with case-insensitive fuzzy matching on ID and Label.
@@ -104,18 +93,6 @@ func (m *Model) openEffortPicker(sid string) tea.Cmd {
 	return nil
 }
 
-// openThemePicker shows the closed set of named palettes with the current one
-// marked (0846).
-func (m *Model) openThemePicker(sid string) tea.Cmd {
-	m.picker = &pickerModal{
-		Kind: pickerKindTheme, Title: "Choose theme",
-		Current: m.themeName, SessionID: sid,
-		Items: append([]pickerItem(nil), themePickerItems...),
-	}
-	m.closePalette()
-	return nil
-}
-
 // closedSetArgKind maps a slash command name (or alias) to its picker kind.
 func closedSetArgKind(name string) (string, bool) {
 	switch strings.ToLower(name) {
@@ -123,14 +100,12 @@ func closedSetArgKind(name string) (string, bool) {
 		return pickerKindModel, true
 	case "effort":
 		return pickerKindEffort, true
-	case "theme", "th":
-		return pickerKindTheme, true
 	}
 	return "", false
 }
 
-// newArgBox builds the inline argument combobox shown after "/model ",
-// "/effort " or "/theme ". Its filter is the text typed after the space.
+// newArgBox builds the inline argument combobox shown after "/model " or
+// "/effort ". Its filter is the text typed after the space.
 func (m *Model) newArgBox(kind, sid, filter string) *pickerModal {
 	box := &pickerModal{Kind: kind, Filter: filter, SessionID: sid}
 	switch kind {
@@ -144,24 +119,19 @@ func (m *Model) newArgBox(kind, sid, filter string) *pickerModal {
 		box.Title = "Choose reasoning effort"
 		box.Items = append([]pickerItem(nil), effortPickerItems...)
 		box.Current = m.effort
-	case pickerKindTheme:
-		box.Title = "Choose theme"
-		box.Items = append([]pickerItem(nil), themePickerItems...)
-		box.Current = m.themeName
 	}
 	return box
 }
 
-// pickerCommand handles bare /model, /effort and /theme (and direct
-// "/theme <name>" application), returning true when the input was consumed by
-// a picker. Explicit model/effort arguments fall through to the normal op route.
+// pickerCommand handles bare /model, /effort and /resume, returning true when
+// the input was consumed by a picker. Explicit model/effort arguments fall
+// through to the normal op route.
 func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool) {
 	fields := strings.Fields(text)
 	if len(fields) == 0 || !strings.HasPrefix(fields[0], "/") {
 		return nil, false
 	}
 	name := strings.ToLower(strings.TrimPrefix(fields[0], "/"))
-	// 0851: /resume opens the session picker; /resume <id> loads directly.
 	if name == "resume" {
 		if len(fields) == 1 {
 			return m.openResumePicker(), true
@@ -170,13 +140,6 @@ func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool) {
 		return m.loadResumeSession(arg), true
 	}
 	if len(fields) > 1 {
-		if kind, ok := closedSetArgKind(name); ok && kind == pickerKindTheme {
-			arg := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(text), fields[0]))
-			if !m.applyTheme(arg) {
-				m.setNotice("WF0846: unknown theme " + arg)
-			}
-			return nil, true
-		}
 		return nil, false
 	}
 	switch name {
@@ -184,8 +147,6 @@ func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool) {
 		return m.openModelPicker(sid), true
 	case "effort":
 		return m.openEffortPicker(sid), true
-	case "theme", "th":
-		return m.openThemePicker(sid), true
 	}
 	return nil, false
 }
@@ -302,13 +263,6 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 
 func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 	sid := p.SessionID
-	if p.Kind == pickerKindTheme {
-		m.picker = nil
-		if m.applyTheme(item.ID) {
-			m.setNotice("theme set to " + item.ID)
-		}
-		return nil
-	}
 	if p.Kind == pickerKindResume {
 		m.picker = nil
 		return m.loadResumeSession(item.ID)

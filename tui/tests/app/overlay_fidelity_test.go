@@ -10,12 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/textutil"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
-
-func backgroundRGB(hex string) string {
-	return strings.Replace(colorRGB(hex), "38;2;", "48;2;", 1)
-}
 
 func seedAgentText(h *harness, sid string, seq int, text string) {
 	h.t.Helper()
@@ -43,7 +38,7 @@ func assertFullWidthClearedRows(t *testing.T, raw string, width int) []string {
 // assertModalCardOpaque checks the rounded-border rows of a centered modal card
 // while allowing the session header and transcript rows above/below the card to
 // stay visible.
-func assertModalCardOpaque(t *testing.T, lines []string, bg, label string) {
+func assertModalCardOpaque(t *testing.T, lines []string, label string) {
 	t.Helper()
 	if !strings.Contains(ansi.Strip(lines[0]), "overlay-session") {
 		t.Fatalf("%s wiped session header row:\n%s", label, lines[0])
@@ -66,9 +61,6 @@ func assertModalCardOpaque(t *testing.T, lines []string, bg, label string) {
 		if strings.Contains(ansi.Strip(lines[i]), "UNDERLYING_SENTINEL") {
 			t.Fatalf("%s card row %d leaked transcript:\n%s", label, i, lines[i])
 		}
-		if !strings.Contains(lines[i], bg) {
-			t.Fatalf("%s card row %d lacks theme background:\n%s", label, i, lines[i])
-		}
 	}
 }
 
@@ -81,6 +73,7 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 	t.Setenv("WF_TUI_CONFIG", filepath.Join(t.TempDir(), "empty.toml"))
 	const width = 100
 	h := newHarness(t, nil)
+	installPickerHandler(h)
 	h.ready()
 	seedSession(h, "s1", "overlay-session", "/tmp", "idle")
 	h.m.SelectSession("s1")
@@ -95,8 +88,7 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 		t.Fatalf("transcript sentinel not visible before overlay:\n%s", h.screen())
 	}
 
-	bg := backgroundRGB(theme.Dark().Bg)
-	// Slash palette: the card rows must be opaque and free of transcript text.
+	// Slash palette: the card rows must be free of transcript text.
 	h.runes("/")
 	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
 	first, last := -1, -1
@@ -117,28 +109,25 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 		if strings.Contains(ansi.Strip(lines[i]), "UNDERLYING_SENTINEL") {
 			t.Fatalf("slash palette row %d leaked transcript:\n%s", i, lines[i])
 		}
-		if !strings.Contains(lines[i], bg) {
-			t.Fatalf("slash palette row %d lacks theme background:\n%s", i, lines[i])
-		}
 	}
 	h.key("esc")
 	h.key("backspace")
 
-	// /theme picker modal: the card rows are opaque and free of transcript
-	// text, while the session header above the card stays intact.
-	h.runes("/theme")
+	// /effort picker modal: the card rows are free of transcript text, while
+	// the session header above the card stays intact.
+	h.runes("/effort")
 	h.key("enter")
 	lines = assertFullWidthClearedRows(t, rawScreen(h), width)
-	if !strings.Contains(h.screen(), "Choose theme") {
-		t.Fatalf("/theme picker did not open:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "Choose reasoning effort") {
+		t.Fatalf("/effort picker did not open:\n%s", h.screen())
 	}
-	assertModalCardOpaque(t, lines, bg, "theme picker")
+	assertModalCardOpaque(t, lines, "effort picker")
 	h.key("esc")
 	h.key("esc") // unfocus prompt
 	// Help overlay clears the same card rows without wiping the header.
 	h.key("?")
 	lines = assertFullWidthClearedRows(t, rawScreen(h), width)
-	assertModalCardOpaque(t, lines, bg, "help overlay")
+	assertModalCardOpaque(t, lines, "help overlay")
 }
 
 func TestAppPickerShrinkAfterSlashPalette(t *testing.T) {
@@ -146,15 +135,14 @@ func TestAppPickerShrinkAfterSlashPalette(t *testing.T) {
 	t.Setenv("COLORTERM", "truecolor")
 	t.Setenv("FORCE_COLOR", "")
 	t.Setenv("NO_COLOR", "")
-	t.Setenv("WF_THEME", "wonderful-night")
 	t.Setenv("WF_TUI_CONFIG", filepath.Join(t.TempDir(), "empty.toml"))
 	h := newHarness(t, nil)
+	installPickerHandler(h)
 	h.ready()
 	h.m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	seedSession(h, "s1", "shrink-session", "/tmp", "idle")
 	h.m.SelectSession("s1")
 	seedAgentText(h, "s1", 1, "UNDERLYING_SENTINEL_SHRINK")
-	bg := backgroundRGB(theme.Dark().Bg)
 
 	openSlashThen := func(cmd, title string) {
 		t.Helper()
@@ -195,15 +183,12 @@ func TestAppPickerShrinkAfterSlashPalette(t *testing.T) {
 			if strings.Contains(ansi.Strip(lines[i]), "UNDERLYING_SENTINEL") {
 				t.Fatalf("%s card row %d leaked transcript:\n%s", title, i, lines[i])
 			}
-			if !strings.Contains(lines[i], bg) {
-				t.Fatalf("%s card row %d lacks theme background:\n%s", title, i, lines[i])
-			}
 		}
 		h.key("esc")
 		h.m.SelectSession("s1")
 	}
 
-	openSlashThen("theme", "Choose theme")
+	openSlashThen("effort", "Choose reasoning effort")
 }
 
 func TestAppHelpOverlayHidesDashboardEmptyState(t *testing.T) {
@@ -272,9 +257,6 @@ func TestAppStatusLineClearsDashboardComposer(t *testing.T) {
 	statusLine := lines[len(lines)-1]
 	if strings.Contains(ansi.Strip(statusLine), "type a task or press n") {
 		t.Fatalf("dashboard composer hint leaked into session status line:\n%s", statusLine)
-	}
-	if !strings.Contains(statusLine, backgroundRGB(theme.Dark().Bg)) {
-		t.Fatalf("status line lacks theme background:\n%s", statusLine)
 	}
 }
 

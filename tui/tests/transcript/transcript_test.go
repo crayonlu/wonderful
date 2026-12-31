@@ -234,7 +234,7 @@ func TestDetailViewGoldenSizes(t *testing.T) {
 	}
 	for _, sz := range sizes {
 		m := detailFixture()
-		out := transcript.RenderDetail(m, sz.w, sz.h, theme.Dark())
+		out := transcript.RenderDetail(m, sz.w, sz.h, theme.Terminal())
 		lines := strings.Split(out, "\n")
 		if len(lines) != sz.h {
 			t.Fatalf("%dx%d: rendered %d lines, want %d", sz.w, sz.h, len(lines), sz.h)
@@ -357,6 +357,6 @@ func BenchmarkDetailViewRender10kEntries(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		m.Cache = cache
-		_ = transcript.RenderDetail(m, 100, 32, theme.Dark())
+		_ = transcript.RenderDetail(m, 100, 32, theme.Terminal())
 	}
 }

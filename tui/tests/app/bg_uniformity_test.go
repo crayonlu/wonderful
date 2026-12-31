@@ -10,11 +10,10 @@ import (
 	"github.com/crayonlu/wonderful/tui/theme"
 )
 
-// assertEveryVisibleCellHasBg parses ANSI SGR sequences on every line of raw
-// and fails if any visible character (including leading/interior spaces) is
-// emitted without an explicit background colour. This catches the grey-strip
-// leak where unstyled padding exposes the terminal's native background.
-func assertEveryVisibleCellHasBg(t *testing.T, label, raw string) {
+// assertBandlessCanvas verifies that no rendered cell emits an opaque
+// background SGR (40-47, 48, 100-107), ensuring the terminal's own canvas
+// always shows through on both dark and light profiles (grok-build Theme::terminal).
+func assertBandlessCanvas(t *testing.T, label, raw string) {
 	t.Helper()
 	for rowIdx, line := range strings.Split(raw, "\n") {
 		p := ansi.NewParser()
@@ -29,8 +28,8 @@ func assertEveryVisibleCellHasBg(t *testing.T, label, raw string) {
 					hasBg = trackSGRBg(p.Params(), hasBg)
 				}
 			} else {
-				if !hasBg {
-					t.Fatalf("%s row %d col %d emitted %q without explicit background:\nraw=%q",
+				if hasBg {
+					t.Fatalf("%s row %d col %d painted opaque background on %q:\nraw=%q",
 						label, rowIdx, col, seq, line)
 				}
 				col += cw
@@ -84,35 +83,35 @@ func trackSGRBg(params ansi.Params, hasBg bool) bool {
 	return hasBg
 }
 
-func TestEveryCellHasThemeBackgroundOnDashboardAndSession(t *testing.T) {
+func TestTerminalNativeThemeIsBandlessAcrossViews(t *testing.T) {
 	t.Setenv("TERM", "xterm-256color")
 	t.Setenv("COLORTERM", "truecolor")
 	t.Setenv("FORCE_COLOR", "")
 	t.Setenv("NO_COLOR", "")
-	t.Setenv("WF_THEME", "wonderful-night")
 	t.Setenv("WF_TUI_CONFIG", filepath.Join(t.TempDir(), "empty.toml"))
+
+	th := theme.Terminal()
+	if th.Bg != "" || th.FG != "" || th.Muted != "" {
+		t.Fatalf("terminal theme must keep Bg/FG/Muted unset (Reset): %+v", th)
+	}
 
 	h := newHarness(t, nil)
 	h.ready()
 	h.m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
 
-	// 1. Empty dashboard (exact scenario where centerLine leaked leading unstyled spaces).
-	assertEveryVisibleCellHasBg(t, "empty-dashboard", rawScreen(h))
+	// 1. Empty dashboard.
+	assertBandlessCanvas(t, "empty-dashboard", rawScreen(h))
 
-	// 2. Populated dashboard with selected Surface row and unselected row.
+	// 2. Populated dashboard.
 	seedThreeSessions(h)
 	h.key("down")
-	popDash := rawScreen(h)
-	assertEveryVisibleCellHasBg(t, "populated-dashboard", popDash)
-	if !strings.Contains(popDash, backgroundRGB(theme.Dark().Surface)) {
-		t.Fatalf("selected dashboard row missing elevated Surface background %s", theme.Dark().Surface)
-	}
+	assertBandlessCanvas(t, "populated-dashboard", rawScreen(h))
 
 	// 3. Empty session view.
 	h.m.SelectSession("s1")
-	assertEveryVisibleCellHasBg(t, "empty-session", rawScreen(h))
+	assertBandlessCanvas(t, "empty-session", rawScreen(h))
 
-	// 4. Session with user Surface band + markdown assistant reply + help modal.
+	// 4. Session with user prompt + markdown assistant reply.
 	h.notify("session/update", map[string]any{
 		"sessionId": "s1",
 		"update": map[string]any{
@@ -129,13 +128,9 @@ func TestEveryCellHasThemeBackgroundOnDashboardAndSession(t *testing.T) {
 		},
 		"_meta": map[string]any{"com.wonderful/seq": 2},
 	})
-	sessRaw := rawScreen(h)
-	assertEveryVisibleCellHasBg(t, "populated-session", sessRaw)
-	if !strings.Contains(sessRaw, backgroundRGB(theme.Dark().Surface)) {
-		t.Fatalf("user prompt band missing elevated Surface background %s", theme.Dark().Surface)
-	}
+	assertBandlessCanvas(t, "populated-session", rawScreen(h))
 
 	// 5. Help modal over session view.
 	h.key("?")
-	assertEveryVisibleCellHasBg(t, "session-help-modal", rawScreen(h))
+	assertBandlessCanvas(t, "session-help-modal", rawScreen(h))
 }

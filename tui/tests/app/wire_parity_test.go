@@ -235,7 +235,7 @@ func TestRewindUppercaseKeysConfirmPreviewAndTranscriptReload(t *testing.T) {
 }
 
 func TestToolGlyphAndNoticeRenderingFix(t *testing.T) {
-	h := newHarnessWithConfig(t, nil, func(cfg *app.Config) { cfg.Theme = theme.Dark() })
+	h := newHarnessWithConfig(t, nil, func(cfg *app.Config) { cfg.Theme = theme.Terminal() })
 	h.ready()
 	seedSession(h, "s1", "render-session", "/tmp", "idle")
 	h.m.SelectSession("s1")

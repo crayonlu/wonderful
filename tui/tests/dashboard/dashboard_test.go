@@ -303,7 +303,7 @@ func TestDashboardViewGoldenWideAndNarrow(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sz := range sizes {
-		out := dashboard.RenderDashboard(dashboardFixture(), sz.w, sz.h, theme.Dark(), now)
+		out := dashboard.RenderDashboard(dashboardFixture(), sz.w, sz.h, theme.Terminal(), now)
 		lines := strings.Split(out, "\n")
 		if len(lines) != sz.h {
 			t.Fatalf("%dx%d: %d lines, want %d", sz.w, sz.h, len(lines), sz.h)
@@ -366,7 +366,7 @@ func TestProptestDashboardRowsNeverOverflowWidth(t *testing.T) {
 		}
 		width := 30 + rng.Intn(110)
 		height := 10 + rng.Intn(30)
-		out := dashboard.RenderDashboard(m, width, height, theme.Dark(), now)
+		out := dashboard.RenderDashboard(m, width, height, theme.Terminal(), now)
 		lines := strings.Split(out, "\n")
 		if len(lines) != height {
 			t.Fatalf("case %d: %d lines, want %d", i, len(lines), height)

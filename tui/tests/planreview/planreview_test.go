@@ -11,7 +11,7 @@ import (
 
 func TestPlanReviewEmptyPlaceholderAndLabel(t *testing.T) {
 	m := planreview.PlanReviewModalModel{PlanText: "  \n\t\n"}
-	out := planreview.RenderPlanReview(m, 100, 30, theme.Dark())
+	out := planreview.RenderPlanReview(m, 100, 30, theme.Terminal())
 	lines := strings.Split(out, "\n")
 	if len(lines) != 30 {
 		t.Fatalf("rendered %d lines, want 30", len(lines))
@@ -43,7 +43,7 @@ func TestPlanReviewEmptyPlaceholderAndLabel(t *testing.T) {
 	}
 
 	m2 := planreview.PlanReviewModalModel{PlanText: "# Plan\n\n- step one\n- step two"}
-	out2 := planreview.RenderPlanReview(m2, 80, 20, theme.Dark())
+	out2 := planreview.RenderPlanReview(m2, 80, 20, theme.Terminal())
 	if !strings.Contains(out2, "Plan ready for review") || !strings.Contains(out2, "- step one") {
 		t.Fatalf("non-empty plan render = \n%s", out2)
 	}

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/shortcuts"
@@ -19,152 +18,10 @@ import (
 // shortcuts bar below the session status line (issue 0849).
 const shortcutsMinHeight = 8
 
-// overlayBgLine paints dst on a full-width opaque theme-background row so
-// underlying transcript text cannot bleed into overlays, view switches leave no
-// ghosts, and no leading/interior unstyled spaces leak the terminal's native
-// background colour.
-func overlayBgLine(th theme.Theme, dst string, width int) string {
-	line := textutil.Truncate(dst, width)
-	if isMono(th) || th.Bg == "" {
-		return textutil.Pad(line, width)
-	}
-	line = trimTrailingUnstyledSpaces(line)
-	filled := fillUnstyledBg(th, line)
-	rem := width - textutil.Width(filled)
-	if rem > 0 {
-		filled += bgSpaces(th, rem)
-	}
-	return filled
-}
-
-// fillUnstyledBg ensures every visible character in s sits on an explicit
-// background colour: plain unstyled runs (e.g. leading padding or gaps after
-// SGR resets) get th.Style(""), and foreground-only SGR runs (e.g. glamour)
-// have the theme background SGR injected while keeping their foreground/bold.
-func fillUnstyledBg(th theme.Theme, s string) string {
-	if s == "" || isMono(th) || th.Bg == "" {
-		return s
-	}
-	bgSGR := themeBgSGR(th)
-	p := ansi.NewParser()
-	var state byte
-	styled := false
-	hasBg := false
-	bgInjected := false
-
-	var out strings.Builder
-	out.Grow(len(s) + 32)
-	var plain strings.Builder
-	flushPlain := func() {
-		if plain.Len() > 0 {
-			out.WriteString(th.Style("").Render(plain.String()))
-			plain.Reset()
-		}
-	}
-
-	for i := 0; i < len(s); {
-		_, cellWidth, n, next := ansi.DecodeSequence(s[i:], state, p)
-		seq := s[i : i+n]
-		if cellWidth == 0 {
-			flushPlain()
-			out.WriteString(seq)
-			if ansi.HasCsiPrefix(seq) && strings.HasSuffix(seq, "m") {
-				styled, hasBg = updateSGRState(p.Params(), styled, hasBg)
-				bgInjected = hasBg
-			}
-		} else if !styled {
-			plain.WriteString(seq)
-		} else {
-			if !hasBg && !bgInjected && bgSGR != "" {
-				out.WriteString(bgSGR)
-				bgInjected = true
-			}
-			out.WriteString(seq)
-		}
-		state = next
-		i += n
-	}
-	flushPlain()
-	return out.String()
-}
-
-// updateSGRState tracks whether an SGR sequence leaves any style active and
-// whether an explicit background colour is currently set.
-func updateSGRState(params ansi.Params, styled, hasBg bool) (bool, bool) {
-	if len(params) == 0 {
-		return false, false
-	}
-	skip := 0
-	for i, p := range params {
-		if i > 0 && params[i-1].HasMore() {
-			continue
-		}
-		if skip > 0 {
-			skip--
-			continue
-		}
-		val := p.Param(0)
-		switch {
-		case val == 0:
-			styled = false
-			hasBg = false
-		case val == 49:
-			hasBg = false
-		case (val >= 40 && val <= 47) || (val >= 100 && val <= 107):
-			styled = true
-			hasBg = true
-		case val == 48:
-			styled = true
-			hasBg = true
-			skip = extendedColorArgs(params, i)
-		case val == 38 || val == 58:
-			styled = true
-			skip = extendedColorArgs(params, i)
-		default:
-			styled = true
-		}
-	}
-	return styled, hasBg
-}
-
-// extendedColorArgs returns how many semicolon-separated parameters follow a
-// 38/48/58 SGR code when subparameters are not colon-packed.
-func extendedColorArgs(params ansi.Params, idx int) int {
-	if params[idx].HasMore() || idx+1 >= len(params) {
-		return 0
-	}
-	switch params[idx+1].Param(0) {
-	case 5:
-		return 2
-	case 2:
-		return 4
-	default:
-		return 0
-	}
-}
-
-// trimTrailingUnstyledSpaces drops trailing space cells that are not covered by
-// an active SGR style while keeping ANSI sequences and styled spaces intact.
-func trimTrailingUnstyledSpaces(s string) string {
-	p := ansi.NewParser()
-	var state byte
-	styled := false
-	hasBg := false
-	keep := 0
-	for i := 0; i < len(s); {
-		_, cellWidth, n, next := ansi.DecodeSequence(s[i:], state, p)
-		seq := s[i : i+n]
-		if cellWidth == 0 {
-			if ansi.HasCsiPrefix(seq) && strings.HasSuffix(seq, "m") {
-				styled, hasBg = updateSGRState(p.Params(), styled, hasBg)
-			}
-		} else if seq != " " || styled || hasBg {
-			keep = i + n
-		}
-		state = next
-		i += n
-	}
-	return s[:keep]
+// overlayBgLine pads dst to exactly width visible columns so every row cleanly
+// overwrites the previous frame on the terminal's native canvas.
+func overlayBgLine(_ theme.Theme, dst string, width int) string {
+	return textutil.Pad(textutil.Truncate(dst, width), width)
 }
 
 // View renders the connected TUI on the alternate screen.

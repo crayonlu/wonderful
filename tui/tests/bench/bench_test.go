@@ -41,13 +41,13 @@ func TestPerfBudgetsMet(t *testing.T) {
 	cache := transcript.NewRenderCache()
 	m := transcript.DetailModel{Title: "big", Info: "status", Transcript: sm, FollowTail: true, Cache: cache}
 	// Warm the cache once.
-	_ = transcript.RenderDetail(m, 120, 40, theme.Dark())
+	_ = transcript.RenderDetail(m, 120, 40, theme.Terminal())
 
 	const runs = 50
 	durations := make([]time.Duration, 0, runs)
 	for i := 0; i < runs; i++ {
 		start := time.Now()
-		out := transcript.RenderDetail(m, 120, 40, theme.Dark())
+		out := transcript.RenderDetail(m, 120, 40, theme.Terminal())
 		d := time.Since(start)
 		durations = append(durations, d)
 		lines := strings.Split(out, "\n")
@@ -120,10 +120,10 @@ func BenchmarkRenderDetail10kEntries(b *testing.B) {
 	sm := bigSession(10000)
 	cache := transcript.NewRenderCache()
 	m := transcript.DetailModel{Title: "big", Info: "status", Transcript: sm, FollowTail: true, Cache: cache}
-	_ = transcript.RenderDetail(m, 120, 40, theme.Dark())
+	_ = transcript.RenderDetail(m, 120, 40, theme.Terminal())
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_ = transcript.RenderDetail(m, 120, 40, theme.Dark())
+		_ = transcript.RenderDetail(m, 120, 40, theme.Terminal())
 	}
 }
 

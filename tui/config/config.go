@@ -26,7 +26,7 @@ type File struct {
 
 // Default returns the built-in configuration.
 func Default() File {
-	return File{UI: UI{Theme: "auto", VimMode: false, StatusLine: append([]string(nil), DefaultStatusLine...)}}
+	return File{UI: UI{Theme: "terminal", VimMode: false, StatusLine: append([]string(nil), DefaultStatusLine...)}}
 }
 
 // Load parses path. A missing file yields the defaults; a malformed file is an

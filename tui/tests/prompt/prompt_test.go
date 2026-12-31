@@ -29,7 +29,7 @@ func TestPermissionModalShowsFullCommandAndPaths(t *testing.T) {
 			{OptionID: "reject", Name: "Reject", Kind: "reject_once"},
 		},
 	}
-	out := prompt.RenderPermissionModal(m, 100, 30, theme.Dark())
+	out := prompt.RenderPermissionModal(m, 100, 30, theme.Terminal())
 	lines := strings.Split(out, "\n")
 	if len(lines) != 30 {
 		t.Fatalf("modal rendered %d lines, want 30", len(lines))

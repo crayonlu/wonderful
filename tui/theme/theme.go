@@ -1,15 +1,20 @@
-// Package theme owns all terminal colour values (issue 0805, Grok theme/mod.rs:1).
-// Business view code must never hardcode ANSI colour escapes.
+// Package theme provides the single terminal-native palette for wonderful TUI,
+// following grok-build's Theme::terminal() design:
+//   - Zero opaque background cells (Bg is always unset / Reset) so the
+//     terminal's own canvas shows through on both dark and light profiles.
+//   - Primary body text uses Reset (the terminal's default foreground).
+//   - Readable secondary/muted text uses Reset + SGR Faint/DIM (never bright
+//     black), so de-emphasis scales with the host terminal's foreground.
+//   - Decorative chrome (borders, rules, gutters) uses ANSI bright black (8).
+//   - Semantic accents use sparse named ANSI-16 colours (1–6) that survive
+//     every colour depth without RGB polarity detection.
 package theme
 
 import (
-	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 )
 
 // Level is the terminal colour capability level.
@@ -22,124 +27,56 @@ const (
 	TrueColor
 )
 
-// Theme is the single source of foreground/background colours for the TUI.
+// Theme holds the semantic ANSI-16 colour slots for the TUI.
+// Empty strings mean Reset (inherit the terminal's default fg/bg).
 type Theme struct {
 	Name       string
-	FG         string
-	Muted      string
-	Accent     string
-	Working    string
-	NeedsInput string
-	Success    string
-	Danger     string
-	Bg         string
-	Surface    string
+	FG         string // "" = terminal default fg
+	Muted      string // "" = terminal default fg + SGR Faint/DIM
+	Border     string // "8" = ANSI bright black (decorative chrome only)
+	Accent     string // "6" = ANSI cyan
+	Working    string // "5" = ANSI magenta
+	NeedsInput string // "3" = ANSI yellow
+	Success    string // "2" = ANSI green
+	Danger     string // "1" = ANSI red
+	Bg         string // "" = terminal default bg (transparent canvas)
 }
 
-// Dark, Light and TerminalDefault mirror the Grok Dark/Light/Terminal split,
-// where TerminalDefault leaves the background unset for both light and dark terms.
-func Dark() Theme {
+// Terminal returns the single terminal-native, polarity-safe palette.
+func Terminal() Theme {
 	return Theme{
-		Name: "dark", FG: "#e6edf3", Muted: "#8b949e", Accent: "#58a6ff",
-		Working: "#d29922", NeedsInput: "#f0883e", Success: "#3fb950", Danger: "#f85149",
-		Bg: "#0d1117", Surface: "#161b22",
+		Name:       "terminal",
+		FG:         "",
+		Muted:      "",
+		Border:     "8",
+		Accent:     "6",
+		Working:    "5",
+		NeedsInput: "3",
+		Success:    "2",
+		Danger:     "1",
+		Bg:         "",
 	}
 }
 
-func Light() Theme {
-	return Theme{
-		Name: "light", FG: "#1f2328", Muted: "#656d76", Accent: "#0969da",
-		Working: "#9a6700", NeedsInput: "#bc4c00", Success: "#1a7f37", Danger: "#cf222e",
-		Bg: "#ffffff", Surface: "#f3f4f6",
-	}
+// IsMono reports whether all colour/SGR output is disabled (NO_COLOR / dumb).
+func (t Theme) IsMono() bool {
+	return t.Name == "mono" ||
+		(t.FG == "" && t.Muted == "" && t.Border == "" &&
+			t.Accent == "" && t.Working == "" && t.NeedsInput == "" &&
+			t.Success == "" && t.Danger == "" && t.Bg == "")
 }
 
-func TerminalDefault() Theme {
-	t := Dark()
-	t.Name = "terminal"
-	t.Bg = "" // do not emit a background colour; inherit terminal default
-	t.Surface = ""
-	return t
-}
-
-// TokyoNight is a third built-in dark palette.
-func TokyoNight() Theme {
-	return Theme{
-		Name: "tokyo-night", FG: "#c0caf5", Muted: "#565f89", Accent: "#7aa2f7",
-		Working: "#e0af68", NeedsInput: "#ff9e64", Success: "#9ece6a", Danger: "#f7768e",
-		Bg: "#1a1b26", Surface: "#24283b",
-	}
-}
-
-// ByName resolves one of the built-in themes (wonderful-night, wonderful-day,
-// tokyo-night, terminal). "auto" is handled by Resolve.
-func ByName(name string) (Theme, bool) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
-	case "", "wonderful-night", "night", "dark":
-		return Dark(), true
-	case "wonderful-day", "day", "light":
-		return Light(), true
-	case "tokyo-night", "tokyo":
-		return TokyoNight(), true
-	case "terminal":
-		return TerminalDefault(), true
-	}
-	return Theme{}, false
-}
-
-// Resolve turns a configured theme name (including "auto") into a quantized
-// Theme for the given terminal capability level.
-func Resolve(name string, env func(string) string, level Level) Theme {
-	if strings.EqualFold(strings.TrimSpace(name), "auto") || name == "" {
-		return Detect(env, level)
-	}
-	t, ok := ByName(name)
-	if !ok {
-		t = Dark()
-	}
-	return Quantize(t, level)
-}
-
-// Detect chooses light/dark from OSC 11 / COLORFGBG / COLORTERM / NO_COLOR,
-// then quantises colours to the terminal's capability level.
+// Detect returns the terminal-native theme quantized to colorLevel (or Mono
+// when NO_COLOR is set).
 func Detect(env func(string) string, colorLevel Level) Theme {
 	get := os.Getenv
 	if env != nil {
 		get = env
 	}
 	if get("NO_COLOR") != "" {
-		t := Dark()
-		t.Name = "mono"
-		return Quantize(t, Mono)
+		return Quantize(Terminal(), Mono)
 	}
-	var t Theme
-	switch strings.ToLower(get("WF_THEME")) {
-	case "light", "day":
-		t = Light()
-	case "dark", "night":
-		t = Dark()
-	case "terminal", "auto", "":
-		if backgroundIsLight(get) {
-			t = Light()
-		} else {
-			t = Dark()
-		}
-	default:
-		t = Dark()
-	}
-	return Quantize(t, colorLevel)
-}
-
-func backgroundIsLight(get func(string) string) bool {
-	if v := get("COLORFGBG"); v != "" {
-		parts := strings.Split(v, ";")
-		if len(parts) > 1 {
-			if n, err := strconv.Atoi(parts[len(parts)-1]); err == nil {
-				return n >= 7 && n != 8 && n != 9
-			}
-		}
-	}
-	return false
+	return Quantize(Terminal(), colorLevel)
 }
 
 // DetectLevel reads the terminal colour capability from the environment.
@@ -160,81 +97,60 @@ func DetectLevel(get func(string) string) Level {
 	return ANSI16
 }
 
-// Quantize reduces hex colours to 256 or 16 palette approximate levels using
-// lipgloss's colour profile conversion; Mono clears all colour values.
+// Quantize strips all colour slots under Mono and preserves the named ANSI-16
+// slots unchanged at ANSI16, ANSI256 and TrueColor.
 func Quantize(t Theme, level Level) Theme {
 	if level == Mono {
-		t.Name = "mono"
-		t.FG, t.Muted, t.Accent = "", "", ""
-		t.Working, t.NeedsInput, t.Success, t.Danger, t.Bg, t.Surface = "", "", "", "", "", ""
-		return t
+		return Theme{Name: "mono"}
 	}
-	if level == TrueColor {
-		return t
-	}
-	profile := colorprofile.ANSI256
-	if level == ANSI16 {
-		profile = colorprofile.ANSI
-	}
-	conv := func(hex string) string {
-		if hex == "" {
-			return ""
-		}
-		c := profile.Convert(lipgloss.Color(hex))
-		if c == nil {
-			return ""
-		}
-		return fmt.Sprint(c)
-	}
-	t.FG = conv(t.FG)
-	t.Muted = conv(t.Muted)
-	t.Accent = conv(t.Accent)
-	t.Working = conv(t.Working)
-	t.NeedsInput = conv(t.NeedsInput)
-	t.Success = conv(t.Success)
-	t.Danger = conv(t.Danger)
-	t.Bg = conv(t.Bg)
-	t.Surface = conv(t.Surface)
 	return t
 }
 
-// Style returns a lipgloss style for a named semantic colour slot.
+// Style returns a lipgloss style for a named semantic slot.
+// Backgrounds are never painted so the terminal canvas always shows through.
 func (t Theme) Style(slot string) lipgloss.Style {
-	return t.styleWithBg(slot, t.Bg)
-}
-
-// SurfaceStyle returns a lipgloss style painted on the elevated Surface
-// background (falling back to Bg when Surface is unset).
-func (t Theme) SurfaceStyle(slot string) lipgloss.Style {
-	bg := t.Surface
-	if bg == "" {
-		bg = t.Bg
+	if t.IsMono() {
+		return lipgloss.NewStyle()
 	}
-	return t.styleWithBg(slot, bg)
-}
-
-func (t Theme) styleWithBg(slot, bg string) lipgloss.Style {
-	colour := t.FG
 	switch slot {
 	case "muted":
-		colour = t.Muted
+		if t.Muted != "" {
+			return lipgloss.NewStyle().Foreground(lipgloss.Color(t.Muted))
+		}
+		return lipgloss.NewStyle().Faint(true)
+	case "border":
+		if t.Border != "" {
+			return lipgloss.NewStyle().Foreground(lipgloss.Color(t.Border))
+		}
+		return lipgloss.NewStyle().Faint(true)
 	case "accent":
-		colour = t.Accent
+		return fgStyle(t.Accent)
 	case "working":
-		colour = t.Working
+		return fgStyle(t.Working)
 	case "needs_input":
-		colour = t.NeedsInput
+		return fgStyle(t.NeedsInput)
 	case "success":
-		colour = t.Success
+		return fgStyle(t.Success)
 	case "danger":
-		colour = t.Danger
+		return fgStyle(t.Danger)
+	default:
+		return fgStyle(t.FG)
 	}
+}
+
+// SelectionStyle returns a polarity-safe reverse-video highlight style
+// (zero opaque background colour, matching grok-build's selection_overlay).
+func (t Theme) SelectionStyle(slot string) lipgloss.Style {
+	if t.IsMono() {
+		return lipgloss.NewStyle()
+	}
+	return t.Style(slot).Reverse(true)
+}
+
+func fgStyle(colour string) lipgloss.Style {
 	st := lipgloss.NewStyle()
 	if colour != "" {
 		st = st.Foreground(lipgloss.Color(colour))
-	}
-	if bg != "" {
-		st = st.Background(lipgloss.Color(bg))
 	}
 	return st
 }

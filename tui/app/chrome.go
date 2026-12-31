@@ -20,12 +20,9 @@ func spinnerFrame(frame int) string {
 	return spinnerFrames[frame%len(spinnerFrames)]
 }
 
-// isMono reports whether a theme has no colour values at all. In Mono mode
-// every paint helper returns plain text so no stray ANSI escapes ever leak.
+// isMono reports whether colour/SGR output is disabled.
 func isMono(th theme.Theme) bool {
-	return th.FG == "" && th.Accent == "" && th.Muted == "" &&
-		th.Working == "" && th.NeedsInput == "" && th.Success == "" &&
-		th.Danger == "" && th.Bg == "" && th.Surface == ""
+	return th.IsMono()
 }
 
 // paint renders text through lipgloss using only the theme's semantic slots.
@@ -40,47 +37,9 @@ func paint(th theme.Theme, slot string, bold bool, s string) string {
 	return st.Render(s)
 }
 
-// paintSurface renders text on the elevated Surface background (used for user
-// prompt bands and selected dashboard rows).
-func paintSurface(th theme.Theme, slot string, bold bool, s string) string {
-	if s == "" || isMono(th) {
-		return s
-	}
-	st := th.SurfaceStyle(slot)
-	if bold {
-		st = st.Bold(true)
-	}
-	return st.Render(s)
-}
-
-// bgSpaces returns n visible columns of spaces painted with the theme
-// background, so blank overlay rows stay opaque over the transcript underneath.
-func bgSpaces(th theme.Theme, n int) string {
-	if n <= 0 || isMono(th) || th.Bg == "" {
-		return strings.Repeat(" ", maxInt(n, 0))
-	}
-	return th.Style("").Render(strings.Repeat(" ", n))
-}
-
-// surfaceSpaces returns n visible columns of spaces painted with the elevated
-// Surface background (falling back to Bg when Surface is unset).
-func surfaceSpaces(th theme.Theme, n int) string {
-	if n <= 0 || isMono(th) || (th.Surface == "" && th.Bg == "") {
-		return strings.Repeat(" ", maxInt(n, 0))
-	}
-	return th.SurfaceStyle("").Render(strings.Repeat(" ", n))
-}
-
-// themeBgSGR returns the SGR escape that sets th.Bg alone, without touching FG.
-func themeBgSGR(th theme.Theme) string {
-	if isMono(th) || th.Bg == "" {
-		return ""
-	}
-	rendered := lipgloss.NewStyle().Background(lipgloss.Color(th.Bg)).Render("x")
-	if i := strings.IndexByte(rendered, 'x'); i > 0 {
-		return rendered[:i]
-	}
-	return ""
+// bgSpaces returns n visible columns of spaces on the terminal's native canvas.
+func bgSpaces(_ theme.Theme, n int) string {
+	return strings.Repeat(" ", maxInt(n, 0))
 }
 
 // borderStyle returns a lipgloss rounded border style coloured by the theme.
@@ -88,10 +47,8 @@ func borderStyle(th theme.Theme, slot, title string) lipgloss.Style {
 	_ = title
 	st := lipgloss.NewStyle().Border(lipgloss.RoundedBorder())
 	if !isMono(th) {
-		st = st.BorderForeground(lipgloss.Color(semanticColor(th, slot)))
-		if th.Bg != "" {
-			bg := lipgloss.Color(th.Bg)
-			st = st.Background(bg).BorderBackground(bg)
+		if c := semanticColor(th, slot); c != "" {
+			st = st.BorderForeground(lipgloss.Color(c))
 		}
 	}
 	return st
@@ -99,8 +56,13 @@ func borderStyle(th theme.Theme, slot, title string) lipgloss.Style {
 
 func semanticColor(th theme.Theme, slot string) string {
 	switch slot {
+	case "border":
+		return th.Border
 	case "muted":
-		return th.Muted
+		if th.Muted != "" {
+			return th.Muted
+		}
+		return th.Border
 	case "accent":
 		return th.Accent
 	case "working":
@@ -119,12 +81,6 @@ func semanticColor(th theme.Theme, slot string) string {
 // joinLeftRight places left and right on one line of exactly width columns,
 // truncating left first while keeping ANSI escape sequences balanced.
 func joinLeftRight(left, right string, width int) string {
-	return joinLeftRightBg(theme.Theme{}, left, right, width)
-}
-
-// joinLeftRightBg is joinLeftRight with a theme-background gap so status rows
-// overwrite the full width instead of leaving a transparent strip.
-func joinLeftRightBg(th theme.Theme, left, right string, width int) string {
 	if width < 1 {
 		width = 1
 	}
@@ -141,37 +97,20 @@ func joinLeftRightBg(th theme.Theme, left, right string, width int) string {
 	if gap < 0 {
 		gap = 0
 	}
-	return l + bgSpaces(th, gap) + right
+	return l + strings.Repeat(" ", gap) + right
 }
 
-// joinLeftRightSurface is joinLeftRight with the elevated Surface background gap.
-func joinLeftRightSurface(th theme.Theme, left, right string, width int) string {
-	if width < 1 {
-		width = 1
-	}
-	rw := textutil.Width(right)
-	if rw >= width {
-		return textutil.Truncate(right, width)
-	}
-	avail := width - rw - 1
-	if avail < 1 {
-		return textutil.Truncate(left, width)
-	}
-	l := textutil.Truncate(left, avail)
-	gap := width - textutil.Width(l) - rw
-	if gap < 0 {
-		gap = 0
-	}
-	return l + surfaceSpaces(th, gap) + right
+func joinLeftRightBg(_ theme.Theme, left, right string, width int) string {
+	return joinLeftRight(left, right, width)
 }
 
-// centerLine centers s within width visible columns on the theme background.
+// centerLine centers s within width visible columns on the terminal canvas.
 func centerLine(th theme.Theme, slot string, bold bool, s string, width int) string {
 	return centerStyledLine(th, paint(th, slot, bold, s), width)
 }
 
-// centerStyledLine centers an already-styled string on the theme background.
-func centerStyledLine(th theme.Theme, styled string, width int) string {
+// centerStyledLine centers an already-styled string on the terminal canvas.
+func centerStyledLine(_ theme.Theme, styled string, width int) string {
 	if width < 1 {
 		width = 1
 	}
@@ -180,7 +119,7 @@ func centerStyledLine(th theme.Theme, styled string, width int) string {
 		return textutil.Truncate(styled, width)
 	}
 	left := (width - w) / 2
-	return bgSpaces(th, left) + styled + bgSpaces(th, width-w-left)
+	return strings.Repeat(" ", left) + styled + strings.Repeat(" ", width-w-left)
 }
 
 // headerLines renders the two-line themed header: bold accent title with
@@ -198,56 +137,47 @@ func headerLines(th theme.Theme, title string, counts map[string]int, width int,
 	if counts["idle"] > 0 {
 		chips = append(chips, paint(th, "muted", false, "○ "+strconv.Itoa(counts["idle"])+" idle"))
 	}
-	line0 := joinLeftRightBg(th, titlePart, strings.Join(chips, "  "), width)
+	line0 := joinLeftRight(titlePart, strings.Join(chips, "  "), width)
 	return []string{line0, horizontalRule(th, width, pill)}
 }
 
-// horizontalRule renders a muted ─ rule with an optional right-aligned pill.
+// horizontalRule renders a subtle ─ rule with an optional right-aligned pill.
 func horizontalRule(th theme.Theme, width int, pill string) string {
 	if width < 1 {
 		width = 1
 	}
 	if pill == "" {
-		return paint(th, "muted", false, strings.Repeat("─", width))
+		return paint(th, "border", false, strings.Repeat("─", width))
 	}
 	label := " " + pill + " "
 	pw := textutil.Width(label)
 	if pw >= width {
 		return textutil.Truncate(paint(th, "needs_input", true, label), width)
 	}
-	base := paint(th, "muted", false, strings.Repeat("─", width-pw))
+	base := paint(th, "border", false, strings.Repeat("─", width-pw))
 	return base + paint(th, "needs_input", true, label)
 }
 
 // activityBadge renders the semantic activity indicator for a session row.
 func activityBadge(th theme.Theme, activity, frame string) string {
-	return activityBadgePaint(th, activity, frame, paint)
-}
-
-// activityBadgeSurface renders the activity indicator on the elevated Surface bg.
-func activityBadgeSurface(th theme.Theme, activity, frame string) string {
-	return activityBadgePaint(th, activity, frame, paintSurface)
-}
-
-func activityBadgePaint(th theme.Theme, activity, frame string, fn func(theme.Theme, string, bool, string) string) string {
 	switch activity {
 	case "needs_input":
-		return fn(th, "needs_input", true, "● needs_input")
+		return paint(th, "needs_input", true, "● needs_input")
 	case "working":
-		return fn(th, "working", true, frame+" working")
+		return paint(th, "working", true, frame+" working")
 	case "idle":
-		return fn(th, "muted", false, "○ idle")
+		return paint(th, "muted", false, "○ idle")
 	case "completed":
-		return fn(th, "success", false, "✓ completed")
+		return paint(th, "success", false, "✓ completed")
 	case "failed":
-		return fn(th, "danger", false, "✗ failed")
+		return paint(th, "danger", false, "✗ failed")
 	case "inactive":
-		return fn(th, "muted", false, "○ inactive")
+		return paint(th, "muted", false, "○ inactive")
 	default:
 		if activity == "" {
 			activity = "idle"
 		}
-		return fn(th, "muted", false, "○ "+activity)
+		return paint(th, "muted", false, "○ "+activity)
 	}
 }
 

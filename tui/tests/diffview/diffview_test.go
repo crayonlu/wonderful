@@ -156,7 +156,7 @@ func TestDiffCardGolden(t *testing.T) {
 	if card.TimedOut || card.Added != 3 || card.Removed != 1 {
 		t.Fatalf("card stats = +%d -%d timedOut=%v, want +3 -1", card.Added, card.Removed, card.TimedOut)
 	}
-	out := strings.Join(diffview.RenderDiffCard(card, 60, theme.Dark()), "\n") + "\n"
+	out := strings.Join(diffview.RenderDiffCard(card, 60, theme.Terminal()), "\n") + "\n"
 	for _, l := range strings.Split(out, "\n") {
 		if w := textutil.Width(l); w > 60 {
 			t.Fatalf("rendered diff line wider than 60 (%d): %q", w, l)
@@ -186,7 +186,7 @@ func TestDiffCardGolden(t *testing.T) {
 func TestDiffCardOverlongLineTruncated(t *testing.T) {
 	long := strings.Repeat("很长的行", 60)
 	card := diffview.ComputeCard("a.txt", "short", long, time.Second)
-	for _, l := range diffview.RenderDiffCard(card, 60, theme.Dark()) {
+	for _, l := range diffview.RenderDiffCard(card, 60, theme.Terminal()) {
 		if w := textutil.Width(l); w > 60 {
 			t.Fatalf("overlong diff line not truncated: width %d %q", w, l)
 		}
@@ -215,7 +215,7 @@ func TestLargeDiffDoesNotBlockRender(t *testing.T) {
 	var lines []string
 	const iters = 100
 	for i := 0; i < iters; i++ {
-		lines = diffview.RenderDiffCard(card, 80, theme.Dark())
+		lines = diffview.RenderDiffCard(card, 80, theme.Terminal())
 	}
 	avg := time.Since(start) / iters
 	if avg > 2*time.Millisecond {
@@ -227,7 +227,7 @@ func TestLargeDiffDoesNotBlockRender(t *testing.T) {
 
 	// Computing cards render a placeholder immediately as well.
 	comp := diffview.DiffCard{Path: "x.go", Computing: true}
-	out := diffview.RenderDiffCard(comp, 50, theme.Dark())
+	out := diffview.RenderDiffCard(comp, 50, theme.Terminal())
 	if len(out) != 1 || !strings.Contains(out[0], "computing") {
 		t.Fatalf("computing placeholder = %v", out)
 	}

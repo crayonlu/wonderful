@@ -132,7 +132,7 @@ status_line = ["session-name", "turn-timer", "cwd"]
 	// shows navigation hints instead.
 	h.m.SelectSession("s1")
 	screen := h.screen()
-	for _, want := range []string{"[VIM]", "tokyo-night", "working-session", "7s", "work"} {
+	for _, want := range []string{"[VIM]", "working-session", "7s", "work"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("configured statusline missing %q:\n%s", want, screen)
 		}

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/crayonlu/wonderful/tui/config"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 func loadUIConfig(get func(string) string) (config.File, error) {
@@ -25,25 +24,6 @@ func loadUIConfig(get func(string) string) (config.File, error) {
 		return config.Default(), nil
 	}
 	return config.Load(path)
-}
-
-// detectThemeName resolves the display label for auto/WF_THEME selection.
-func detectThemeName(th theme.Theme, get func(string) string) string {
-	if name := strings.ToLower(strings.TrimSpace(get("WF_THEME"))); name != "" {
-		if _, ok := theme.ByName(name); ok {
-			return name
-		}
-	}
-	switch th.Name {
-	case "light":
-		return "wonderful-day"
-	case "terminal":
-		return "terminal"
-	case "mono":
-		return "mono"
-	default:
-		return "wonderful-night"
-	}
 }
 
 func resolveSocket(sock string) string {

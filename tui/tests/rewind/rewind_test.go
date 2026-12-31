@@ -89,7 +89,7 @@ func TestRewindUIStateTransitions(t *testing.T) {
 
 func render(t *testing.T, s *rewind.UIState, w, h int) string {
 	t.Helper()
-	out := rewind.Render(s, w, h, theme.Dark())
+	out := rewind.Render(s, w, h, theme.Terminal())
 	lines := strings.Split(out, "\n")
 	if len(lines) != h {
 		t.Fatalf("rendered %d lines, want %d", len(lines), h)

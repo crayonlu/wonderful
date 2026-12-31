@@ -131,7 +131,7 @@ func fixtureState() view.ViewState {
 
 func TestRenderLinesFitWidth(t *testing.T) {
 	for _, width := range []int{1, 10, 40, 80, 120} {
-		out := view.Render(fixtureState(), view.Size{Width: width, Height: 12}, theme.Dark())
+		out := view.Render(fixtureState(), view.Size{Width: width, Height: 12}, theme.Terminal())
 		for _, line := range strings.Split(out, "\n") {
 			if w := textutil.Width(line); w > width {
 				t.Errorf("width=%d line %q has visible width %d", width, line, w)
@@ -148,7 +148,7 @@ func TestRenderGoldenAcrossSizes(t *testing.T) {
 	for _, sz := range []view.Size{{Width: 80, Height: 24}, {Width: 40, Height: 12}, {Width: 120, Height: 40}} {
 		name := "render_" + itoa(sz.Width) + "x" + itoa(sz.Height) + ".golden"
 		p := filepath.Join(dir, name)
-		got := view.Render(fixtureState(), sz, theme.Dark()) + "\n"
+		got := view.Render(fixtureState(), sz, theme.Terminal()) + "\n"
 		if os.Getenv("UPDATE_GOLDEN") == "1" {
 			if err := os.WriteFile(p, []byte(got), 0o644); err != nil {
 				t.Fatal(err)
@@ -195,16 +195,16 @@ func TestRenderUsesOnlyThemeColors(t *testing.T) {
 			t.Errorf("%s hardcodes ANSI colour escapes", e.Name())
 		}
 	}
-	// Quantisation must produce palette indices for 256/16 and empty for mono.
-	full := theme.Dark()
-	if full.FG == "" {
-		t.Fatal("dark theme has no foreground")
+	// Named ANSI-16 slots survive 256/16 quantization and clear under Mono.
+	full := theme.Terminal()
+	if full.Accent == "" {
+		t.Fatal("terminal theme has no accent")
 	}
 	q256 := theme.Quantize(full, theme.ANSI256)
 	q16 := theme.Quantize(full, theme.ANSI16)
 	mono := theme.Quantize(full, theme.Mono)
-	if q256.FG == "" || q16.FG == "" || mono.FG != "" {
-		t.Fatalf("quantization failed: 256=%q 16=%q mono=%q", q256.FG, q16.FG, mono.FG)
+	if q256.Accent == "" || q16.Accent == "" || mono.Accent != "" {
+		t.Fatalf("quantization failed: 256=%q 16=%q mono=%q", q256.Accent, q16.Accent, mono.Accent)
 	}
 }
 

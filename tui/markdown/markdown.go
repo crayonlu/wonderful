@@ -1,5 +1,9 @@
 // Package markdown renders assistant Markdown with charm.land/glamour/v2,
-// caching rendered lines by (source, width, theme) (issue 0855).
+// caching rendered lines by (source, width, theme).
+//
+// Uses a single polarity-safe, terminal-native ANSI-16 style (no RGB hex
+// colours or opaque backgrounds) so Markdown stays legible on both dark and
+// light terminals, matching grok-build's terminal_default palette.
 package markdown
 
 import (
@@ -8,7 +12,6 @@ import (
 
 	"charm.land/glamour/v2"
 	gansi "charm.land/glamour/v2/ansi"
-	"charm.land/glamour/v2/styles"
 	xansi "github.com/charmbracelet/x/ansi"
 
 	"github.com/crayonlu/wonderful/tui/textutil"
@@ -22,7 +25,7 @@ type cacheKey struct {
 }
 
 type rendererKey struct {
-	style string
+	mono  bool
 	width int
 }
 
@@ -72,8 +75,7 @@ func CacheStats() (entries, hits, misses int) {
 }
 
 func rendererFor(th theme.Theme, width int) (*glamour.TermRenderer, error) {
-	style := styleFor(th)
-	key := rendererKey{style: style, width: width}
+	key := rendererKey{mono: th.IsMono(), width: width}
 	global.mu.Lock()
 	if r, ok := global.render[key]; ok {
 		global.mu.Unlock()
@@ -107,14 +109,12 @@ func render(src string, width int, th theme.Theme) []string {
 	for len(raw) > 0 && raw[len(raw)-1] == "" {
 		raw = raw[:len(raw)-1]
 	}
-	mono := th.FG == "" && th.Accent == ""
+	mono := th.IsMono()
 	lines := make([]string, 0, len(raw))
 	for _, line := range raw {
 		if mono {
 			line = xansi.Strip(line)
 		} else {
-			// Glamour pads every line to WordWrap with styled spaces; cut that
-			// trailing padding back while keeping ANSI sequences balanced.
 			visible := strings.TrimRight(xansi.Strip(line), " \t")
 			if visible == "" {
 				lines = append(lines, "")
@@ -135,50 +135,100 @@ func plainLines(src string, width int) []string {
 	return out
 }
 
-// styleFor selects the built-in dark or light glamour style from the theme.
-func styleFor(th theme.Theme) string {
-	name := strings.ToLower(th.Name)
-	if strings.Contains(name, "light") || strings.Contains(name, "day") {
-		return styles.LightStyle
-	}
-	if strings.EqualFold(th.Bg, "#ffffff") || strings.EqualFold(th.Bg, "white") {
-		return styles.LightStyle
-	}
-	return styles.DarkStyle
-}
-
-// styleConfig adapts a built-in glamour style to the TUI theme: literal #
-// heading prefixes and code padding are removed so no Markdown markers leak,
-// while headings, emphasis, links and fenced code retain rich terminal styles.
+// styleConfig builds a polarity-safe terminal-native ANSI-16 glamour style:
+// Reset fg/bg for body prose, Bold/Underline headings, Cyan inline code, Blue
+// underlined links, Faint secondary chrome, and named ANSI-16 syntax tokens.
 func styleConfig(th theme.Theme) gansi.StyleConfig {
-	cfg := styles.DarkStyleConfig
-	if styleFor(th) == styles.LightStyle {
-		cfg = styles.LightStyleConfig
+	cfg := gansi.StyleConfig{
+		Document: gansi.StyleBlock{
+			StylePrimitive: gansi.StylePrimitive{
+				BlockPrefix: "",
+				BlockSuffix: "",
+			},
+			Margin: uintPtr(0),
+		},
+		Paragraph: gansi.StyleBlock{},
+		BlockQuote: gansi.StyleBlock{
+			StylePrimitive: gansi.StylePrimitive{Faint: boolPtr(true)},
+			Indent:         uintPtr(1),
+			IndentToken:    strPtr("│ "),
+		},
+		Heading: gansi.StyleBlock{
+			StylePrimitive: gansi.StylePrimitive{
+				BlockSuffix: "\n",
+				Bold:        boolPtr(true),
+			},
+		},
+		H1: gansi.StyleBlock{
+			StylePrimitive: gansi.StylePrimitive{
+				Bold:      boolPtr(true),
+				Underline: boolPtr(true),
+			},
+		},
+		H2:            gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Bold: boolPtr(true)}},
+		H3:            gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Bold: boolPtr(true)}},
+		H4:            gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Bold: boolPtr(true)}},
+		H5:            gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Bold: boolPtr(true)}},
+		H6:            gansi.StyleBlock{StylePrimitive: gansi.StylePrimitive{Bold: boolPtr(true), Faint: boolPtr(true)}},
+		Strikethrough: gansi.StylePrimitive{CrossedOut: boolPtr(true)},
+		Emph:          gansi.StylePrimitive{Italic: boolPtr(true)},
+		Strong:        gansi.StylePrimitive{Bold: boolPtr(true)},
+		HorizontalRule: gansi.StylePrimitive{
+			Format: "\n────────────────────────────────────────\n",
+			Faint:  boolPtr(true),
+		},
+		List: gansi.StyleList{LevelIndent: 2},
+		Item: gansi.StylePrimitive{BlockPrefix: "- "},
+		Enumeration: gansi.StylePrimitive{
+			BlockPrefix: ". ",
+		},
+		Task: gansi.StyleTask{
+			Ticked:   "[x] ",
+			Unticked: "[ ] ",
+		},
+		Link: gansi.StylePrimitive{
+			Color:     strPtr("4"),
+			Underline: boolPtr(true),
+		},
+		LinkText: gansi.StylePrimitive{
+			Color: strPtr("4"),
+			Bold:  boolPtr(true),
+		},
+		Image: gansi.StylePrimitive{
+			Color:     strPtr("4"),
+			Underline: boolPtr(true),
+		},
+		ImageText: gansi.StylePrimitive{
+			Color:  strPtr("6"),
+			Format: "[image: {{.text}}]",
+		},
+		Code: gansi.StyleBlock{
+			StylePrimitive: gansi.StylePrimitive{
+				Color: strPtr("6"),
+			},
+			Margin: uintPtr(0),
+		},
+		CodeBlock: gansi.StyleCodeBlock{
+			StyleBlock: gansi.StyleBlock{
+				StylePrimitive: gansi.StylePrimitive{
+					Color: strPtr("6"),
+				},
+				Margin: uintPtr(0),
+			},
+		},
+		Table: gansi.StyleTable{
+			CenterSeparator: strPtr("┼"),
+			ColumnSeparator: strPtr("│"),
+			RowSeparator:    strPtr("─"),
+		},
 	}
-	cfg.Document.Margin = uintPtr(0)
-	cfg.Document.BlockPrefix = ""
-	cfg.Document.BlockSuffix = ""
-	if th.FG != "" {
-		cfg.Document.Color = strPtr(th.FG)
-	}
-	cfg.CodeBlock.Margin = uintPtr(0)
-	cfg.Code.Margin = uintPtr(0)
-	cfg.Code.Prefix = ""
-	cfg.Code.Suffix = ""
-	cfg.Code.BackgroundColor = nil
-	cfg.H1.Prefix, cfg.H1.Suffix = "", ""
-	cfg.H2.Prefix, cfg.H3.Prefix = "", ""
-	cfg.H4.Prefix, cfg.H5.Prefix = "", ""
-	cfg.H6.Prefix = ""
-	cfg.Item.BlockPrefix = "- "
-	cfg.Strong.Bold = boolPtr(true)
-	cfg.Emph.Italic = boolPtr(true)
-	if th.Accent != "" {
-		cfg.Heading.Color = strPtr(th.Accent)
-		cfg.H1.Color = strPtr(th.Accent)
-		cfg.Code.Color = strPtr(th.Accent)
-		cfg.Link.Color = strPtr(th.Accent)
-		cfg.LinkText.Color = strPtr(th.Accent)
+	if th.IsMono() {
+		cfg.Code.Color = nil
+		cfg.CodeBlock.Color = nil
+		cfg.Link.Color = nil
+		cfg.LinkText.Color = nil
+		cfg.Image.Color = nil
+		cfg.ImageText.Color = nil
 	}
 	return cfg
 }

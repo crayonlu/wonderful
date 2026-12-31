@@ -28,9 +28,6 @@ import (
 // not cut off a server turn at the short control-RPC deadline.
 const PromptTimeout = 15 * time.Minute
 
-// themeCycle is the closed set of named palettes cycled by /theme.
-var themeCycle = []string{"wonderful-night", "wonderful-day", "tokyo-night", "terminal"}
-
 // Config configures the C/S TUI application.
 type Config struct {
 	SocketPath string
@@ -93,7 +90,6 @@ type Model struct {
 
 	// 0828: ui config, focus layer and per-session turn timers.
 	vimMode       bool
-	themeName     string
 	promptFocused bool
 	scrollTop     int
 	followTail    bool
@@ -184,15 +180,8 @@ func New(cfg Config) *Model {
 	if cfg.EnableSkillDiscovery || os.Getenv("WF_TUI_SKILLS") == "1" {
 		cfg.EnableSkillDiscovery = true
 	}
-	if cfg.Theme.FG == "" {
+	if cfg.Theme.Name == "" {
 		cfg.Theme = theme.Detect(os.Getenv, theme.DetectLevel(os.Getenv))
-	}
-	if uiCfg.UI.Theme != "" && uiCfg.UI.Theme != "auto" {
-		cfg.Theme = theme.Resolve(uiCfg.UI.Theme, os.Getenv, theme.DetectLevel(os.Getenv))
-	}
-	themeName := uiCfg.UI.Theme
-	if themeName == "" || themeName == "auto" {
-		themeName = detectThemeName(cfg.Theme, os.Getenv)
 	}
 	cfg.SocketPath = resolveSocket(cfg.SocketPath)
 	cfg.ServerBin = ResolveServerBin(cfg.ServerBin)
@@ -229,7 +218,7 @@ func New(cfg Config) *Model {
 		cfg: cfg, uiConfig: uiCfg, tr: tr, state: reducer.NewState(),
 		cache: transcript.NewRenderCache(), size: cfg.Size,
 		acpReqIDs: map[string]json.RawMessage{}, done: make(chan struct{}),
-		vimMode: uiCfg.UI.VimMode, themeName: themeName, followTail: true,
+		vimMode: uiCfg.UI.VimMode, followTail: true,
 		turnStart: map[string]time.Time{}, drafts: prompt.NewDraftStore(),
 		cursorPos: map[string]int{}, dashCollapsed: map[string]bool{},
 		dashExpandedMore: map[string]bool{}, dashPinned: map[string]bool{},

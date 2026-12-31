@@ -1,11 +1,9 @@
 package app
 
 import (
-	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 // applyArgPalette applies the highlighted closed-set argument candidate, or
@@ -46,42 +44,4 @@ func (m *Model) applyArgPalette(sid string, execute bool) tea.Cmd {
 	}
 	m.closePalette()
 	return nil
-}
-
-func (m *Model) cycleTheme() {
-	idx := 0
-	for i, candidate := range themeCycle {
-		if candidate == m.themeName {
-			idx = i + 1
-			break
-		}
-	}
-	if idx >= len(themeCycle) {
-		idx = 0
-	}
-	m.applyTheme(themeCycle[idx])
-}
-
-// applyTheme selects one named palette from the closed theme set and updates
-// the footer label and quantized colours in memory.
-func (m *Model) applyTheme(name string) bool {
-	want := strings.ToLower(strings.TrimSpace(name))
-	canonical := ""
-	for _, candidate := range themeCycle {
-		if strings.EqualFold(candidate, want) {
-			canonical = candidate
-			break
-		}
-	}
-	if canonical == "" {
-		return false
-	}
-	t, ok := theme.ByName(canonical)
-	if !ok {
-		return false
-	}
-	m.themeName = canonical
-	m.uiConfig.UI.Theme = canonical
-	m.cfg.Theme = theme.Quantize(t, theme.DetectLevel(os.Getenv))
-	return true
 }

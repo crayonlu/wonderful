@@ -61,8 +61,8 @@ status_line = ["model", "context", "git"]
 		t.Fatalf("no ANSI sequence before 85%% ctx: %q", prefix)
 	}
 	seq := prefix[ansi:]
-	needs := colorRGB(theme.Dark().NeedsInput)
-	if !strings.Contains(seq, needs) || !(strings.Contains(seq, "\x1b[1m") || strings.Contains(seq, "1;38;2;")) {
+	needs := colorFG(theme.Terminal().NeedsInput)
+	if !strings.Contains(seq, needs) || !(strings.Contains(seq, "\x1b[1m") || strings.Contains(seq, "1;")) {
 		t.Fatalf("context alarm not bold NeedsInput (%s): SGR %q", needs, seq)
 	}
 }

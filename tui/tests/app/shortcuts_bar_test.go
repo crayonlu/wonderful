@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/textutil"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 func setupShortcutsHarness(t *testing.T, width, height int) *harness {
@@ -39,11 +38,8 @@ func TestAppSessionShortcutsBarReflectsFocusAndWorking(t *testing.T) {
 
 	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
 	status := ansi.Strip(lines[len(lines)-2])
-	if !strings.Contains(status, "fake/model") || !strings.Contains(status, "[SIMPLE] wonderful-night") {
-		t.Fatalf("status line missing model/theme above shortcuts bar: %q", status)
-	}
-	if !strings.Contains(lines[len(lines)-2], backgroundRGB(theme.Dark().Bg)) {
-		t.Fatalf("status line lacks theme background: %q", lines[len(lines)-2])
+	if !strings.Contains(status, "fake/model") || !strings.Contains(status, "[SIMPLE]") {
+		t.Fatalf("status line missing model/mode above shortcuts bar: %q", status)
 	}
 	bar := ansi.Strip(lines[len(lines)-1])
 	for _, want := range []string{"Enter:send", "?:help"} {
@@ -86,11 +82,8 @@ func TestAppSessionShortcutsBarReflectsFocusAndWorking(t *testing.T) {
 	h.m.Update(tea.WindowSizeMsg{Width: width, Height: 7})
 	short := assertFullWidthClearedRows(t, rawScreen(h), width)
 	last := ansi.Strip(short[len(short)-1])
-	if !strings.Contains(last, "fake/model") || !strings.Contains(last, "[SIMPLE] wonderful-night") {
+	if !strings.Contains(last, "fake/model") || !strings.Contains(last, "[SIMPLE]") {
 		t.Fatalf("status line not kept on short screen: %q", last)
-	}
-	if !strings.Contains(short[len(short)-1], backgroundRGB(theme.Dark().Bg)) {
-		t.Fatalf("short screen status line lacks theme background: %q", short[len(short)-1])
 	}
 	for _, dead := range []string{"Enter:steer", "Esc:dashboard", "↑/↓:scroll"} {
 		if strings.Contains(last, dead) {
@@ -105,14 +98,14 @@ func TestAppDashboardAndHelpShortcutsBar(t *testing.T) {
 
 	dash := bottomBarLine(t, h, width)
 	const wantDash = "↑/↓ select · Enter open · n new · / search · Tab peek · ? help"
-	if !strings.Contains(dash, wantDash) || !strings.Contains(dash, "[SIMPLE] wonderful-night") {
-		t.Fatalf("dashboard footer missing hints or theme tag: %q", dash)
+	if !strings.Contains(dash, wantDash) || !strings.Contains(dash, "[SIMPLE]") {
+		t.Fatalf("dashboard footer missing hints or mode tag: %q", dash)
 	}
 
 	// At 80 columns the shared footer drops unpinned hints but keeps ? help.
 	h.m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	narrowDash := bottomBarLine(t, h, 80)
-	if !strings.Contains(narrowDash, "? help") || !strings.Contains(narrowDash, "[SIMPLE] wonderful-night") {
+	if !strings.Contains(narrowDash, "? help") || !strings.Contains(narrowDash, "[SIMPLE]") {
 		t.Fatalf("narrow dashboard footer lost ? help: %q", narrowDash)
 	}
 	h.m.Update(tea.WindowSizeMsg{Width: width, Height: 24})

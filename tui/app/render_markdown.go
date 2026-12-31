@@ -73,7 +73,7 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string,
 			}
 			out = append(out, styleMarkdownLine(th, l.Text))
 		case reducer.EntryUser:
-			out = append(out, paintSurface(th, "accent", true, "▎ ")+styleUserTextOnSurface(th, stripHarnessUserText(l.Text)))
+			out = append(out, paint(th, "accent", true, "▎ ")+paint(th, "", true, styleImageBadges(th, stripHarnessUserText(l.Text))))
 		case reducer.EntryThinking:
 			out = append(out, paint(th, "muted", false, l.Text))
 		case reducer.EntryToolCall:
@@ -234,43 +234,8 @@ func fitStyledLine(s string, width int) string {
 	return textutil.Truncate(s, width)
 }
 
-// styleUserTextOnSurface renders user prompt text on the elevated Surface
-// background while preserving [image: ...] accent badges and inline styling.
-func styleUserTextOnSurface(th theme.Theme, s string) string {
-	if s == "" || isMono(th) {
-		return s
-	}
-	if !strings.Contains(s, "[image:") {
-		return paintSurface(th, "", false, s)
-	}
-	var out strings.Builder
-	for {
-		start := strings.Index(s, "[image:")
-		if start < 0 {
-			out.WriteString(paintSurface(th, "", false, s))
-			break
-		}
-		end := strings.IndexByte(s[start:], ']')
-		if end < 0 {
-			out.WriteString(paintSurface(th, "", false, s))
-			break
-		}
-		end += start
-		out.WriteString(paintSurface(th, "", false, s[:start]))
-		out.WriteString(paintSurface(th, "accent", true, s[start:end+1]))
-		s = s[end+1:]
-	}
-	return out.String()
-}
-
-// paintUserBand pads a user transcript row to the full terminal width with the
-// elevated Surface background so each user prompt stands out as a scannable
-// card strip across wide viewports.
-func paintUserBand(th theme.Theme, line string, width int) string {
-	line = textutil.Truncate(line, width)
-	if isMono(th) || (th.Surface == "" && th.Bg == "") {
-		return textutil.Pad(line, width)
-	}
-	line = trimTrailingUnstyledSpaces(line)
-	return line + surfaceSpaces(th, width-textutil.Width(line))
+// paintUserBand fits a user transcript row to width on the terminal's native
+// canvas (bandless, matching grok-build's Theme::terminal()).
+func paintUserBand(_ theme.Theme, line string, width int) string {
+	return textutil.Pad(textutil.Truncate(line, width), width)
 }

@@ -83,7 +83,7 @@ func TestUserLinePaintsFullWidthBand(t *testing.T) {
 	if w := textutil.Width(band); w != width {
 		t.Fatalf("user band width = %d, want %d", w, width)
 	}
-	if !strings.Contains(band, "48;2;") && !strings.Contains(band, "48;5;") {
-		t.Fatalf("user band lacks theme background:\n%q", band)
+	if !strings.Contains(ansi.Strip(band), "▎ ") {
+		t.Fatalf("user band lacks accent gutter:\n%q", band)
 	}
 }

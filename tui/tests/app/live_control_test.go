@@ -154,7 +154,7 @@ func TestAppWorkingSlashDoesNotSteer(t *testing.T) {
 	if len(h.rpc.opCalls("context.status")) != 1 {
 		t.Fatalf("/status was not routed to op/call: %+v", h.rpc.callsOf("_com.wonderful/op/call"))
 	}
-	h.runes("/theme")
+	h.runes("/vim-mode")
 	h.key("enter")
 	if h.rpc.callCount("_com.wonderful/session/steer") != 0 {
 		t.Fatalf("slash command leaked to steer: %+v", h.rpc.callsOf("_com.wonderful/session/steer"))
@@ -162,10 +162,8 @@ func TestAppWorkingSlashDoesNotSteer(t *testing.T) {
 	if h.rpc.callCount("session/prompt") != 0 {
 		t.Fatalf("slash command leaked to session/prompt: %+v", h.rpc.callsOf("session/prompt"))
 	}
-	h.key("down")
-	h.key("enter")
-	if !strings.Contains(h.screen(), "wonderful-day") {
-		t.Fatalf("/theme did not resolve while working:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "[VIM]") {
+		t.Fatalf("/vim-mode did not resolve while working:\n%s", h.screen())
 	}
 	if !strings.Contains(h.screen(), "Type to steer live turn…") {
 		t.Fatalf("working placeholder lost after slash commands:\n%s", h.screen())
