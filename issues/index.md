@@ -193,6 +193,16 @@ keys (`kind.name`).
 | 0870 | `tui.session-export` | `/export` writes the current session to Markdown | M10 | 0821, 0829 | grok `04-slash-commands.md:63` |
 | 0871 | `tui.history-panel` | Empty-prompt Up opens a visible prompt history panel | M10 | 0824, 0854 | grok `03-keyboard-shortcuts.md:261` |
 | 0872 | `tui.error-ribbon-race` | Failed-turn error banners survive a late working roster snapshot | M10 | 0860, 0857 | CI 52924364658 macos PTY |
+| 0873 | `durable.session-fork` | Copy a session database to a new session id | M10 | 0105 | grok `/fork` |
+| 0874 | `server.session-fork` | `_com.wonderful/session/fork` creates a session with copied history | M10 | 0813, 0873 | grok `/fork` |
+| 0875 | `tui.session-lifecycle-commands` | `/fork` `/clone` `/delete` `/sessions` `/home` stay off the model | M10 | 0829, 0851, 0874 | grok session slash commands |
+| 0876 | `tui.unknown-slash-guard` | Unknown `/command` is not sent as a prompt | M10 | 0829 | `tui/commands/commands.go` |
+| 0877 | `tui.shell-mode` | Empty-prompt `!` enters shell mode | M10 | 0824, 0854 | grok `03-keyboard-shortcuts.md:263` |
+| 0878 | `tui.block-fullscreen` | Scrollback `v` opens a fullscreen block viewer | M10 | 0821, 0850 | grok block viewer |
+| 0879 | `tui.queue-pane` | Ctrl+; opens the follow-up queue pane | M10 | 0852 | grok `03-keyboard-shortcuts.md:254` |
+| 0880 | `tui.todos-pane` | Ctrl+T opens the session plan/todo pane | M10 | 0826 | grok `03-keyboard-shortcuts.md:257` |
+| 0881 | `tui.raw-markdown-toggle` | Vim scrollback `r` shows raw assistant Markdown | M10 | 0855 | grok `03-keyboard-shortcuts.md:66` |
+| 0882 | `tui.plan-mode-cycle` | Shift+Tab enters plan mode | M10 | 0826, 0829 | grok `03-keyboard-shortcuts.md:255` |
 
 ## Quality & process (09xx/10xx)
 
