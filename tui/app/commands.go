@@ -159,12 +159,18 @@ func (m *Model) refreshPalette(sid string) tea.Cmd {
 		if idx := strings.IndexAny(draft, " \t"); idx >= 0 {
 			if kind, ok := closedSetArgKind(strings.TrimPrefix(draft[:idx], "/")); ok {
 				filter := strings.TrimLeft(draft[idx+1:], " \t")
+				reuse := m.paletteKind == paletteArg && m.argBox != nil &&
+					m.argBox.Kind == kind && m.argBox.SessionID == sid
 				m.paletteKind = paletteArg
-				m.argBox = m.newArgBox(kind, sid, filter)
+				if reuse {
+					m.argBox.Filter = filter
+				} else {
+					m.argBox = m.newArgBox(kind, sid, filter)
+				}
 				m.paletteSelected = 0
 				m.atCands = nil
 				m.palette = nil
-				if kind == pickerKindModel && m.modelCatalog == nil {
+				if !reuse && m.argBox.Loading {
 					return m.opCall(sid, "model.list", nil)
 				}
 				return nil

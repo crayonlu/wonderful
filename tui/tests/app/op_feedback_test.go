@@ -126,7 +126,7 @@ func TestAppSlashOpFeedbackRendersInTranscriptAndUpdatesHeader(t *testing.T) {
 		{"/usage", "totalTokens: 512"},
 		{"/doctor", "status: healthy"},
 		{"/skills", "review"},
-		{"/model new/model", "model set to new/model"},
+		{"/model new/model", "Model updated"},
 		{"/rename Renamed Title", "session renamed to Renamed Title"},
 	} {
 		h.runes(s.input)

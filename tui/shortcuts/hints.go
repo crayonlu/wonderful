@@ -62,16 +62,16 @@ func HelpHints() []Hint {
 	return []Hint{
 		{Keys: "type", Label: "filter", Pinned: true},
 		{Keys: "Esc", Label: "close", Pinned: true},
-		{Keys: "?", Label: "close"},
 	}
 }
 
-// PickerHints are shown while a picker or confirmation modal is open.
+// PickerHints are shown while the model/effort/resume picker is open.
 func PickerHints() []Hint {
 	return []Hint{
 		{Keys: "↑/↓", Label: "select"},
-		{Keys: "Enter", Label: "apply"},
-		{Keys: "Esc", Label: "close", Pinned: true},
+		{Keys: "type", Label: "filter"},
+		{Keys: "Enter", Label: "apply", Pinned: true},
+		{Keys: "Esc", Label: "cancel", Pinned: true},
 	}
 }
 
@@ -79,8 +79,88 @@ func PickerHints() []Hint {
 func PermissionHints() []Hint {
 	return []Hint{
 		{Keys: "↑/↓", Label: "select"},
+		{Keys: "1-9", Label: "quick"},
 		{Keys: "Enter", Label: "allow", Pinned: true},
 		{Keys: "Esc", Label: "reject", Pinned: true},
+	}
+}
+
+// AskHints are shown while the ask_user modal is open.
+func AskHints() []Hint {
+	return []Hint{
+		{Keys: "1-9", Label: "select"},
+		{Keys: "Enter", Label: "confirm", Pinned: true},
+		{Keys: "Esc", Label: "cancel", Pinned: true},
+	}
+}
+
+// PlanHints are shown while the plan review modal is open.
+func PlanHints() []Hint {
+	return []Hint{
+		{Keys: "Tab", Label: "focus"},
+		{Keys: "Enter", Label: "confirm", Pinned: true},
+		{Keys: "Esc", Label: "back", Pinned: true},
+	}
+}
+
+// RewindPickerHints are shown on the rewind checkpoint list.
+func RewindPickerHints() []Hint {
+	return []Hint{
+		{Keys: "↑/↓", Label: "select"},
+		{Keys: "Enter", Label: "confirm", Pinned: true},
+		{Keys: "Esc", Label: "close", Pinned: true},
+	}
+}
+
+// RewindConfirmHints are shown on the rewind scope/force step.
+func RewindConfirmHints() []Hint {
+	return []Hint{
+		{Keys: "S", Label: "scope"},
+		{Keys: "F", Label: "force"},
+		{Keys: "Enter", Label: "run", Pinned: true},
+		{Keys: "Esc", Label: "back", Pinned: true},
+	}
+}
+
+// RewindResultHints are shown after a rewind attempt.
+func RewindResultHints(canUndo bool) []Hint {
+	out := []Hint{{Keys: "Esc", Label: "back", Pinned: true}}
+	if canUndo {
+		out = append([]Hint{{Keys: "U", Label: "undo"}}, out...)
+	}
+	return out
+}
+
+// HistoryHints are shown while the prompt history panel is open.
+func HistoryHints() []Hint {
+	return []Hint{
+		{Keys: "↑/↓", Label: "select"},
+		{Keys: "Enter", Label: "keep", Pinned: true},
+		{Keys: "Esc", Label: "close", Pinned: true},
+	}
+}
+
+// CloseHints are shown while a read-only pane is open.
+func CloseHints() []Hint {
+	return []Hint{
+		{Keys: "Esc", Label: "close", Pinned: true},
+	}
+}
+
+// SearchHints are shown while in-session transcript search is active.
+func SearchHints() []Hint {
+	return []Hint{
+		{Keys: "Enter", Label: "next", Pinned: true},
+		{Keys: "Shift+Enter", Label: "prev"},
+		{Keys: "Esc", Label: "close", Pinned: true},
+	}
+}
+
+// BlockViewerHints are shown while the fullscreen block viewer is open.
+func BlockViewerHints() []Hint {
+	return []Hint{
+		{Keys: "↑/↓", Label: "scroll"},
+		{Keys: "Esc", Label: "close", Pinned: true},
 	}
 }
 

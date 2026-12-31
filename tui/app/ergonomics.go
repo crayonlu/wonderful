@@ -63,8 +63,8 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 	}
 	if m.state.View == reducer.ViewSession {
 		if v.Y >= composerTop && v.Y < height-1 {
-			m.promptFocused = true
 			m.placeComposerCaret(v)
+			m.promptFocused = true
 			sid := m.activeSessionID()
 			draft := m.draftOf(sid)
 			if strings.HasPrefix(draft, "/") || strings.HasPrefix(draft, "@") {

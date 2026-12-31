@@ -56,8 +56,8 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	}
 	var live []string
 	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
-		label := spinnerFrame(m.spinnerFrame) + " Working… " +
-			strconv.FormatInt(m.turnSeconds(sid), 10) + "s · Ctrl+X interrupt"
+		label := spinnerFrame(m.spinnerFrame) + " Working · " +
+			strconv.FormatInt(m.turnSeconds(sid), 10) + "s"
 		live = append(live, insetLine(paint(th, "working", true, textutil.Truncate(label, inner)), pad, width))
 	}
 	if m.isWorking(sid) {
@@ -104,7 +104,7 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 	if strings.TrimSpace(title) != "" {
 		label = "wonderful · " + title
 	}
-	return headerLines(m.cfg.Theme, label, rosterCounts(m.state), width, pill)
+	return headerLines(m.cfg.Theme, label, quietSessionHeaderCounts(rosterCounts(m.state)), width, pill)
 }
 
 // styledViewport renders only the visible transcript window, preserving each
@@ -219,15 +219,8 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 func (m *Model) sessionEmptyState(body, width int) []string {
 	th := m.cfg.Theme
 	out := make([]string, body)
-	if body >= 6 && width >= 30 {
-		mid := body / 2
-		out[mid-2] = centerLine(th, "accent", true, "◆ Session ready", width)
-		out[mid-1] = ""
-		out[mid] = centerLine(th, "muted", false, "Type a message below", width)
-	} else if body >= 4 && width >= 30 {
-		mid := body / 2
-		out[mid-1] = centerLine(th, "accent", true, "◆ Session ready", width)
-		out[mid] = centerLine(th, "muted", false, "Type a message below", width)
+	if body >= 1 && width >= 8 {
+		out[body/2] = centerLine(th, "muted", false, "Ready", width)
 	}
 	return out
 }
@@ -258,8 +251,13 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 func (m *Model) renderComposerLines(sid string, width int) []string {
 	th := m.cfg.Theme
 	slot := m.composerSlot()
-	out := []string{paint(th, slot, false, strings.Repeat("─", maxInt(width, 0)))}
-	return append(out, m.composerContentLines(sid, width)...)
+	inner := contentWidth(width)
+	out := []string{paint(th, slot, false, strings.Repeat("─", inner))}
+	out = append(out, m.composerContentLines(sid, inner)...)
+	for i := range out {
+		out[i] = insetLine(out[i], layoutPad(width), width)
+	}
+	return out
 }
 
 func (m *Model) composerSlot() string {
@@ -314,84 +312,22 @@ func composerDisplayLines(th theme.Theme, draft string, cursor, avail int, focus
 	if avail < 1 {
 		avail = 1
 	}
-	rawLines := strings.Split(draft, "\n")
-	cursorLine, cursorCol := 0, 0
-	remaining := cursor
-	for i, line := range rawLines {
-		n := len([]rune(line))
-		if remaining <= n {
-			cursorLine, cursorCol = i, remaining
-			break
-		}
-		remaining -= n + 1
-		if i == len(rawLines)-1 {
-			cursorLine, cursorCol = i, n
-		}
-	}
-	start := 0
-	if len(rawLines) > composerMaxLines {
-		start = clampInt(cursorLine-composerMaxLines+1, 0, len(rawLines)-composerMaxLines)
-	}
-	visible := rawLines[start:minInt(start+composerMaxLines, len(rawLines))]
-	cursorLine -= start
+	visible, cursorLine, cursorCol, _ := composerWindow(draft, cursor)
 	out := make([]string, 0, len(visible))
 	for i, line := range visible {
-		out = append(out, composerLineDisplay(th, line, avail, focused && i == cursorLine,
-			cursorCol, i == 0 && start == 0))
+		out = append(out, composerLineDisplay(th, line, avail, focused && i == cursorLine, cursorCol))
 	}
 	return out
 }
 
-func composerLineDisplay(th theme.Theme, line string, avail int, showCursor bool, cursorCol int, isFirst bool) string {
+func composerLineDisplay(th theme.Theme, line string, avail int, showCursor bool, cursorCol int) string {
+	if !showCursor {
+		return fitStyledLine(paint(th, "", false, line), avail)
+	}
 	runes := []rune(line)
-	if cursorCol < 0 {
-		cursorCol = 0
-	}
-	if cursorCol > len(runes) {
-		cursorCol = len(runes)
-	}
-	budget := avail
-	if showCursor {
-		budget--
-		if budget < 0 {
-			budget = 0
-		}
-	}
-	start := 0
-	if showCursor {
-		w := 0
-		for i := cursorCol - 1; i >= 0; i-- {
-			cw := textutil.Width(string(runes[i]))
-			if w+cw > budget {
-				break
-			}
-			w += cw
-			start = i
-		}
-	}
-	var before, after string
-	w := 0
-	for i := start; i < len(runes); i++ {
-		cw := textutil.Width(string(runes[i]))
-		if w+cw > budget {
-			break
-		}
-		w += cw
-		if showCursor && i == cursorCol {
-			after = string(runes[i:])
-			break
-		}
-		before += string(runes[i])
-	}
-	if showCursor && cursorCol < start {
-		before = ""
-	}
-	_ = isFirst
-	var b strings.Builder
-	b.WriteString(paint(th, "", false, before))
-	if showCursor {
-		b.WriteString(paint(th, "accent", true, "▏"))
-		b.WriteString(paint(th, "", false, after))
-	}
-	return fitStyledLine(b.String(), avail)
+	cursorCol = clampInt(cursorCol, 0, len(runes))
+	start := composerLineScrollStart(runes, avail, cursorCol)
+	before := paint(th, "", false, string(runes[start:cursorCol]))
+	after := paint(th, "", false, string(runes[cursorCol:]))
+	return fitStyledLine(before+paint(th, "accent", true, "▏")+after, avail)
 }

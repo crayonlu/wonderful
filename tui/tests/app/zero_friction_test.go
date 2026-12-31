@@ -161,8 +161,8 @@ func TestAppMissingModelShowsActionableSetupHint(t *testing.T) {
 	})
 	h.ready()
 	h.key("n")
-	if !strings.Contains(h.screen(), want) {
-		t.Fatalf("session/new WF2001 did not show actionable hint %q:\n%s", want, h.screen())
+	if strings.Count(h.screen(), want) != 1 {
+		t.Fatalf("session/new WF2001 should show exactly one hint %q:\n%s", want, h.screen())
 	}
 
 	// session/prompt WF2001 must show the same hint.
@@ -179,7 +179,7 @@ func TestAppMissingModelShowsActionableSetupHint(t *testing.T) {
 	h2.m.SelectSession("s1")
 	h2.runes("hello")
 	h2.key("enter")
-	if !strings.Contains(h2.screen(), want) {
-		t.Fatalf("session/prompt WF2001 did not show actionable hint %q:\n%s", want, h2.screen())
+	if strings.Count(h2.screen(), want) != 1 {
+		t.Fatalf("session/prompt WF2001 should show exactly one hint %q:\n%s", want, h2.screen())
 	}
 }

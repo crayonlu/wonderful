@@ -125,13 +125,13 @@ func TestAppCtrlFSearchFindsAndJumpsMatches(t *testing.T) {
 	h.m.SelectSession("s1")
 
 	h.m.RunCmd(h.m.ApplyKey(ctrlRune('f')))
-	if !strings.Contains(h.screen(), "Find: ▏ (0/0)") ||
+	if !strings.Contains(h.screen(), "Find: ▏  0/0") ||
 		!strings.Contains(h.screen(), "Enter next · Shift+Enter prev · Esc close") {
 		t.Fatalf("Ctrl+F search bar missing:\n%s", h.screen())
 	}
 	h.runes("error_")
 	screen := h.screen()
-	if !strings.Contains(screen, "Find: error_▏ (1/2)") || !strings.Contains(screen, "↑ Scrolled") {
+	if !strings.Contains(screen, "Find: error_▏  1/2") || !strings.Contains(screen, "↑ Scrolled") {
 		t.Fatalf("search did not jump to first match:\n%s", screen)
 	}
 	if !strings.Contains(screen, "ERROR_ALPHA") || strings.Contains(screen, "ERROR_BETA") {
@@ -140,7 +140,7 @@ func TestAppCtrlFSearchFindsAndJumpsMatches(t *testing.T) {
 
 	h.key("enter")
 	screen = h.screen()
-	if !strings.Contains(screen, "Find: error_▏ (2/2)") || !strings.Contains(screen, "ERROR_BETA") {
+	if !strings.Contains(screen, "Find: error_▏  2/2") || !strings.Contains(screen, "ERROR_BETA") {
 		t.Fatalf("Enter did not jump to second match:\n%s", screen)
 	}
 	if strings.Contains(screen, "ERROR_ALPHA") {
@@ -148,12 +148,12 @@ func TestAppCtrlFSearchFindsAndJumpsMatches(t *testing.T) {
 	}
 
 	h.key("enter")
-	if !strings.Contains(h.screen(), "Find: error_▏ (1/2)") {
+	if !strings.Contains(h.screen(), "Find: error_▏  1/2") {
 		t.Fatalf("Enter did not wrap to first match:\n%s", h.screen())
 	}
 	shiftEnter := tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
 	h.m.RunCmd(h.m.ApplyKey(shiftEnter))
-	if !strings.Contains(h.screen(), "Find: error_▏ (2/2)") {
+	if !strings.Contains(h.screen(), "Find: error_▏  2/2") {
 		t.Fatalf("Shift+Enter did not step back:\n%s", h.screen())
 	}
 

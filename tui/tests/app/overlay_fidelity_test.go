@@ -233,7 +233,7 @@ func TestAppHelpOverlayHidesDashboardEmptyState(t *testing.T) {
 	}
 	for i := first; i <= last; i++ {
 		plain := ansi.Strip(lines[i])
-		for _, leak := range []string{"No active sessions", "Type a task below or press n", "Start a task"} {
+		for _, leak := range []string{"No active sessions", "Type a task below to begin", "Start a task"} {
 			if strings.Contains(plain, leak) {
 				t.Fatalf("help card row %d leaked dashboard text %q:\n%s", i, leak, plain)
 			}

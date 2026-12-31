@@ -28,60 +28,47 @@ func wrap(text string, width int) []string {
 	return out
 }
 
-// RenderPlanReview renders the modal as exactly height lines of at most width
-// columns: a status header, the plan body (placeholder when empty), the three
-// option rows, an optional comment row and a footer hint.
-func RenderPlanReview(m PlanReviewModalModel, width, height int, th theme.Theme) string {
-	_ = th
-	if width < 1 {
-		width = 1
-	}
-	if height < 1 {
-		height = 1
-	}
+// ReviewSections exposes the three actions separately from preview and comment
+// text so a checklist in the plan cannot be mistaken for a decision.
+func ReviewSections(m PlanReviewModalModel, width int) (header string, preview, options []string, comment string) {
 	hasPlan := HasPlan(m.PlanText)
 	body := m.PlanText
 	if !hasPlan {
 		body = EmptyPlanPlaceholder
 	}
-	bodyLines := wrap(body, width)
-	start := m.Scroll
-	if start < 0 {
-		start = 0
-	}
-	if start > len(bodyLines) {
-		start = len(bodyLines)
-	}
-	bodyLines = bodyLines[start:]
-
-	var lines []string
-	lines = append(lines, textutil.Truncate("Plan review — "+StatusLabel(hasPlan), width))
-	lines = append(lines, "")
-	bodyHeight := height - 8
-	if bodyHeight < 0 {
-		bodyHeight = 0
-	}
-	for i := 0; i < bodyHeight; i++ {
-		if i < len(bodyLines) {
-			lines = append(lines, bodyLines[i])
-		} else {
-			lines = append(lines, "")
-		}
-	}
-	lines = append(lines, "")
+	header = textutil.Truncate("Plan review — "+StatusLabel(hasPlan), width)
+	preview = wrap(body, width)
 	for i, label := range optionLabels {
 		marker := "  "
 		if i == m.Selected && m.Focus == FocusPlanPrompt {
 			marker = "▌ "
 		}
-		lines = append(lines, textutil.Truncate(marker+itoa(i+1)+". "+label, width))
+		options = append(options, textutil.Truncate(marker+itoa(i+1)+". "+label, width))
 	}
-	comment := ""
 	if m.Focus == FocusPlanComment {
 		comment = "Comment: " + m.CommentDraft + "▌"
 	} else if m.Hint != "" {
 		comment = m.Hint
 	}
+	return header, preview, options, comment
+}
+
+// RenderPlanReview renders a standalone preview with decision rows and footer.
+func RenderPlanReview(m PlanReviewModalModel, width, height int, th theme.Theme) string {
+	_ = th
+	width, height = max(width, 1), max(height, 1)
+	header, preview, options, comment := ReviewSections(m, width)
+	lines := []string{header, ""}
+	preview = preview[min(max(m.Scroll, 0), len(preview)):]
+	for i := range max(0, height-8) {
+		line := ""
+		if i < len(preview) {
+			line = preview[i]
+		}
+		lines = append(lines, line)
+	}
+	lines = append(lines, "")
+	lines = append(lines, options...)
 	lines = append(lines, textutil.Truncate(comment, width))
 	lines = append(lines, textutil.Truncate("Tab focus · Enter confirm · Esc back", width))
 

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,6 +37,15 @@ func TestBottomChromeHasNoDuplicationAndBalancesLeftRight(t *testing.T) {
 			}
 			if strings.Count(dashPlain, "n new") > 1 {
 				t.Fatalf("dashboard repeated new-session hint:\n%s", dashPlain)
+			}
+			if strings.Count(dashPlain, "◆ wonderful") != 1 {
+				t.Fatalf("empty dashboard showed ◆ wonderful %d times:\n%s", strings.Count(dashPlain, "◆ wonderful"), dashPlain)
+			}
+			if ws := shortenedCwd(t); ws != "" {
+				hits := strings.Count(dashPlain, ws)
+				if hits > 1 || (sz.w >= 80 && hits != 1) {
+					t.Fatalf("empty dashboard showed workspace path %q %d times:\n%s", ws, hits, dashPlain)
+				}
 			}
 
 			seedSession(h, "s1", "balance-session", "/tmp", "idle")
@@ -76,6 +86,84 @@ func TestBottomChromeHasNoDuplicationAndBalancesLeftRight(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestVisualSubtractionKeepsEachHintOnce(t *testing.T) {
+	t.Setenv("TERM", "xterm-256color")
+	t.Setenv("COLORTERM", "truecolor")
+	t.Setenv("FORCE_COLOR", "")
+	t.Setenv("NO_COLOR", "")
+	t.Setenv("WF_THEME", "wonderful-night")
+	t.Setenv("WF_TUI_CONFIG", filepath.Join(t.TempDir(), "empty.toml"))
+
+	h := newHarness(t, nil)
+	installPickerHandler(h)
+	h.ready()
+	h.m.Update(tea.WindowSizeMsg{Width: 120, Height: 36})
+
+	dash := joinPlain(assertFullWidthClearedRows(t, rawScreen(h), 120))
+	if strings.Count(dash, "◆ wonderful") != 1 {
+		t.Fatalf("empty dashboard showed ◆ wonderful %d times:\n%s", strings.Count(dash, "◆ wonderful"), dash)
+	}
+	if ws := shortenedCwd(t); ws != "" && strings.Count(dash, ws) != 1 {
+		t.Fatalf("empty dashboard showed workspace path %q %d times:\n%s", ws, strings.Count(dash, ws), dash)
+	}
+
+	h.key("?")
+	help := joinPlain(assertFullWidthClearedRows(t, rawScreen(h), 120))
+	if strings.Count(help, "Esc close") != 1 {
+		t.Fatalf("help modal repeated Esc close %d times:\n%s", strings.Count(help, "Esc close"), help)
+	}
+	h.key("esc")
+
+	seedSession(h, "s1", "subtract-session", "/tmp", "idle")
+	h.m.SelectSession("s1")
+	idle := joinPlain(assertFullWidthClearedRows(t, rawScreen(h), 120))
+	if strings.Contains(idle, "1 idle") {
+		t.Fatalf("lone idle session still showed noisy idle chip:\n%s", idle)
+	}
+	if strings.Count(idle, "fake/model") != 1 {
+		t.Fatalf("session screen showed model name %d times:\n%s", strings.Count(idle, "fake/model"), idle)
+	}
+	h.runes("/model")
+	h.key("enter")
+	picker := joinPlain(assertFullWidthClearedRows(t, rawScreen(h), 120))
+	if !strings.Contains(picker, "Choose model") {
+		t.Fatalf("model picker did not open:\n%s", picker)
+	}
+	if strings.Count(picker, "Esc") != 1 {
+		t.Fatalf("picker modal repeated Esc %d times:\n%s", strings.Count(picker, "Esc"), picker)
+	}
+	h.key("esc")
+
+	h.notify("_com.wonderful/roster/changed", map[string]any{"upserted": []any{map[string]any{
+		"sessionId": "s1", "title": "subtract-session", "cwd": "/tmp",
+		"activity": "working", "modelId": "fake/model",
+	}}})
+	working := joinPlain(assertFullWidthClearedRows(t, rawScreen(h), 120))
+	if strings.Contains(working, "Ctrl+X interrupt") && strings.Contains(working, "Ctrl+X stop") {
+		t.Fatalf("working session showed both Ctrl+X interrupt and Ctrl+X stop:\n%s", working)
+	}
+	if strings.Contains(working, "Ctrl+X interrupt") {
+		t.Fatalf("working session still showed Ctrl+X interrupt:\n%s", working)
+	}
+}
+
+func shortenedCwd(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil || dir == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if dir == home {
+			return "~"
+		}
+		if strings.HasPrefix(dir, home+"/") {
+			return "~" + strings.TrimPrefix(dir, home)
+		}
+	}
+	return dir
 }
 
 func joinPlain(lines []string) string {

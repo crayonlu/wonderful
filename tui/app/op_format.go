@@ -281,7 +281,10 @@ func (m *Model) applyOpState(sid, op string, args, result json.RawMessage) {
 	}
 	row, ok := m.state.Roster[sid]
 	if !ok {
-		return
+		if op != "model.set" || m.state.Sessions[sid] == nil {
+			return
+		}
+		row.SessionID = sid
 	}
 	switch op {
 	case "model.set":

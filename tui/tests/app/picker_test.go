@@ -80,8 +80,8 @@ func TestAppModelPickerFuzzyFilterAndSelect(t *testing.T) {
 	if got := h.m.State().Roster["s1"].ModelID; got != "claude-sonnet-4-5" {
 		t.Fatalf("status bar model = %q, want claude-sonnet-4-5", got)
 	}
-	if !strings.Contains(h.screen(), "model set to claude-sonnet-4-5") {
-		t.Fatalf("model.set feedback missing:\n%s", h.screen())
+	if !strings.Contains(h.screen(), "Model updated") || strings.Count(h.screen(), "claude-sonnet-4-5") != 1 {
+		t.Fatalf("expected switch feedback and a single model label:\n%s", h.screen())
 	}
 
 	// Explicit /model <id> still routes directly with no extra model.list.

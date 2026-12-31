@@ -95,7 +95,7 @@ func TestShortcutsDashboardAndOverlayHints(t *testing.T) {
 	if !strings.Contains(shortcuts.Bar(shortcuts.HelpHints(), 80), "Esc close") {
 		t.Fatalf("HelpHints missing Esc close")
 	}
-	for _, want := range []string{"↑/↓ select", "Enter apply", "Esc close"} {
+	for _, want := range []string{"↑/↓ select", "type filter", "Enter apply", "Esc cancel"} {
 		if got := shortcuts.Bar(shortcuts.PickerHints(), 80); !strings.Contains(got, want) {
 			t.Fatalf("PickerHints missing %q: %q", want, got)
 		}

@@ -52,6 +52,7 @@ type opResultMsg struct {
 	args      json.RawMessage
 	result    json.RawMessage
 	err       error
+	chooser   *pickerModal
 }
 
 // actionDoneMsg carries the result of a protocol call.
@@ -169,28 +170,36 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case opResultMsg:
-		if v.err != nil {
-			if v.op == "model.list" && (m.picker != nil || m.paletteKind == paletteArg) {
-				m.picker = nil
-				m.argBox = nil
+		if v.op == "model.list" {
+			// A dismissed or replaced chooser owns neither a transcript row
+			// nor the right to close the currently active overlay.
+			p := m.modelChooser()
+			if p == nil || p != v.chooser {
+				return m, nil
 			}
+			if v.err != nil {
+				if p == m.picker {
+					m.picker = nil
+				} else {
+					m.closePalette()
+				}
+				m.reportError(v.err)
+				return m, nil
+			}
+			p.Loading = false
+			p.Items = parseModelList(v.result)
+			m.modelCatalog, m.catalogSession = p.Items, v.sessionID
+			return m, nil
+		}
+		if v.err != nil {
 			m.reportError(v.err)
 			return m, nil
 		}
-		if v.op == "model.list" {
-			m.modelCatalog = parseModelList(v.result)
-			if m.picker != nil && m.picker.Kind == "model" {
-				m.picker.Items = append([]pickerItem(nil), m.modelCatalog...)
-				m.picker.Selected = 0
-				return m, nil
-			}
-			if m.paletteKind == paletteArg && m.argBox != nil && m.argBox.Kind == "model" {
-				m.argBox.Items = append([]pickerItem(nil), m.modelCatalog...)
-				m.paletteSelected = clampInt(m.paletteSelected, 0, maxInt(len(m.argBox.filtered())-1, 0))
-				return m, nil
-			}
-		}
 		m.applyOpState(v.sessionID, v.op, v.args, v.result)
+		if v.op == "model.set" {
+			m.setNotice("Model updated")
+			return m, nil
+		}
 		kind, text := FormatOpResult(v.op, v.args, v.result)
 		if text != "" {
 			m.reduce(reducer.AppendEntryMsg{SessionID: v.sessionID, Kind: kind, Text: text})
@@ -279,7 +288,21 @@ func (m *Model) ApplyStatus(ev client.StatusEvent) tea.Cmd {
 	m.reduce(reducer.ConnectionMsg{State: ev.State.String(), Generation: ev.Generation})
 	m.syncTurnTimers()
 	if ev.State == client.ConnReady {
-		return m.syncOnReady(ev.Generation)
+		m.modelCatalog, m.catalogSession = nil, ""
+		sync := m.syncOnReady(ev.Generation)
+		if p := m.modelChooser(); p != nil {
+			// Keep the typed filter, but invalidate any previous connection's reply.
+			fresh := *p
+			fresh.Items, fresh.Selected, fresh.Loading = nil, 0, true
+			if p == m.picker {
+				m.picker = &fresh
+			} else {
+				m.argBox = &fresh
+				m.paletteSelected = 0
+			}
+			return tea.Batch(sync, m.opCall(fresh.SessionID, "model.list", nil))
+		}
+		return sync
 	}
 	return nil
 }

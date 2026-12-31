@@ -9,6 +9,10 @@ import (
 	"github.com/crayonlu/wonderful/tui/reducer"
 )
 
+func (m *Model) decisionOpen() bool {
+	return m.perm != nil || m.ask != nil || m.plan != nil
+}
+
 func (m *Model) overlayCapturesMouse() bool {
 	return m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
 		m.rewind != nil || m.picker != nil || m.historyOpen ||
@@ -18,10 +22,12 @@ func (m *Model) overlayCapturesMouse() bool {
 
 func (m *Model) handleOverlayWheel(dir int) bool {
 	switch {
-	case m.paletteKind != paletteNone:
+	case m.helpOpen:
+		return true
+	case m.paletteKind != paletteNone && !m.decisionOpen():
 		m.movePaletteSelection(dir)
 		return true
-	case m.picker != nil:
+	case m.picker != nil && !m.decisionOpen():
 		m.movePickerSelection(dir)
 		return true
 	case m.perm != nil:
@@ -66,13 +72,13 @@ func (m *Model) handleOverlayWheel(dir int) bool {
 			m.blockViewerScroll++
 		}
 		return true
-	case m.helpOpen || m.queueOpen || m.todosOpen:
+	case m.queueOpen || m.todosOpen:
 		return true
 	}
 	return false
 }
 
-func (m *Model) movePaletteSelection(dir int) {
+func (m *Model) paletteCount() int {
 	n := len(m.palette)
 	if m.paletteKind == paletteAt {
 		n = len(m.atCands)
@@ -80,6 +86,11 @@ func (m *Model) movePaletteSelection(dir int) {
 	if m.paletteKind == paletteArg && m.argBox != nil {
 		n = len(m.argBox.filtered())
 	}
+	return n
+}
+
+func (m *Model) movePaletteSelection(dir int) {
+	n := m.paletteCount()
 	if n <= 0 {
 		return
 	}
@@ -98,35 +109,39 @@ func (m *Model) movePickerSelection(dir int) {
 }
 
 func (m *Model) handleOverlayClick(v tea.MouseClickMsg) (tea.Cmd, bool) {
-	if m.paletteKind != paletteNone {
+	if m.paletteKind != paletteNone && !m.decisionOpen() && !m.helpOpen {
 		return m.handlePaletteClick(v), true
 	}
 	if !m.overlayCapturesMouse() {
 		return nil, false
 	}
-	if m.blockViewerOpen {
+	if m.blockViewerOpen && !m.decisionOpen() && !m.helpOpen {
 		return nil, true
 	}
-	if idx, ok := m.modalRowY[v.Y]; ok {
-		return m.clickModalRow(idx), true
-	}
 	if m.modalBounds.contains(v.X, v.Y) {
+		if m.size.Width >= 30 && (v.X == m.modalBounds.X || v.X == m.modalBounds.X+m.modalBounds.W-1) {
+			return nil, true
+		}
+		if idx, ok := m.modalRowY[v.Y]; ok {
+			return m.clickModalRow(idx), true
+		}
 		return nil, true
 	}
 	return m.dismissOverlayFromBackdrop(), true
 }
 
 func (m *Model) handlePaletteClick(v tea.MouseClickMsg) tea.Cmd {
-	if idx, ok := m.paletteRowY[v.Y]; ok {
+	if m.paletteBounds.contains(v.X, v.Y) {
+		idx, ok := m.paletteRowY[v.Y]
+		if !ok {
+			return nil
+		}
 		m.paletteSelected = idx
 		sid := m.activeSessionID()
 		if m.state.View == reducer.ViewDashboard {
 			sid = ""
 		}
 		return m.applyPalette(sid, true)
-	}
-	if m.paletteBounds.contains(v.X, v.Y) {
-		return nil
 	}
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	composerTop := m.composerTop
@@ -136,8 +151,8 @@ func (m *Model) handlePaletteClick(v tea.MouseClickMsg) tea.Cmd {
 	sid := m.activeSessionID()
 	draft := m.draftOf(sid)
 	if m.state.View == reducer.ViewSession && v.Y >= composerTop && v.Y < height-1 {
-		m.promptFocused = true
 		m.placeComposerCaret(v)
+		m.promptFocused = true
 		if strings.HasPrefix(draft, "/") || strings.HasPrefix(draft, "@") {
 			return m.refreshPalette(sid)
 		}
@@ -158,7 +173,9 @@ func (m *Model) dismissPaletteLikeEsc() {
 
 func (m *Model) clickModalRow(idx int) tea.Cmd {
 	switch {
-	case m.picker != nil:
+	case m.helpOpen:
+		return nil
+	case m.picker != nil && !m.decisionOpen():
 		items := m.picker.filtered()
 		if idx < 0 || idx >= len(items) {
 			return nil
@@ -169,7 +186,10 @@ func (m *Model) clickModalRow(idx int) tea.Cmd {
 		if idx < 0 || idx >= len(m.perm.Options) {
 			return nil
 		}
-		m.perm.Selected = idx
+		if m.perm.Selected != idx {
+			m.perm.Selected = idx
+			return nil
+		}
 		return m.handlePermissionKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	case m.ask != nil:
 		return m.clickAskRow(idx)
@@ -211,21 +231,21 @@ func (m *Model) clickAskRow(idx int) tea.Cmd {
 		return nil
 	}
 	q := m.ask.Questions[m.ask.Page]
+	if q.AllowCustom && idx == len(q.Options) {
+		m.ask.Highlight = idx
+		m.ask.CustomActive = true
+		return nil
+	}
 	if idx < 0 || idx >= len(q.Options) {
 		return nil
 	}
-	if m.ask.Highlight == idx {
+	m.ask.CustomActive = false
+	if !q.MultiSelect && m.ask.Highlight == idx && m.ask.Checked[m.ask.Page][idx] {
 		return m.handleAskKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	}
 	m.ask.Highlight = idx
-	if q.MultiSelect {
-		if m.ask.Checked[m.ask.Page] != nil {
-			m.ask.Checked[m.ask.Page][idx] = !m.ask.Checked[m.ask.Page][idx]
-		}
-	} else {
-		next, _ := prompt.HandleAskKey(*m.ask, prompt.Key{Kind: prompt.KeySpace})
-		m.ask = &next
-	}
+	next, _ := prompt.HandleAskKey(*m.ask, prompt.Key{Kind: prompt.KeySpace})
+	m.ask = &next
 	return nil
 }
 
@@ -233,13 +253,13 @@ func (m *Model) dismissOverlayFromBackdrop() tea.Cmd {
 	switch {
 	case m.helpOpen:
 		m.closeHelp()
-	case m.picker != nil:
+	case m.picker != nil && !m.decisionOpen():
 		m.picker = nil
-	case m.historyOpen:
+	case m.historyOpen && !m.decisionOpen():
 		m.closeHistoryPanel(m.activeSessionID(), true)
-	case m.queueOpen:
+	case m.queueOpen && !m.decisionOpen():
 		m.queueOpen = false
-	case m.todosOpen:
+	case m.todosOpen && !m.decisionOpen():
 		m.todosOpen = false
 	case m.perm != nil:
 		return m.handlePermissionKey(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -290,39 +310,16 @@ func (m *Model) placeComposerCaret(v tea.MouseClickMsg) {
 	width := clampInt(m.size.Width, minWidth, maxWidth)
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	boxed := boxedComposerFits(width, height, m.composerTop)
-	origin := composerTextOriginX(width, boxed)
-	lineIdx := 0
-	if boxed {
-		lineIdx = v.Y - (m.composerTop + 1)
-	} else {
-		lineIdx = v.Y - (m.composerTop + 1)
+	if strings.Count(draft, "\n") > prompt.PasteLineThreshold {
+		return // the collapsed paste label doesn't correspond to editable cells
 	}
-	if lineIdx < 0 {
-		lineIdx = 0
+	lines, row, col, offset := composerWindow(draft, m.cursorOf(sid))
+	target := clampInt(v.Y-m.composerTop-1, 0, len(lines)-1)
+	for _, line := range lines[:target] {
+		offset += len([]rune(line)) + 1
 	}
-	lines := strings.Split(draft, "\n")
-	if lineIdx >= len(lines) {
-		lineIdx = len(lines) - 1
-	}
-	avail := composerContentWidth(width) - 2
-	if !boxed {
-		avail = maxInt(width-2, 1)
-	}
-	cursor := m.cursorOf(sid)
-	cursorLine, cursorCol := composerCursorLineCol(draft, cursor)
-	show := m.promptFocused && lineIdx == cursorLine
-	col := cursorCol
-	if !show {
-		col = len([]rune(lines[lineIdx]))
-	}
-	start := composerLineScrollStart(lines[lineIdx], avail, col, show)
-	vis := string([]rune(lines[lineIdx])[start:])
-	idx := start + runeIndexAtDisplayCol(vis, v.X-origin)
-	off := 0
-	for i := 0; i < lineIdx; i++ {
-		off += len([]rune(lines[i])) + 1
-	}
-	m.setCursor(sid, off+idx)
+	idx := composerRuneAtX(lines[target], col, m.promptFocused && target == row, v.X, width, boxed)
+	m.setCursor(sid, offset+idx)
 }
 
 func (m *Model) placeDashboardCaret(v tea.MouseClickMsg) {
@@ -333,28 +330,5 @@ func (m *Model) placeDashboardCaret(v tea.MouseClickMsg) {
 	width := clampInt(m.size.Width, minWidth, maxWidth)
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	boxed := boxedComposerFits(width, height, m.composerTop)
-	origin := composerTextOriginX(width, boxed)
-	avail := composerContentWidth(width) - 2
-	if !boxed {
-		avail = maxInt(width-2, 1)
-	}
-	start := composerLineScrollStart(m.dashDraft, avail, m.dashCursorOf(), true)
-	vis := string([]rune(m.dashDraft)[start:])
-	m.setDashCursor(start + runeIndexAtDisplayCol(vis, v.X-origin))
-}
-
-func composerCursorLineCol(draft string, cursor int) (int, int) {
-	rawLines := strings.Split(draft, "\n")
-	remaining := cursor
-	for i, line := range rawLines {
-		n := len([]rune(line))
-		if remaining <= n {
-			return i, remaining
-		}
-		remaining -= n + 1
-		if i == len(rawLines)-1 {
-			return i, n
-		}
-	}
-	return 0, 0
+	m.setDashCursor(composerRuneAtX(m.dashDraft, m.dashCursorOf(), true, v.X, width, boxed))
 }

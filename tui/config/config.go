@@ -14,9 +14,10 @@ var DefaultStatusLine = []string{"model", "context", "turn-timer", "cwd"}
 
 // UI holds the [ui] table.
 type UI struct {
-	Theme      string   `toml:"theme"`
-	VimMode    bool     `toml:"vim_mode"`
-	StatusLine []string `toml:"status_line"`
+	Theme              string   `toml:"theme"`
+	VimMode            bool     `toml:"vim_mode"`
+	StatusLine         []string `toml:"status_line"`
+	StatusLineExplicit bool     `toml:"-"`
 }
 
 // File is the whole TUI configuration file.
@@ -61,6 +62,7 @@ func Load(path string) (File, error) {
 	}
 	if raw.UI.StatusLine != nil {
 		cfg.UI.StatusLine = append([]string(nil), (*raw.UI.StatusLine)...)
+		cfg.UI.StatusLineExplicit = true
 	}
 	return cfg, nil
 }

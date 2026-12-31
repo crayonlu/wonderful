@@ -160,10 +160,10 @@ func waitNoCursor(t *testing.T, ui pty.Session, timeout time.Duration) {
 func waitIdleReply(t *testing.T, ui pty.Session, marker string) {
 	t.Helper()
 	waitScreen(t, ui, marker, journeyTurnWait)
-	waitGone(t, ui, "Working…", 15*time.Second)
+	waitGone(t, ui, "Working ·", 15*time.Second)
 	waitStable(t, ui, func() bool {
 		s := ui.Screen()
-		return strings.Contains(s, marker) && !strings.Contains(s, "Working…")
+		return strings.Contains(s, marker) && !strings.Contains(s, "Working ·")
 	}, 300*time.Millisecond, 8*time.Second, "idle assistant reply "+marker)
 }
 

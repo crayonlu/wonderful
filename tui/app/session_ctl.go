@@ -61,6 +61,10 @@ func (m *Model) callCmd(method string, params any) tea.Cmd {
 // Unlike background discovery, every user-invoked op returns a typed result so
 // the TUI can render visible feedback inside the session transcript.
 func (m *Model) opCall(sid, op string, args json.RawMessage) tea.Cmd {
+	var chooser *pickerModal
+	if op == "model.list" {
+		chooser = m.modelChooser()
+	}
 	params := map[string]any{"op": op}
 	if len(args) == 0 {
 		params["args"] = json.RawMessage(`{}`)
@@ -81,7 +85,7 @@ func (m *Model) opCall(sid, op string, args json.RawMessage) tea.Cmd {
 		if err == nil && !out.OK {
 			err = fmt.Errorf("WF0837: op %s returned ok=false", op)
 		}
-		return opResultMsg{sessionID: sid, op: op, args: args, result: out.Result, err: err}
+		return opResultMsg{sessionID: sid, op: op, args: args, result: out.Result, err: err, chooser: chooser}
 	}
 }
 

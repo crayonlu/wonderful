@@ -109,13 +109,6 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
-	n := len(m.palette)
-	if m.paletteKind == paletteAt {
-		n = len(m.atCands)
-	}
-	if m.paletteKind == paletteArg && m.argBox != nil {
-		n = len(m.argBox.filtered())
-	}
 	act := resolveKey(keyStroke(k), keymap.CtxAutocomplete, m.vimMode)
 	if act == actNone && isSubmitKey(k) {
 		act = actComplete
@@ -146,13 +139,9 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	switch act {
 	case actMoveUp:
-		if n > 0 {
-			m.paletteSelected = (m.paletteSelected - 1 + n) % n
-		}
+		m.movePaletteSelection(-1)
 	case actMoveDown:
-		if n > 0 {
-			m.paletteSelected = (m.paletteSelected + 1) % n
-		}
+		m.movePaletteSelection(1)
 	case actComplete, actTab, actConfirm:
 		// 0853: execute on every Enter-style encoding, not just literal "enter",
 		// so /quit and /exit quit in real PTYs as well as unit tests.

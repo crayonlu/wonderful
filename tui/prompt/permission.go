@@ -141,17 +141,9 @@ func wrapLossless(text string, width int) []string {
 	return out
 }
 
-// RenderPermissionModal renders the permission modal as height lines of at
-// most width columns. Command text and paths are wrapped losslessly: every
-// character is visible (use ScrollOffset to page through overflow).
-func RenderPermissionModal(m PermissionModalModel, width, height int, th theme.Theme) string {
-	_ = th
-	if width < 1 {
-		width = 1
-	}
-	if height < 1 {
-		height = 1
-	}
+// PermissionSections keeps scrollable details separate from actionable rows.
+// Command text is not a source of controls, even if it looks like an option.
+func PermissionSections(m PermissionModalModel, width int) (details, options []string) {
 	var lines []string
 	add := func(s string) { lines = append(lines, s) }
 
@@ -174,8 +166,6 @@ func RenderPermissionModal(m PermissionModalModel, width, height int, th theme.T
 		add("")
 		add("note: " + m.Note)
 	}
-	add("")
-	add("Options")
 	for i, o := range m.Options {
 		marker := "  "
 		if i == m.Selected {
@@ -185,9 +175,20 @@ func RenderPermissionModal(m PermissionModalModel, width, height int, th theme.T
 		if label == "" {
 			label = readablePermissionKind(o.Kind)
 		}
-		add(fmt.Sprintf("%s%d) %s", marker, i+1, label))
+		options = append(options, fmt.Sprintf("%s%d) %s", marker, i+1, strings.Join(strings.Fields(label), " ")))
 	}
+	return lines, options
+}
 
+// RenderPermissionModal renders the permission modal as height lines of at
+// most width columns. Command text and paths are wrapped losslessly: every
+// character is visible (use ScrollOffset to page through overflow).
+func RenderPermissionModal(m PermissionModalModel, width, height int, th theme.Theme) string {
+	_ = th
+	width, height = max(width, 1), max(height, 1)
+	lines, options := PermissionSections(m, width)
+	lines = append(lines, "", "Options")
+	lines = append(lines, options...)
 	start := m.ScrollOffset
 	if start < 0 {
 		start = 0

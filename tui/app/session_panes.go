@@ -82,10 +82,6 @@ func (m *Model) renderQueueOverlay(width, height int) []string {
 		}
 		body = append(body, textutil.Truncate(fmt.Sprintf("%d. %s", i+1, oneLineText(item)), inner))
 	}
-	if height >= 16 {
-		body = append(body, "")
-	}
-	body = append(body, paint(th, "muted", false, "Esc close"))
 	return frameModal(th, "Follow-up queue", "accent", body, width, height, m.composerTop)
 }
 
@@ -119,10 +115,6 @@ func (m *Model) renderTodosOverlay(width, height int) []string {
 		}
 		body = append(body, stylePlanLine(th, textutil.Truncate(line, inner)))
 	}
-	if height >= 16 {
-		body = append(body, "")
-	}
-	body = append(body, paint(th, "muted", false, "Esc close"))
 	return frameModal(th, "Todos", "accent", body, width, height, m.composerTop)
 }
 

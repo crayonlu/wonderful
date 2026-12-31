@@ -1,6 +1,7 @@
 package app
 
 import (
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/rewind"
 	"github.com/crayonlu/wonderful/tui/shortcuts"
 	"github.com/crayonlu/wonderful/tui/status"
 	"github.com/crayonlu/wonderful/tui/textutil"
@@ -40,7 +42,9 @@ func (m *Model) renderScreen(width, height int) string {
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
 	m.overlayFooter(lines, width)
-	m.overlayPalette(lines, width, height)
+	if !m.decisionOpen() {
+		m.overlayPalette(lines, width, height)
+	}
 	m.overlayModal(lines, width, height)
 	for i := range lines {
 		// Bubble Tea parses View content into cells and drops CSI erase
@@ -86,21 +90,34 @@ func (m *Model) overlayFooter(lines []string, width int) {
 	inner := contentWidth(width)
 	left := m.footerLeft(th, inner)
 	right := m.footerRight(th, inner, left)
+	// Fit complete status segments after reserving space for the actual hints.
+	if avail := inner - textutil.Width(right) - 1; textutil.Width(left) > avail {
+		left = m.footerLeft(th, maxInt(avail, 1))
+	}
 	lines[len(lines)-1] = overlayBgLine(th, insetLine(joinLeftRight(left, right, inner), pad, width), width)
 }
 
 func (m *Model) footerLeft(th theme.Theme, inner int) string {
 	if m.state.View == reducer.ViewDashboard {
-		left := paint(th, "muted", false, textutil.Truncate(m.dashboardWorkspaceLabel(), inner))
+		path := m.dashboardWorkspaceLabel()
+		var connection string
 		if badge := m.connectionBadge(); badge != "" {
 			slot := "needs_input"
 			if badge == "[offline]" {
 				slot = "danger"
 			}
-			if left != "" {
-				left += paint(th, "muted", false, " · ")
-			}
-			left += paint(th, slot, true, badge)
+			connection = paint(th, slot, true, badge)
+			inner -= textutil.Width(badge) + 3
+		}
+		if inner <= 0 || path == "" {
+			return connection
+		}
+		if textutil.Width(path) > inner {
+			path = filepath.Base(path)
+		}
+		left := paint(th, "muted", false, textutil.Truncate(path, inner))
+		if connection != "" {
+			return left + paint(th, "muted", false, " · ") + connection
 		}
 		return left
 	}
@@ -137,12 +154,34 @@ func (m *Model) footerHints() []shortcuts.Hint {
 	switch {
 	case m.helpOpen:
 		return shortcuts.HelpHints()
+	case m.perm != nil:
+		hints := shortcuts.PermissionHints()
+		if i := m.perm.Selected; i >= 0 && i < len(m.perm.Options) && strings.HasPrefix(m.perm.Options[i].Kind, "reject") {
+			for j := range hints {
+				if hints[j].Keys == "Enter" {
+					hints[j].Label = "confirm"
+				}
+			}
+		}
+		return hints
+	case m.ask != nil:
+		return shortcuts.AskHints()
+	case m.plan != nil:
+		return shortcuts.PlanHints()
 	case m.paletteKind != paletteNone:
 		return shortcuts.PaletteHints()
-	case m.perm != nil:
-		return shortcuts.PermissionHints()
-	case m.picker != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.historyOpen || m.queueOpen || m.todosOpen:
+	case m.rewind != nil:
+		return rewindFooterHints(m.rewind)
+	case m.picker != nil:
 		return shortcuts.PickerHints()
+	case m.historyOpen:
+		return shortcuts.HistoryHints()
+	case m.queueOpen || m.todosOpen:
+		return shortcuts.CloseHints()
+	case m.blockViewerOpen:
+		return shortcuts.BlockViewerHints()
+	case m.searchActive:
+		return shortcuts.SearchHints()
 	case m.state.View == reducer.ViewDashboard && m.dashSearch:
 		return shortcuts.DashboardSearchHints()
 	case m.state.View == reducer.ViewDashboard:
@@ -166,6 +205,24 @@ func (m *Model) footerHints() []shortcuts.Hint {
 		}
 	}
 	return hints
+}
+
+func rewindFooterHints(s *rewind.UIState) []shortcuts.Hint {
+	if s == nil {
+		return shortcuts.RewindPickerHints()
+	}
+	switch s.Phase {
+	case rewind.PhaseConfirm:
+		return shortcuts.RewindConfirmHints()
+	case rewind.PhaseResult:
+		canUndo := s.CanUndo
+		if s.Result != nil {
+			canUndo = s.Result.CanUndo
+		}
+		return shortcuts.RewindResultHints(canUndo)
+	default:
+		return shortcuts.RewindPickerHints()
+	}
 }
 
 // overlayPalette renders the / or @ completion box strictly above the
@@ -195,67 +252,84 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 	default:
 		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, contentW, m.cfg.Theme), "\n")
 	}
-	body = append([]string{paint(th, "accent", true, header), ""}, body...)
-	box := framePaletteBox(th, header, "accent", body, width)
 	composerTop := clampInt(m.composerTop, 2, height-1)
-	gap := 0
-	if composerTop-len(box) >= 4 {
-		gap = 1
-	}
-	avail := composerTop - 2 - gap // keep at least 2 header lines intact
-	if avail <= 0 {
-		gap = 0
-		avail = composerTop - 2
-	}
+	avail := composerTop - 2 // preserve the session header
 	if avail <= 0 {
 		return
 	}
-	if len(box) > avail {
-		box = box[len(box)-avail:]
+	// Window the items, never the frame. The same window maps mouse rows
+	// back to their original indices, even when scrolling past the first page.
+	framed := width >= 30 && avail >= 3
+	border := 0
+	if framed {
+		border = 1
 	}
-	start := composerTop - gap - len(box)
-	item := 0
+	room := avail - 2*border
+	var heading []string
+	if room >= 2 {
+		heading = append(heading, paint(th, "accent", true, header))
+	}
+	if room >= 6 {
+		heading = append(heading, "")
+	}
+	limit := room - len(heading)
+	first := maxInt(0, minInt(m.paletteSelected+1, len(body))-limit)
+	items := body[first:minInt(first+limit, len(body))]
+	box := append(heading, items...)
+	if framed {
+		box = framePaletteBox(th, header, "accent", box, width)
+	}
+	start := composerTop - len(box)
+	if start >= 4 {
+		start--
+	}
 	for i, l := range box {
-		if start+i < height-1 {
-			lines[start+i] = overlayBgLine(th, l, width)
-			plain := strings.TrimSpace(ansi.Strip(l))
-			if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") {
-				continue
-			}
-			inner := strings.TrimSpace(strings.ReplaceAll(plain, "│", ""))
-			if inner == "" || inner == header {
-				continue
-			}
-			m.paletteRowY[start+i] = item
-			item++
+		lines[start+i] = overlayBgLine(th, l, width)
+	}
+	if m.paletteCount() > 0 {
+		for i := range items {
+			m.paletteRowY[start+border+len(heading)+i] = first + i
 		}
 	}
-	m.paletteBounds = boundsFromLines(box, start, width)
+	boxW := width
+	if framed {
+		boxW = modalWidthCapped(width, modalPaletteMaxWidth)
+	}
+	m.paletteBounds = overlayBounds{X: (width - boxW) / 2, Y: start, W: boxW, H: len(box)}
 }
 
 func (m *Model) overlayModal(lines []string, width, height int) {
 	th := m.cfg.Theme
 	var card []string
+	avail := modalAvailHeight(height, m.composerTop)
+	room := avail - 2 // session header
+	if width >= 30 {
+		room -= 2 // card borders
+	}
+	var choices choiceBody
 	switch {
 	case m.helpOpen:
 		card = m.renderHelpOverlay(width, height)
 	case m.perm != nil:
-		body := styledPermissionBody(*m.perm, width, minInt(height-2, 16), th)
-		card = frameModalWithMax(th, "permission", "needs_input", body, width, height, modalMaxWidth, m.composerTop)
+		choices = styledPermissionBody(m.perm, width, room, th)
+		card = frameModal(th, "permission", "needs_input", choices.lines, width, height, m.composerTop)
 	case m.ask != nil:
-		body := styledAskBody(*m.ask, width, minInt(height-2, 14), th)
-		card = frameModalWithMax(th, "Question", "needs_input", body, width, height, modalMaxWidth, m.composerTop)
+		choices = styledAskBody(*m.ask, width, room, th)
+		card = frameModal(th, "Question", "needs_input", choices.lines, width, height, m.composerTop)
 	case m.plan != nil:
-		body := styledPlanBody(*m.plan, width, minInt(height-2, 20), th)
-		card = frameModalWithMax(th, "plan review", "accent", body, width, height, modalPlanMaxWidth, m.composerTop)
+		choices = styledPlanBody(m.plan, width, room, th)
+		card = frameModalWithMax(th, "plan review", "accent", choices.lines, width, height, modalPlanMaxWidth, m.composerTop)
 	case m.rewind != nil:
 		body := styledRewindBody(m.rewind, width, minInt(height-2, 16), th)
 		card = frameModalWithMax(th, "rewind", "accent", body, width, height, modalMaxWidth, m.composerTop)
+		m.recordRewindRows(card)
 	case m.picker != nil:
-		body := renderPickerBody(m.picker, width, height, th)
-		card = frameModalWithMax(th, m.picker.Title, "accent", body, width, height, modalMaxWidth, m.composerTop)
+		choices.lines, choices.first, choices.count = renderPickerBody(m.picker, width, room, th)
+		choices.row = len(choices.lines) - choices.count
+		card = frameModalWithMax(th, m.picker.Title, "accent", choices.lines, width, height, modalMaxWidth, m.composerTop)
 	case m.historyOpen:
 		card = m.renderHistoryOverlay(width, height)
+		m.recordHistoryRows(card, width, height)
 	case m.queueOpen:
 		card = m.renderQueueOverlay(width, height)
 	case m.todosOpen:
@@ -268,31 +342,13 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 			lines[i] = overlayBgLine(th, l, width)
 		}
 	}
-	m.recordModalRows(card, width, height)
-	m.modalBounds = boundsFromLines(card, 0, width)
-}
-
-// recordModalRows maps screen row Y to the selectable item index for the
-// currently open overlay so mouse clicks can select or confirm that row.
-func (m *Model) recordModalRows(card []string, width, height int) {
-	switch {
-	case m.picker != nil:
-		m.recordPickerRows(card, width, height)
-	case m.historyOpen:
-		m.recordHistoryRows(card, width, height)
-	case m.perm != nil:
-		m.recordMarkedRows(card, m.perm.Selected, len(m.perm.Options), true)
-	case m.ask != nil:
-		n := 0
-		if len(m.ask.Questions) > 0 {
-			n = len(m.ask.Questions[m.ask.Page].Options)
-		}
-		m.recordMarkedRows(card, m.ask.Highlight, n, false)
-	case m.plan != nil:
-		m.recordMarkedRows(card, m.plan.Selected, 3, true)
-	case m.rewind != nil:
-		m.recordRewindRows(card)
+	// Symmetric frame padding leaves the body centered between the header
+	// and composer. Only map rows explicitly emitted as controls.
+	bodyY := 2 + maxInt(0, (avail-2-len(choices.lines))/2)
+	for i := 0; i < choices.count && len(choices.lines) <= room; i++ {
+		m.modalRowY[bodyY+choices.row+i] = choices.first + i
 	}
+	m.modalBounds = boundsFromLines(card, 0, width)
 }
 
 func (m *Model) recordRewindRows(card []string) {
@@ -306,27 +362,6 @@ func (m *Model) recordRewindRows(card []string) {
 		}
 		plain := ansi.Strip(l)
 		if strings.Contains(plain, "#") && (strings.Contains(plain, selectMarker) || strings.Contains(plain, "  #") || strings.Contains(plain, "▌ #")) {
-			m.modalRowY[y] = idx
-			idx++
-		}
-	}
-}
-
-func (m *Model) recordPickerRows(card []string, width, height int) {
-	items := m.picker.filtered()
-	start := pickerVisibleStart(m.picker, width, height)
-	idx := start
-	for y, l := range card {
-		if idx >= len(items) {
-			return
-		}
-		plain := ansi.Strip(l)
-		label := items[idx].Label
-		if label == "" {
-			label = items[idx].ID
-		}
-		if label != "" && strings.Contains(plain, label) &&
-			(strings.Contains(plain, selectMarker) || strings.Contains(plain, "● ") || strings.Contains(plain, "  ")) {
 			m.modalRowY[y] = idx
 			idx++
 		}
@@ -351,66 +386,21 @@ func (m *Model) recordHistoryRows(card []string, width, height int) {
 	}
 }
 
-func (m *Model) recordMarkedRows(card []string, _ int, n int, numbered bool) {
-	idx := 0
-	for y, l := range card {
-		if idx >= n {
-			return
-		}
-		plain := strings.TrimSpace(ansi.Strip(l))
-		if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") {
-			continue
-		}
-		marked := strings.Contains(plain, strings.TrimSpace(selectMarker)) || strings.Contains(ansi.Strip(l), selectMarker)
-		check := strings.Contains(plain, "[ ] ") || strings.Contains(plain, "[x] ")
-		num := false
-		if numbered {
-			num = numberedOptionLine(plain)
-		}
-		if marked || check || num {
-			m.modalRowY[y] = idx
-			idx++
-		}
-	}
-}
-
-func numberedOptionLine(plain string) bool {
-	s := strings.TrimSpace(plain)
-	s = strings.TrimPrefix(s, strings.TrimSpace(selectMarker))
-	s = strings.TrimSpace(s)
-	if len(s) < 2 {
-		return false
-	}
-	return s[0] >= '1' && s[0] <= '9' && (s[1] == ')' || s[1] == '.')
-}
-
 func boundsFromLines(lines []string, originY, width int) overlayBounds {
 	first, last := -1, -1
 	left, right := width, 0
 	for i, l := range lines {
 		plain := ansi.Strip(l)
-		if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") || strings.Contains(plain, "│") {
+		if l != "" {
 			if first < 0 {
 				first = i
 			}
 			last = i
-			if x := strings.Index(plain, "╭"); x >= 0 && x < left {
-				left = x
-			}
-			if x := strings.Index(plain, "╰"); x >= 0 && x < left {
-				left = x
-			}
-			if x := strings.Index(plain, "│"); x >= 0 && x < left {
-				left = x
-			}
-			if x := strings.LastIndex(plain, "╮"); x >= 0 && x+len("╮") > right {
-				right = x + len("╮")
-			}
-			if x := strings.LastIndex(plain, "╯"); x >= 0 && x+len("╯") > right {
-				right = x + len("╯")
-			}
-			if x := strings.LastIndex(plain, "│"); x >= 0 && x+len("│") > right {
-				right = x + len("│")
+			if width < 30 {
+				left, right = 0, width
+			} else {
+				left = minInt(left, len(plain)-len(strings.TrimLeft(plain, " ")))
+				right = maxInt(right, textutil.Width(plain))
 			}
 		}
 	}

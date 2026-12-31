@@ -190,18 +190,17 @@ func headerLines(th theme.Theme, title string, counts map[string]int, width int,
 	return []string{line0, line1}
 }
 
-// dashboardHeaderLines renders `◆ wonderful` with session chips, or a subtle
-// workspace label on the right when the roster is empty.
-func dashboardHeaderLines(th theme.Theme, counts map[string]int, width int, emptyRight string) []string {
-	lines := headerLines(th, "wonderful", counts, width, "")
-	if emptyRight == "" {
-		return lines
+// quietSessionHeaderCounts drops the noisy idle chip when the roster is a
+// single idle session. Working, awaiting, or two-or-more sessions keep chips.
+func quietSessionHeaderCounts(counts map[string]int) map[string]int {
+	total := 0
+	for _, n := range counts {
+		total += n
 	}
-	pad := layoutPad(width)
-	inner := contentWidth(width)
-	titlePart := paint(th, "accent", true, "◆ wonderful")
-	lines[0] = insetLine(joinLeftRight(titlePart, emptyRight, inner), pad, width)
-	return lines
+	if counts["working"] == 0 && counts["needs_input"] == 0 && total <= 1 {
+		return map[string]int{}
+	}
+	return counts
 }
 
 // horizontalRule renders a subtle ─ rule with an optional right-aligned pill.

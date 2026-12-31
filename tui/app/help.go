@@ -91,9 +91,9 @@ func helpRowMatches(r helpRow, title, filter string) bool {
 }
 
 // helpBodyBudget is the maximum cheat-sheet body height that still fits inside
-// the modal card after borders, optional vertical padding and the footer row.
+// the modal card after borders and optional vertical padding.
 func helpBodyBudget(height int) int {
-	// Card starts at row 2, keeps its bottom border, and leaves the footer row.
+	// Card starts at row 2, keeps its bottom border, and leaves the screen footer.
 	return maxInt(height-5, 4)
 }
 
@@ -228,7 +228,7 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 		right := renderHelpSectionLines(th, rightSecs, maxInt((innerW-4)/2, 8), gaps)
 		joined := joinHelpColumns(th, left, right, innerW)
 		for _, line := range joined {
-			if len(body) >= usable-2 {
+			if len(body) >= usable {
 				break
 			}
 			body = append(body, line)
@@ -242,7 +242,7 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 			sectionGaps = 1
 		}
 		for _, sec := range sections {
-			if len(body)+2 >= usable {
+			if len(body) >= usable {
 				break
 			}
 			if sectionGaps > 0 {
@@ -250,7 +250,7 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 			}
 			body = append(body, paint(th, "accent", true, sec.title))
 			for _, r := range sec.rows {
-				if len(body) >= usable-2 {
+				if len(body) >= usable {
 					break
 				}
 				shown++
@@ -263,11 +263,7 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 	if filter != "" && shown == 0 {
 		body = append(body, "", paint(th, "muted", false, "(no matching shortcuts)"))
 	}
-	if height >= 32 {
-		body = append(body, "")
-	}
-	body = append(body, paint(th, "border", false, strings.Repeat("─", innerW)))
-	return appendModalFooter(body, "type to filter · Esc close", innerW, th)
+	return body
 }
 
 func (m *Model) renderHelpOverlay(width, height int) []string {

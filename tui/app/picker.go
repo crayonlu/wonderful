@@ -34,6 +34,7 @@ type pickerModal struct {
 	Items     []pickerItem
 	Selected  int
 	SessionID string
+	Loading   bool
 }
 
 var effortPickerItems = []pickerItem{
@@ -67,16 +68,43 @@ func (p *pickerModal) filtered() []pickerItem {
 	return out
 }
 
+// An explicit model switch can select a custom ID absent from the last list.
+func (m *Model) ensureCatalogModel(id string) {
+	for _, item := range m.modelCatalog {
+		if item.ID == id {
+			return
+		}
+	}
+	m.modelCatalog = append(m.modelCatalog, pickerItem{ID: id, Label: id})
+	if p := m.modelChooser(); p != nil && p.SessionID == m.catalogSession && !p.Loading {
+		p.Items = m.modelCatalog
+	}
+}
+
+func (m *Model) modelChooser() *pickerModal {
+	if m.picker != nil && m.picker.Kind == pickerKindModel {
+		return m.picker
+	}
+	if m.paletteKind == paletteArg && m.argBox != nil && m.argBox.Kind == pickerKindModel {
+		return m.argBox
+	}
+	return nil
+}
+
 // openModelPicker asks the server for the model catalogue without sending an
 // empty model.set, and displays the fuzzy picker when the result arrives.
 func (m *Model) openModelPicker(sid string) tea.Cmd {
+	if sid == "" {
+		m.setNotice("Open a session to choose a model")
+		return nil
+	}
 	current := ""
 	if row, ok := m.state.Roster[sid]; ok {
 		current = row.ModelID
 	}
 	m.picker = &pickerModal{
 		Kind: pickerKindModel, Title: "Choose model",
-		Current: current, SessionID: sid,
+		Current: current, SessionID: sid, Loading: true,
 	}
 	m.closePalette()
 	return m.opCall(sid, "model.list", nil)
@@ -111,7 +139,11 @@ func (m *Model) newArgBox(kind, sid, filter string) *pickerModal {
 	switch kind {
 	case pickerKindModel:
 		box.Title = "Choose model"
-		box.Items = append([]pickerItem(nil), m.modelCatalog...)
+		box.Loading = true
+		if m.catalogSession == sid && len(m.modelCatalog) > 0 {
+			box.Items = m.modelCatalog
+			box.Loading = false
+		}
 		if row, ok := m.state.Roster[sid]; ok {
 			box.Current = row.ModelID
 		}
@@ -165,11 +197,17 @@ func pickerFirstText(values ...string) string {
 func parseModelList(raw json.RawMessage) []pickerItem {
 	var arr []json.RawMessage
 	if json.Unmarshal(raw, &arr) == nil {
-		var out []pickerItem
+		seen := make(map[string]bool, len(arr))
+		out := make([]pickerItem, 0, len(arr))
 		for _, el := range arr {
-			if item, ok := parseModelItem(el); ok {
-				out = append(out, item)
+			item, ok := parseModelItem(el)
+			item.ID = strings.TrimSpace(item.ID)
+			if !ok || item.ID == "" || seen[item.ID] {
+				continue
 			}
+			seen[item.ID] = true
+			item.Label = strings.TrimSpace(item.Label)
+			out = append(out, item)
 		}
 		return out
 	}
@@ -179,7 +217,7 @@ func parseModelList(raw json.RawMessage) []pickerItem {
 	}
 	for _, key := range []string{"models", "items", "result", "list", "entries"} {
 		if nested, ok := doc[key]; ok {
-			if items := parseModelList(nested); len(items) > 0 {
+			if items := parseModelList(nested); items != nil {
 				return items
 			}
 		}
@@ -207,7 +245,11 @@ func parseModelItem(raw json.RawMessage) (pickerItem, bool) {
 		return pickerItem{}, false
 	}
 	label := pickerFirstText(obj.Name, obj.ID, obj.Model)
-	desc := pickerFirstText(obj.Description, obj.Provider)
+	desc := strings.TrimSpace(obj.Description)
+	provider := strings.TrimSpace(obj.Provider)
+	if desc == "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(label)), strings.ToLower(provider)+"/") {
+		desc = provider
+	}
 	return pickerItem{ID: id, Label: label, Description: desc}, true
 }
 
@@ -235,6 +277,9 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	case "enter":
+		if p.Loading {
+			return nil
+		}
 		if n == 0 {
 			// Combobox: no match and non-empty filter submits a custom value
 			// (model ID or theme name). Empty filter keeps the modal open with
@@ -279,21 +324,9 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 	return m.opCall(sid, op, args)
 }
 
-func pickerVisibleStart(p *pickerModal, width, height int) int {
-	if p == nil {
-		return 0
-	}
-	items := p.filtered()
-	_, vPad := modalPadding(width, height)
-	maxRows := maxInt(height-10-2*vPad, 1)
-	sel := clampInt(p.Selected, 0, maxInt(len(items)-1, 0))
-	if sel >= maxRows {
-		return sel - maxRows + 1
-	}
-	return 0
-}
-
-func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []string {
+// Return the item range with the body so click targets never depend on the
+// rendered (possibly truncated or repeated) text of a label.
+func renderPickerBody(p *pickerModal, width, room int, th theme.Theme) (body []string, first, count int) {
 	inner := modalContentWidth(width)
 	out := []string{
 		paint(th, "accent", true, p.Title),
@@ -301,9 +334,12 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 		paint(th, "border", false, strings.Repeat("─", inner)),
 		"",
 	}
+	out = out[:clampInt(room-1, 0, len(out))]
+	if p.Loading {
+		return append(out, paint(th, "muted", false, "Loading models…")), 0, 0
+	}
 	items := p.filtered()
-	_, vPad := modalPadding(width, height)
-	maxRows := maxInt(height-10-2*vPad, 1)
+	maxRows := maxInt(room-len(out), 1)
 	sel := clampInt(p.Selected, 0, maxInt(len(items)-1, 0))
 	start := 0
 	if sel >= maxRows {
@@ -328,7 +364,7 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 			label = paint(th, "accent", true, label)
 		}
 		line := mark + current + label
-		if it.Description != "" {
+		if pickerShowsDescription(it) {
 			line += " " + paint(th, "muted", false, it.Description)
 		}
 		out = append(out, textutil.Truncate(line, inner))
@@ -348,8 +384,14 @@ func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []strin
 			out = append(out, paint(th, "muted", false, "  (no matching items)"))
 		}
 	}
-	if height >= 16 {
-		out = append(out, "")
+	return out, start, minInt(maxRows, len(items)-start)
+}
+
+func pickerShowsDescription(it pickerItem) bool {
+	desc := strings.TrimSpace(it.Description)
+	if desc == "" {
+		return false
 	}
-	return appendModalFooter(out, "↑/↓ select · type to filter · Enter apply · Esc cancel", inner, th)
+	label := pickerFirstText(it.Label, it.ID)
+	return !strings.EqualFold(desc, it.ID) && !strings.EqualFold(desc, label)
 }

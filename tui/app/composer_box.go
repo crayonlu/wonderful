@@ -67,36 +67,55 @@ func runeIndexAtDisplayCol(s string, col int) int {
 	return len(runes)
 }
 
-// composerLineScrollStart returns the first visible rune of a horizontally
-// scrolled composer line, matching composerLineDisplay.
-func composerLineScrollStart(line string, avail, cursorCol int, showCursor bool) int {
-	runes := []rune(line)
-	if cursorCol < 0 {
-		cursorCol = 0
+// composerWindow is shared by drawing and hit testing. Offset counts runes
+// (including newlines) hidden above the visible part of the draft.
+func composerWindow(draft string, cursor int) (visible []string, row, col, offset int) {
+	lines := strings.Split(draft, "\n")
+	col = maxInt(cursor, 0)
+	for row < len(lines)-1 {
+		n := len([]rune(lines[row]))
+		if col <= n {
+			break
+		}
+		col -= n + 1
+		row++
 	}
-	if cursorCol > len(runes) {
-		cursorCol = len(runes)
+	col = minInt(col, len([]rune(lines[row])))
+	first := maxInt(0, row-composerMaxLines+1)
+	for _, line := range lines[:first] {
+		offset += len([]rune(line)) + 1
 	}
-	budget := avail
-	if showCursor {
-		budget--
+	return lines[first:minInt(first+composerMaxLines, len(lines))], row - first, col, offset
+}
+
+func composerLineScrollStart(runes []rune, avail, cursor int) int {
+	budget := avail - 1 // reserve the inline caret cell
+	start := cursor
+	for start > 0 {
+		budget -= textutil.Width(string(runes[start-1]))
 		if budget < 0 {
-			budget = 0
+			break
 		}
-	}
-	start := 0
-	if showCursor {
-		w := 0
-		for i := cursorCol - 1; i >= 0; i-- {
-			cw := textutil.Width(string(runes[i]))
-			if w+cw > budget {
-				break
-			}
-			w += cw
-			start = i
-		}
+		start--
 	}
 	return start
+}
+
+func composerRuneAtX(line string, cursor int, showCursor bool, x, width int, boxed bool) int {
+	col := x - composerTextOriginX(width, boxed)
+	if !showCursor {
+		return runeIndexAtDisplayCol(line, col)
+	}
+	inner := contentWidth(width)
+	if boxed {
+		inner = composerContentWidth(width)
+	}
+	runes := []rune(line)
+	start := composerLineScrollStart(runes, inner-2, cursor)
+	if col > textutil.Width(string(runes[start:cursor])) {
+		col-- // the caret occupies a cell, but isn't part of the draft
+	}
+	return start + runeIndexAtDisplayCol(string(runes[start:]), col)
 }
 
 // renderBoxedComposer draws the rounded prompt box aligned to the outer gutter:

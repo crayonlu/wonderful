@@ -25,7 +25,7 @@ func TestPTYE2EThinkingVisibleAtDesktopAndPhone(t *testing.T) {
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 			sendKeys(t, ui, "think then reply\r")
 			waitScreen(t, ui, "THINK_REPLY_OK", 20*time.Second)
-			waitGone(t, ui, "Working…", 15*time.Second)
+			waitGone(t, ui, "Working ·", 15*time.Second)
 			screen := ui.Screen()
 			if !strings.Contains(screen, "thinking") && !strings.Contains(screen, "THINK_TOKEN_OK") {
 				t.Fatalf("thinking not visible at %dx%d:\n%s", sz.cols, sz.rows, screen)

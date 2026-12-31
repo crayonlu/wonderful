@@ -123,8 +123,11 @@ func TestUXWorkingSpinnerAndScrolledBadge(t *testing.T) {
 	h.m.SelectSession("s1")
 
 	screen := h.screen()
-	if !strings.Contains(screen, "Working…") || !strings.Contains(screen, "Ctrl+X interrupt") {
+	if !strings.Contains(screen, "Working ·") {
 		t.Fatalf("live working indicator missing:\n%s", screen)
+	}
+	if strings.Contains(screen, "Ctrl+X interrupt") {
+		t.Fatalf("live working indicator still repeats interrupt hint:\n%s", screen)
 	}
 	if cmd := h.m.Init(); cmd == nil {
 		t.Fatal("Init returned no commands for working session")

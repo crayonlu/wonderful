@@ -77,11 +77,22 @@ func (m *Model) selectedDashboardSession() string {
 	return firstDashboardEntry(rows)
 }
 
+// hasDashboardSessions reports whether the roster contains any top-level
+// dashboard session, regardless of the active search/filter query.
+func (m *Model) hasDashboardSessions() bool {
+	for _, r := range m.state.Roster {
+		if r.SessionID != "" && !r.IsSubagent && r.ParentSessionID == "" {
+			return true
+		}
+	}
+	return false
+}
+
 // handleDashboardKey drives the pure dashboard.HandleKey state machine (0823)
 // from a bubbletea key press.
 func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	empty := m.selectedDashboardSession() == ""
+	empty := !m.hasDashboardSessions()
 	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
 	// live session, so standalone PTY startup/quit does not need the Esc ladder.
 	if !m.dashSearch && m.dashDraft == "" && s == "q" && empty {
@@ -164,11 +175,34 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.togglePin(sid, pinned)
 	}
-	if s == "/" {
+	if s == "/" && !m.dashSearch {
 		m.dashSearch = true
-		m.dashFilter = ""
+		if m.dashFilter != "" {
+			m.dashFilter = ""
+			m.selected = -1
+		}
+		m.deleteArmedID = ""
+		m.deleteArmedUntil = 0
 		m.dashFocus = dashboard.ZoneList
 		return m, nil
+	}
+	if m.dashSearch {
+		ks := keyStroke(k)
+		switch {
+		case s == "backspace" || ks.Key == "backspace":
+			m.deleteArmedID = ""
+			m.deleteArmedUntil = 0
+			r := []rune(m.dashFilter)
+			if len(r) > 0 {
+				m.dashFilter = string(r[:len(r)-1])
+				m.selected = -1
+			}
+			return m, nil
+		case s == "delete" || ks.Key == "delete":
+			m.deleteArmedID = ""
+			m.deleteArmedUntil = 0
+			return m, nil
+		}
 	}
 	// 0859: /quit and /exit are local quit commands even on the Dashboard,
 	// where "/" otherwise opens roster search (0823).
@@ -185,6 +219,7 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.dashSearch {
 			m.dashFilter += text
+			m.selected = -1
 			return m, nil
 		}
 		// Quick dispatch: typing on the dashboard focuses the session prompt
@@ -203,6 +238,10 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	if act == actRedraw {
 		return m, nil
+	}
+	if m.dashSearch && (act == actConfirm || isSubmitKey(k)) {
+		m.snapDashboardFilterSelection()
+		act = actConfirm
 	}
 	// Enter on a section header (or before any row is selected: m.selected
 	// starts at 0 where rows[0] is a header, or at -1) opens the first entry.
@@ -232,17 +271,21 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 
-	key, ok := dashboardKeyEvent(s, act, m.selectedDashboardSession(), m.state)
+	key, ok := dashboardKeyEvent(s, act, m.selectedDashboardSession(), m.state, m.dashSearch)
 	if !ok {
 		return m, nil
 	}
 	ux := m.dashboardUX()
 	ux.Filter = m.dashFilter
 	prevView := m.state.View
+	wasSearch := m.dashSearch
 	next, effects := dashboard.HandleKey(ux, key, m.now().UnixMilli())
 	m.saveDashboardUX(next)
 	var cmds []tea.Cmd
 	if prevView == reducer.ViewDashboard && m.state.View == reducer.ViewSession {
+		if wasSearch {
+			m.dashSearch = false
+		}
 		sid := m.activeSessionID()
 		m.promptFocused = true
 		m.syncSessionState(sid)
@@ -365,6 +408,34 @@ func (m *Model) editDashboardDraftKey(k tea.KeyPressMsg) bool {
 	return true
 }
 
+// snapDashboardFilterSelection keeps the cursor on a visible entry after the
+// roster filter changes, defaulting to the first match.
+func (m *Model) snapDashboardFilterSelection() {
+	rows := m.dashboardRows()
+	sid := ""
+	if m.selected >= 0 && m.selected < len(rows) && rows[m.selected].Kind == dashboard.RowEntry {
+		sid = rows[m.selected].SessionID
+	}
+	first := -1
+	for i, r := range rows {
+		if r.Kind != dashboard.RowEntry {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		if sid != "" && r.SessionID == sid {
+			m.selected = i
+			return
+		}
+	}
+	if first >= 0 {
+		m.selected = first
+		return
+	}
+	m.selected = -1
+}
+
 // highlightDashboardSession selects the active session row (or the first
 // entry) so returning from a session never leaves the cursor on a header.
 func (m *Model) highlightDashboardSession() {
@@ -397,8 +468,11 @@ func dashboardQuitCommand(filterOrDraft string) bool {
 	return s == "quit" || s == "exit"
 }
 
-func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState) (dashboard.KeyEvent, bool) {
+func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState, searchActive bool) (dashboard.KeyEvent, bool) {
 	if s == "delete" || s == "backspace" {
+		if searchActive {
+			return dashboard.KeyEvent{}, false
+		}
 		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
 			return dashboard.KeyEvent{}, false
 		}
@@ -432,10 +506,12 @@ func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState)
 // cycleDetailSession moves through the visible dashboard entries in detail view
 // using the pure dashboard cycle reducer.
 func (m *Model) cycleDetailSession(dir int) {
-	rows := dashboardEntryRows(m.state)
+	rows := m.dashboardRows()
 	visible := make([]string, 0, len(rows))
 	for _, r := range rows {
-		visible = append(visible, r.SessionID)
+		if r.Kind == dashboard.RowEntry {
+			visible = append(visible, r.SessionID)
+		}
 	}
 	idx := -1
 	for i, sid := range visible {

@@ -72,7 +72,7 @@ func TestPTYE2EThinkingExpandRevealsTail(t *testing.T) {
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 			sendKeys(t, ui, "expand thinking\r")
 			waitScreen(t, ui, "THINK_EXPAND_OK", 20*time.Second)
-			waitGone(t, ui, "Working…", 15*time.Second)
+			waitGone(t, ui, "Working ·", 15*time.Second)
 			if strings.Contains(ui.Screen(), "TAIL_OK") {
 				t.Fatalf("collapsed thinking already showed tail at %dx%d:\n%s", sz.cols, sz.rows, ui.Screen())
 			}

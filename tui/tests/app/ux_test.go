@@ -264,7 +264,7 @@ func TestUXDashboardEmptyStateShortcutsAndFooter(t *testing.T) {
 	for _, want := range []string{
 		"◆ wonderful",
 		"No active sessions",
-		"Type a task below or press n to begin",
+		"Type a task below to begin",
 		"n new · / search · Tab peek · ? help",
 		"Start a task…",
 	} {

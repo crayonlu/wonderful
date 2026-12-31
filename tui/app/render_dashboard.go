@@ -46,13 +46,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 	rows := dashboard.BuildDashboardRows(rosterSlice(m.state), m.dashboardOptions(), now)
 	counts := rosterCounts(m.state)
 
-	headerRight := ""
-	if len(rows) == 0 {
-		if ws := m.dashboardWorkspaceLabel(); ws != "" {
-			headerRight = paint(th, "muted", false, textutil.Truncate(ws, maxInt(inner/3, 8)))
-		}
-	}
-	lines := dashboardHeaderLines(th, counts, width, headerRight)
+	lines := headerLines(th, "wonderful", counts, width, "")
 	if height >= 14 {
 		lines = append(lines, "") // breathing row below header rule
 	}
@@ -103,8 +97,10 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 	}
 
 	m.dashRowY = map[int]int{}
-	if len(rows) == 0 && !m.dashSearch {
+	if len(rows) == 0 && !m.dashSearch && !m.hasDashboardSessions() {
 		lines = append(lines, m.dashboardEmptyState(listSpace, width)...)
+	} else if len(rows) == 0 && strings.TrimSpace(m.dashFilter) != "" {
+		lines = append(lines, m.dashboardNoMatchState(listSpace, width)...)
 	} else {
 		emitted := 0
 		seenSection := false
@@ -154,7 +150,7 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 			insetLine(m.dashboardDispatchLine(inner), pad, width),
 		}
 	}
-	focused := m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || m.selectedDashboardSession() == ""
+	focused := m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
 	topCaption := ""
 	if m.dashSearch {
 		topCaption = "Search"
@@ -193,17 +189,37 @@ func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 		return out
 	}
 	block := []string{
-		centerLine(th, "accent", true, "◆ wonderful", width),
-		"",
 		centerLine(th, "", true, "No active sessions", width),
-		centerLine(th, "muted", false, "Type a task below or press n to begin", width),
+		centerLine(th, "muted", false, "Type a task below to begin", width),
 	}
 	if listSpace < len(block) {
 		out[listSpace/2-1] = centerLine(th, "", true, "No active sessions", width)
 		if listSpace/2 < listSpace {
-			out[listSpace/2] = centerLine(th, "muted", false, "Type a task below or press n to begin", width)
+			out[listSpace/2] = centerLine(th, "muted", false, "Type a task below to begin", width)
 		}
 		return out
+	}
+	top := (listSpace - len(block)) / 2
+	if top < 0 {
+		top = 0
+	}
+	for i, line := range block {
+		if top+i < listSpace {
+			out[top+i] = line
+		}
+	}
+	return out
+}
+
+func (m *Model) dashboardNoMatchState(listSpace, width int) []string {
+	th := m.cfg.Theme
+	out := make([]string, listSpace)
+	if listSpace < 2 {
+		return out
+	}
+	block := []string{
+		centerLine(th, "", true, "No matching sessions", width),
+		centerLine(th, "muted", false, "Press Esc to clear filter", width),
 	}
 	top := (listSpace - len(block)) / 2
 	if top < 0 {
@@ -253,10 +269,10 @@ func (m *Model) dashboardDispatchLine(width int) string {
 	if m.dashSearch {
 		return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter+"▏", width))
 	}
-	focused := m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || m.selectedDashboardSession() == ""
+	focused := m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
 	if m.dashDraft != "" {
 		avail := maxInt(width-2, 1)
-		display := composerLineDisplay(th, m.dashDraft, avail, focused, m.dashCursorOf(), true)
+		display := composerLineDisplay(th, m.dashDraft, avail, focused, m.dashCursorOf())
 		return paint(th, "accent", true, "› ") + display
 	}
 	if m.dashFocus == dashboard.ZoneDispatch {

@@ -85,22 +85,16 @@ func (m *Model) renderBlockViewerLines(width, height int) []string {
 		out[1] = insetLine(horizontalRule(th, inner, ""), pad, width)
 	}
 	body := strings.Split(m.blockViewerText, "\n")
-	viewH := maxInt(height-4, 1)
+	viewH := maxInt(height-3, 1)
 	maxScroll := maxInt(len(body)-viewH, 0)
 	if m.blockViewerScroll > maxScroll {
 		m.blockViewerScroll = maxScroll
 	}
 	start := m.blockViewerScroll
 	row := 2
-	for i := start; i < len(body) && row < height-2; i++ {
+	for i := start; i < len(body) && row < height-1; i++ {
 		out[row] = insetLine(textutil.Truncate(body[i], inner), pad, width)
 		row++
-	}
-	if height > 2 {
-		out[height-2] = insetLine(horizontalRule(th, inner, ""), pad, width)
-	}
-	if height > 1 {
-		out[height-1] = insetLine(paint(th, "muted", false, textutil.Truncate("↑/↓ scroll · Esc close", inner)), pad, width)
 	}
 	m.composerTop = height - 1
 	return finalizeScreen(out, width, height)

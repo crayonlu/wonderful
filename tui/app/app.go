@@ -148,11 +148,12 @@ type Model struct {
 	dashCursor    int
 	pendingPrompt string
 
-	// 0841: interactive /model, /effort and /theme picker modal.
-	picker       *pickerModal
-	effort       string
-	modelCatalog []pickerItem
-	argBox       *pickerModal
+	// Reuse a successful catalogue for inline completion in the same session.
+	picker         *pickerModal
+	effort         string
+	argBox         *pickerModal
+	modelCatalog   []pickerItem
+	catalogSession string
 
 	// 0842: inline Ctrl+F transcript search state.
 	searchActive  bool
@@ -331,6 +332,17 @@ func (m *Model) Close() error {
 func (m *Model) reduce(msg reducer.Msg) {
 	prev := m.state.View
 	next, _ := reducer.Reduce(m.state, msg)
+	if _, changed := msg.(reducer.RosterChangedMsg); changed {
+		if sid := m.catalogSession; sid != "" {
+			current := next.Roster[sid].ModelID
+			if current != "" && current != m.state.Roster[sid].ModelID {
+				m.ensureCatalogModel(current)
+			}
+		}
+		if p := m.modelChooser(); p != nil {
+			p.Current = next.Roster[p.SessionID].ModelID
+		}
+	}
 	m.state = next
 	m.markViewChange(prev, next.View)
 }

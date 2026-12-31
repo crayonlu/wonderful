@@ -174,7 +174,7 @@ func HandleKey(st UXState, key KeyEvent, nowMS int64) (UXState, []Effect) {
 	}
 
 	if key.Kind == KeyEsc {
-		return handleEsc(st)
+		return handleEsc(st, nowMS)
 	}
 
 	if key.Kind == KeyCtrlBackslash {
@@ -206,6 +206,7 @@ func HandleKey(st UXState, key KeyEvent, nowMS int64) (UXState, []Effect) {
 		st = navigate(st, +1)
 	case KeyEnter:
 		if r, ok := selectedRow(st); ok {
+			st.SearchActive = false
 			st.View = reducer.ViewSession
 			st.ActiveSessionID = r.SessionID
 			for i, id := range st.Visible {
@@ -221,7 +222,7 @@ func HandleKey(st UXState, key KeyEvent, nowMS int64) (UXState, []Effect) {
 	return st, nil
 }
 
-func handleEsc(st UXState) (UXState, []Effect) {
+func handleEsc(st UXState, nowMS int64) (UXState, []Effect) {
 	// Open interaction modals own Esc completely (0824 layer handles them
 	// before this function); the dashboard ladder never runs under a modal.
 	if len(st.Interactions) > 0 {
@@ -236,7 +237,21 @@ func handleEsc(st UXState) (UXState, []Effect) {
 		return st, nil
 	}
 	if st.Filter != "" {
+		targetSID := st.ActiveSessionID
+		if r, ok := selectedRow(st); ok {
+			targetSID = r.SessionID
+		}
 		st.Filter = ""
+		st = refreshRows(st, nowMS)
+		st.SelectedIndex = -1
+		if targetSID != "" {
+			for i, r := range st.Rows {
+				if r.Kind == RowEntry && r.SessionID == targetSID {
+					st.SelectedIndex = i
+					break
+				}
+			}
+		}
 		return st, nil
 	}
 	if st.FocusZone == ZoneDispatch {

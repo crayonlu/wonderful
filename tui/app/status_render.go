@@ -48,7 +48,6 @@ func statusItems(names []string) []status.Item {
 func (m *Model) statusState() status.State {
 	sid := m.activeSessionID()
 	st := status.State{
-		Model:       "wf.server.v1",
 		SessionName: sid,
 		ConnState:   "ready",
 	}
@@ -77,12 +76,20 @@ func (m *Model) renderStatusLine(width int) string {
 	// A 0% context placeholder carries no information in this C/S client;
 	// the dashboard footer additionally omits model/session chrome.
 	filtered := items[:0]
+	sid := m.activeSessionID()
+	liveTimer := m.state.View == reducer.ViewSession && m.isWorking(sid) && !m.uiConfig.UI.StatusLineExplicit
 	for _, it := range items {
+		if it == status.ItemModel && m.modelChooser() != nil {
+			continue // the chooser already marks the current model
+		}
 		if it == status.ItemContext && st.ContextPercent <= 0 {
 			continue
 		}
 		if m.state.View == reducer.ViewDashboard &&
 			(it == status.ItemModel || it == status.ItemContext) {
+			continue
+		}
+		if liveTimer && it == status.ItemTurnTimer {
 			continue
 		}
 		filtered = append(filtered, it)
@@ -185,6 +192,9 @@ func renderArgPalette(p *pickerModal, selected, width int, th theme.Theme) strin
 	if p == nil {
 		return ""
 	}
+	if p.Loading {
+		return paint(th, "muted", false, "Loading models…")
+	}
 	if width < 1 {
 		width = 1
 	}
@@ -204,7 +214,7 @@ func renderArgPalette(p *pickerModal, selected, width int, th theme.Theme) strin
 			label = paint(th, "accent", true, label)
 		}
 		line := marker + current + label
-		if it.Description != "" {
+		if pickerShowsDescription(it) {
 			line += " " + paint(th, "muted", false, it.Description)
 		}
 		lines = append(lines, textutil.Truncate(line, width))

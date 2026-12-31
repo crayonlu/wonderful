@@ -183,8 +183,7 @@ func (m *Model) renderSearchBar(width int) string {
 	if total > 0 {
 		cur = m.searchIndex + 1
 	}
-	label := fmt.Sprintf("Find: %s▏ (%d/%d) · Enter next · Shift+Enter prev · Esc close",
-		m.searchQuery, cur, total)
+	label := fmt.Sprintf("Find: %s▏  %d/%d", m.searchQuery, cur, total)
 	return paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(label, width))
 }
 

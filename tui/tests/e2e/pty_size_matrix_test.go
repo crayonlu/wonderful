@@ -71,11 +71,11 @@ func runMatrixTurn(t *testing.T, cols, rows int, srv *e2eServer, prompt, marker 
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, prompt+"\r")
 	waitScreen(t, ui, marker, timeout)
-	waitGone(t, ui, "Working…", 15*time.Second)
-	waitGone(t, ui, "interrupt", 15*time.Second)
+	waitGone(t, ui, "Working ·", 15*time.Second)
+	waitGone(t, ui, "^X stop", 15*time.Second)
 	waitStable(t, ui, func() bool {
 		s := ui.Screen()
-		return strings.Contains(s, marker) && !strings.Contains(s, "Working…")
+		return strings.Contains(s, marker) && !strings.Contains(s, "Working ·")
 	}, 400*time.Millisecond, 8*time.Second, "idle assistant reply")
 	if strings.Contains(ui.Screen(), "```") {
 		t.Fatalf("markdown fence leaked after idle at %dx%d:\n%s", cols, rows, ui.Screen())

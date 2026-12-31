@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/planreview"
 	"github.com/crayonlu/wonderful/tui/prompt"
 	"github.com/crayonlu/wonderful/tui/rewind"
@@ -58,8 +60,11 @@ func helpModalMaxWidth(termWidth int) int {
 // modal border, mirroring grok-build's modal_window.rs (generous 2-col / 1-row
 // padding on desktop; compact 1-col / 0-row on small terminals).
 func modalPadding(width, height int) (hPad, vPad int) {
-	if width >= 56 && height >= 14 {
-		return 2, 1
+	if width >= 56 {
+		if height >= 14 {
+			vPad = 1
+		}
+		return 2, vPad
 	}
 	if width >= 36 {
 		return 1, 0
@@ -70,6 +75,9 @@ func modalPadding(width, height int) (hPad, vPad int) {
 // modalContentWidthCapped returns the text width available inside a modal's
 // borders and inner horizontal padding for a given card cap.
 func modalContentWidthCapped(width, maxW int) int {
+	if width < 30 {
+		return maxInt(width, 1)
+	}
 	boxW := modalWidthCapped(width, maxW)
 	hPad, _ := modalPadding(width, 24)
 	return maxInt(boxW-2-2*hPad, 16)
@@ -223,63 +231,72 @@ func compactTrailingBlanks(lines []string) []string {
 	return lines
 }
 
-// styledPermissionBody renders the permission modal body with semantic option
-// and command highlighting.
-func styledPermissionBody(m prompt.PermissionModalModel, width, height int, th theme.Theme) []string {
-	innerW := modalContentWidthCapped(width, modalMaxWidth)
-	raw := compactTrailingBlanks(strings.Split(prompt.RenderPermissionModal(m, innerW, height, th), "\n"))
-	out := make([]string, 0, len(raw))
-	for _, l := range raw {
-		trimmed := strings.TrimSpace(l)
-		switch {
-		case strings.Contains(strings.ToLower(trimmed), "permission required"):
-			out = append(out, paint(th, "needs_input", true, l))
-		case strings.HasPrefix(trimmed, "command:") || strings.HasPrefix(trimmed, "path:") || strings.HasPrefix(trimmed, "agent says:"):
-			out = append(out, paint(th, "accent", false, l))
-		case strings.EqualFold(trimmed, "options"):
-			out = append(out, paint(th, "muted", false, l))
-		case strings.HasPrefix(trimmed, selectMarker) || (len(trimmed) > 2 && trimmed[0] >= '1' && trimmed[0] <= '9' && trimmed[1] == ')'):
-			slot := "accent"
-			if strings.Contains(strings.ToLower(trimmed), "reject") {
-				slot = "danger"
-			}
-			if strings.HasPrefix(trimmed, selectMarker) {
-				out = append(out, paint(th, slot, true, l))
-			} else {
-				out = append(out, paint(th, "muted", false, l))
-			}
-		case strings.HasPrefix(trimmed, "note:"):
-			out = append(out, paint(th, "muted", false, l))
-		default:
-			out = append(out, paint(th, "", false, l))
-		}
-	}
-	return appendModalFooter(out, "↑/↓ select · 1-9 quick · Enter allow · Esc reject", innerW, th)
+// choiceBody records the visible option range at layout time. Never infer
+// actions from glyphs, checkboxes or numbers in user/model-supplied text.
+type choiceBody struct {
+	lines             []string
+	row, first, count int
 }
 
-func styledAskBody(m prompt.AskModalModel, width, height int, th theme.Theme) []string {
-	innerW := modalContentWidthCapped(width, modalMaxWidth)
-	raw := compactTrailingBlanks(renderAskModalLines(m, innerW, height))
-	out := make([]string, 0, len(raw))
-	for i, l := range raw {
-		trimmed := strings.TrimSpace(l)
-		switch {
-		case i == 0 || strings.HasPrefix(trimmed, "Question"):
-			out = append(out, paint(th, "needs_input", true, l))
-		case strings.HasPrefix(l, selectMarker+"[x] "), strings.HasPrefix(l, selectMarkerIdle+"[x] "),
-			strings.HasPrefix(l, selectMarker+"[ ] "), strings.HasPrefix(l, selectMarkerIdle+"[ ] "):
-			out = append(out, styleAskOption(th, l[:len(selectMarker)], l[len(selectMarker):len(selectMarker)+4], l[len(selectMarker)+4:]))
-		case strings.HasPrefix(l, "[x] "):
-			out = append(out, paint(th, "success", true, "[x] ")+paint(th, "", false, l[4:]))
-		case strings.HasPrefix(l, "[ ] "):
-			out = append(out, paint(th, "muted", false, l))
-		case strings.HasPrefix(trimmed, "1-9 select"):
-			out = append(out, paint(th, "muted", false, l))
-		default:
-			out = append(out, paint(th, "", false, l))
+func layoutChoices(header string, details, options []string, note string, selected, room int) choiceBody {
+	if room < 1 {
+		return choiceBody{}
+	}
+	var b choiceBody
+	if room > len(options) {
+		b.lines = append(b.lines, header)
+	}
+	if room-len(b.lines) <= len(options) {
+		note = ""
+	}
+	space := room - len(b.lines) - len(options)
+	if note != "" {
+		space--
+	}
+	if space > 0 && len(details) > 0 {
+		if space >= len(details)+2 {
+			b.lines = append(b.lines, "")
+		}
+		b.lines = append(b.lines, details[:minInt(space, len(details))]...)
+		if space > len(details) {
+			b.lines = append(b.lines, "")
 		}
 	}
-	return out
+	b.row = len(b.lines)
+	b.count = minInt(len(options), room-b.row)
+	b.first = clampInt(selected-b.count+1, 0, len(options)-b.count)
+	b.lines = append(b.lines, options[b.first:b.first+b.count]...)
+	if note != "" {
+		b.lines = append(b.lines, note)
+	}
+	return b
+}
+
+func styledPermissionBody(m *prompt.PermissionModalModel, width, room int, th theme.Theme) choiceBody {
+	details, options := prompt.PermissionSections(*m, modalContentWidth(width))
+	header := oneLineText(details[0])
+	details = details[1:]
+	if len(details) > 0 && details[0] == "" {
+		details = details[1:]
+	}
+	visible := maxInt(room-1-len(options), 0)
+	last := maxInt(len(details)-visible, 0)
+	m.ScrollOffset = clampInt(m.ScrollOffset, 0, last)
+	if last > 0 {
+		header += fmt.Sprintf(" · PgUp/PgDn %d/%d", m.ScrollOffset+1, last+1)
+	}
+	details = details[m.ScrollOffset:]
+	for i, line := range details {
+		details[i] = oneLineText(line)
+	}
+	for i, label := range options {
+		slot := "accent"
+		if strings.HasPrefix(m.Options[i].Kind, "reject") {
+			slot = "danger"
+		}
+		options[i] = paint(th, slot, i == m.Selected, label)
+	}
+	return layoutChoices(paint(th, "needs_input", true, header), details, options, "", m.Selected, room)
 }
 
 // styleAskOption colours the selection marker, checkbox and label of an
@@ -298,17 +315,17 @@ func styleAskOption(th theme.Theme, mark, box, label string) string {
 	return styledMark + styledBox + styledLabel
 }
 
-func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
-	var lines []string
+func styledAskBody(m prompt.AskModalModel, width, room int, th theme.Theme) choiceBody {
 	if len(m.Questions) == 0 {
-		return nil
+		return choiceBody{}
 	}
 	q := m.Questions[m.Page]
 	head := "Question"
 	if q.Header != "" {
 		head += " · " + q.Header
 	}
-	lines = append(lines, head, "", q.Question, "")
+	details := strings.Split(ansi.Hardwrap(q.Question, modalContentWidth(width), true), "\n")
+	var options []string
 	for i, opt := range q.Options {
 		mark := selectMarkerIdle
 		if i == m.Highlight {
@@ -318,43 +335,42 @@ func renderAskModalLines(m prompt.AskModalModel, width, height int) []string {
 		if m.Checked[m.Page][i] {
 			checked = "[x] "
 		}
-		lines = append(lines, mark+checked+opt.Label)
+		line := styleAskOption(th, mark, checked, oneLineText(opt.Label))
+		if opt.Description != "" {
+			line += paint(th, "muted", false, " · "+oneLineText(opt.Description))
+		}
+		options = append(options, line)
 	}
+	if q.AllowCustom {
+		mark := selectMarkerIdle
+		if m.Highlight == len(q.Options) {
+			mark = selectMarker
+		}
+		label := mark + "Other: " + oneLineText(m.Custom[m.Page])
+		if m.CustomActive {
+			label += "▏"
+		}
+		options = append(options, paint(th, "accent", m.CustomActive, label))
+	}
+	note := ""
 	if m.Note != "" {
-		lines = append(lines, "", "note: "+m.Note)
+		note = "note: " + oneLineText(m.Note)
 	}
-	lines = append(lines, "", "1-9 select · Enter confirm · Esc cancel")
-	for len(lines) < height {
-		lines = append(lines, "")
-	}
-	if len(lines) > height {
-		lines = lines[:height]
-	}
-	for i := range lines {
-		lines[i] = textutil.Truncate(lines[i], width)
-	}
-	return lines
+	return layoutChoices(paint(th, "needs_input", true, oneLineText(head)), details, options, note, m.Highlight, room)
 }
 
-func styledPlanBody(m planreview.PlanReviewModalModel, width, height int, th theme.Theme) []string {
-	innerW := modalContentWidthCapped(width, modalPlanMaxWidth)
-	raw := compactBlankLines(strings.Split(planreview.RenderPlanReview(m, innerW, height+2, th), "\n"))
-	out := make([]string, 0, len(raw))
-	for i, l := range raw {
-		switch {
-		case i == 0 || strings.HasPrefix(l, "Plan review — "):
-			out = append(out, paint(th, "accent", true, l))
-		case strings.HasPrefix(l, selectMarker):
-			out = append(out, paint(th, "accent", true, l))
-		case strings.HasPrefix(l, "Comment: "):
-			out = append(out, paint(th, "accent", false, l))
-		case strings.HasPrefix(l, "Tab focus"):
-			out = append(out, paint(th, "muted", false, l))
-		default:
-			out = append(out, styleMarkdownLine(th, l))
-		}
+func styledPlanBody(m *planreview.PlanReviewModalModel, width, room int, th theme.Theme) choiceBody {
+	header, preview, options, comment := planreview.ReviewSections(*m, modalContentWidthCapped(width, modalPlanMaxWidth))
+	visible := maxInt(1, room-1-len(options))
+	m.Scroll = clampInt(m.Scroll, 0, maxInt(0, len(preview)-visible))
+	preview = preview[m.Scroll:minInt(len(preview), m.Scroll+visible)]
+	for i, line := range preview {
+		preview[i] = styleMarkdownLine(th, line)
 	}
-	return out
+	if m.Focus == planreview.FocusPlanPrompt && m.Selected >= 0 && m.Selected < len(options) {
+		options[m.Selected] = paint(th, "accent", true, options[m.Selected])
+	}
+	return layoutChoices(paint(th, "accent", true, header), preview, options, paint(th, "accent", false, oneLineText(comment)), m.Selected, room)
 }
 
 func styledRewindBody(s *rewind.UIState, width, height int, th theme.Theme) []string {
@@ -367,9 +383,11 @@ func styledRewindBody(s *rewind.UIState, width, height int, th theme.Theme) []st
 			out = append(out, paint(th, "accent", true, l))
 		case strings.HasPrefix(l, selectMarker):
 			out = append(out, paint(th, "accent", true, l))
+		case rewindFooterHint(l):
+			continue
 		case strings.Contains(l, "U undo restore"):
 			out = append(out, paint(th, "success", false, l))
-		case strings.HasPrefix(l, "↑/↓") || strings.HasPrefix(l, "S scope") || strings.HasPrefix(l, "note:"):
+		case strings.HasPrefix(l, "note:"):
 			out = append(out, paint(th, "muted", false, l))
 		default:
 			out = append(out, paint(th, "", false, l))
@@ -378,31 +396,8 @@ func styledRewindBody(s *rewind.UIState, width, height int, th theme.Theme) []st
 	return out
 }
 
-func compactBlankLines(lines []string) []string {
-	out := make([]string, 0, len(lines))
-	blank := false
-	for _, l := range lines {
-		empty := strings.TrimSpace(l) == ""
-		if empty && blank {
-			continue
-		}
-		out = append(out, l)
-		blank = empty
-	}
-	return compactTrailingBlanks(out)
-}
-
-func appendModalFooter(lines []string, hint string, width int, th theme.Theme) []string {
-	styled := paint(th, "muted", false, textutil.Truncate(hint, width))
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.TrimSpace(lines[i]) != "" {
-			if i+1 < len(lines) || strings.TrimSpace(lines[i]) != "" {
-				lines = append(lines[:i+1], "", styled)
-				return lines
-			}
-			lines = append(lines[:i+1], styled)
-			return lines
-		}
-	}
-	return append(lines, styled)
+func rewindFooterHint(line string) bool {
+	s := strings.TrimSpace(line)
+	return strings.HasPrefix(s, "↑/↓") || strings.HasPrefix(s, "S scope") ||
+		strings.Contains(s, "Esc back") || strings.Contains(s, "Esc close")
 }

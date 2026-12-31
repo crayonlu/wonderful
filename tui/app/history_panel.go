@@ -86,9 +86,5 @@ func (m *Model) renderHistoryOverlay(width, height int) []string {
 		}
 		body = append(body, paint(th, "", i == m.historyIndex, textutil.Truncate(mark+items[i], inner)))
 	}
-	if height >= 16 {
-		body = append(body, "")
-	}
-	body = append(body, paint(th, "muted", false, "↑/↓ select · Enter keep · Esc close"))
 	return frameModal(th, "history", "accent", body, width, height, m.composerTop)
 }

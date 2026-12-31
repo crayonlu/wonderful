@@ -26,7 +26,6 @@ func (m *Model) reportError(err error) {
 		return
 	}
 	if isMissingModelError(err) {
-		m.setNotice(missingModelHint)
 		m.pushError(errors.New(missingModelHint))
 		return
 	}

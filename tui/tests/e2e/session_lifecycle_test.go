@@ -92,8 +92,8 @@ func TestPTYE2ELiveForkAndSlashGuards(t *testing.T) {
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
 	sendKeys(t, ui, "Reply with exactly FORK_SRC_OK\r")
-	waitScreen(t, ui, "Working…", 15*time.Second)
-	waitGone(t, ui, "Working…", 90*time.Second)
+	waitScreen(t, ui, "Working ·", 15*time.Second)
+	waitGone(t, ui, "Working ·", 90*time.Second)
 	waitScreen(t, ui, "FORK_SRC_OK", 5*time.Second)
 
 	sendKeys(t, ui, "/not-a-real-command\r")
