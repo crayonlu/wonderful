@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/crayonlu/wonderful/internal/wftestkit"
@@ -117,8 +118,15 @@ func TestSessionUpdateCarriesACPDiffContent(t *testing.T) {
 		}
 		switch upd["sessionUpdate"] {
 		case "tool_call":
-			if upd["title"] == "write" {
-				toolCallID, _ = upd["toolCallId"].(string)
+			if id, _ := upd["toolCallId"].(string); id == "c1" {
+				toolCallID = id
+				title, _ := upd["title"].(string)
+				if title == "" || title == "c1" || title == "write" {
+					t.Fatalf("tool_call title = %q, want a human-readable file path", title)
+				}
+				if !strings.Contains(title, "a.txt") {
+					t.Fatalf("tool_call title = %q, want path containing a.txt", title)
+				}
 			}
 		case "tool_call_update":
 			content, _ := upd["content"].([]any)

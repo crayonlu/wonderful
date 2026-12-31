@@ -151,6 +151,9 @@ func TestServerProjectsThinkingProgressCompactionAndError(t *testing.T) {
 	if toolCall2 == nil || toolCall2["kind"] != "edit" || !strings.Contains(fmt.Sprint(toolCall2["rawInput"]), "a.txt") {
 		t.Fatalf("tool_call tc-2 rawInput/kind = %+v", toolCall2)
 	}
+	if title, _ := toolCall2["title"].(string); title != "a.txt" {
+		t.Fatalf("tool_call tc-2 title = %q, want a.txt", title)
+	}
 	if strings.Join(chunks, "") != "chunk one\nchunk two\n" {
 		t.Fatalf("streamed tool chunks = %q, want both chunks in order", chunks)
 	}
@@ -242,7 +245,7 @@ func TestReplayPreservesThinkingToolInputAndToolResult(t *testing.T) {
 	if answer == nil || contentTextOf(answer) != "replay answer" {
 		t.Fatalf("replayed assistant text = %+v", answer)
 	}
-	if call == nil || call["toolCallId"] != "tool-1" || call["title"] != "run_shell" ||
+	if call == nil || call["toolCallId"] != "tool-1" || call["title"] != "echo hi" ||
 		call["kind"] != "execute" || !strings.Contains(fmt.Sprint(call["rawInput"]), "echo hi") {
 		t.Fatalf("replayed tool_call = %+v", call)
 	}

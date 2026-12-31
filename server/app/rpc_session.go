@@ -178,6 +178,7 @@ func (s *Server) startPump(c *transport.Conn, sessionID string, ca *clientAttach
 				continue
 			}
 			if upd := sessionUpdateFromEnvelope(env); upd != nil {
+				s.enrichProjectedToolCall(sessionID, upd)
 				_ = c.Notify("session/update", upd)
 			}
 		}
@@ -285,7 +286,8 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 }
 
 // autoTitle collapses whitespace in the first user prompt into a single clean
-// one-line title of at most 48 runes (0844).
+// one-line title of at most 48 runes, cutting cleanly at a word boundary with
+// an ellipsis when truncated.
 func autoTitle(s string) string {
 	fields := strings.Fields(s)
 	if len(fields) == 0 {
@@ -293,7 +295,14 @@ func autoTitle(s string) string {
 	}
 	r := []rune(strings.Join(fields, " "))
 	if len(r) > 48 {
-		r = r[:48]
+		cut := 47
+		for i := cut; i > 24; i-- {
+			if r[i] == ' ' {
+				cut = i
+				break
+			}
+		}
+		return strings.TrimSpace(string(r[:cut])) + "…"
 	}
 	return strings.TrimSpace(string(r))
 }
@@ -590,5 +599,5 @@ func (s *Server) lastActiveNow() {
 
 // wfcliHeadless builds the base request for a server-owned session runtime.
 func wfcliHeadless(sessionID, model, cwd string) wfcli.HeadlessRequest {
-	return wfcli.HeadlessRequest{SessionID: sessionID, Model: model, Prompt: "", MaxTurns: 25}
+	return wfcli.HeadlessRequest{SessionID: sessionID, Model: model, Prompt: "", MaxTurns: 25, Retries: 4}
 }

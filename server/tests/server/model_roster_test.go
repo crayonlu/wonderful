@@ -191,6 +191,57 @@ func TestLoadAndResumeRestoreRosterModelID(t *testing.T) {
 	}
 }
 
+func TestWFConfigWinsOverDeepSeekEnvOnSessionNew(t *testing.T) {
+	sandbox(t)
+	p := wftestkit.StartFakeProvider(t)
+	t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-should-not-win")
+	cfg := filepath.Join(t.TempDir(), "wf-int.toml")
+	body := `[plugins]
+preset = "headless"
+enable = ["approval.policy", "subagent.inproc"]
+
+[plugins.options.provider.goai]
+default_wire = "openai-completions"
+default_model = "qiniu/qiniu/conatus-free"
+
+[plugins.options.provider.goai.providers.magpie]
+kind = "compat"
+wire = "openai-completions"
+base_url = "` + p.BaseURL() + `"
+model = "qiniu/qiniu/conatus-free"
+api_key_env = "WF_FAKE_KEY"
+
+[approval]
+mode = "yolo"
+`
+	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("WF_CONFIG", cfg)
+	// Spawn-style: no --config / --model flags. Server must still read WF_CONFIG.
+	h := startCustomHarness(t, app.Options{})
+	c := h.dial(nil)
+	sid := h.newSession(c, "wf-config-wins")
+	if got := rosterModelID(t, h, sid); got != "qiniu/qiniu/conatus-free" {
+		t.Fatalf("session/new roster modelId = %q, want qiniu/qiniu/conatus-free (WF_CONFIG must beat DEEPSEEK_API_KEY)", got)
+	}
+}
+
+func TestHomeConfigWinsOverDeepSeekEnvWhenWFConfigUnset(t *testing.T) {
+	sandbox(t)
+	p := wftestkit.StartFakeProvider(t)
+	t.Setenv("DEEPSEEK_API_KEY", "sk-deepseek-should-not-win")
+	t.Setenv("WF_CONFIG", "")
+	home := os.Getenv("HOME")
+	writeHomeConfig(t, home, p.BaseURL(), "qiniu/qiniu/conatus-free", "")
+	h := startCustomHarness(t, app.Options{})
+	c := h.dial(nil)
+	sid := h.newSession(c, "home-beats-deepseek")
+	if got := rosterModelID(t, h, sid); got != "qiniu/qiniu/conatus-free" {
+		t.Fatalf("session/new roster modelId = %q, want qiniu/qiniu/conatus-free (home config must beat DEEPSEEK_API_KEY)", got)
+	}
+}
+
 func TestWFHomeConfigFallbackForModelList(t *testing.T) {
 	sandbox(t)
 	p := wftestkit.StartFakeProvider(t)

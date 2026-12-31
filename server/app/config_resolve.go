@@ -44,16 +44,25 @@ func defaultConfigCandidates() []string {
 
 // defaultModelFromConfig picks the same default model resolveModelFor would
 // use: config default_model, then the first provider model, then env discovery.
+// An explicit config file is authoritative: DiscoverFromEnv runs only when that
+// file is absent or loads with zero providers. A present but unreadable config
+// never falls through to DEEPSEEK_API_KEY / other vendor env defaults.
 func defaultModelFromConfig(configPath string) string {
-	var cfg *wfprovider.ProviderConfig
 	if configPath != "" {
-		if loaded, err := wfprovider.LoadProviderConfig(configPath); err == nil && loaded != nil && len(loaded.Providers) > 0 {
-			cfg = loaded
+		if _, err := os.Stat(configPath); err == nil {
+			loaded, loadErr := wfprovider.LoadProviderConfig(configPath)
+			if loadErr != nil {
+				return ""
+			}
+			if loaded != nil && (loaded.DefaultModel != "" || len(loaded.Providers) > 0) {
+				return modelFromProviderConfig(loaded)
+			}
 		}
 	}
-	if cfg == nil {
-		cfg = wfprovider.DiscoverFromEnv(os.Getenv)
-	}
+	return modelFromProviderConfig(wfprovider.DiscoverFromEnv(os.Getenv))
+}
+
+func modelFromProviderConfig(cfg *wfprovider.ProviderConfig) string {
 	if cfg == nil {
 		return ""
 	}

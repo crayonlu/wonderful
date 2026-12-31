@@ -301,6 +301,87 @@ func TestZombieLeaderRequiresStrictlyOlderVersionBeforeReclaim(t *testing.T) {
 	}
 }
 
+// TestDaemonWFConfigEnvBeatsDeepSeekWithoutConfigFlag starts wf-server the way
+// TUI ConnectOrSpawn does (no --config flag) with WF_CONFIG set and
+// DEEPSEEK_API_KEY present: session/new must advertise the TOML default model.
+func TestDaemonWFConfigEnvBeatsDeepSeekWithoutConfigFlag(t *testing.T) {
+	bin := serverBinary(t)
+	p := wftestkit.StartFakeProvider(t)
+	dir := shortDir(t)
+	sock := filepath.Join(dir, "s.sock")
+	sessions := filepath.Join(dir, "sessions")
+	if err := os.MkdirAll(sessions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	cfg := filepath.Join(dir, "wf-int.toml")
+	body := fmt.Sprintf(`[plugins]
+preset = "headless"
+enable = ["approval.policy", "subagent.inproc"]
+
+[plugins.options.provider.goai]
+default_wire = "openai-completions"
+default_model = "qiniu/qiniu/conatus-free"
+
+[plugins.options.provider.goai.providers.magpie]
+kind = "compat"
+wire = "openai-completions"
+base_url = %q
+model = "qiniu/qiniu/conatus-free"
+api_key_env = "WF_FAKE_KEY"
+
+[approval]
+mode = "yolo"
+`, p.BaseURL())
+	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(bin, "--socket", sock, "--session-dir", sessions, "--binary-version", "0.1.0")
+	cmd.Env = append(daemonEnv(home),
+		"WF_CONFIG="+cfg,
+		"DEEPSEEK_API_KEY=sk-deepseek-should-not-win",
+	)
+	var logBuf bytes.Buffer
+	cmd.Stdout = &logBuf
+	cmd.Stderr = &logBuf
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start wf-server: %v", err)
+	}
+	t.Cleanup(func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+		}
+	})
+	c := dialDaemon(t, sock, dir)
+	t.Cleanup(func() { c.Close() })
+
+	ws := t.TempDir()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, perr, err := c.Call(ctx, "session/new", map[string]any{"cwd": ws, "_meta": map[string]any{"title": "wf-config"}})
+	if err != nil || perr != nil {
+		t.Fatalf("session/new: %v %+v (%s)", err, perr, logBuf.String())
+	}
+	var created struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := json.Unmarshal(res, &created); err != nil || created.SessionID == "" {
+		t.Fatalf("session/new response %s", res)
+	}
+	res, perr, err = c.Call(ctx, "_com.wonderful/roster/list", map[string]any{})
+	if err != nil || perr != nil {
+		t.Fatalf("roster/list: %v %+v", err, perr)
+	}
+	if !strings.Contains(string(res), "qiniu/qiniu/conatus-free") {
+		t.Fatalf("roster = %s, want qiniu/qiniu/conatus-free (%s)", res, logBuf.String())
+	}
+	if strings.Contains(string(res), "deepseek-chat") {
+		t.Fatalf("roster leaked deepseek-chat despite WF_CONFIG: %s", res)
+	}
+}
+
 // TestSIGKILLServerRestartRecoversSessions kills a real wf-server with SIGKILL
 // mid-life, starts a new server on the same session dir, and checks the
 // durable history is fully recovered (0818 AC-4).

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -89,6 +90,10 @@ func New(opts Options) (*Server, error) {
 	if opts.BinaryVersion == "" {
 		opts.BinaryVersion = "0.1.0"
 	}
+	cfgPath := resolveConfigPath(opts.ConfigPath)
+	if strings.TrimSpace(opts.DefaultModel) == "" {
+		opts.DefaultModel = defaultModelFromConfig(cfgPath)
+	}
 	r := interactions.NewRegistry()
 	s := &Server{
 		opts: opts, hub: hub.NewEventHub(10000, 2048),
@@ -99,7 +104,7 @@ func New(opts Options) (*Server, error) {
 		rosterSubs: map[uint64]*transport.Conn{}, lastActive: time.Now(),
 		interactions: r, ShutdownDone: make(chan struct{}),
 	}
-	s.reg = newSessionRegistry(opts, opts.SessionDir, resolveConfigPath(opts.ConfigPath), func() { s.recomputeRoster() })
+	s.reg = newSessionRegistry(opts, opts.SessionDir, cfgPath, func() { s.recomputeRoster() })
 	s.reg.seams = func(sessionID string) wfrun.SessionSeams { return s.seamsForSession(sessionID) }
 	s.roster = roster.NewTracker()
 	s.roster.OnChanged = func(ch roster.RosterChanged) {
@@ -252,6 +257,7 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		out := []map[string]any{}
 		for _, e := range evs {
 			if upd := sessionUpdateFromEnvelope(e); upd != nil {
+				s.enrichProjectedToolCall(p.SessionID, upd)
 				out = append(out, upd)
 			}
 		}

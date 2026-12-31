@@ -204,8 +204,12 @@ func (r *SessionRegistry) openDriver(ctx context.Context, e *sessEntry) (wfrun.T
 	if e.cwd != "" {
 		bctx = wfcore.WithScopeValue(bctx, wfcore.ScopeWorkspace, e.cwd)
 	}
-	if r.baseCfg != "" {
-		bctx = wfcore.WithScopeValue(bctx, wfcore.ScopeConfigPath, r.baseCfg)
+	cfgPath := r.baseCfg
+	if cfgPath == "" {
+		cfgPath = resolveConfigPath(r.opts.ConfigPath)
+	}
+	if cfgPath != "" {
+		bctx = wfcore.WithScopeValue(bctx, wfcore.ScopeConfigPath, cfgPath)
 	}
 	if r.sessionDir != "" {
 		bctx = wfcore.WithScopeValue(bctx, wfcore.ScopeSessionDir, r.sessionDir)
@@ -462,8 +466,9 @@ func buildReplayUpdates(s *wfdurable.Session, sessionID string) []map[string]any
 				}
 			case message.ItemToolCall:
 				upd := map[string]any{
-					"sessionUpdate": "tool_call", "toolCallId": v.ID, "title": v.Name,
-					"kind": MapACPToolKind(v.Name), "status": "in_progress",
+					"sessionUpdate": "tool_call", "toolCallId": v.ID,
+					"title": ToolCallTitle(v.Name, v.Arguments),
+					"kind":  MapACPToolKind(v.Name), "status": "in_progress",
 				}
 				if len(v.Arguments) > 0 && string(v.Arguments) != "null" {
 					upd["rawInput"] = v.Arguments

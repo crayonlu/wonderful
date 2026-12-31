@@ -35,7 +35,7 @@ func TestServerAutoTitleAndFailedSessionRecovery(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(ws) })
 	p := wftestkit.StartFakeProvider(t,
-		wftestkit.StatusStep(500, `{"error":"upstream failure"}`),
+		wftestkit.StatusStep(400, `{"error":"invalid request"}`),
 		wftestkit.TextStep(wftestkit.SSEOpenAIText("RECOVERED_REPLY", "stop", nil)),
 	)
 	h := newHarness(t, p, app.Options{})

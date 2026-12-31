@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +35,9 @@ func main() {
 		idleTimeout = flag.Duration("idle-timeout", 0, "Idle session unload timeout (0 = never unload)")
 	)
 	flag.Parse()
+	if strings.TrimSpace(*cfg) == "" {
+		*cfg = strings.TrimSpace(os.Getenv("WF_CONFIG"))
+	}
 	if *sessDir == "" {
 		home, _ := os.UserHomeDir()
 		*sessDir = filepath.Join(home, ".wonderful", "sessions")
