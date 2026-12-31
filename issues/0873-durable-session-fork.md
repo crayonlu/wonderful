@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | SessionStore |
 | 里程碑 | M10 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0105 |
 | blocks | 0874, 0875 |
 | labels | `type:plugin`, `area:session`, `priority:P0` |
@@ -54,7 +54,7 @@ func (m *Manager) Fork(srcID, dstID string) error
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0873-1 | Fork 复制历史且源/目标随后写入互不影响 | `TestManagerForkCopiesIndependentSession` | ⬜ |
+| AC-0873-1 | Fork 复制历史且源/目标随后写入互不影响 | `TestManagerForkCopiesIndependentSession` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

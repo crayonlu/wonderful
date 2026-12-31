@@ -99,6 +99,29 @@ func (m *Model) deleteSession(sid string) tea.Cmd {
 	return m.callCmd("session/delete", map[string]any{"sessionId": sid, "confirm": true})
 }
 
+// forkSession copies the current session through _com.wonderful/session/fork
+// and switches to the new id the same way session/new does (0875).
+func (m *Model) forkSession(sid string) tea.Cmd {
+	if sid == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		ctx, cancel := callCtx()
+		defer cancel()
+		var res struct {
+			SessionID string `json:"sessionId"`
+		}
+		err := m.tr.Call(ctx, "_com.wonderful/session/fork", map[string]any{"sessionId": sid}, &res)
+		if err == nil && res.SessionID != "" {
+			return sessionCreatedMsg{sessionID: res.SessionID}
+		}
+		if err == nil {
+			err = fmt.Errorf("WF0875: session/fork returned no sessionId")
+		}
+		return actionDoneMsg{method: "_com.wonderful/session/fork", err: err}
+	}
+}
+
 func (m *Model) togglePin(sid string, pinned bool) tea.Cmd {
 	if sid == "" {
 		return nil
@@ -116,4 +139,5 @@ func (m *Model) syncSessionState(sid string) {
 	m.followTail = true
 	m.subagentSelected = -1
 	m.closePalette()
+	m.closeSessionPanes()
 }

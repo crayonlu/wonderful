@@ -121,20 +121,21 @@ type Model struct {
 	atCands         []commands.FileMatch
 
 	// 0823: dashboard interaction state.
-	dashFocus        dashboard.FocusZone
-	dashPeek         bool
-	dashPreview      bool
-	dashSearch       bool
-	dashFilter       string
-	dashGrouping     dashboard.Grouping
-	dashCollapsed    map[string]bool
-	dashExpandedMore map[string]bool
-	dashPinned       map[string]bool
-	dashPinnedOrder  []string
-	deleteArmedID    string
-	deleteArmedUntil int64
-	dashVisible      []string
-	dashDetailIndex  int
+	dashFocus           dashboard.FocusZone
+	dashPeek            bool
+	dashPreview         bool
+	dashSearch          bool
+	dashFilter          string
+	dashGrouping        dashboard.Grouping
+	dashCollapsed       map[string]bool
+	dashExpandedMore    map[string]bool
+	dashPinned          map[string]bool
+	dashPinnedOrder     []string
+	deleteArmedID       string
+	deleteArmedUntil    int64
+	deleteSlashArmedSID string
+	dashVisible         []string
+	dashDetailIndex     int
 
 	// 0830: selected subagent activity card in the parent detail view.
 	subagentSelected int
@@ -163,6 +164,15 @@ type Model struct {
 
 	// 0856: full screen clear requested on Dashboard↔Session view switches.
 	viewClearPending bool
+
+	// 0877–0882: session prompt/scrollback UX overlays and modes.
+	shellMode       bool
+	blockViewerOpen bool
+	blockViewerText string
+	queueOpen       bool
+	todosOpen       bool
+	rawMarkdown     bool
+	planMode        bool
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.

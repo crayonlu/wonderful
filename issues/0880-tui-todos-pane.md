@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI plan |
 | 里程碑 | M10 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0826 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -48,7 +48,7 @@ Grok 用 Ctrl+T 切换 todos 面板。wonderful 会话里 Ctrl+T 无绑定。目
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0880-1 | 会话 Ctrl+T 打开 todos/plan 面板 | `TestCtrlTOpensTodosPane` | ⬜ |
+| AC-0880-1 | 会话 Ctrl+T 打开 todos/plan 面板 | `TestCtrlTOpensTodosPane` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

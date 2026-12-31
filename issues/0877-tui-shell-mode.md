@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI prompt |
 | 里程碑 | M10 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0824, 0854 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -49,7 +49,7 @@ Grok 在空 prompt 输入 `!` 进入 shell 模式。wonderful 把 `!` 当普通�
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0877-1 | 空 prompt `!` 进入 shell 模式，提交内容含命令 | `TestEmptyBangEntersShellMode` | ⬜ |
+| AC-0877-1 | 空 prompt `!` 进入 shell 模式，提交内容含命令 | `TestEmptyBangEntersShellMode` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

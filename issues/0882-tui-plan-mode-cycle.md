@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI plan |
 | 里程碑 | M10 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0826, 0829 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -48,7 +48,7 @@ Grok 在 prompt 聚焦时用 Shift+Tab 循环 Normal → Plan。wonderful 只能
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0882-1 | Shift+Tab 触发 plan.enter 且不发 prompt | `TestShiftTabEntersPlanMode` | ⬜ |
+| AC-0882-1 | Shift+Tab 触发 plan.enter 且不发 prompt | `TestShiftTabEntersPlanMode` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

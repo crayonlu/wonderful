@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI live turn |
 | 里程碑 | M10 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0852 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -48,7 +48,7 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0879-1 | 队列非空时 Ctrl+; 打开面板并列出条目 | `TestCtrlSemicolonOpensQueuePane` | ⬜ |
+| AC-0879-1 | 队列非空时 Ctrl+; 打开面板并列出条目 | `TestCtrlSemicolonOpensQueuePane` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

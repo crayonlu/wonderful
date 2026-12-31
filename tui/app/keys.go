@@ -37,6 +37,20 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.searchActive {
 		return m, m.handleSearchKey(k)
 	}
+	if m.sessionPaneOpen() {
+		return m.handleSessionPaneKey(k)
+	}
+	// 0879: Ctrl+; / Ctrl+' toggles the follow-up queue pane in the session view.
+	if m.state.View == reducer.ViewSession && isQueueToggleKey(k) {
+		m.toggleQueuePane(m.activeSessionID())
+		return m, nil
+	}
+	// 0880: session Ctrl+T opens the todos/plan pane; dashboard pin stays in
+	// handleDashboardKey.
+	if isCtrlKey(k, "t") && m.state.View == reducer.ViewSession {
+		m.toggleTodosPane()
+		return m, nil
+	}
 	// 0850: Ctrl+\ returns from the session view to the Dashboard (dashboard's
 	// own Ctrl+\ behaviour stays owned by dashboard.HandleKey).
 	if isCtrlKey(k, "\\") && m.state.View == reducer.ViewSession {
@@ -161,6 +175,14 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
+	// 0882: Shift+Tab cycles plan mode without writing the chord into the draft.
+	if m.state.View == reducer.ViewSession && m.promptFocused && isShiftTab(k) {
+		return m, m.togglePlanMode(sid)
+	}
+	// 0877: empty focused prompt `!` enters shell mode without inserting `!`.
+	if m.handleShellBang(sid, k) {
+		return m, nil
+	}
 	// 0853: on an empty, focused session prompt with no panel open, bare "?"
 	// opens the keybindings cheat sheet advertised by the shortcuts bar.
 	if m.state.View == reducer.ViewSession && m.promptFocused &&
@@ -216,6 +238,11 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.refreshPalette(sid)
 		}
 	case actCancel:
+		// 0877: Esc leaves shell mode before the usual unfocus ladder.
+		if m.shellMode {
+			m.exitShellMode()
+			return m, nil
+		}
 		// Esc unfocuses the prompt to CtxScrollback without clearing the draft.
 		// 0852: during a working turn Esc never interrupts; point at the cancel chords.
 		m.promptFocused = false

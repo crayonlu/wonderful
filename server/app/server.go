@@ -258,6 +258,8 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		return map[string]any{"updates": out, "requiresReload": !complete, "lastSeq": s.hub.LastSeq(p.SessionID)}, nil
 	case "_com.wonderful/session/steer", "_com.wonderful/session/follow_up":
 		return s.rpcSteer(m.Method, m.Params)
+	case "_com.wonderful/session/fork":
+		return s.rpcSessionFork(c, m.Params)
 	case "_com.wonderful/interaction/resolve":
 		return s.rpcResolveInteraction(m.Params)
 	case "_com.wonderful/op/call":

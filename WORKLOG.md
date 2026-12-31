@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T09:10Z — Agent — Land fork, session slash commands, and TUI key parity
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Merged swarm worktrees for `0873`–`0882`. `Manager.Fork` copies a flushed session DB; `_com.wonderful/session/fork` allocates a new id and refuses busy sessions. TUI `/fork` `/clone` `/delete` `/sessions` `/home` `/welcome` `/undo` `/title` stay local, unknown `/command` shows `Unknown command`, and empty-prompt `!`, scrollback `v`, Ctrl+;/Ctrl+', session Ctrl+T, vim `r`, and Shift+Tab plan mode landed. Submit now clears a stale notice so a later `/fork` is not mistaken for the previous unknown slash.
+- Verified: named AC tests passed; `go test -race ./...` passed in the root, `server/`, and `tui/` modules. PTY `/delete` and unknown slash passed at 215×59 and 40×20. Live magpie 215×59 completed a turn, rejected `/not-a-real-command`, and `/fork` produced `2 idle` on the dashboard. Size-matrix and live gateway render also passed.
+- Next: watch CI on the pushed commit.
+
 ## 2026-12-31T08:05Z — Agent — Keep failure banners when working roster arrives late
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted

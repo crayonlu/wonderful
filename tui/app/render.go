@@ -170,7 +170,7 @@ func (m *Model) footerHints() []shortcuts.Hint {
 		return shortcuts.HelpHints()
 	case m.paletteKind != paletteNone:
 		return shortcuts.PaletteHints()
-	case m.picker != nil || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.historyOpen:
+	case m.picker != nil || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.historyOpen || m.queueOpen || m.todosOpen:
 		return shortcuts.PickerHints()
 	case m.state.View == reducer.ViewDashboard:
 		return shortcuts.DashboardHints()
@@ -263,6 +263,10 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 		card = frameModal(th, m.picker.Title, "accent", body, width, height)
 	case m.historyOpen:
 		card = m.renderHistoryOverlay(width, height)
+	case m.queueOpen:
+		card = m.renderQueueOverlay(width, height)
+	case m.todosOpen:
+		card = m.renderTodosOverlay(width, height)
 	default:
 		return
 	}

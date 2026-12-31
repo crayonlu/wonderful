@@ -215,6 +215,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case actionDoneMsg:
 		if v.err != nil {
 			m.reportError(v.err)
+			return m, nil
+		}
+		if v.method == "session/delete" {
+			m.promptFocused = false
+			m.setView(reducer.ViewDashboard)
 		}
 		return m, nil
 	case rewindListMsg:

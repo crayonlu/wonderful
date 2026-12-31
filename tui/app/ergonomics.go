@@ -66,7 +66,8 @@ func (m *Model) scrollSessionLines(sid string, delta int) {
 // cursor and never submits, even when the text contains newlines.
 func (m *Model) handlePaste(v tea.PasteMsg) tea.Cmd {
 	if v.Content == "" || m.state.View != reducer.ViewSession ||
-		m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil {
+		m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil ||
+		m.sessionPaneOpen() {
 		return nil
 	}
 	sid := m.activeSessionID()

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | C/S Session Lifecycle |
 | 里程碑 | M10 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0813, 0873 |
 | blocks | 0875 |
 | labels | `type:plugin`, `area:server`, `priority:P0` |
@@ -55,7 +55,7 @@ Server 没有 `session/fork`。TUI 无法分支会话。目标：`session/fork {
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0874-1 | fork 返回新 id，load 后历史仍在，源会话仍可 list | `TestServerForkCreatesIndependentSession` | ⬜ |
+| AC-0874-1 | fork 返回新 id，load 后历史仍在，源会话仍可 list | `TestServerForkCreatesIndependentSession` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI transcript |
 | 里程碑 | M10 |
 | 优先级 | P1 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0821, 0850 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P1` |
@@ -50,7 +50,7 @@ Grok 在 scrollback 用 Enter 打开块全屏查看器。wonderful 的 Enter 只
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0878-1 | scrollback `v` 打开块查看器并显示最近回复 | `TestScrollbackVOpensBlockViewer` | ⬜ |
+| AC-0878-1 | scrollback `v` 打开块查看器并显示最近回复 | `TestScrollbackVOpensBlockViewer` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

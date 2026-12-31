@@ -22,12 +22,15 @@ const (
 	UIKindOpenRewind    = "open_rewind"
 	UIKindOpenResume    = "open_resume"
 	UIKindQuitUI        = "quit_ui"
+	UIKindForkSession   = "fork_session"
+	UIKindDeleteSession = "delete_session"
 )
 
 var uiKinds = map[string]bool{
 	UIKindNewSession: true, UIKindOpenDashboard: true, UIKindToggleVim: true,
 	UIKindToggleTheme: true, UIKindClearView: true, UIKindOpenRewind: true,
-	UIKindOpenResume: true, UIKindQuitUI: true,
+	UIKindOpenResume: true, UIKindQuitUI: true, UIKindForkSession: true,
+	UIKindDeleteSession: true,
 }
 
 // UIKindValid reports whether kind is in the closed local-action set.
@@ -83,17 +86,21 @@ func Builtin() []CommandSpec {
 			Action: CommandAction{OpID: "mcp.list"}, Source: "builtin", Category: "extensions"},
 		{Name: "hooks", Aliases: []string{"hk"}, Description: "List configured hooks",
 			Action: CommandAction{OpID: "hooks.list"}, Source: "builtin", Category: "extensions"},
-		{Name: "rename", Description: "Rename the current session", ArgHint: "<title>",
+		{Name: "rename", Aliases: []string{"title"}, Description: "Rename the current session", ArgHint: "<title>",
 			Action: CommandAction{OpID: "session.rename", ArgKey: "title"}, Source: "builtin", Category: "session"},
 		{Name: "new", Aliases: []string{"n"}, Description: "Start a new session",
 			Action: CommandAction{UIKind: UIKindNewSession}, Source: "builtin", Category: "session"},
-		{Name: "dashboard", Aliases: []string{"dash"}, Description: "Open the agent dashboard",
+		{Name: "fork", Aliases: []string{"clone"}, Description: "Fork the current session",
+			Action: CommandAction{UIKind: UIKindForkSession}, Source: "builtin", Category: "session"},
+		{Name: "delete", Description: "Delete the current session",
+			Action: CommandAction{UIKind: UIKindDeleteSession}, Source: "builtin", Category: "session"},
+		{Name: "dashboard", Aliases: []string{"dash", "sessions", "home", "welcome"}, Description: "Open the agent dashboard",
 			Action: CommandAction{UIKind: UIKindOpenDashboard}, Source: "builtin", Category: "view"},
 		{Name: "vim-mode", Aliases: []string{"vim"}, Description: "Toggle Simple/Vim keys",
 			Action: CommandAction{UIKind: UIKindToggleVim}, Source: "builtin", Category: "view"},
 		{Name: "theme", Aliases: []string{"th"}, Description: "Choose the colour theme",
 			Action: CommandAction{UIKind: UIKindToggleTheme}, Source: "builtin", Category: "view"},
-		{Name: "rewind", Aliases: []string{"rw"}, Description: "Open rewind checkpoints",
+		{Name: "rewind", Aliases: []string{"rw", "undo"}, Description: "Open rewind checkpoints",
 			Action: CommandAction{UIKind: UIKindOpenRewind}, Source: "builtin", Category: "recovery"},
 		{Name: "clear", Description: "Clear the current view",
 			Action: CommandAction{UIKind: UIKindClearView}, Source: "builtin", Category: "view"},
@@ -164,6 +171,21 @@ func ResolveSlashInput(raw string, cmds []CommandSpec, availableOps map[string]b
 	}
 	res.UIAction = spec.Action.UIKind
 	return res
+}
+
+// UnknownSlash reports whether raw is a slash command token that is neither a
+// known command nor a filesystem path (0876). Paths such as /usr/bin/env stay
+// unhandled so they can still be sent as prompt text.
+func UnknownSlash(raw string, cmds []CommandSpec) bool {
+	s := strings.TrimSpace(raw)
+	if !strings.HasPrefix(s, "/") || s == "/" {
+		return false
+	}
+	fields := strings.Fields(s[1:])
+	if len(fields) == 0 || strings.Contains(fields[0], "/") {
+		return false
+	}
+	return !ResolveSlashInput(raw, cmds, nil).Handled
 }
 
 // VisibleCommands ranks commands for a fuzzy query. An empty query returns the

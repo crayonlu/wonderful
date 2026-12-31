@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI transcript |
 | 里程碑 | M10 |
 | 优先级 | P2 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0855 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P2` |
@@ -48,7 +48,7 @@ Grok vim 模式 `r` 切换选中块的 raw markdown。wonderful 始终渲染 Mar
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0881-1 | vim scrollback `r` 后 assistant 显示原始 `**` 标记 | `TestVimRTogglesRawMarkdown` | ⬜ |
+| AC-0881-1 | vim scrollback `r` 后 assistant 显示原始 `**` 标记 | `TestVimRTogglesRawMarkdown` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

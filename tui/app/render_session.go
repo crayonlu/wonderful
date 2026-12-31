@@ -17,8 +17,13 @@ const (
 	composerMaxLines     = 4
 )
 
+const placeholderShellPrompt = "Shell command"
+
 // renderSessionLines renders the full themed session detail view.
 func (m *Model) renderSessionLines(width, height int) []string {
+	if m.blockViewerOpen {
+		return m.renderBlockViewerLines(width, height)
+	}
 	sid := m.activeSessionID()
 	var sm *reducer.SessionModel
 	title := "wonderful / Session"
@@ -104,8 +109,18 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	if len(visible) > body {
 		visible = visible[:body]
 	}
-	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame),
-		assistantMarkdownMap(sm, visible, width, m.cfg.Theme, m.isWorking(sm.SessionID)))
+	var assistants map[string]styledAssistant
+	if !m.rawMarkdown {
+		assistants = assistantMarkdownMap(sm, visible, width, m.cfg.Theme, m.isWorking(sm.SessionID))
+	}
+	out := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame), assistants)
+	if m.rawMarkdown {
+		for i, l := range visible {
+			if l.Kind == reducer.EntryAssistantText {
+				out[i] = l.Text
+			}
+		}
+	}
 	for i, l := range visible {
 		if l.Kind == reducer.EntryUser {
 			out[i] = paintUserBand(m.cfg.Theme, out[i], width)
@@ -180,7 +195,9 @@ func (m *Model) composerContentLines(sid string, width int) []string {
 		placeholder := placeholderUnfocused
 		if m.promptFocused {
 			placeholder = placeholderFocused
-			if m.isWorking(sid) {
+			if m.shellMode {
+				placeholder = placeholderShellPrompt
+			} else if m.isWorking(sid) {
 				placeholder = placeholderWorking
 			}
 			return []string{prefix + paint(th, "accent", true, "▏") +

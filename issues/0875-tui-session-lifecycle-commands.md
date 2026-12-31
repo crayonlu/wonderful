@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI commands |
 | 里程碑 | M10 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0829, 0851, 0874 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -51,8 +51,8 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0875-1 | `/fork` `/delete` `/sessions` `/home` 不发 `session/prompt` | `TestSessionLifecycleCommandsDoNotPrompt` | ⬜ |
-| AC-0875-2 | 真实 PTY `/delete` 不把命令写进用户 transcript | `TestPTYE2EDeleteCommandDoesNotPrompt` | ⬜ |
+| AC-0875-1 | `/fork` `/delete` `/sessions` `/home` 不发 `session/prompt` | `TestSessionLifecycleCommandsDoNotPrompt` | ✅ |
+| AC-0875-2 | 真实 PTY `/delete` 不把命令写进用户 transcript | `TestPTYE2EDeleteCommandDoesNotPrompt` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

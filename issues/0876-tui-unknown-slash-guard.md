@@ -9,7 +9,7 @@
 | 插件类型 (PluginKind) | TUI commands |
 | 里程碑 | M10 |
 | 优先级 | P0 |
-| 状态 | in-progress |
+| 状态 | done |
 | depends-on | 0829 |
 | blocks | — |
 | labels | `type:plugin`, `area:ux`, `priority:P0` |
@@ -49,7 +49,7 @@
 
 | AC | 可测判据 | 验证 | 状态 |
 |---|---|---|---|
-| AC-0876-1 | 未知 `/command` 不发 prompt 并提示 Unknown command | `TestUnknownSlashDoesNotPrompt` | ⬜ |
+| AC-0876-1 | 未知 `/command` 不发 prompt 并提示 Unknown command | `TestUnknownSlashDoesNotPrompt` | ✅ |
 
 ## 8. 为什么这是 SOTA (Why this is SOTA)
 

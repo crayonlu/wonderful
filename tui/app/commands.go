@@ -208,6 +208,11 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 	case paletteSlash:
 		if m.paletteSelected < 0 || m.paletteSelected >= len(m.palette) {
 			m.closePalette()
+			// Empty slash palette: still submit so unknown /commands and
+			// path-like drafts reach submitPrompt instead of being dropped.
+			if execute && m.state.View == reducer.ViewSession {
+				return m.submitPrompt(sid)
+			}
 			return nil
 		}
 		item := m.palette[m.paletteSelected]
@@ -264,16 +269,23 @@ func (m *Model) consumeDraft(sid string) {
 
 // submitPrompt resolves slash syntax first (0829): recognised commands always
 // route to _com.wonderful/op/call or a closed local UI action, never to
-// session/prompt. Unknown slash paths and ordinary text go to session/prompt.
+// session/prompt. Unknown slash commands show a notice (0876). Path-like
+// slash input and ordinary text go to session/prompt.
 func (m *Model) submitPrompt(sid string) tea.Cmd {
 	text := strings.TrimSpace(m.draftOf(sid))
 	m.closePalette()
 	if text == "" {
 		return nil
 	}
+	if !strings.EqualFold(strings.TrimPrefix(text, "/"), "delete") {
+		m.disarmDeleteSlash()
+	}
+	// 0877: shell mode prefixes the command so the model treats it as a shell request.
+	text = m.shellSubmitText(text)
 	// 0860: submitting new input dismisses stale failure ribbons; a fresh
 	// failure pushes a new error via reportError/pushError.
 	m.clearErrors()
+	m.setNotice("")
 	m.snapshotTurnErrors(sid)
 	if _, ok := trimSlashHelp(text); ok {
 		m.consumeDraft(sid)
@@ -308,6 +320,11 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 		if res.UIAction != "" {
 			return m.executeUIActionArg(res.UIAction, sid, text)
 		}
+	}
+	if commands.UnknownSlash(text, m.effectiveCommands()) {
+		m.consumeDraft(sid)
+		m.setNotice("Unknown command")
+		return nil
 	}
 	if sid == "" {
 		return m.newSession()
@@ -361,6 +378,10 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindQuitUI:
 		_ = m.Close()
 		return tea.Quit
+	case commands.UIKindForkSession:
+		return m.forkSession(sid)
+	case commands.UIKindDeleteSession:
+		return m.confirmDeleteSession(sid)
 	case uiKindCopyLast:
 		return m.copyLastAssistant(sid)
 	case uiKindExport:

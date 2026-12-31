@@ -59,7 +59,7 @@ func startFakeRPC(t *testing.T) *fakeRPC {
 	}
 	f := &fakeRPC{
 		t: t, ln: ln, handler: map[string]func(map[string]any) any{},
-		ops: []string{"op.list", "context.compact", "context.status", "usage.get", "skill.list", "session.rename"},
+		ops: []string{"op.list", "context.compact", "context.status", "usage.get", "skill.list", "session.rename", "plan.enter"},
 	}
 	t.Cleanup(func() { _ = ln.Close() })
 	go f.serve()
@@ -124,6 +124,8 @@ func (f *fakeRPC) handleConn(conn net.Conn) {
 			result = map[string]any{"sessions": sessions}
 		case msg.Method == "_com.wonderful/roster/subscribe":
 			result = map[string]any{"entries": roster}
+		case msg.Method == "_com.wonderful/session/fork":
+			result = map[string]any{"sessionId": "s-forked"}
 		case msg.Method == "_com.wonderful/op/call":
 			op, _ := msg.Params["op"].(string)
 			switch op {
@@ -318,6 +320,8 @@ func keyMsg(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyPgUp}
 	case "pgdown":
 		return tea.KeyPressMsg{Code: tea.KeyPgDown}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	default:
 		if len(s) == 1 {
 			return tea.KeyPressMsg{Code: rune(s[0]), Text: s}

@@ -24,6 +24,16 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if s == "y" {
 		return m, m.copyLastAssistant(sid)
 	}
+	// 0878: v opens the latest-block viewer without changing Enter card toggle.
+	if s == "v" {
+		m.openBlockViewer(sid)
+		return m, nil
+	}
+	// 0881: vim scrollback r toggles raw Markdown; simple mode still inserts r.
+	if m.vimMode && s == "r" {
+		m.toggleRawMarkdown()
+		return m, nil
+	}
 
 	// Parent subagent activity cards own Up/Down/Enter when cards are present.
 	if sm != nil && len(sm.SubagentIDs) > 0 {
