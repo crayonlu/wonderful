@@ -326,7 +326,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 				}
 				followUps = append(followUps, trs[i].FollowUps...)
 			} else {
-				out[i] = message.ErrorToolResult(c.ID, gen, "tool registry failure")
+				out[i] = message.ErrorToolResult(c.ID, gen, registryFailureText(err))
 			}
 		}
 		finishTools(out)
@@ -343,7 +343,7 @@ func (e *Engine) runTools(ctx context.Context, cx *wfcore.TurnCtx, gen message.G
 			defer wg.Done()
 			tool := e.tools[call.Name]
 			if tool == nil {
-				results[i] = message.ErrorToolResult(call.ID, gen, "unknown tool "+call.Name)
+				results[i] = message.ErrorToolResult(call.ID, gen, "unknown tool "+call.Name+"; call a registered tool by its exact name")
 				return
 			}
 			tctx, cancel := context.WithTimeout(ctx, e.cfg.ToolTimeout)
@@ -395,7 +395,11 @@ func (e *Engine) guard(r *runState, calls []message.ItemToolCall, results []mess
 		key := signature(calls[i], tr)
 		r.guard[key]++
 		if r.guard[key] == e.cfg.LoopGuardThreshold {
-			reminder = message.ItemUser{ID: "guard", Gen: gen, SyntheticReason: message.SyntheticSystemReminder, Content: []message.Content{{Type: "text", Text: "A tool keeps failing with the same error. Change approach."}}}
+			text := "A tool keeps failing with the same error. Change approach."
+			if i < len(calls) {
+				text = guardReminderText(calls[i], tr, r.guard[key])
+			}
+			reminder = message.ItemUser{ID: "guard", Gen: gen, SyntheticReason: message.SyntheticSystemReminder, Content: []message.Content{{Type: "text", Text: text}}}
 		}
 		if r.guard[key] >= 2*e.cfg.LoopGuardThreshold {
 			return &wfcore.ExitReason{Kind: wfcore.ExitPausedByGuard, Code: wfcore.WF9002}, nil

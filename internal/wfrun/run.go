@@ -31,7 +31,7 @@ import (
 const Preset = "headless"
 
 // DefaultSystemPrompt is the minimal system prompt until 0205 owns assembly.
-const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use the provided tools when they help. Answer concisely."
+const DefaultSystemPrompt = "You are wonderful, a headless coding agent. Use tools to inspect, edit, and run commands. If a tool fails, read the error and change approach. Keep going until the request is done."
 
 // Run implements the headless runner seam as a thin wrapper over the
 // persistent TurnDriver runtime (issue 0807). No process environment is mutated.

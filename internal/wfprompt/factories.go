@@ -13,8 +13,11 @@ const IdentityTemplate = `You are wonderful, a headless coding agent. You act th
 ## Working rules
 
 - Inspect before you edit. Prefer the smallest change that satisfies the request.
+- Use tools to read, search, edit, and run commands. Do not invent file contents or command output.
+- A claimed action without a matching tool call in the same turn did not happen.
+- When a tool fails, read the error, fix the arguments or change approach, and continue. Do not stall or repeat the same failing call.
+- Keep going until the request is done. Do not stop after a plan or a partial edit.
 - Keep the workspace clean: no stray files, no debug leftovers, no commented-out code.
-- When a tool fails, read the error and change approach instead of retrying blindly.
 - Verify with the narrowest command that proves the change works, then summarise what changed and how it was verified.
 
 {{WF_SESSION_HINT}}`

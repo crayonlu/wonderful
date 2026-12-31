@@ -3,11 +3,20 @@ package wfengine
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/crayonlu/wonderful/internal/wfcore"
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 )
+
+func reminderText(u message.ItemUser) string {
+	var b strings.Builder
+	for _, c := range u.Content {
+		b.WriteString(c.Text)
+	}
+	return b.String()
+}
 
 func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnOutcome, error) {
 	if cx == nil {
@@ -83,11 +92,15 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 	var usage wfcore.Usage
 
 	steps := 0
+	emptyRecoveries := 0
+	truncRecoveries := 0
 	for turnNo := 0; ; turnNo++ {
 		if turnNo >= maxTurns {
 			return exit(chain, gen, wfcore.ExitMaxTurns, usage), nil
 		}
 		endRecorded = false
+		emptyRecoveries = 0
+		truncRecoveries = 0
 		r.transition(StateTurnStart)
 		e.emit(Event{Type: EventTurnStarted, Chain: chain, Generation: gen})
 		step := 0
@@ -134,19 +147,63 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 			}
 			if len(calls) == 0 {
 				r.transition(StateTurnEnd)
-				// A response cut off by the output limit is not a completed
-				// answer; reporting it as stop would hide a half-written result.
-				kind := wfcore.ExitStop
+				// A length stop is a half-written answer. Recover in-loop so
+				// the model can finish, and only report truncated after the
+				// recovery budget is spent.
 				if assistant.Stop == message.StopLength {
-					kind = wfcore.ExitTruncated
+					if truncRecoveries < maxTruncRecoveries {
+						u, ierr := injectReminder(cx, gen, "trunc-continue", truncRecoveryText)
+						if ierr != nil {
+							return nil, ierr
+						}
+						msgs = append(msgs, u)
+						truncRecoveries++
+						continue
+					}
+					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+						Reason: wfcore.ExitReason{Kind: wfcore.ExitTruncated}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitTruncated})
+					r.transition(StateIdle)
+					return exit(chain, gen, wfcore.ExitTruncated, usage), nil
 				}
-				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
-					Reason: wfcore.ExitReason{Kind: kind}, Messages: msgs})
-				recordEnd(wfcore.ExitReason{Kind: kind})
-				if kind == wfcore.ExitTruncated {
+				if assistant.Stop == message.StopError || assistant.Stop == message.StopAborted {
+					kind := wfcore.ExitError
+					if assistant.Stop == message.StopAborted {
+						kind = wfcore.ExitInterrupted
+					}
+					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+						Reason: wfcore.ExitReason{Kind: kind}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: kind})
 					r.transition(StateIdle)
 					return exit(chain, gen, kind, usage), nil
 				}
+				// Empty / reasoning-only / tool_use-without-calls would
+				// otherwise look like a successful stop and stall the session.
+				if isBlankAssistant(assistant) || assistant.Stop == message.StopToolUse {
+					if emptyRecoveries < maxEmptyRecoveries {
+						text := emptyRecoveryText
+						id := "empty-continue"
+						if assistant.Stop == message.StopToolUse {
+							text = toolUseNoCallText
+							id = "tooluse-continue"
+						}
+						u, ierr := injectReminder(cx, gen, id, text)
+						if ierr != nil {
+							return nil, ierr
+						}
+						msgs = append(msgs, u)
+						emptyRecoveries++
+						continue
+					}
+					e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+						Reason: wfcore.ExitReason{Kind: wfcore.ExitError}, Messages: msgs})
+					recordEnd(wfcore.ExitReason{Kind: wfcore.ExitError})
+					r.transition(StateIdle)
+					return exit(chain, gen, wfcore.ExitError, usage), nil
+				}
+				e.emit(Event{Type: EventTurnFinished, Chain: chain, Generation: gen, Step: step,
+					Reason: wfcore.ExitReason{Kind: wfcore.ExitStop}, Messages: msgs})
+				recordEnd(wfcore.ExitReason{Kind: wfcore.ExitStop})
 				if fups := r.takeFollowUp(e.cfg.FollowUpMode); len(fups) > 0 {
 					r.transition(StateFollowUp)
 					msgs = append(msgs, setGeneration(fups, gen)...)
@@ -158,20 +215,9 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				// still open nudges the model back into work, capped per turn.
 				if cx.TodoGate != nil {
 					if nudge, ok := cx.TodoGate.Nudge(); ok && nudge != "" {
-						u := message.ItemUser{
-							ID: message.MessageID("todo-nudge"), Gen: gen,
-							SyntheticReason: message.SyntheticSystemReminder,
-							Content:         []message.Content{{Type: "text", Text: nudge}},
-						}
-						if cx.Log != nil {
-							ul, ok := cx.Log.(wfcore.UserLogger)
-							if !ok {
-								return nil, &wfcore.WFError{Code: wfcore.WF7003, Op: "user_log_unsupported",
-									Msg: "the turn log cannot persist todo-gate nudges"}
-							}
-							if err := ul.RecordUser(u); err != nil {
-								return nil, err
-							}
+						u, ierr := injectReminder(cx, gen, "todo-nudge", nudge)
+						if ierr != nil {
+							return nil, ierr
 						}
 						msgs = append(msgs, u)
 						r.transition(StateTurnEnd)
@@ -193,6 +239,7 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				results, followUps, interrupted, stopTurn = e.runTools(runCtx, cx, gen, calls)
 			}
 			r.transition(StateTurnEnd)
+			fillEmptyToolResults(calls, results)
 			if cx.Log != nil {
 				trs := make([]message.ItemToolResult, 0, len(results))
 				for _, m := range results {
@@ -241,6 +288,13 @@ func (e *Engine) RunTurn(ctx context.Context, cx *wfcore.TurnCtx) (*wfcore.TurnO
 				recordEnd(*reason)
 				return exit(chain, gen, reason.Kind, usage), nil
 			} else if reminder != nil {
+				if u, ok := reminder.(message.ItemUser); ok && cx.Log != nil {
+					persisted, ierr := injectReminder(cx, gen, string(u.ID), reminderText(u))
+					if ierr != nil {
+						return nil, ierr
+					}
+					reminder = persisted
+				}
 				msgs = append(msgs, reminder)
 				e.emit(Event{Type: EventGuardWarning, Chain: chain, Generation: gen, Step: step, Reason: wfcore.ExitReason{Kind: wfcore.ExitError, Code: wfcore.WF9001}})
 			}
@@ -399,7 +453,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 	if cx.Live != nil {
 		cx.Live.GenerationStarted(gen)
 	}
-	var text, reasoning string
+	var textB, reasoningB strings.Builder
 	var calls []message.ItemToolCall
 	var finish message.StopReason
 	var usage wfcore.Usage
@@ -415,8 +469,8 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 		if d.Usage != nil {
 			usage = addUsage(usage, *d.Usage)
 		}
-		text += d.Text
-		reasoning += d.Reasoning
+		textB.WriteString(d.Text)
+		reasoningB.WriteString(d.Reasoning)
 		if d.Reasoning != "" && e.agentSink != nil {
 			// Reasoning is a first-class live stream (issue 0863); the durable
 			// assistant block still stores the aggregated text at commit.
@@ -428,7 +482,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 			_ = e.agentSink.OnAgent(ctx, wfcore.TextDelta{Gen: gen, Text: d.Text})
 		}
 		if cx.Live != nil && d.Text != "" {
-			cx.Live.AssistantDelta(gen, text)
+			cx.Live.AssistantDelta(gen, textB.String())
 		}
 		if d.ToolCall != nil {
 			tc := *d.ToolCall
@@ -439,6 +493,7 @@ func (e *Engine) request(ctx context.Context, cx *wfcore.TurnCtx, msgs []message
 			finish = d.FinishReason
 		}
 	}
+	text, reasoning := textB.String(), reasoningB.String()
 	asst := message.ItemAssistant{Content: []message.AssistantBlock{}, Stop: finish, Gen: gen}
 	if text != "" {
 		asst.Content = append(asst.Content, message.AssistantBlock{Type: "text", Text: text})

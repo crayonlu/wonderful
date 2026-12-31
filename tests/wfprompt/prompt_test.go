@@ -62,6 +62,9 @@ func TestSegmentsInCanonicalOrder(t *testing.T) {
 	if !strings.Contains(asm.Prefix(), "### read") || strings.Contains(asm.Prefix(), "runtime-context") {
 		t.Fatalf("prefix content wrong:\n%s", asm.Prefix())
 	}
+	if !strings.Contains(asm.Prefix(), "matching tool call") || !strings.Contains(asm.Prefix(), "Do not invent file contents") {
+		t.Fatalf("identity prompt missing tool-use guidance:\n%s", asm.Prefix())
+	}
 	if len(asm.Dynamic) == 0 || !strings.Contains(asm.DynamicText(), "<runtime-context>") {
 		t.Fatalf("dynamic = %v", asm.Dynamic)
 	}

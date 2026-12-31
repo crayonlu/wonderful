@@ -65,7 +65,8 @@ func TestTruncatedToolBatchFailsWithoutExecuting(t *testing.T) {
 	}
 }
 
-// A final answer cut off by the output limit is not a completion.
+// A final answer cut off by the output limit is continued in-loop. Only after
+// the recovery budget is spent is the turn reported as truncated.
 func TestTruncatedAnswerExitsTruncated(t *testing.T) {
 	p := &fakeProvider{steps: []step{
 		{deltas: []wfcore.Delta{{Text: "half an ans"}, {FinishReason: message.StopLength}}},
@@ -83,6 +84,23 @@ func TestTruncatedAnswerExitsTruncated(t *testing.T) {
 	if s.count(wfengine.EventTurnFinished) != 1 {
 		t.Fatalf("TurnFinished = %d, want 1", s.count(wfengine.EventTurnFinished))
 	}
+	if p.callCount() != 4 {
+		t.Fatalf("provider calls = %d, want 4 (initial + 3 recoveries)", p.callCount())
+	}
+	reqs := p.requests()
+	if len(reqs) < 2 {
+		t.Fatal("recovery request missing")
+	}
+	found := false
+	for _, it := range reqs[1] {
+		u, ok := it.(message.ItemUser)
+		if ok && strings.Contains(textOfUser(u), "Output token limit hit") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("truncated recovery reminder was not sent on the next request")
+	}
 	// The protocol must let scripts tell truncation apart from success.
 	if got := wfheadless.StopReasonFromExit(wfcore.ExitTruncated); got != wfheadless.StopReasonTruncated {
 		t.Fatalf("stop reason = %q", got)
@@ -90,4 +108,12 @@ func TestTruncatedAnswerExitsTruncated(t *testing.T) {
 	if got := wfheadless.ExitCode(wfheadless.StopReasonTruncated); got != 4 {
 		t.Fatalf("exit code = %d, want 4", got)
 	}
+}
+
+func textOfUser(u message.ItemUser) string {
+	var b strings.Builder
+	for _, c := range u.Content {
+		b.WriteString(c.Text)
+	}
+	return b.String()
 }

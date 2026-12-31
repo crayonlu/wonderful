@@ -33,6 +33,10 @@ func (l *fakeLog) RecordToolResults(_ message.Generation, results []message.Item
 	return nil
 }
 func (l *fakeLog) RecordTurnEnd(message.Generation, wfcore.ExitReason) error { return nil }
+func (l *fakeLog) RecordUser(m message.ItemUser) error {
+	l.msgs = append(l.msgs, m)
+	return nil
+}
 func (l *fakeLog) RecordCompaction(_ message.Generation, ev wfcore.CompactionEvent) error {
 	l.compactions = append(l.compactions, ev)
 	head := l.msgs[0]
