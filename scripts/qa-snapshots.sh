@@ -64,6 +64,9 @@ cleanup() {
       sleep 0.1
     done
     kill -KILL "${pid}" 2>/dev/null || true
+    if [[ "${pid}" == "${server_pid}" ]]; then
+      wait "${server_pid}" 2>/dev/null || true
+    fi
   fi
   rm -rf "${work}"
 }
@@ -81,6 +84,12 @@ cat >"${work}/ws/SNAPSHOT.md" <<'EOF'
 wonderful snapshot fixture.
 token: SNAPSHOT_FILE_OK
 EOF
+cat >"${work}/ws/RELEASE.md" <<'EOF'
+# Release checklist
+
+offline smoke fixture.
+token: RELEASE_FILE_OK
+EOF
 
 cat >"${work}/fake-openai.py" <<'PY'
 #!/usr/bin/env python3
@@ -92,7 +101,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port_file, log_file = sys.argv[1], sys.argv[2]
 MODEL = "demo/wonderful-pro"
-REASONING = "Inspecting SNAPSHOT.md and drafting a structured summary."
+MODELS = [
+    "demo/wonderful-pro",
+    "demo/wonderful-fast",
+    "demo/wonderful-mini",
+]
+REASONING = (
+    "Inspecting SNAPSHOT.md and drafting a structured summary.\n"
+    "Checking demo notes and token formatting."
+)
 MARKDOWN = """## SNAPSHOT_REPLY_OK
 
 Read **SNAPSHOT.md** and extracted the demo notes.
@@ -105,6 +122,9 @@ Read **SNAPSHOT.md** and extracted the demo notes.
 fmt.Println("wonderful")
 ```
 """
+RELEASE_MARKDOWN = (
+    "RELEASE_REPLY_OK: Verified offline smoke checklist and rollback notes."
+)
 
 
 def log(msg):
@@ -112,22 +132,42 @@ def log(msg):
         fh.write(msg + "\n")
 
 
-def chunk(delta, finish=None):
+def req_model(req):
+    m = req.get("model")
+    return m if isinstance(m, str) and m else MODEL
+
+
+def user_text(req):
+    parts = []
+    for msg in req.get("messages") or []:
+        if not isinstance(msg, dict) or msg.get("role") != "user":
+            continue
+        content = msg.get("content")
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            for block in content:
+                if isinstance(block, dict) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+    return "\n".join(parts)
+
+
+def chunk(delta, finish=None, model=MODEL):
     body = {
         "id": "snap1",
         "object": "chat.completion.chunk",
         "created": 1,
-        "model": MODEL,
+        "model": model,
         "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
     }
     return "data: " + json.dumps(body, ensure_ascii=False) + "\n\n"
 
 
-def sse_tool():
+def sse_tool(model=MODEL):
     args = json.dumps({"path": "SNAPSHOT.md"})
     mid = max(1, len(args) // 2)
     parts = [
-        chunk({"reasoning_content": REASONING}),
+        chunk({"reasoning_content": REASONING}, model=model),
         chunk({
             "tool_calls": [{
                 "index": 0,
@@ -135,35 +175,35 @@ def sse_tool():
                 "type": "function",
                 "function": {"name": "read", "arguments": args[:mid]},
             }]
-        }),
+        }, model=model),
         chunk({
             "tool_calls": [{
                 "index": 0,
                 "function": {"arguments": args[mid:]},
             }]
-        }),
-        chunk({}, "tool_calls"),
+        }, model=model),
+        chunk({}, "tool_calls", model=model),
         "data: [DONE]\n\n",
     ]
     return "".join(parts)
 
 
-def sse_text():
+def sse_text(text=MARKDOWN, model=MODEL):
     parts = []
     step = 48
-    for i in range(0, len(MARKDOWN), step):
-        parts.append(chunk({"content": MARKDOWN[i:i + step]}))
-    parts.append(chunk({}, "stop"))
+    for i in range(0, len(text), step):
+        parts.append(chunk({"content": text[i:i + step]}, model=model))
+    parts.append(chunk({}, "stop", model=model))
     parts.append("data: [DONE]\n\n")
     return "".join(parts)
 
 
-def json_tool():
+def json_tool(model=MODEL):
     return {
         "id": "snap1",
         "object": "chat.completion",
         "created": 1,
-        "model": MODEL,
+        "model": model,
         "choices": [{
             "index": 0,
             "finish_reason": "tool_calls",
@@ -184,16 +224,16 @@ def json_tool():
     }
 
 
-def json_text():
+def json_text(text=MARKDOWN, model=MODEL):
     return {
         "id": "snap1",
         "object": "chat.completion",
         "created": 1,
-        "model": MODEL,
+        "model": model,
         "choices": [{
             "index": 0,
             "finish_reason": "stop",
-            "message": {"role": "assistant", "content": MARKDOWN},
+            "message": {"role": "assistant", "content": text},
         }],
     }
 
@@ -226,7 +266,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path in ("/models", "/v1/models"):
-            payload = {"object": "list", "data": [{"id": MODEL, "object": "model"}]}
+            payload = {
+                "object": "list",
+                "data": [{"id": m, "object": "model"} for m in MODELS],
+            }
             self._send(200, "application/json", json.dumps(payload))
             return
         self._send(404, "application/json", '{"error":{"message":"not found"}}')
@@ -238,15 +281,25 @@ class Handler(BaseHTTPRequestHandler):
             req = json.loads(raw.decode("utf-8") or "{}")
         except json.JSONDecodeError:
             req = {}
+        model = req_model(req)
+        utext = user_text(req)
+        is_release = "RELEASE.md" in utext
         follow = wants_tool_followup(req)
         stream = bool(req.get("stream", True))
-        log("POST %s stream=%s followup=%s" % (self.path, stream, follow))
+        log("POST %s model=%s stream=%s followup=%s release=%s" % (
+            self.path, model, stream, follow, is_release,
+        ))
         if not stream:
-            payload = json_text() if follow else json_tool()
+            if is_release:
+                payload = json_text(RELEASE_MARKDOWN, model=model)
+            else:
+                payload = json_text(MARKDOWN, model=model) if follow else json_tool(model=model)
             self._send(200, "application/json", json.dumps(payload, ensure_ascii=False))
             return
-        body = sse_text() if follow else sse_tool()
-        data = body.encode("utf-8")
+        if is_release:
+            body = sse_text(RELEASE_MARKDOWN, model=model)
+        else:
+            body = sse_text(MARKDOWN, model=model) if follow else sse_tool(model=model)
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
@@ -258,7 +311,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write((event + "\n\n").encode("utf-8"))
             self.wfile.flush()
             time.sleep(0.015)
-        _ = data
 
 
 httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -293,6 +345,18 @@ default_model = "demo/wonderful-pro"
 kind = "compat"
 wire = "openai-completions"
 model = "demo/wonderful-pro"
+base_url = "http://127.0.0.1:${fake_port}/v1"
+
+[plugins.options.provider.goai.providers.fast]
+kind = "compat"
+wire = "openai-completions"
+model = "demo/wonderful-fast"
+base_url = "http://127.0.0.1:${fake_port}/v1"
+
+[plugins.options.provider.goai.providers.mini]
+kind = "compat"
+wire = "openai-completions"
+model = "demo/wonderful-mini"
 base_url = "http://127.0.0.1:${fake_port}/v1"
 
 [approval]
@@ -384,30 +448,71 @@ Hide
 Type "${work}/launch-tui.sh"
 Enter
 Show
-Wait+Screen@20s /Start a task/
-Sleep 400ms
+Wait+Screen@20s /Start a task|No active sessions/
 Screenshot "${out_dir}/01-dashboard-empty-1600.png"
 Type "n"
 Wait+Screen@15s /Ask wonderful/
-Sleep 300ms
 Screenshot "${out_dir}/02-session-empty-1600.png"
 Type "Read SNAPSHOT.md and summarize the demo notes."
 Enter
 Wait+Screen@30s /SNAPSHOT_REPLY_OK/
-Sleep 400ms
+Wait+Screen@15s /fmt\.Println/
+Wait+Screen@15s /Enter send/
 Ctrl+O
-Sleep 300ms
+Wait+Screen@10s /Checking demo notes|Expanded/
 Screenshot "${out_dir}/03-session-transcript-1600.png"
 Type "/"
-Wait+Screen@10s /commands/
-Sleep 300ms
+Wait+Screen@10s /\/compact|commands/
 Screenshot "${out_dir}/04-slash-palette-1600.png"
 Escape
-Sleep 200ms
+Wait+Screen@10s /Ask wonderful/
 Type "?"
 Wait+Screen@10s /Keybindings/
-Sleep 300ms
 Screenshot "${out_dir}/05-help-modal-1600.png"
+Escape
+Wait+Screen@10s /Enter send/
+Type "/model"
+Wait+Screen@10s /\/model/
+Enter
+Wait+Screen@15s /wonderful-fast/
+Screenshot "${out_dir}/07-model-picker-1600.png"
+Escape
+Wait+Screen@10s /Enter send/
+Type "/effort"
+Wait+Screen@10s /\/effort/
+Enter
+Wait+Screen@10s /medium/
+Screenshot "${out_dir}/08-effort-picker-1600.png"
+Escape
+Wait+Screen@10s /Enter send/
+Ctrl+F
+Wait+Screen@10s /Find:/
+Type "SNAPSHOT"
+Wait+Screen@10s /Find: SNAPSHOT.*[1-9]\//
+Screenshot "${out_dir}/09-session-search-1600.png"
+Escape
+Sleep 100ms
+Escape
+Wait+Screen@15s /Start a task/
+Type "n"
+Wait+Screen@15s /Ask wonderful/
+Type "Review RELEASE.md for smoke checklist."
+Enter
+Wait+Screen@30s /RELEASE_REPLY_OK/
+Wait+Screen@15s /Enter send/
+Escape
+Wait+Screen@10s /Type to reply/
+Escape
+Wait+Screen@15s /Start a task/
+Wait+Screen@15s /Read SNAPSHOT\.md/
+Wait+Screen@15s /Review RELEASE\.md/
+Wait+Screen@15s /offline smoke checklist/
+Screenshot "${out_dir}/10-dashboard-populated-1600.png"
+Type "/"
+Wait+Screen@10s /Search:/
+Type "SNAPSHOT"
+Wait+Screen@10s /Search: SNAPSHOT/
+Screenshot "${out_dir}/11-dashboard-search-1600.png"
 EOF
 
 cat >"${work}/narrow.tape" <<EOF
@@ -416,35 +521,64 @@ Hide
 Type "${work}/launch-tui.sh"
 Enter
 Show
-Wait+Screen@20s /Start a task/
-Sleep 300ms
+Wait+Screen@20s /Read SNAPSHOT\.md/
+Type "/"
+Wait+Screen@10s /Search:/
+Type "SNAPSHOT"
+Wait+Screen@10s /Search: SNAPSHOT/
+Escape
+Wait+Screen@10s /Start a task/
 Enter
 Wait+Screen@20s /SNAPSHOT_REPLY_OK/
-Sleep 400ms
+Wait+Screen@15s /fmt\.Println/
 Ctrl+O
-Sleep 300ms
+Wait+Screen@10s /Checking demo notes|Expanded/
 Screenshot "${out_dir}/06-session-narrow-800.png"
 EOF
 
-echo "qa-snapshots: capturing wide 1600x900 screens..."
-if ! vhs "${work}/wide.tape"; then
-  echo "qa-snapshots: wide tape failed" >&2
-  echo "----- fake.log -----" >&2
-  cat "${work}/fake.log" >&2 || true
-  echo "----- server.log -----" >&2
-  cat "${work}/server.log" >&2 || true
-  exit 1
-fi
+cat >"${work}/compact.tape" <<EOF
+$(write_common_sets 640 420 13 8)
+Hide
+Type "${work}/launch-tui.sh"
+Enter
+Show
+Wait+Screen@20s /Read SNAPSHOT\.md/
+Type "/"
+Wait+Screen@10s /Search:/
+Type "SNAPSHOT"
+Wait+Screen@10s /Search: SNAPSHOT/
+Escape
+Wait+Screen@10s /Start a task/
+Enter
+Wait+Screen@20s /fmt\.Println|SNAPSHOT_REPLY_OK/
+Type "?"
+Wait+Screen@10s /Keybindings/
+Screenshot "${out_dir}/12-compact-help-640.png"
+Escape
+Wait+Screen@10s /Enter send/
+Type "/model"
+Wait+Screen@10s /\/model/
+Enter
+Wait+Screen@15s /wonderful-fast/
+Screenshot "${out_dir}/13-compact-model-picker-640.png"
+EOF
 
-echo "qa-snapshots: capturing narrow 800x600 session..."
-if ! vhs "${work}/narrow.tape"; then
-  echo "qa-snapshots: narrow tape failed" >&2
-  echo "----- fake.log -----" >&2
-  cat "${work}/fake.log" >&2 || true
-  echo "----- server.log -----" >&2
-  cat "${work}/server.log" >&2 || true
-  exit 1
-fi
+run_tape() {
+  local label="$1" tape="$2"
+  echo "qa-snapshots: capturing ${label}..."
+  if ! vhs "${tape}"; then
+    echo "qa-snapshots: ${label} tape failed" >&2
+    echo "----- fake.log -----" >&2
+    cat "${work}/fake.log" >&2 || true
+    echo "----- server.log -----" >&2
+    cat "${work}/server.log" >&2 || true
+    exit 1
+  fi
+}
+
+run_tape "wide 1600x900 screens" "${work}/wide.tape"
+run_tape "narrow 800x600 session" "${work}/narrow.tape"
+run_tape "compact 640x420 overlays" "${work}/compact.tape"
 
 missing=0
 for name in \
@@ -453,7 +587,14 @@ for name in \
   03-session-transcript-1600.png \
   04-slash-palette-1600.png \
   05-help-modal-1600.png \
-  06-session-narrow-800.png
+  06-session-narrow-800.png \
+  07-model-picker-1600.png \
+  08-effort-picker-1600.png \
+  09-session-search-1600.png \
+  10-dashboard-populated-1600.png \
+  11-dashboard-search-1600.png \
+  12-compact-help-640.png \
+  13-compact-model-picker-640.png
 do
   path="${out_dir}/${name}"
   if [[ ! -s "${path}" ]]; then
