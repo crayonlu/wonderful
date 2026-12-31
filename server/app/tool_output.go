@@ -7,9 +7,14 @@ import (
 
 	"github.com/crayonlu/wonderful/internal/wfcore/message"
 	"github.com/crayonlu/wonderful/internal/wfdurable"
+	"github.com/crayonlu/wonderful/internal/wfrun"
 )
 
-const toolResultWait = 2 * time.Second
+const (
+	toolResultWait        = 2 * time.Second
+	toolResultPollInitial = 5 * time.Millisecond
+	toolResultPollMax     = 25 * time.Millisecond
+)
 
 // toolOutputContent wraps bounded tool result text as ACP tool-call content.
 func toolOutputContent(text string) []map[string]any {
@@ -43,21 +48,18 @@ func rawJSONText(raw json.RawMessage) string {
 		return s
 	}
 	var obj struct {
-		Text    string `json:"text"`
-		Output  string `json:"output"`
-		Content any    `json:"content"`
+		Text    string          `json:"text"`
+		Output  string          `json:"output"`
+		Content json.RawMessage `json:"content"`
 	}
 	if json.Unmarshal(raw, &obj) == nil {
 		if t := firstNonEmpty(obj.Text, obj.Output); t != "" {
 			return t
 		}
-		if inner, ok := obj.Content.(map[string]any); ok {
-			if t, _ := inner["text"].(string); t != "" {
+		if len(obj.Content) > 0 && len(obj.Content) < len(raw) {
+			if t := rawJSONText(obj.Content); t != "" {
 				return t
 			}
-		}
-		if t, ok := obj.Content.(string); ok && t != "" {
-			return t
 		}
 	}
 	var items []json.RawMessage
@@ -95,6 +97,11 @@ func toolUpdateHasText(upd map[string]any) bool {
 	case json.RawMessage:
 		return rawJSONText(c) != ""
 	case map[string]any:
+		if inner, _ := c["content"].(map[string]any); inner != nil {
+			if t, _ := inner["text"].(string); t != "" {
+				return true
+			}
+		}
 		if t, _ := c["text"].(string); t != "" {
 			return true
 		}
@@ -102,10 +109,64 @@ func toolUpdateHasText(upd map[string]any) bool {
 	return false
 }
 
+// existingToolContentBlocks normalizes any content items already on a
+// tool_call_update so enrichment preserves non-text items (e.g. diff/terminal)
+// without duplicating diff blocks.
+func existingToolContentBlocks(raw any) ([]any, bool) {
+	var blocks []any
+	hasDiff := false
+	addItem := func(item any) {
+		switch v := item.(type) {
+		case DiffContent:
+			hasDiff = true
+		case map[string]any:
+			if v["type"] == "diff" {
+				hasDiff = true
+			}
+		}
+		blocks = append(blocks, item)
+	}
+	switch c := raw.(type) {
+	case nil:
+		return nil, false
+	case []map[string]any:
+		for _, item := range c {
+			addItem(item)
+		}
+	case []any:
+		for _, item := range c {
+			addItem(item)
+		}
+	case []DiffContent:
+		for _, d := range c {
+			addItem(d)
+		}
+	case map[string]any:
+		addItem(c)
+	case json.RawMessage:
+		if len(c) == 0 || string(c) == "null" {
+			return nil, false
+		}
+		var arr []any
+		if json.Unmarshal(c, &arr) == nil {
+			for _, item := range arr {
+				addItem(item)
+			}
+			return blocks, hasDiff
+		}
+		var obj map[string]any
+		if json.Unmarshal(c, &obj) == nil {
+			addItem(obj)
+		}
+	}
+	return blocks, hasDiff
+}
+
 // enrichProjectedToolFinished attaches durable tool-result text to a live
 // completed/failed tool_call_update when the wf.event.v1 frame omitted it.
 // ToolFinished is published before RecordToolResults, so this waits briefly
-// for the matching durable result when the tool call is already logged.
+// only while the session runtime is actively running and the tool call has not
+// been superseded by a later turn/step/reset/rewind.
 func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string]any) {
 	if s == nil || params == nil {
 		return
@@ -118,34 +179,63 @@ func (s *Server) enrichProjectedToolFinished(sessionID string, params map[string
 	if st != "completed" && st != "failed" {
 		return
 	}
-	if toolUpdateHasText(upd) {
-		return
-	}
 	id, _ := upd["toolCallId"].(string)
 	if id == "" {
 		return
 	}
-	name, args, text, foundCall, foundResult := s.lookupToolOutcome(sessionID, id)
-	if foundCall && !foundResult {
+	existing, hasDiff := existingToolContentBlocks(upd["content"])
+	if toolUpdateHasText(upd) {
+		if !hasDiff {
+			if out := s.scanToolOutcome(sessionID, id); out.foundCall {
+				if diffs, ok := ToolEventToDiffContent(out.name, out.args, s.reg.cwdForSession(sessionID)); ok {
+					content := make([]any, 0, len(diffs)+len(existing))
+					for _, d := range diffs {
+						content = append(content, d)
+					}
+					content = append(content, existing...)
+					upd["content"] = content
+				}
+			}
+		}
+		return
+	}
+	out := s.scanToolOutcome(sessionID, id)
+	if out.foundCall && !out.foundResult && !out.superseded && out.running {
 		deadline := time.Now().Add(toolResultWait)
+		step := toolResultPollInitial
 		for time.Now().Before(deadline) {
-			time.Sleep(5 * time.Millisecond)
-			name, args, text, foundCall, foundResult = s.lookupToolOutcome(sessionID, id)
-			if foundResult || !foundCall {
+			if rem := time.Until(deadline); rem < step {
+				if rem <= 0 {
+					break
+				}
+				step = rem
+			}
+			time.Sleep(step)
+			out = s.scanToolOutcome(sessionID, id)
+			if out.foundResult || !out.foundCall || out.superseded || !out.running {
 				break
+			}
+			if step < toolResultPollMax {
+				step *= 2
+				if step > toolResultPollMax {
+					step = toolResultPollMax
+				}
 			}
 		}
 	}
-	outText := boundedTail(text, replayOutputCap)
+	outText := boundedTail(out.text, replayOutputCap)
 	if outText == "" {
 		return
 	}
-	content := make([]any, 0, 3)
-	if diffs, ok := ToolEventToDiffContent(name, args, s.reg.cwdForSession(sessionID)); ok {
-		for _, d := range diffs {
-			content = append(content, d)
+	content := make([]any, 0, len(existing)+3)
+	if !hasDiff {
+		if diffs, ok := ToolEventToDiffContent(out.name, out.args, s.reg.cwdForSession(sessionID)); ok {
+			for _, d := range diffs {
+				content = append(content, d)
+			}
 		}
 	}
+	content = append(content, existing...)
 	for _, block := range toolOutputContent(outText) {
 		content = append(content, block)
 	}
@@ -158,11 +248,8 @@ type toolOutcome struct {
 	text        string
 	foundCall   bool
 	foundResult bool
-}
-
-func (s *Server) lookupToolOutcome(sessionID, toolCallID string) (name string, args json.RawMessage, text string, foundCall, foundResult bool) {
-	out := s.scanToolOutcome(sessionID, toolCallID)
-	return out.name, out.args, out.text, out.foundCall, out.foundResult
+	superseded  bool
+	running     bool
 }
 
 func (s *Server) scanToolOutcome(sessionID, toolCallID string) toolOutcome {
@@ -174,24 +261,49 @@ func (s *Server) scanToolOutcome(sessionID, toolCallID string) toolOutcome {
 	if !ok || drv == nil {
 		return out
 	}
+	// Sample running state BEFORE reading Entries so a turn that commits
+	// RecordToolResults and then transitions to RuntimeIdle is never missed.
+	out.running = drv.State() == wfrun.RuntimeRunning
 	sess := controlSessionOf(drv)
 	if sess == nil {
 		return out
 	}
 	entries := sess.Entries(wfdurable.RootConversationID)
 	var text strings.Builder
-	for _, e := range entries {
+	callIdx := -1
+	for i, e := range entries {
+		if e.Kind == wfdurable.KindReset {
+			out.foundCall = false
+			out.foundResult = false
+			out.superseded = false
+			out.name = ""
+			out.args = nil
+			out.text = ""
+			callIdx = -1
+			continue
+		}
+		if callIdx >= 0 && i > callIdx && !out.foundResult {
+			switch e.Kind {
+			case wfdurable.KindAssistant, wfdurable.KindTurnEnd, wfdurable.KindRewind:
+				out.superseded = true
+			}
+		}
 		for _, m := range e.Model {
 			switch v := m.(type) {
 			case message.ItemToolCall:
 				if string(v.ID) == toolCallID {
 					out.foundCall = true
+					out.foundResult = false
+					out.superseded = false
 					out.name = v.Name
 					out.args = json.RawMessage(v.Arguments)
+					out.text = ""
+					callIdx = i
 				}
 			case message.ItemToolResult:
 				if string(v.ID) == toolCallID {
 					out.foundResult = true
+					out.superseded = false
 					text.Reset()
 					for _, c := range v.Content {
 						if c.Text != "" {
