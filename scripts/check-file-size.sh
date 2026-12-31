@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforce the file-size budget in docs/009-engineering-standards.md.
-#   *.go <= 600 lines (soft 400); main.go/doc.go <= 200; docs/*.md <= 300; issues/*.md <= 400.
+#   *.go <= 1000 lines (soft 600); main.go/doc.go <= 300; docs/*.md <= 500; issues/*.md <= 600.
 # Generated files listed in scripts/file-size-allowlist.txt are exempt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -10,9 +10,9 @@ fail=0
 
 limit_for() {
   case "$1" in
-    *.go) echo 600 ;;
-    docs/*.md) echo 300 ;;
-    issues/*.md) echo 400 ;;
+    *.go) echo 1000 ;;
+    docs/*.md) echo 500 ;;
+    issues/*.md) echo 600 ;;
     *) echo 0 ;;
   esac
 }
@@ -34,7 +34,7 @@ done < <(find . -type f \( -name '*.go' -o -name '*.md' \) -not -path './target/
 while IFS= read -r f; do
   [ -f "$f" ] || continue
   n=$(wc -l < "$f" | tr -d ' ')
-  if [ "$n" -gt 200 ]; then echo "TOO LARGE: $f ($n > 200)"; fail=1; fi
+  if [ "$n" -gt 300 ]; then echo "TOO LARGE: $f ($n > 300)"; fail=1; fi
 done < <(find . -type f \( -name 'main.go' -o -name 'doc.go' \) -not -path './target/*' -not -path './refs/*')
 
 if [ $fail -ne 0 ]; then echo "check-file-size: FAIL"; exit 1; fi

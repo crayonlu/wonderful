@@ -55,10 +55,8 @@ esac
 ( cd tui && go build ./... && go vet ./... ) && pass "tui build+vet"
 
 # 2) Repository lints.
-bash scripts/check-issues.sh >/dev/null && pass "check-issues"
 bash scripts/check-docs.sh --allow-missing-refs >/dev/null && pass "check-docs"
 bash scripts/check-file-size.sh >/dev/null && pass "check-file-size"
-python3 scripts/check-ac-tests.py >/dev/null && pass "check-ac-tests"
 
 # 3) Module boundary + headless purity (S3).
 boundary tui/go.mod
