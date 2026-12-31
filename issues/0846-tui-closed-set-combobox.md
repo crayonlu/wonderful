@@ -64,7 +64,7 @@ func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool)
 ## 6. 测试方案 (Test plan)
 
 - L1：`TestAvailableModelsFromEnvAndConfig`
-- L2：`TestAppSlashTabOpensModelPicker`、`TestAppThemePickerSelectsNamedTheme`、`TestAppModelPickerAcceptsCustomFilter`
+- L2：`TestAppSlashTabOpensModelPicker`、`TestUXThemeColoringAndMono`、`TestAppModelPickerAcceptsCustomFilter`
 - L3：`TestRealServerTUIModelPickerListsConfiguredModels`
 
 ## 7. 验收标准 (Acceptance criteria)
@@ -73,7 +73,7 @@ func (m *Model) pickerCommand(sid, text string) (tea.Cmd, bool)
 |---|---|---|---|
 | AC-0846-1 | 真实 wf-server 上裸 `/model` 列出至少当前默认模型，不出现空列表 `(no matching items)` | `TestRealServerTUIModelPickerListsConfiguredModels` | ✅ |
 | AC-0846-2 | slash 面板对 `/model` 按 Tab 或 Enter 打开 Model Picker，不得只把草稿补成 `/model ` | `TestAppSlashTabOpensModelPicker` | ✅ |
-| AC-0846-3 | `/theme` 打开四主题列表，Enter 切到所选主题并反映在页脚 | `TestAppThemePickerSelectsNamedTheme` | ✅ |
+| AC-0846-3 | （已由单一 terminal-native 主题方案替代，移除 `/theme` 切换器）终端原生主题始终生效且遵循 `NO_COLOR` | `TestUXThemeColoringAndMono` | ✅ |
 | AC-0846-4 | Model Picker 在无匹配项时可用 Filter 文本作为自定义模型 ID 提交 `model.set` | `TestAppModelPickerAcceptsCustomFilter` | ✅ |
 | AC-0846-5 | `AvailableModels` 在仅 OpenAI env 时包含 `gpt-4o`，在显式多 provider config 时包含各 provider 的 model | `TestAvailableModelsFromEnvAndConfig` | ✅ |
 

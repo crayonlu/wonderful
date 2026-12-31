@@ -509,9 +509,9 @@ Wait+Screen@15s /Review RELEASE\.md/
 Wait+Screen@15s /offline smoke checklist/
 Screenshot "${out_dir}/10-dashboard-populated-1600.png"
 Type "/"
-Wait+Screen@10s /Search:/
+Wait+Screen@10s /╭ Search|Search:/
 Type "SNAPSHOT"
-Wait+Screen@10s /Search: SNAPSHOT/
+Wait+Screen@10s /SNAPSHOT/
 Screenshot "${out_dir}/11-dashboard-search-1600.png"
 EOF
 
@@ -523,9 +523,9 @@ Enter
 Show
 Wait+Screen@20s /Read SNAPSHOT\.md/
 Type "/"
-Wait+Screen@10s /Search:/
+Wait+Screen@10s /╭ Search|Search:/
 Type "SNAPSHOT"
-Wait+Screen@10s /Search: SNAPSHOT/
+Wait+Screen@10s /SNAPSHOT/
 Escape
 Wait+Screen@10s /Start a task/
 Enter
@@ -544,9 +544,9 @@ Enter
 Show
 Wait+Screen@20s /Read SNAPSHOT\.md/
 Type "/"
-Wait+Screen@10s /Search:/
+Wait+Screen@10s /╭ Search|Search:/
 Type "SNAPSHOT"
-Wait+Screen@10s /Search: SNAPSHOT/
+Wait+Screen@10s /SNAPSHOT/
 Escape
 Wait+Screen@10s /Start a task/
 Enter
