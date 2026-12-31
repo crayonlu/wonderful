@@ -222,6 +222,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if v.method == "session/delete" {
 			m.promptFocused = false
 			m.setView(reducer.ViewDashboard)
+			m.highlightDashboardSession()
 		}
 		return m, nil
 	case rewindListMsg:

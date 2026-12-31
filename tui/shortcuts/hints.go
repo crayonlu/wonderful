@@ -49,6 +49,14 @@ func DashboardHints() []Hint {
 	}
 }
 
+// DashboardSearchHints are shown while dashboard roster search is active.
+func DashboardSearchHints() []Hint {
+	return []Hint{
+		{Keys: "Enter", Label: "open", Pinned: true},
+		{Keys: "Esc", Label: "clear", Pinned: true},
+	}
+}
+
 // HelpHints are shown while the keybindings cheat sheet is open.
 func HelpHints() []Hint {
 	return []Hint{
@@ -64,6 +72,15 @@ func PickerHints() []Hint {
 		{Keys: "↑/↓", Label: "select"},
 		{Keys: "Enter", Label: "apply"},
 		{Keys: "Esc", Label: "close", Pinned: true},
+	}
+}
+
+// PermissionHints are shown while the permission modal is open.
+func PermissionHints() []Hint {
+	return []Hint{
+		{Keys: "↑/↓", Label: "select"},
+		{Keys: "Enter", Label: "allow", Pinned: true},
+		{Keys: "Esc", Label: "reject", Pinned: true},
 	}
 }
 

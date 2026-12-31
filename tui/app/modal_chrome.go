@@ -13,7 +13,7 @@ import (
 const (
 	modalMaxWidth        = 82
 	modalPaletteMaxWidth = 80
-	modalHelpMaxWidth    = 102
+	modalHelpMaxWidth    = 104
 	modalHelpNarrowMax   = 78
 	modalHelpDesktopMin  = 108
 	modalPlanMaxWidth    = 96
@@ -24,6 +24,10 @@ const (
 // overlayBounds is a screen-space rectangle recorded for overlay hit-testing.
 type overlayBounds struct {
 	X, Y, W, H int
+}
+
+func (b overlayBounds) contains(x, y int) bool {
+	return b.W > 0 && b.H > 0 && x >= b.X && x < b.X+b.W && y >= b.Y && y < b.Y+b.H
 }
 
 // modalWidthCapped is the card width for overlays, never exceeding maxW and

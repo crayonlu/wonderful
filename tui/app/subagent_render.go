@@ -77,7 +77,8 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 	if cardLines < len(cards) {
 		body = 0
 	}
-	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	viewStart := len(lines)
+	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop, viewStart)...)
 	if preComposerGap > 0 {
 		lines = append(lines, "")
 	}
@@ -113,7 +114,8 @@ func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, h
 		insetLine(paint(th, "muted", false, textutil.Truncate(info, inner)), pad, width),
 	}
 	body := clampInt(height-len(lines)-len(composer)-1, 0, maxHeight)
-	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	viewStart := len(lines)
+	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop, viewStart)...)
 	m.composerTop = len(lines)
 	lines = append(lines, composer...)
 	lines = append(lines, "")

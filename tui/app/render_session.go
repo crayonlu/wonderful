@@ -82,7 +82,8 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	if body < 0 {
 		body = 0
 	}
-	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop)...)
+	viewStart := len(lines)
+	lines = append(lines, m.styledViewport(sm, width, body, m.scrollTop, viewStart)...)
 	if preComposerGap > 0 {
 		lines = append(lines, "")
 	}
@@ -109,7 +110,7 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 // styledViewport renders only the visible transcript window, preserving each
 // line's semantic Kind, adding comfortable horizontal margins and 1-row
 // breathing space between distinct entries (user turns, thinking, tools, prose).
-func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) []string {
+func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, screenY int) []string {
 	if body <= 0 {
 		return nil
 	}
@@ -152,11 +153,13 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	// Insert a subtle 1-row vertical gap between distinct entries so turns,
 	// thinking lines, tool cards and assistant replies breathe cleanly.
 	spaced := make([]string, 0, len(styled)+8)
+	rowIDs := make([]string, 0, len(styled)+8)
 	prevID := ""
 	prevBlank := true
 	for i, l := range visible {
 		if prevID != "" && l.EntryID != prevID && !prevBlank {
 			spaced = append(spaced, "")
+			rowIDs = append(rowIDs, "")
 			prevBlank = true
 		}
 		line := ""
@@ -183,6 +186,7 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 			continue
 		}
 		spaced = append(spaced, line)
+		rowIDs = append(rowIDs, l.EntryID)
 		prevID = l.EntryID
 		prevBlank = strings.TrimSpace(line) == ""
 	}
@@ -190,15 +194,24 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	if len(spaced) > body {
 		if m.followTail {
 			spaced = spaced[len(spaced)-body:]
+			rowIDs = rowIDs[len(rowIDs)-body:]
 		} else {
 			spaced = spaced[:body]
+			rowIDs = rowIDs[:body]
 		}
 	}
 	for len(spaced) < body {
 		spaced = append(spaced, "")
+		rowIDs = append(rowIDs, "")
+	}
+	if m.transcriptRowEntry == nil {
+		m.transcriptRowEntry = map[int]string{}
 	}
 	for i := range spaced {
 		spaced[i] = fitStyledLine(spaced[i], width)
+		if i < len(rowIDs) && rowIDs[i] != "" {
+			m.transcriptRowEntry[screenY+i] = rowIDs[i]
+		}
 	}
 	return spaced
 }

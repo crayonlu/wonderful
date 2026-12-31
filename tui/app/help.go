@@ -52,30 +52,31 @@ var helpSections = []struct {
 }{
 	{"Dashboard", []helpRow{
 		{"↑/↓ · Enter · n", "select · open · new"},
-		{"/ · Tab · Ctrl+G/T/X", "search · peek · group · pin · cancel"},
+		{"/ · Tab · ^G/T/X", "search · peek · pin · cancel"},
 		{"Ctrl+P · Ctrl+R", "commands · resume"},
 	}},
 	{"Session & Scrollback", []helpRow{
 		{"↑/↓ · PgUp/PgDn", "scroll transcript"},
-		{"Shift+↑/↓ · H/L", "jump prev/next user turn"},
-		{"Tab · Enter", "toggle focus · expand card"},
+		{"Shift+↑/↓ · H/L", "prev/next user turn"},
+		{"Tab · Enter", "focus · expand card"},
 		{"Ctrl+U · Ctrl+D", "half-page scroll"},
 		{"[ / ] · Esc", "cycle · dashboard"},
-		{"Ctrl+F · Ctrl+O · Ctrl+E", "find · expand all · thinking"},
-		{"Ctrl+P · Ctrl+R · Ctrl+M", "commands · resume · model"},
+		{"Ctrl+F/O/E", "find · expand · thinking"},
+		{"Ctrl+P/R/M", "commands · resume · model"},
 		{"/resume · /quit", "resume · exit"},
 	}},
 	{"Prompt Editor", []helpRow{
 		{"←/→ · Home/End", "move · start/end"},
 		{"Bksp · Del · ^W/U/K", "delete · word · lines"},
-		{"Enter · Alt+Enter · Shift+Enter · ^J/^S", "send · newline · follow-up · stash"},
+		{"Enter · Shift/Alt+Enter", "send · newline"},
+		{"Ctrl+J · Ctrl+S", "follow-up · stash"},
 	}},
 	{"Modals", []helpRow{
-		{"↑/↓ · 1-9 · Tab · Enter · Esc", "select · focus · confirm · cancel"},
+		{"↑/↓ · 1-9 · Enter", "select · confirm · Esc cancel"},
 	}},
 	{"Simple vs Vim", []helpRow{
 		{"Simple", "type to focus & insert"},
-		{"Vim", "j/k scroll · i focus · h/l fold"},
+		{"Vim", "j/k · i · h/l fold"},
 	}},
 }
 
@@ -143,8 +144,17 @@ func renderHelpSectionLines(th theme.Theme, sections []helpSection, colW int, ga
 	if colW < 8 {
 		colW = 8
 	}
-	keyW := clampInt(colW*46/100, 10, 22)
-	descW := maxInt(colW-keyW-2, 6)
+	keyW := 0
+	for _, sec := range sections {
+		for _, r := range sec.rows {
+			if w := textutil.Width(r.key); w > keyW {
+				keyW = w
+			}
+		}
+	}
+	if keyW < 8 {
+		keyW = 8
+	}
 	var lines []string
 	for i, sec := range sections {
 		if gaps && i > 0 {
@@ -152,9 +162,21 @@ func renderHelpSectionLines(th theme.Theme, sections []helpSection, colW int, ga
 		}
 		lines = append(lines, paint(th, "accent", true, textutil.Truncate(sec.title, colW)))
 		for _, r := range sec.rows {
-			k := textutil.Pad(textutil.Truncate(paint(th, "", true, r.key), keyW), keyW)
-			d := textutil.Truncate(paint(th, "muted", false, r.desc), descW)
-			lines = append(lines, textutil.Truncate(k+"  "+d, colW))
+			k := paint(th, "", true, r.key)
+			d := paint(th, "muted", false, r.desc)
+			gap := 2
+			if textutil.Width(r.key)+gap+textutil.Width(r.desc) > colW {
+				gap = 1
+			}
+			pad := keyW - textutil.Width(r.key)
+			if pad < 0 {
+				pad = 0
+			}
+			if textutil.Width(r.key)+pad+gap+textutil.Width(r.desc) > colW {
+				pad = 0
+			}
+			line := k + strings.Repeat(" ", pad+gap) + d
+			lines = append(lines, textutil.Truncate(line, colW))
 		}
 	}
 	return lines
@@ -194,6 +216,9 @@ func renderHelpBody(th theme.Theme, width, height int, filter string) []string {
 	body = append(body, paint(th, "accent", true, "Keybindings"))
 	if filter != "" {
 		body = append(body, paint(th, "accent", false, "Filter: "+filter+"▏"))
+	}
+	if twoCol {
+		body = append(body, "")
 	}
 
 	shown := 0

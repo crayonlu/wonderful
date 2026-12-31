@@ -57,6 +57,7 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.promptFocused = false
 		m.closePalette()
 		m.setView(reducer.ViewDashboard)
+		m.highlightDashboardSession()
 		return m, nil
 	}
 	// 0851: Grok-compatible global chords (no new dependencies or UI packages).

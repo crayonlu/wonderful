@@ -358,6 +358,7 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	case commands.UIKindOpenDashboard:
 		m.promptFocused = false
 		m.setView(reducer.ViewDashboard)
+		m.highlightDashboardSession()
 		return nil
 	case commands.UIKindOpenRewind:
 		return m.openRewind(sid)

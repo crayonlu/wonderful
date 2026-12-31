@@ -96,23 +96,20 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	// composer (e.g. by clicking it), typing drafts a task in the bottom box
 	// and Enter creates a new session and submits it.
 	dispatchFocused := m.dashFocus == dashboard.ZoneDispatch
-	if !m.dashSearch && (empty || dispatchFocused) {
+	if !m.dashSearch && (empty || dispatchFocused || m.dashDraft != "") {
+		if m.editDashboardDraftKey(k) {
+			return m, nil
+		}
 		switch {
 		case s == "esc":
 			if m.dashDraft != "" {
-				m.dashDraft = ""
+				m.setDashDraft("")
 				return m, nil
 			}
 			if dispatchFocused {
 				m.dashFocus = dashboard.ZoneList
 				return m, nil
 			}
-		case s == "backspace" || s == "delete":
-			if m.dashDraft != "" {
-				r := []rune(m.dashDraft)
-				m.dashDraft = string(r[:len(r)-1])
-			}
-			return m, nil
 		case isSubmitKey(k):
 			// 0859: on a dashboard composer a "/quit" draft is a local quit,
 			// not a prompt to dispatch to a new session.
@@ -120,9 +117,9 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				_ = m.Close()
 				return m, tea.Quit
 			}
-			if m.dashDraft != "" {
+			if strings.TrimSpace(m.dashDraft) != "" {
 				m.pendingPrompt = m.dashDraft
-				m.dashDraft = ""
+				m.setDashDraft("")
 				m.dashFocus = dashboard.ZoneList
 				return m, m.newSession()
 			}
@@ -130,7 +127,7 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		default:
 			text := printable(k)
 			if text != "" && (dispatchFocused || m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
-				m.dashDraft += text
+				m.insertDashRune(text)
 				return m, nil
 			}
 		}
@@ -241,9 +238,16 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	ux := m.dashboardUX()
 	ux.Filter = m.dashFilter
+	prevView := m.state.View
 	next, effects := dashboard.HandleKey(ux, key, m.now().UnixMilli())
 	m.saveDashboardUX(next)
 	var cmds []tea.Cmd
+	if prevView == reducer.ViewDashboard && m.state.View == reducer.ViewSession {
+		sid := m.activeSessionID()
+		m.promptFocused = true
+		m.syncSessionState(sid)
+		cmds = append(cmds, m.syncSession(sid))
+	}
 	for _, eff := range effects {
 		switch e := eff.(type) {
 		case dashboard.SendSessionCancel:
@@ -266,6 +270,122 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) dashCursorOf() int {
+	r := []rune(m.dashDraft)
+	if m.dashCursor < 0 {
+		return 0
+	}
+	if m.dashCursor > len(r) {
+		return len(r)
+	}
+	return m.dashCursor
+}
+
+func (m *Model) setDashCursor(pos int) {
+	m.dashCursor = clampInt(pos, 0, len([]rune(m.dashDraft)))
+}
+
+func (m *Model) setDashDraft(text string) {
+	m.dashDraft = text
+	m.setDashCursor(len([]rune(text)))
+}
+
+func (m *Model) insertDashRune(text string) {
+	if text == "" {
+		return
+	}
+	r := []rune(m.dashDraft)
+	pos := m.dashCursorOf()
+	ins := []rune(text)
+	out := make([]rune, 0, len(r)+len(ins))
+	out = append(out, r[:pos]...)
+	out = append(out, ins...)
+	out = append(out, r[pos:]...)
+	m.dashDraft = string(out)
+	m.setDashCursor(pos + len(ins))
+}
+
+func (m *Model) editDashboardDraftKey(k tea.KeyPressMsg) bool {
+	act := resolveKey(keyStroke(k), keyCtxPrompt, m.vimMode)
+	switch act {
+	case actCursorLeft:
+		m.setDashCursor(m.dashCursorOf() - 1)
+	case actCursorRight:
+		m.setDashCursor(m.dashCursorOf() + 1)
+	case actCursorHome:
+		m.setDashCursor(0)
+	case actCursorEnd:
+		m.setDashCursor(len([]rune(m.dashDraft)))
+	case actBackspace:
+		r := []rune(m.dashDraft)
+		pos := m.dashCursorOf()
+		if pos <= 0 {
+			return true
+		}
+		m.dashDraft = string(append([]rune(nil), r[:pos-1]...)) + string(r[pos:])
+		m.setDashCursor(pos - 1)
+	case actDeleteForward:
+		r := []rune(m.dashDraft)
+		pos := m.dashCursorOf()
+		if pos >= len(r) {
+			return true
+		}
+		m.dashDraft = string(r[:pos]) + string(r[pos+1:])
+		m.setDashCursor(pos)
+	case actDeleteWord:
+		r := []rune(m.dashDraft)
+		pos := m.dashCursorOf()
+		if pos <= 0 {
+			return true
+		}
+		i := pos
+		for i > 0 && (r[i-1] == ' ' || r[i-1] == '\t') {
+			i--
+		}
+		for i > 0 && r[i-1] != ' ' && r[i-1] != '\t' {
+			i--
+		}
+		m.dashDraft = string(r[:i]) + string(r[pos:])
+		m.setDashCursor(i)
+	case actClearLine:
+		r := []rune(m.dashDraft)
+		pos := m.dashCursorOf()
+		m.dashDraft = string(r[pos:])
+		m.setDashCursor(0)
+	case actDeleteToEnd:
+		r := []rune(m.dashDraft)
+		pos := m.dashCursorOf()
+		m.dashDraft = string(r[:pos])
+		m.setDashCursor(pos)
+	default:
+		return false
+	}
+	return true
+}
+
+// highlightDashboardSession selects the active session row (or the first
+// entry) so returning from a session never leaves the cursor on a header.
+func (m *Model) highlightDashboardSession() {
+	rows := m.dashboardRows()
+	sid := m.activeSessionID()
+	first := -1
+	for i, r := range rows {
+		if r.Kind != dashboard.RowEntry {
+			continue
+		}
+		if first < 0 {
+			first = i
+		}
+		if sid != "" && r.SessionID == sid {
+			m.selected = i
+			return
+		}
+	}
+	if first >= 0 {
+		m.selected = first
+	}
 }
 
 // dashboardQuitCommand reports whether a Dashboard search filter or quick

@@ -58,6 +58,15 @@ func (m *Model) handleHistoryKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func historyVisibleStart(index, width, height int) int {
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
+	if index >= maxRows {
+		return index - maxRows + 1
+	}
+	return 0
+}
+
 func (m *Model) renderHistoryOverlay(width, height int) []string {
 	sid := m.activeSessionID()
 	items := m.drafts.History(sid)

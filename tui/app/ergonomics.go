@@ -19,6 +19,8 @@ const (
 
 // handleMouseWheel implements AC-0838-1: wheel up/down scrolls the session
 // transcript (maintaining followTail), or moves the dashboard selection.
+// Open overlays and palettes own the wheel so the transcript never moves
+// underneath them.
 func (m *Model) handleMouseWheel(v tea.MouseWheelMsg) {
 	var dir int
 	switch v.Button {
@@ -29,7 +31,7 @@ func (m *Model) handleMouseWheel(v tea.MouseWheelMsg) {
 	default:
 		return
 	}
-	if m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil {
+	if m.handleOverlayWheel(dir) {
 		return
 	}
 	if m.state.View == reducer.ViewSession {
@@ -51,10 +53,8 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 	if v.Button != tea.MouseLeft {
 		return nil
 	}
-	if m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
-		m.rewind != nil || m.picker != nil || m.historyOpen ||
-		m.queueOpen || m.todosOpen || m.blockViewerOpen {
-		return nil
+	if cmd, handled := m.handleOverlayClick(v); handled {
+		return cmd
 	}
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	composerTop := m.composerTop
@@ -64,9 +64,18 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 	if m.state.View == reducer.ViewSession {
 		if v.Y >= composerTop && v.Y < height-1 {
 			m.promptFocused = true
+			m.placeComposerCaret(v)
+			sid := m.activeSessionID()
+			draft := m.draftOf(sid)
+			if strings.HasPrefix(draft, "/") || strings.HasPrefix(draft, "@") {
+				return m.refreshPalette(sid)
+			}
 			return nil
 		}
 		if v.Y >= 2 && v.Y < composerTop {
+			if m.toggleClickedTranscriptEntry(v.Y) {
+				return nil
+			}
 			m.closePalette()
 			m.promptFocused = false
 		}
@@ -76,6 +85,7 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 	if v.Y >= composerTop && v.Y < height-1 {
 		m.dashSearch = false
 		m.dashFocus = dashboard.ZoneDispatch
+		m.placeDashboardCaret(v)
 		return nil
 	}
 	if rowIdx, ok := m.dashRowY[v.Y]; ok {

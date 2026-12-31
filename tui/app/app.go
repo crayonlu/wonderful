@@ -145,6 +145,7 @@ type Model struct {
 
 	// 0840: pending dashboard draft and auto-submitted first prompt.
 	dashDraft     string
+	dashCursor    int
 	pendingPrompt string
 
 	// 0841: interactive /model, /effort and /theme picker modal.
@@ -172,11 +173,13 @@ type Model struct {
 	planMode        bool
 
 	// Overlay hit-test bounds recorded each frame for mouse click/wheel.
-	modalBounds       overlayBounds
-	paletteBounds     overlayBounds
-	paletteRowY       map[int]int
-	modalRowY         map[int]int
-	blockViewerScroll int
+	// paletteRowY and modalRowY map screen row Y → item index.
+	modalBounds        overlayBounds
+	paletteBounds      overlayBounds
+	paletteRowY        map[int]int
+	modalRowY          map[int]int
+	transcriptRowEntry map[int]string
+	blockViewerScroll  int
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.

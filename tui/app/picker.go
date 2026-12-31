@@ -279,6 +279,20 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 	return m.opCall(sid, op, args)
 }
 
+func pickerVisibleStart(p *pickerModal, width, height int) int {
+	if p == nil {
+		return 0
+	}
+	items := p.filtered()
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
+	sel := clampInt(p.Selected, 0, maxInt(len(items)-1, 0))
+	if sel >= maxRows {
+		return sel - maxRows + 1
+	}
+	return 0
+}
+
 func renderPickerBody(p *pickerModal, width, height int, th theme.Theme) []string {
 	inner := modalContentWidth(width)
 	out := []string{

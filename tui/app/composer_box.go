@@ -33,6 +33,72 @@ func composerContentWidth(width int) int {
 	return maxInt(boxW-2-2*hPad, 1)
 }
 
+// composerTextOriginX is the screen column of the first draft rune inside the
+// boxed composer: outer gutter + left border + inner pad + "› ".
+func composerTextOriginX(width int, boxed bool) int {
+	if !boxed {
+		return layoutPad(width) + 2
+	}
+	boxW := maxInt(contentWidth(width), 3)
+	return layoutPad(width) + 1 + composerInnerPad(boxW) + 2
+}
+
+// runeIndexAtDisplayCol maps a visible display column onto a rune offset,
+// treating CJK/wide runes as two cells and snapping to the nearest boundary.
+func runeIndexAtDisplayCol(s string, col int) int {
+	if col <= 0 {
+		return 0
+	}
+	runes := []rune(s)
+	w := 0
+	for i, r := range runes {
+		cw := textutil.Width(string(r))
+		if cw < 1 {
+			cw = 1
+		}
+		if col < w+cw {
+			if col-w >= (cw+1)/2 {
+				return i + 1
+			}
+			return i
+		}
+		w += cw
+	}
+	return len(runes)
+}
+
+// composerLineScrollStart returns the first visible rune of a horizontally
+// scrolled composer line, matching composerLineDisplay.
+func composerLineScrollStart(line string, avail, cursorCol int, showCursor bool) int {
+	runes := []rune(line)
+	if cursorCol < 0 {
+		cursorCol = 0
+	}
+	if cursorCol > len(runes) {
+		cursorCol = len(runes)
+	}
+	budget := avail
+	if showCursor {
+		budget--
+		if budget < 0 {
+			budget = 0
+		}
+	}
+	start := 0
+	if showCursor {
+		w := 0
+		for i := cursorCol - 1; i >= 0; i-- {
+			cw := textutil.Width(string(runes[i]))
+			if w+cw > budget {
+				break
+			}
+			w += cw
+			start = i
+		}
+	}
+	return start
+}
+
 // renderBoxedComposer draws the rounded prompt box aligned to the outer gutter:
 // a top `╭─╮` divider, side `│` borders with breathing room around the 1..4
 // content lines, and a clean uninterrupted bottom `╰─╯` rule.

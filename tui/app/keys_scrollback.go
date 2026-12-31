@@ -62,6 +62,7 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.promptFocused = false
 		m.closePalette()
 		m.setView(reducer.ViewDashboard)
+		m.highlightDashboardSession()
 		if m.isWorking(sid) {
 			m.setNotice("Ctrl+C or Ctrl+X to interrupt")
 		}
@@ -139,6 +140,7 @@ func (m *Model) handleChildDetailKey(k tea.KeyPressMsg, sid string) (tea.Model, 
 			return m, nil
 		}
 		m.setView(reducer.ViewDashboard)
+		m.highlightDashboardSession()
 	case "ctrl+x":
 		var parent *reducer.SessionModel
 		if sm != nil {

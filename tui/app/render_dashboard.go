@@ -65,6 +65,10 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 		warn := `Press Delete again to delete "` + title + `" · Esc to cancel`
 		lines = append(lines, insetLine(paint(th, "danger", true, textutil.Truncate(warn, inner)), pad, width))
 	}
+	if !m.dashSearch && m.dashFilter != "" {
+		pill := `Filtered: "` + m.dashFilter + `" · Esc clear`
+		lines = append(lines, insetLine(paint(th, "needs_input", false, textutil.Truncate(pill, inner)), pad, width))
+	}
 
 	var peek []string
 	if m.dashPeek {
@@ -247,12 +251,13 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 func (m *Model) dashboardDispatchLine(width int) string {
 	th := m.cfg.Theme
 	if m.dashSearch {
-		return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter, width))
+		return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter+"▏", width))
 	}
+	focused := m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || m.selectedDashboardSession() == ""
 	if m.dashDraft != "" {
-		return paint(th, "accent", true, "› ") +
-			paint(th, "", false, textutil.Truncate(m.dashDraft, maxInt(width-3, 0))) +
-			paint(th, "accent", true, "▏")
+		avail := maxInt(width-2, 1)
+		display := composerLineDisplay(th, m.dashDraft, avail, focused, m.dashCursorOf(), true)
+		return paint(th, "accent", true, "› ") + display
 	}
 	if m.dashFocus == dashboard.ZoneDispatch {
 		return paint(th, "accent", true, "› ") +

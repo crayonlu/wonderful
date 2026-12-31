@@ -36,6 +36,7 @@ func (m *Model) renderScreen(width, height int) string {
 	m.paletteBounds = overlayBounds{}
 	m.paletteRowY = map[int]int{}
 	m.modalRowY = map[int]int{}
+	m.transcriptRowEntry = map[int]string{}
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
 	m.overlayFooter(lines, width)
@@ -138,8 +139,12 @@ func (m *Model) footerHints() []shortcuts.Hint {
 		return shortcuts.HelpHints()
 	case m.paletteKind != paletteNone:
 		return shortcuts.PaletteHints()
-	case m.picker != nil || m.perm != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.historyOpen || m.queueOpen || m.todosOpen:
+	case m.perm != nil:
+		return shortcuts.PermissionHints()
+	case m.picker != nil || m.ask != nil || m.plan != nil || m.rewind != nil || m.historyOpen || m.queueOpen || m.todosOpen:
 		return shortcuts.PickerHints()
+	case m.state.View == reducer.ViewDashboard && m.dashSearch:
+		return shortcuts.DashboardSearchHints()
 	case m.state.View == reducer.ViewDashboard:
 		return shortcuts.DashboardHints()
 	}
@@ -214,14 +219,14 @@ func (m *Model) overlayPalette(lines []string, width, height int) {
 		if start+i < height-1 {
 			lines[start+i] = overlayBgLine(th, l, width)
 			plain := strings.TrimSpace(ansi.Strip(l))
-			if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") ||
-				plain == "" || strings.HasPrefix(plain, "/ ") || strings.HasPrefix(plain, "@ ") {
+			if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") {
 				continue
 			}
-			if strings.Contains(plain, header) {
+			inner := strings.TrimSpace(strings.ReplaceAll(plain, "│", ""))
+			if inner == "" || inner == header {
 				continue
 			}
-			m.paletteRowY[item] = start + i
+			m.paletteRowY[start+i] = item
 			item++
 		}
 	}
@@ -258,18 +263,125 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	default:
 		return
 	}
-	row := 0
 	for i, l := range card {
 		if i < len(lines)-1 && l != "" {
 			lines[i] = overlayBgLine(th, l, width)
-			plain := strings.TrimSpace(ansi.Strip(l))
-			if strings.Contains(plain, selectMarker) || (len(plain) > 1 && plain[0] >= '1' && plain[0] <= '9' && (plain[1] == ')' || plain[1] == '.')) {
-				m.modalRowY[row] = i
-				row++
-			}
 		}
 	}
+	m.recordModalRows(card, width, height)
 	m.modalBounds = boundsFromLines(card, 0, width)
+}
+
+// recordModalRows maps screen row Y to the selectable item index for the
+// currently open overlay so mouse clicks can select or confirm that row.
+func (m *Model) recordModalRows(card []string, width, height int) {
+	switch {
+	case m.picker != nil:
+		m.recordPickerRows(card, width, height)
+	case m.historyOpen:
+		m.recordHistoryRows(card, width, height)
+	case m.perm != nil:
+		m.recordMarkedRows(card, m.perm.Selected, len(m.perm.Options), true)
+	case m.ask != nil:
+		n := 0
+		if len(m.ask.Questions) > 0 {
+			n = len(m.ask.Questions[m.ask.Page].Options)
+		}
+		m.recordMarkedRows(card, m.ask.Highlight, n, false)
+	case m.plan != nil:
+		m.recordMarkedRows(card, m.plan.Selected, 3, true)
+	case m.rewind != nil:
+		m.recordRewindRows(card)
+	}
+}
+
+func (m *Model) recordRewindRows(card []string) {
+	if m.rewind == nil {
+		return
+	}
+	idx := 0
+	for y, l := range card {
+		if idx >= len(m.rewind.Points) {
+			return
+		}
+		plain := ansi.Strip(l)
+		if strings.Contains(plain, "#") && (strings.Contains(plain, selectMarker) || strings.Contains(plain, "  #") || strings.Contains(plain, "▌ #")) {
+			m.modalRowY[y] = idx
+			idx++
+		}
+	}
+}
+
+func (m *Model) recordPickerRows(card []string, width, height int) {
+	items := m.picker.filtered()
+	start := pickerVisibleStart(m.picker, width, height)
+	idx := start
+	for y, l := range card {
+		if idx >= len(items) {
+			return
+		}
+		plain := ansi.Strip(l)
+		label := items[idx].Label
+		if label == "" {
+			label = items[idx].ID
+		}
+		if label != "" && strings.Contains(plain, label) &&
+			(strings.Contains(plain, selectMarker) || strings.Contains(plain, "● ") || strings.Contains(plain, "  ")) {
+			m.modalRowY[y] = idx
+			idx++
+		}
+	}
+}
+
+func (m *Model) recordHistoryRows(card []string, width, height int) {
+	items := m.drafts.History(m.activeSessionID())
+	start := historyVisibleStart(m.historyIndex, width, height)
+	idx := start
+	for y, l := range card {
+		if idx >= len(items) {
+			return
+		}
+		plain := ansi.Strip(l)
+		item := items[idx]
+		if item != "" && strings.Contains(plain, item) &&
+			(strings.Contains(plain, selectMarker) || strings.Contains(plain, "  ")) {
+			m.modalRowY[y] = idx
+			idx++
+		}
+	}
+}
+
+func (m *Model) recordMarkedRows(card []string, _ int, n int, numbered bool) {
+	idx := 0
+	for y, l := range card {
+		if idx >= n {
+			return
+		}
+		plain := strings.TrimSpace(ansi.Strip(l))
+		if strings.Contains(plain, "╭") || strings.Contains(plain, "╰") {
+			continue
+		}
+		marked := strings.Contains(plain, strings.TrimSpace(selectMarker)) || strings.Contains(ansi.Strip(l), selectMarker)
+		check := strings.Contains(plain, "[ ] ") || strings.Contains(plain, "[x] ")
+		num := false
+		if numbered {
+			num = numberedOptionLine(plain)
+		}
+		if marked || check || num {
+			m.modalRowY[y] = idx
+			idx++
+		}
+	}
+}
+
+func numberedOptionLine(plain string) bool {
+	s := strings.TrimSpace(plain)
+	s = strings.TrimPrefix(s, strings.TrimSpace(selectMarker))
+	s = strings.TrimSpace(s)
+	if len(s) < 2 {
+		return false
+	}
+	return s[0] >= '1' && s[0] <= '9' && (s[1] == ')' || s[1] == '.')
 }
 
 func boundsFromLines(lines []string, originY, width int) overlayBounds {
