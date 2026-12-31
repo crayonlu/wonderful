@@ -92,6 +92,10 @@ func (m *Model) effectiveCommands() []commands.CommandSpec {
 			Name: "copy", Aliases: []string{"cp"}, Description: "Copy last assistant reply",
 			Action: commands.CommandAction{UIKind: uiKindCopyLast}, Source: "builtin", Category: "view",
 		},
+		commands.CommandSpec{
+			Name: "export", Description: "Export the session to Markdown", ArgHint: "[path]",
+			Action: commands.CommandAction{UIKind: uiKindExport}, Source: "builtin", Category: "session",
+		},
 	)
 }
 
@@ -301,7 +305,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 			return m.opCall(sid, res.OpID, res.OpArgs)
 		}
 		if res.UIAction != "" {
-			return m.executeUIAction(res.UIAction, sid)
+			return m.executeUIActionArg(res.UIAction, sid, text)
 		}
 	}
 	if sid == "" {
@@ -358,6 +362,17 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 		return tea.Quit
 	case uiKindCopyLast:
 		return m.copyLastAssistant(sid)
+	case uiKindExport:
+		m.exportSession(sid, "")
+		return nil
 	}
 	return nil
+}
+
+func (m *Model) executeUIActionArg(action, sid, raw string) tea.Cmd {
+	if action == uiKindExport {
+		m.exportSession(sid, raw)
+		return nil
+	}
+	return m.executeUIAction(action, sid)
 }

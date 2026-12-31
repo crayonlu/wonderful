@@ -189,6 +189,9 @@ keys (`kind.name`).
 | 0866 | `tui.searchable-help` | Help overlay filters keybindings as you type | M10 | 0828, 0853, 0864 | grok command palette filter |
 | 0867 | `tui.thinking-expand-read` | Ctrl+E expands thinking and stops follow-tail for reading | M10 | 0842, 0863, 0864 | grok `03-keyboard-shortcuts.md:65` |
 | 0868 | `testkit.screengrid-reverse-index` | PTY screen grid honours RI/IND so stash restore redraws correctly | M10 | 0831, 0857 | VT100 ESC M / ESC D; PTY capture 2026-12-31 |
+| 0869 | `tui.scrollback-copy-block` | Scrollback `y` copies the last assistant reply | M10 | 0842, 0850 | grok `03-keyboard-shortcuts.md:81` |
+| 0870 | `tui.session-export` | `/export` writes the current session to Markdown | M10 | 0821, 0829 | grok `04-slash-commands.md:63` |
+| 0871 | `tui.history-panel` | Empty-prompt Up opens a visible prompt history panel | M10 | 0824, 0854 | grok `03-keyboard-shortcuts.md:261` |
 
 ## Quality & process (09xx/10xx)
 

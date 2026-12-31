@@ -1,0 +1,81 @@
+package app
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/textutil"
+)
+
+func (m *Model) openHistoryPanel(sid string) bool {
+	h := m.drafts.History(sid)
+	if len(h) == 0 {
+		return false
+	}
+	m.historyOpen = true
+	m.historyIndex = len(h) - 1
+	m.setDraftFromHistory(sid, h[m.historyIndex])
+	m.closePalette()
+	return true
+}
+
+func (m *Model) closeHistoryPanel(sid string, clearDraft bool) {
+	m.historyOpen = false
+	m.historyIndex = 0
+	if clearDraft {
+		m.setDraft(sid, "")
+	}
+}
+
+func (m *Model) handleHistoryKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	sid := m.activeSessionID()
+	h := m.drafts.History(sid)
+	switch k.String() {
+	case "esc":
+		m.closeHistoryPanel(sid, true)
+		return m, nil
+	case "enter":
+		m.closeHistoryPanel(sid, false)
+		return m, nil
+	case "up":
+		if m.historyIndex > 0 {
+			m.historyIndex--
+			m.setDraftFromHistory(sid, h[m.historyIndex])
+		}
+		return m, nil
+	case "down":
+		if m.historyIndex+1 < len(h) {
+			m.historyIndex++
+			m.setDraftFromHistory(sid, h[m.historyIndex])
+			return m, nil
+		}
+		m.closeHistoryPanel(sid, true)
+		return m, nil
+	}
+	if text := printable(k); text != "" {
+		m.closeHistoryPanel(sid, false)
+		m.insertRune(sid, text)
+		return m, m.refreshPalette(sid)
+	}
+	return m, nil
+}
+
+func (m *Model) renderHistoryOverlay(width, height int) []string {
+	sid := m.activeSessionID()
+	items := m.drafts.History(sid)
+	th := m.cfg.Theme
+	inner := maxInt(minInt(width-8, modalWidth(width)-2), 16)
+	body := []string{paint(th, "accent", true, "Prompt history")}
+	start := 0
+	maxRows := maxInt(height-8, 1)
+	if m.historyIndex >= maxRows {
+		start = m.historyIndex - maxRows + 1
+	}
+	for i := start; i < len(items) && i < start+maxRows; i++ {
+		mark := "  "
+		if i == m.historyIndex {
+			mark = "▌ "
+		}
+		body = append(body, paint(th, "", i == m.historyIndex, textutil.Truncate(mark+items[i], inner)))
+	}
+	body = append(body, paint(th, "muted", false, "↑/↓ select · Enter keep · Esc close"))
+	return frameModal(th, "history", "accent", body, width, height)
+}

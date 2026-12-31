@@ -17,6 +17,13 @@ Format per entry (newest first; entries are append-only):
 
 ---
 
+## 2026-12-31T07:50Z — Agent — Scrollback copy, session export, and history panel
+
+- Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
+- Did: Live 215×59 probing found `/export` leaking to the model, scrollback `y` doing nothing useful, and empty-prompt Up recalling history with no visible list. Landed `0869` so scrollback `y` copies the last assistant reply. Landed `0870` so `/export` writes Markdown and never becomes a prompt. Landed `0871` so empty-prompt Up opens a `Prompt history` panel.
+- Verified: named AC tests passed; `go test -race ./...` passed in the root and `tui/` modules. Live 215×59 magpie PTY opened Prompt history, copied with `y`, and wrote `wonderful-export.md`.
+- Next: remaining gaps include real `/fork` (current `session.fork` only records lineage) and `/delete`.
+
 ## 2026-12-31T07:35Z — Agent — Prompt stash, searchable help, thinking expand, PTY RI
 
 - Where: `/Users/crayonlu/Code/wonderful` · `main` · uncommitted
