@@ -97,8 +97,11 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 // styledViewport renders only the visible transcript window, preserving each
 // line's semantic Kind so the app can apply theme-aware styling.
 func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) []string {
-	if body <= 0 || sm == nil {
+	if body <= 0 {
 		return nil
+	}
+	if sm == nil || len(sm.Entries) == 0 {
+		return m.sessionEmptyState(body, width)
 	}
 	reqTop := top
 	if m.followTail {
@@ -142,6 +145,17 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top int) [
 	}
 	for i := range out {
 		out[i] = fitStyledLine(out[i], width)
+	}
+	return out
+}
+
+func (m *Model) sessionEmptyState(body, width int) []string {
+	th := m.cfg.Theme
+	out := make([]string, body)
+	if body >= 4 && width >= 30 {
+		mid := body / 2
+		out[mid-1] = centerLine(th, "accent", true, "◆ Session ready", width)
+		out[mid] = centerLine(th, "muted", false, "Type a message below · / commands · @ files · ? help", width)
 	}
 	return out
 }

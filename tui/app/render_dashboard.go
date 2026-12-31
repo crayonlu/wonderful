@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"strconv"
 	"strings"
 
@@ -69,10 +70,14 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 		}
 	}
 
-	listSpace := height - len(lines) - len(peek) - 3
+	composer := m.renderDashboardComposer(width, height, len(lines)+len(peek))
+	footerRows := len(composer) + 1 // composer + bottom status/hints row
+	listSpace := height - len(lines) - len(peek) - footerRows
 	if listSpace < 0 {
 		peek = nil
-		listSpace = height - len(lines) - 3
+		composer = m.renderDashboardComposer(width, height, len(lines))
+		footerRows = len(composer) + 1
+		listSpace = height - len(lines) - footerRows
 	}
 	if listSpace < 0 {
 		listSpace = 0
@@ -87,24 +92,65 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			}
 			lines = append(lines, m.renderDashboardRow(r, i == m.selected, width, now))
 		}
-		for len(lines) < 3+listSpace {
+		for len(lines) < height-len(peek)-footerRows {
 			lines = append(lines, "")
 		}
 	}
 
 	for _, pl := range peek {
-		if len(lines) < height-3 {
+		if len(lines) < height-footerRows {
 			lines = append(lines, pl)
 		}
 	}
 
-	for len(lines) < height-3 {
+	for len(lines) < height-footerRows {
 		lines = append(lines, "")
 	}
-	lines = append(lines, paint(th, "muted", false, strings.Repeat("─", width)))
-	lines = append(lines, m.dashboardDispatchLine(width))
+	m.composerTop = len(lines)
+	lines = append(lines, composer...)
 	lines = append(lines, "")
 	return finalizeScreen(lines, width, height)
+}
+
+func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string {
+	th := m.cfg.Theme
+	if !boxedComposerFits(width, height, chromeRows) {
+		return []string{
+			paint(th, "muted", false, strings.Repeat("─", maxInt(width, 0))),
+			m.dashboardDispatchLine(width),
+		}
+	}
+	caption := []string{m.dashboardWorkspaceLabel()}
+	focused := m.dashSearch || m.dashDraft != "" || m.selectedDashboardSession() == ""
+	topCaption := ""
+	if m.dashSearch {
+		topCaption = "Search"
+	}
+	body := []string{m.dashboardDispatchLine(maxInt(width-2, 1))}
+	return renderBoxedComposer(th, width, focused, caption, body, topCaption)
+}
+
+func (m *Model) dashboardWorkspaceLabel() string {
+	dir := strings.TrimSpace(m.cfg.Cwd)
+	if dir == "" {
+		dir, _ = os.Getwd()
+	}
+	return shortenHomePath(dir)
+}
+
+func shortenHomePath(p string) string {
+	if p == "" {
+		return ""
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		if p == home {
+			return "~"
+		}
+		if strings.HasPrefix(p, home+"/") {
+			return "~" + strings.TrimPrefix(p, home)
+		}
+	}
+	return p
 }
 
 func (m *Model) dashboardShortcutStrip(width int) string {
@@ -113,58 +159,90 @@ func (m *Model) dashboardShortcutStrip(width int) string {
 	if m.dashGrouping == dashboard.GroupByDir {
 		group = "dir"
 	}
-	strip := "[n] New  [/] Search  [Tab] Peek  [Ctrl+G] Group:" + group +
+	strip := " [n] New  [/] Search  [Tab] Peek  [Ctrl+G] Group:" + group +
 		"  [Ctrl+T] Pin  [?] Help"
 	return paint(th, "muted", false, textutil.Truncate(strip, width))
 }
 
 func (m *Model) dashboardEmptyState(listSpace, width int) []string {
 	th := m.cfg.Theme
-	var out []string
-	for len(out) < listSpace {
-		out = append(out, "")
+	out := make([]string, listSpace)
+	if listSpace < 2 {
+		return out
 	}
-	if listSpace >= 2 {
-		out[len(out)/2-1] = centerLine(th, "accent", true, "No active sessions", width)
-		out[len(out)/2] = centerLine(th, "muted", false,
-			"Press n to start a new session, or type a task below", width)
+	if listSpace >= 8 && width >= 44 {
+		ruleW := minInt(width-8, 44)
+		block := []string{
+			centerLine(th, "accent", true, "◆ wonderful", width),
+			centerLine(th, "", true, "No active sessions", width),
+			centerLine(th, "muted", false, strings.Repeat("─", ruleW), width),
+		}
+		if ws := m.dashboardWorkspaceLabel(); ws != "" {
+			block = append(block, centerLine(th, "muted", false, ws, width))
+		}
+		block = append(block,
+			"",
+			centerLine(th, "muted", false, "Press n to start a new session, or type a task below", width),
+			centerStyledLine(th,
+				paint(th, "accent", true, "n")+paint(th, "muted", false, " new  ·  ")+
+					paint(th, "accent", true, "/")+paint(th, "muted", false, " search  ·  ")+
+					paint(th, "accent", true, "?")+paint(th, "muted", false, " help"),
+				width),
+		)
+		top := (listSpace - len(block)) / 2
+		if top < 0 {
+			top = 0
+		}
+		for i, line := range block {
+			if top+i < listSpace {
+				out[top+i] = line
+			}
+		}
+		return out
 	}
+	out[listSpace/2-1] = centerLine(th, "accent", true, "No active sessions", width)
+	out[listSpace/2] = centerLine(th, "muted", false,
+		"Press n to start a new session, or type a task below", width)
 	return out
 }
 
 func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64) string {
 	th := m.cfg.Theme
 	if r.Kind == dashboard.RowSectionHeader {
-		label := "── " + r.Label + " (" + strconv.Itoa(r.Count) + ") ────"
+		label := " ── " + r.Label + " (" + strconv.Itoa(r.Count) + ") ────"
 		return paint(th, "muted", false, textutil.Truncate(label, width))
 	}
 	if r.Kind == dashboard.RowMore {
 		return paint(th, "muted", false, textutil.Truncate("  "+r.Label, width))
 	}
-	prefix := "  "
-	if selected {
-		prefix = paint(th, "accent", true, "▌ ")
-	}
 	title := r.Entry.Title
 	if title == "" {
 		title = r.Entry.SessionID
 	}
-	name := title
 	if selected {
-		name = paint(th, "accent", true, title)
-	} else {
-		name = paint(th, "", false, title)
+		sp := surfaceSpaces(th, 1)
+		left := paintSurface(th, "accent", true, "▌ ") + paintSurface(th, "accent", true, title)
+		if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
+			left += sp + paintSurface(th, "accent", true, "★ ")
+		}
+		left += sp + activityBadgeSurface(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
+		if r.Entry.LastTurnSummary != "" {
+			left += sp + paintSurface(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
+		}
+		right := paintSurface(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS)+" ")
+		return joinLeftRightSurface(th, left, right, width)
 	}
-	left := prefix + name
+	sp := bgSpaces(th, 1)
+	left := bgSpaces(th, 2) + paint(th, "", false, title)
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-		left += " " + paint(th, "accent", true, "★ ")
+		left += sp + paint(th, "accent", true, "★ ")
 	}
-	left += " " + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
+	left += sp + activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
 	if r.Entry.LastTurnSummary != "" {
-		left += " " + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
+		left += sp + paint(th, "muted", false, "· "+plainMarkdown(oneLineText(r.Entry.LastTurnSummary)))
 	}
-	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS))
-	return joinLeftRight(left, right, width)
+	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS)+" ")
+	return joinLeftRightBg(th, left, right, width)
 }
 
 func (m *Model) dashboardDispatchLine(width int) string {

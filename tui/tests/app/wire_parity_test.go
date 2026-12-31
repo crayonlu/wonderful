@@ -266,7 +266,7 @@ func TestToolGlyphAndNoticeRenderingFix(t *testing.T) {
 		!regexp.MustCompile(`\x1b\[[0-9;]*m\[read\]\x1b\[m`).MatchString(raw) {
 		t.Fatalf("tool status glyph / [kind] not colorized:\n%q", raw)
 	}
-	if !regexp.MustCompile(`\x1b\[[0-9;]*m⟳ \x1b\[msummarized older context`).MatchString(raw) {
+	if !regexp.MustCompile(`\x1b\[[0-9;]*m⟳ \x1b\[m(?:\x1b\[[0-9;]*m)?summarized older context`).MatchString(raw) {
 		t.Fatalf("compaction line not styled once:\n%q", raw)
 	}
 }

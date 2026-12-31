@@ -33,7 +33,12 @@ func renderBoxedComposer(th theme.Theme, width int, focused bool, model, body []
 	}
 	out := []string{top}
 	for _, line := range body {
-		out = append(out, side+fitStyledLine(textutil.Pad(line, inner), inner)+side)
+		fitted := fitStyledLine(line, inner)
+		pad := inner - textutil.Width(fitted)
+		if pad > 0 {
+			fitted += bgSpaces(th, pad)
+		}
+		out = append(out, side+fitted+side)
 	}
 	out = append(out, composerBottomEdge(th, slot, inner, model))
 	return out

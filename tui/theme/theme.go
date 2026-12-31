@@ -33,6 +33,7 @@ type Theme struct {
 	Success    string
 	Danger     string
 	Bg         string
+	Surface    string
 }
 
 // Dark, Light and TerminalDefault mirror the Grok Dark/Light/Terminal split,
@@ -40,14 +41,16 @@ type Theme struct {
 func Dark() Theme {
 	return Theme{
 		Name: "dark", FG: "#e6edf3", Muted: "#8b949e", Accent: "#58a6ff",
-		Working: "#d29922", NeedsInput: "#f0883e", Success: "#3fb950", Danger: "#f85149", Bg: "#0d1117",
+		Working: "#d29922", NeedsInput: "#f0883e", Success: "#3fb950", Danger: "#f85149",
+		Bg: "#0d1117", Surface: "#161b22",
 	}
 }
 
 func Light() Theme {
 	return Theme{
 		Name: "light", FG: "#1f2328", Muted: "#656d76", Accent: "#0969da",
-		Working: "#9a6700", NeedsInput: "#bc4c00", Success: "#1a7f37", Danger: "#cf222e", Bg: "#ffffff",
+		Working: "#9a6700", NeedsInput: "#bc4c00", Success: "#1a7f37", Danger: "#cf222e",
+		Bg: "#ffffff", Surface: "#f3f4f6",
 	}
 }
 
@@ -55,6 +58,7 @@ func TerminalDefault() Theme {
 	t := Dark()
 	t.Name = "terminal"
 	t.Bg = "" // do not emit a background colour; inherit terminal default
+	t.Surface = ""
 	return t
 }
 
@@ -62,7 +66,8 @@ func TerminalDefault() Theme {
 func TokyoNight() Theme {
 	return Theme{
 		Name: "tokyo-night", FG: "#c0caf5", Muted: "#565f89", Accent: "#7aa2f7",
-		Working: "#e0af68", NeedsInput: "#ff9e64", Success: "#9ece6a", Danger: "#f7768e", Bg: "#1a1b26",
+		Working: "#e0af68", NeedsInput: "#ff9e64", Success: "#9ece6a", Danger: "#f7768e",
+		Bg: "#1a1b26", Surface: "#24283b",
 	}
 }
 
@@ -161,7 +166,7 @@ func Quantize(t Theme, level Level) Theme {
 	if level == Mono {
 		t.Name = "mono"
 		t.FG, t.Muted, t.Accent = "", "", ""
-		t.Working, t.NeedsInput, t.Success, t.Danger, t.Bg = "", "", "", "", ""
+		t.Working, t.NeedsInput, t.Success, t.Danger, t.Bg, t.Surface = "", "", "", "", "", ""
 		return t
 	}
 	if level == TrueColor {
@@ -189,11 +194,26 @@ func Quantize(t Theme, level Level) Theme {
 	t.Success = conv(t.Success)
 	t.Danger = conv(t.Danger)
 	t.Bg = conv(t.Bg)
+	t.Surface = conv(t.Surface)
 	return t
 }
 
 // Style returns a lipgloss style for a named semantic colour slot.
 func (t Theme) Style(slot string) lipgloss.Style {
+	return t.styleWithBg(slot, t.Bg)
+}
+
+// SurfaceStyle returns a lipgloss style painted on the elevated Surface
+// background (falling back to Bg when Surface is unset).
+func (t Theme) SurfaceStyle(slot string) lipgloss.Style {
+	bg := t.Surface
+	if bg == "" {
+		bg = t.Bg
+	}
+	return t.styleWithBg(slot, bg)
+}
+
+func (t Theme) styleWithBg(slot, bg string) lipgloss.Style {
 	colour := t.FG
 	switch slot {
 	case "muted":
@@ -213,8 +233,8 @@ func (t Theme) Style(slot string) lipgloss.Style {
 	if colour != "" {
 		st = st.Foreground(lipgloss.Color(colour))
 	}
-	if t.Bg != "" {
-		st = st.Background(lipgloss.Color(t.Bg))
+	if bg != "" {
+		st = st.Background(lipgloss.Color(bg))
 	}
 	return st
 }
