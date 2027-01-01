@@ -3,8 +3,9 @@
 package transcript
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -238,7 +239,7 @@ func displayToolOutput(e *reducer.Entry) string {
 	}
 	var lines []string
 	for _, a := range res.Answers {
-		vals := append([]string(nil), a.Selected...)
+		vals := slices.Clone(a.Selected)
 		if a.Custom != nil && strings.TrimSpace(*a.Custom) != "" {
 			vals = append(vals, strings.TrimSpace(*a.Custom))
 		}

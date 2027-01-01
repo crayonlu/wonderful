@@ -39,9 +39,7 @@ func (m *Model) newTranscriptCache() *transcript.RenderCache {
 // visual lines: prose via glamour and fenced code via syntax-styled hardwrapped
 // lines with a calm `│ ` gutter. Text holds plain content for search.
 func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcript.Line {
-	if width < 1 {
-		width = 1
-	}
+	width = max(width, 1)
 	mkLine := func(styled string) transcript.Line {
 		styled = textutil.Truncate(styled, width)
 		return transcript.Line{
@@ -82,10 +80,7 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 			continue
 		}
 
-		codeW := width - 2
-		if codeW < 1 {
-			codeW = 1
-		}
+		codeW := max(width-2, 1)
 		fence := "```" + seg.lang + "\n" + seg.body + "\n```"
 		rich := markdown.Render(fence, codeW, th)
 		start, end := trimBlankRange(rich)
@@ -103,7 +98,7 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 				continue
 			}
 			wrapped := xansi.Hardwrap(raw, codeW, true)
-			for _, part := range strings.Split(wrapped, "\n") {
+			for part := range strings.SplitSeq(wrapped, "\n") {
 				part = textutil.Truncate(part, codeW)
 				block = append(block, transcript.Line{
 					Text: xansi.Strip(part), Styled: gutter + part,
@@ -126,7 +121,7 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 		}
 		total += len(b)
 	}
-	out := make([]transcript.Line, 0, maxInt(total, 1))
+	out := make([]transcript.Line, 0, max(total, 1))
 	for i, b := range blocks {
 		if i > 0 {
 			out = append(out, blank)
@@ -172,7 +167,7 @@ func splitMarkdownSegments(src string) []markdownSegment {
 		code = nil
 	}
 
-	for _, line := range strings.Split(src, "\n") {
+	for line := range strings.SplitSeq(src, "\n") {
 		line = strings.TrimRight(line, "\r")
 		trimmed := strings.TrimLeft(line, " ")
 		if !inFence {

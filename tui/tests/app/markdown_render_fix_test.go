@@ -71,11 +71,11 @@ func TestCompletedMarkdownExactLinesAndAlignment(t *testing.T) {
 	}
 
 	firstSepCol := func(s string) int {
-		idx := strings.Index(s, "│")
-		if idx < 0 {
+		before, _, ok := strings.Cut(s, "│")
+		if !ok {
 			return -1
 		}
-		return textutil.Width(s[:idx])
+		return textutil.Width(before)
 	}
 	wantCol := firstSepCol(lines[rowOf("名称 Col")])
 	for _, sub := range []string{"短", "较长的中文项目"} {

@@ -448,10 +448,10 @@ func (r *Registry) errResult(call wfcore.ToolCall, code wfcore.WFCode, msg strin
 	// Callers passing err.Error() already include the WF code (as "WF6001 Op: …"
 	// or "WF6001: …"); strip it so the canonical "WFxxxx: …" prefix appears once.
 	prefix := string(code)
-	if strings.HasPrefix(msg, prefix+": ") {
-		msg = strings.TrimSpace(strings.TrimPrefix(msg, prefix+": "))
-	} else if strings.HasPrefix(msg, prefix+" ") {
-		msg = strings.TrimSpace(strings.TrimPrefix(msg, prefix+" "))
+	if rest, ok := strings.CutPrefix(msg, prefix+": "); ok {
+		msg = strings.TrimSpace(rest)
+	} else if rest, ok := strings.CutPrefix(msg, prefix+" "); ok {
+		msg = strings.TrimSpace(rest)
 	}
 	return wfcore.ToolResult{ID: call.ID, Name: call.Name, IsError: true,
 		Content: r.redactText(string(code) + ": " + msg)}

@@ -20,7 +20,7 @@ func TestGuardDeniedErrorDoesNotDuplicateCodePrefix(t *testing.T) {
 		}
 	})
 	_ = r.Register("write_file", okTool(pathSchema))
-	res, err := r.ExecuteBatch(context.Background(), []wfcore.ToolCall{{
+	res, err := r.ExecuteBatch(t.Context(), []wfcore.ToolCall{{
 		ID: "c1", Name: "write_file", Args: json.RawMessage(`{"path":"x"}`), Index: 0,
 	}})
 	if err != nil {
