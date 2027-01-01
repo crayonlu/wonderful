@@ -3,6 +3,7 @@
 package transcript
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -17,16 +18,20 @@ import (
 // toolCollapseLines is how many output lines a collapsed tool card shows.
 const toolCollapseLines = 5
 
-// Line is one rendered transcript row.
+// Line is one rendered transcript row. When Markdown is true, Styled holds the
+// ANSI-styled visual line and Text holds its plain text for search and layout.
 type Line struct {
-	Text    string
-	EntryID string
-	Kind    reducer.EntryKind
+	Text     string
+	Styled   string
+	Markdown bool
+	EntryID  string
+	Kind     reducer.EntryKind
 }
 
 type blockKey struct {
-	id    string
-	width int
+	id     string
+	width  int
+	custom bool
 }
 
 type cachedBlock struct {
@@ -35,11 +40,16 @@ type cachedBlock struct {
 }
 
 // RenderCache memoizes per-entry layouts keyed by (entryID, width) plus
-// incremental prefix-sum height tables keyed by (sessionID, width).
+// incremental prefix-sum height tables keyed by (sessionID, width). When
+// AssistantCustom and LayoutAssistant are set, eligible completed assistant
+// entries lay out directly as rendered Markdown visual lines so viewport and
+// height index share exact row counts.
 type RenderCache struct {
-	blocks      map[blockKey]cachedBlock
-	heights     map[heightKey]*heightIndex
-	LayoutCalls int
+	blocks          map[blockKey]cachedBlock
+	heights         map[heightKey]*heightIndex
+	LayoutCalls     int
+	AssistantCustom func(sm *reducer.SessionModel, i int) bool
+	LayoutAssistant func(sm *reducer.SessionModel, i int, width int) []Line
 }
 
 // NewRenderCache returns an empty cache.
@@ -53,16 +63,35 @@ func NewRenderCache() *RenderCache {
 // CachedEntries returns how many entry blocks are currently memoized.
 func (c *RenderCache) CachedEntries() int { return len(c.blocks) }
 
-// block returns the rendered lines for e, re-laying out only when the entry
-// content or width changed. LayoutCalls counts real layout computations.
-func (c *RenderCache) block(e *reducer.Entry, width int) []Line {
-	key := blockKey{id: e.ID, width: width}
-	sig := computeEntrySig(e)
+func (c *RenderCache) useAssistantCustom(sm *reducer.SessionModel, i int) bool {
+	return c.AssistantCustom != nil && c.LayoutAssistant != nil && c.AssistantCustom(sm, i)
+}
+
+func (c *RenderCache) entrySig(sm *reducer.SessionModel, i int) entrySig {
+	sig := computeEntrySig(&sm.Entries[i])
+	if c.useAssistantCustom(sm, i) {
+		sig = (sig ^ entrySig(0x9e3779b97f4a7c15)) * entrySig(fnvPrime64)
+	}
+	return sig
+}
+
+// block returns the rendered lines for entry i of sm, re-laying out only when
+// the entry content, width or layout mode changed.
+func (c *RenderCache) block(sm *reducer.SessionModel, i, width int) []Line {
+	e := &sm.Entries[i]
+	custom := c.useAssistantCustom(sm, i)
+	key := blockKey{id: e.ID, width: width, custom: custom}
+	sig := c.entrySig(sm, i)
 	if b, ok := c.blocks[key]; ok && b.sig == sig {
 		return b.lines
 	}
 	c.LayoutCalls++
-	lines := layoutEntry(e, width)
+	var lines []Line
+	if custom {
+		lines = c.LayoutAssistant(sm, i, width)
+	} else {
+		lines = layoutEntry(e, width)
+	}
 	c.blocks[key] = cachedBlock{sig: sig, lines: lines}
 	return lines
 }
@@ -80,7 +109,7 @@ func LayoutTranscript(sm *reducer.SessionModel, width int, cache *RenderCache) [
 	}
 	var out []Line
 	for i := range sm.Entries {
-		out = append(out, cache.block(&sm.Entries[i], width)...)
+		out = append(out, cache.block(sm, i, width)...)
 	}
 	return out
 }
@@ -178,13 +207,69 @@ func toolCard(e *reducer.Entry, width int) []Line {
 	return lines
 }
 
+// displayToolOutput formats known structured tool payloads into concise human
+// text; unknown payloads pass through unchanged.
+func displayToolOutput(e *reducer.Entry) string {
+	if e.Title != "ask_user" || strings.TrimSpace(e.RawOutput) == "" {
+		return e.RawOutput
+	}
+	var res struct {
+		Outcome string `json:"outcome"`
+		Answers []struct {
+			ID       string   `json:"id"`
+			Selected []string `json:"selected"`
+			Custom   *string  `json:"custom"`
+		} `json:"answers"`
+	}
+	if json.Unmarshal([]byte(e.RawOutput), &res) != nil {
+		return e.RawOutput
+	}
+	questions := map[string]string{}
+	var rawIn struct {
+		Questions []struct {
+			ID       string `json:"id"`
+			Question string `json:"question"`
+		} `json:"questions"`
+	}
+	if json.Unmarshal([]byte(e.RawInput), &rawIn) == nil {
+		for _, q := range rawIn.Questions {
+			questions[q.ID] = q.Question
+		}
+	}
+	var lines []string
+	for _, a := range res.Answers {
+		vals := append([]string(nil), a.Selected...)
+		if a.Custom != nil && strings.TrimSpace(*a.Custom) != "" {
+			vals = append(vals, strings.TrimSpace(*a.Custom))
+		}
+		answer := strings.Join(vals, ", ")
+		if answer == "" {
+			answer = "(none)"
+		}
+		if q := questions[a.ID]; q != "" {
+			lines = append(lines, q+" → "+answer)
+		} else if a.ID != "" {
+			lines = append(lines, a.ID+": "+answer)
+		} else {
+			lines = append(lines, answer)
+		}
+	}
+	if len(lines) == 0 {
+		if res.Outcome == "cancelled" || res.Outcome == "canceled" {
+			return "Cancelled"
+		}
+		return e.RawOutput
+	}
+	return strings.Join(lines, "\n")
+}
+
 func toolOutputLines(e *reducer.Entry, width int) []Line {
 	gutter := "  │ "
 	avail := width - textutil.Width(gutter)
 	if avail < 1 {
 		avail = 1
 	}
-	wrapped := wrapLines(normalizeToolOutput(e.RawOutput), avail)
+	wrapped := wrapLines(normalizeToolOutput(displayToolOutput(e)), avail)
 	if len(wrapped) == 0 {
 		return []Line{{Text: textutil.Truncate(gutter, width), EntryID: e.ID, Kind: e.Kind}}
 	}
@@ -373,7 +458,7 @@ func viewportLines(sm *reducer.SessionModel, width, height, top int, cache *Rend
 	offset := top - idx.prefix[start]
 	var out []Line
 	for i := start; i < len(sm.Entries) && len(out) < height; i++ {
-		block := cache.block(&sm.Entries[i], width)
+		block := cache.block(sm, i, width)
 		if len(block) != idx.ests[i] {
 			idx.ests[i] = len(block)
 			for k := i; k < len(idx.ests); k++ {
@@ -407,7 +492,7 @@ func (c *RenderCache) renderTail(sm *reducer.SessionModel, width, height, before
 	collected := 0
 	start := n
 	for i := n - 1; i >= 0; i-- {
-		block := c.block(&sm.Entries[i], width)
+		block := c.block(sm, i, width)
 		exactHeights = append(exactHeights, len(block))
 		collected += len(block)
 		start = i
@@ -419,7 +504,7 @@ func (c *RenderCache) renderTail(sm *reducer.SessionModel, width, height, before
 	dirty := false
 	for i := start; i < n; i++ {
 		h := exactHeights[n-1-i]
-		idx.sigs[i] = computeEntrySig(&sm.Entries[i])
+		idx.sigs[i] = c.entrySig(sm, i)
 		if idx.ests[i] != h {
 			idx.ests[i] = h
 			dirty = true
@@ -437,7 +522,7 @@ func (c *RenderCache) renderTail(sm *reducer.SessionModel, width, height, before
 	}
 	var out []Line
 	for i := start; i < n && len(out) < height; i++ {
-		block := c.block(&sm.Entries[i], width)
+		block := c.block(sm, i, width)
 		if skip >= len(block) {
 			skip -= len(block)
 			continue

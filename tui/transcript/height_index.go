@@ -93,9 +93,8 @@ func (c *RenderCache) heightIndexFor(sm *reducer.SessionModel, width int, valida
 
 func (c *RenderCache) extendIndex(idx *heightIndex, sm *reducer.SessionModel, width int) {
 	for i := len(idx.sigs); i < len(sm.Entries); i++ {
-		e := &sm.Entries[i]
-		sig := computeEntrySig(e)
-		h := c.estimatedHeight(e, sig, width)
+		sig := c.entrySig(sm, i)
+		h := c.estimatedHeight(sm, i, width, sig)
 		idx.sigs = append(idx.sigs, sig)
 		idx.ests = append(idx.ests, h)
 		idx.prefix = append(idx.prefix, idx.prefix[len(idx.prefix)-1]+h)
@@ -114,12 +113,12 @@ func (c *RenderCache) validateIndex(idx *heightIndex, sm *reducer.SessionModel, 
 	}
 	dirty := false
 	for i := lo; i < hi; i++ {
-		sig := computeEntrySig(&sm.Entries[i])
+		sig := c.entrySig(sm, i)
 		if sig == idx.sigs[i] {
 			continue
 		}
 		idx.sigs[i] = sig
-		idx.ests[i] = c.estimatedHeight(&sm.Entries[i], sig, width)
+		idx.ests[i] = c.estimatedHeight(sm, i, width, sig)
 		dirty = true
 	}
 	if dirty {
@@ -138,7 +137,11 @@ func max1(n int) int {
 
 // estimatedHeight reuses a cached block's exact height when its signature
 // matches, otherwise falls back to a cheap layout estimate.
-func (c *RenderCache) estimatedHeight(e *reducer.Entry, sig entrySig, width int) int {
+func (c *RenderCache) estimatedHeight(sm *reducer.SessionModel, i, width int, sig entrySig) int {
+	if c.useAssistantCustom(sm, i) {
+		return max1(len(c.block(sm, i, width)))
+	}
+	e := &sm.Entries[i]
 	if b, ok := c.blocks[blockKey{id: e.ID, width: width}]; ok && b.sig == sig {
 		return max1(len(b.lines))
 	}
@@ -171,7 +174,7 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 			if avail < 1 {
 				avail = 1
 			}
-			n := wrappedLineCount(normalizeToolOutput(e.RawOutput), avail)
+			n := wrappedLineCount(normalizeToolOutput(displayToolOutput(e)), avail)
 			if e.Expanded || n <= toolCollapseLines {
 				h += n
 			} else {

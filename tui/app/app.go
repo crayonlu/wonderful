@@ -229,7 +229,7 @@ func New(cfg Config) *Model {
 	})
 	m := &Model{
 		cfg: cfg, uiConfig: uiCfg, tr: tr, state: reducer.NewState(),
-		cache: transcript.NewRenderCache(), size: cfg.Size,
+		size:      cfg.Size,
 		acpReqIDs: map[string]json.RawMessage{}, done: make(chan struct{}),
 		vimMode: uiCfg.UI.VimMode, followTail: true,
 		turnStart: map[string]time.Time{}, drafts: prompt.NewDraftStore(),
@@ -238,6 +238,7 @@ func New(cfg Config) *Model {
 		followUps: map[string][]string{}, subagentSelected: -1,
 		lastActivity: map[string]string{}, turnErrorSeq: map[string]uint64{},
 	}
+	m.cache = m.newTranscriptCache()
 	if cfgErr != nil {
 		m.pushError(cfgErr)
 	}

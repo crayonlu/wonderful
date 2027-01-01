@@ -2,167 +2,223 @@ package app
 
 import (
 	"strings"
-	"unicode"
 
 	xansi "github.com/charmbracelet/x/ansi"
-
 	"github.com/crayonlu/wonderful/tui/markdown"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/textutil"
 	"github.com/crayonlu/wonderful/tui/theme"
 	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
-// styledAssistant pairs the plain transcript layout of one completed assistant
-// entry with its glamour-rendered lines aligned 1:1 by row.
-type styledAssistant struct {
-	plain  []string
-	styled []string
+type markdownSegment struct {
+	code bool
+	lang string
+	body string
 }
 
-// assistantMarkdownMap renders completed assistant text entries with glamour
-// (0855). The trailing entry of a working session stays on the lightweight
-// streaming path until the turn finishes; markdown.Render caches by
-// (src, width, theme) so repeated frames do not re-parse CommonMark.
-func assistantMarkdownMap(sm *reducer.SessionModel, visible []transcript.Line, width int, th theme.Theme, working bool) map[string]styledAssistant {
-	if sm == nil || len(visible) == 0 {
-		return nil
-	}
-	wanted := map[string]bool{}
-	for _, l := range visible {
-		if l.Kind == reducer.EntryAssistantText {
-			wanted[l.EntryID] = true
-		}
-	}
-	if len(wanted) == 0 {
-		return nil
-	}
-	out := make(map[string]styledAssistant, len(wanted))
-	last := len(sm.Entries) - 1
-	for i := range sm.Entries {
+// newTranscriptCache wires completed assistant entries to glamour-rendered
+// Markdown lines so height index, viewport slicing and search all use the same
+// visual rows. Streaming tail entries and raw-markdown mode use plain layout.
+func (m *Model) newTranscriptCache() *transcript.RenderCache {
+	c := transcript.NewRenderCache()
+	c.AssistantCustom = func(sm *reducer.SessionModel, i int) bool {
 		e := &sm.Entries[i]
-		if e.Kind != reducer.EntryAssistantText || !wanted[e.ID] || (i == last && working) {
-			continue
+		if m.rawMarkdown || e.Kind != reducer.EntryAssistantText || strings.TrimSpace(e.Text) == "" {
+			return false
 		}
-		plain := plainEntryLines(e, width)
-		rich := markdown.Render(e.Text, width, th)
-		out[e.ID] = styledAssistant{plain: plain, styled: alignAssistant(plain, rich, width, th)}
+		return !(m.isWorking(sm.SessionID) && i == len(sm.Entries)-1)
 	}
-	return out
+	c.LayoutAssistant = func(sm *reducer.SessionModel, i int, width int) []transcript.Line {
+		return renderAssistantBlock(&sm.Entries[i], width, m.cfg.Theme)
+	}
+	return c
 }
 
-// styledAssistantLine resolves one visible plain line to its glamour line by
-// position within the entry's plain layout.
-func styledAssistantLine(l transcript.Line, assistants map[string]styledAssistant, offsets map[string]int) (string, bool) {
-	a, ok := assistants[l.EntryID]
-	if !ok {
-		return "", false
+// renderAssistantBlock converts one completed assistant entry into exact
+// visual lines: prose via glamour and fenced code via syntax-styled hardwrapped
+// lines with a calm `│ ` gutter. Text holds plain content for search.
+func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcript.Line {
+	if width < 1 {
+		width = 1
 	}
-	pos := offsets[l.EntryID]
-	for pos < len(a.plain) && a.plain[pos] != l.Text {
-		pos++
-	}
-	offsets[l.EntryID] = pos + 1
-	if pos >= len(a.styled) {
-		return "", false
-	}
-	return a.styled[pos], true
-}
-
-func plainEntryLines(e *reducer.Entry, width int) []string {
-	lines := transcript.LayoutTranscript(&reducer.SessionModel{Entries: []reducer.Entry{*e}}, width, nil)
-	out := make([]string, len(lines))
-	for i, l := range lines {
-		out[i] = l.Text
-	}
-	return out
-}
-
-// alignAssistant maps glamour's output onto the plain transcript layout so
-// scroll positions (which are computed from plain line counts) stay exact.
-// Glamour adds blank separator lines between Markdown blocks; those are dropped
-// while fence markers are hidden and fenced code keeps the "│ " gutter.
-func alignAssistant(plain, rich []string, width int, th theme.Theme) []string {
-	var styled []string
-	for _, line := range rich {
-		if strings.TrimSpace(xansi.Strip(line)) != "" {
-			styled = append(styled, line)
+	mkLine := func(styled string) transcript.Line {
+		styled = textutil.Truncate(styled, width)
+		return transcript.Line{
+			Text: strings.TrimRight(xansi.Strip(styled), " \t"), Styled: styled,
+			Markdown: true, EntryID: e.ID, Kind: e.Kind,
 		}
 	}
-	out := make([]string, len(plain))
-	inCode := false
-	ri := 0
-	for i, p := range plain {
-		trimmed := strings.TrimSpace(p)
-		if strings.HasPrefix(trimmed, "```") {
-			inCode = !inCode
+	blank := transcript.Line{EntryID: e.ID, Kind: e.Kind, Markdown: true}
+
+	segs := splitMarkdownSegments(e.Text)
+	var blocks [][]transcript.Line
+	for _, seg := range segs {
+		if strings.TrimSpace(seg.body) == "" {
 			continue
 		}
-		if trimmed == "" {
-			continue
-		}
-		if ri >= len(styled) {
-			if inCode {
-				out[i] = fallbackAssistantLine(th, p, true, width)
-			} else {
-				out[i] = fallbackAssistantLine(th, trimmed, false, width)
+		if !seg.code {
+			rich := markdown.Render(seg.body, width, th)
+			block := make([]transcript.Line, 0, len(rich))
+			prevBlank := true
+			for _, l := range rich {
+				plain := strings.TrimRight(xansi.Strip(l), " \t")
+				if strings.TrimSpace(plain) == "" {
+					if !prevBlank {
+						block = append(block, blank)
+					}
+					prevBlank = true
+					continue
+				}
+				block = append(block, mkLine(l))
+				prevBlank = false
+			}
+			for len(block) > 0 && strings.TrimSpace(block[len(block)-1].Text) == "" {
+				block = block[:len(block)-1]
+			}
+			if len(block) > 0 {
+				blocks = append(blocks, block)
 			}
 			continue
 		}
-		best := ri
-		bestScore := tokenOverlap(p, styled[ri])
-		for j := ri + 1; j < min(ri+3, len(styled)); j++ {
-			if score := tokenOverlap(p, styled[j]); score > bestScore {
-				best, bestScore = j, score
+
+		codeW := width - 2
+		if codeW < 1 {
+			codeW = 1
+		}
+		fence := "```" + seg.lang + "\n" + seg.body + "\n```"
+		rich := markdown.Render(fence, codeW, th)
+		start, end := trimBlankRange(rich)
+		gutter := paint(th, "muted", false, "│ ")
+		block := make([]transcript.Line, 0, end-start)
+		for _, raw := range rich[start:end] {
+			// Glamour's code highlighter may emit tabs for leading indentation;
+			// expand them so terminal tab stops cannot distort hardwrap widths.
+			raw = strings.ReplaceAll(raw, "\t", "    ")
+			plainRaw := xansi.Strip(raw)
+			if strings.TrimSpace(plainRaw) == "" {
+				block = append(block, transcript.Line{
+					Styled: gutter, Markdown: true, EntryID: e.ID, Kind: e.Kind,
+				})
+				continue
+			}
+			wrapped := xansi.Hardwrap(raw, codeW, true)
+			for _, part := range strings.Split(wrapped, "\n") {
+				part = textutil.Truncate(part, codeW)
+				block = append(block, transcript.Line{
+					Text: xansi.Strip(part), Styled: gutter + part,
+					Markdown: true, EntryID: e.ID, Kind: e.Kind,
+				})
 			}
 		}
-		s := styled[best]
-		ri = best + 1
-		if inCode {
-			s = wrapGutteredCodeLine(th, s, width)
+		if len(block) == 0 {
+			block = append(block, transcript.Line{
+				Styled: gutter, Markdown: true, EntryID: e.ID, Kind: e.Kind,
+			})
 		}
-		out[i] = s
+		blocks = append(blocks, block)
+	}
+
+	total := 0
+	for i, b := range blocks {
+		if i > 0 {
+			total++
+		}
+		total += len(b)
+	}
+	out := make([]transcript.Line, 0, maxInt(total, 1))
+	for i, b := range blocks {
+		if i > 0 {
+			out = append(out, blank)
+		}
+		out = append(out, b...)
+	}
+	if len(out) == 0 {
+		out = append(out, blank)
 	}
 	return out
 }
 
-// wrapGutteredCodeLine wraps a styled fenced-code line to width-2 display cells
-// before prepending the 2-cell "│ " gutter so wide code never overflows canvas width.
-func wrapGutteredCodeLine(th theme.Theme, s string, width int) string {
-	if width <= 2 {
-		return xansi.Truncate(s, maxInt(width, 1), "")
+func trimBlankRange(lines []string) (start, end int) {
+	start = 0
+	for start < len(lines) && strings.TrimSpace(xansi.Strip(lines[start])) == "" {
+		start++
 	}
-	codeW := width - 2
-	gutter := paint(th, "muted", false, "│ ")
-	wrapped := xansi.Hardwrap(s, codeW, true)
-	parts := strings.Split(wrapped, "\n")
-	if len(parts) > 1 && xansi.Strip(parts[len(parts)-1]) == "" {
-		parts = parts[:len(parts)-1]
+	end = len(lines)
+	for end > start && strings.TrimSpace(xansi.Strip(lines[end-1])) == "" {
+		end--
 	}
-	for i, part := range parts {
-		parts[i] = gutter + part
-	}
-	return strings.Join(parts, "\n")
+	return start, end
 }
 
-func fallbackAssistantLine(th theme.Theme, s string, inCode bool, width int) string {
-	if inCode {
-		return wrapGutteredCodeLine(th, paint(th, "accent", false, s), width)
-	}
-	return styleMarkdownLine(th, s)
-}
+// splitMarkdownSegments splits CommonMark source into prose and fenced code
+// segments so code fences never reach prose layout heuristics.
+func splitMarkdownSegments(src string) []markdownSegment {
+	var segs []markdownSegment
+	var prose, code []string
+	inFence := false
+	fenceChar := byte(0)
+	fenceLen := 0
+	lang := ""
 
-func tokenOverlap(a, b string) int {
-	words := map[string]bool{}
-	for _, w := range strings.FieldsFunc(strings.ToLower(xansi.Strip(a)), isWordSeparator) {
-		words[w] = true
-	}
-	score := 0
-	for _, w := range strings.FieldsFunc(strings.ToLower(xansi.Strip(b)), isWordSeparator) {
-		if words[w] {
-			score++
+	flushProse := func() {
+		if len(prose) > 0 {
+			segs = append(segs, markdownSegment{body: strings.Join(prose, "\n")})
+			prose = nil
 		}
 	}
-	return score
+	flushCode := func() {
+		segs = append(segs, markdownSegment{code: true, lang: lang, body: strings.Join(code, "\n")})
+		code = nil
+	}
+
+	for _, line := range strings.Split(src, "\n") {
+		line = strings.TrimRight(line, "\r")
+		trimmed := strings.TrimLeft(line, " ")
+		if !inFence {
+			ch, n, info, ok := fenceOpen(trimmed)
+			if ok {
+				flushProse()
+				inFence, fenceChar, fenceLen, lang = true, ch, n, info
+				continue
+			}
+			prose = append(prose, line)
+			continue
+		}
+		if fenceClose(trimmed, fenceChar, fenceLen) {
+			flushCode()
+			inFence = false
+			continue
+		}
+		code = append(code, line)
+	}
+	if inFence {
+		flushCode()
+	} else {
+		flushProse()
+	}
+	return segs
 }
 
-func isWordSeparator(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
+func fenceOpen(trimmed string) (ch byte, n int, info string, ok bool) {
+	if len(trimmed) < 3 || (trimmed[0] != '`' && trimmed[0] != '~') {
+		return 0, 0, "", false
+	}
+	ch = trimmed[0]
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
+	}
+	if n < 3 {
+		return 0, 0, "", false
+	}
+	info = strings.TrimSpace(trimmed[n:])
+	return ch, n, info, true
+}
+
+func fenceClose(trimmed string, ch byte, n int) bool {
+	count := 0
+	for count < len(trimmed) && trimmed[count] == ch {
+		count++
+	}
+	return count >= n && strings.TrimSpace(trimmed[count:]) == ""
+}

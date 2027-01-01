@@ -150,7 +150,8 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 			insetLine(m.dashboardDispatchLine(inner, false), pad, width),
 		}
 	}
-	focused := m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
+	focused := (m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()) &&
+		!m.modalOverlayCapturingKeys()
 	topCaption := ""
 	if m.dashSearch {
 		topCaption = "Search"
@@ -312,13 +313,14 @@ func (m *Model) dashboardDispatchLine(width int, boxed bool) string {
 		return paint(th, "accent", true, "› ") +
 			composerLineDisplay(th, m.dashFilter, avail, true, len([]rune(m.dashFilter)))
 	}
-	focused := m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()
+	focused := (m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()) &&
+		!m.modalOverlayCapturingKeys()
 	if m.dashDraft != "" {
 		avail := maxInt(width-2, 1)
 		display := composerLineDisplay(th, m.dashDraft, avail, focused, m.dashCursorOf())
 		return paint(th, "accent", true, "› ") + display
 	}
-	if m.dashFocus == dashboard.ZoneDispatch {
+	if focused && m.dashFocus == dashboard.ZoneDispatch {
 		return paint(th, "accent", true, "› ") +
 			paint(th, "accent", true, "▏") +
 			paint(th, "muted", false, textutil.Truncate("Start a task…", maxInt(width-3, 0)))

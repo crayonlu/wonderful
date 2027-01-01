@@ -46,18 +46,16 @@ func styleInline(th theme.Theme, s string) string {
 	return out.String()
 }
 
-// styleTranscriptLines styles a visible window of transcript lines while
-// carrying fenced-code state across consecutive assistant lines.
-func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string, assistants map[string]styledAssistant) []string {
+// styleTranscriptLines styles a visible window of transcript lines. Completed
+// assistant lines pre-rendered by glamour carry their own ANSI in Styled;
+// streaming tail lines use the lightweight inline/fence styler.
+func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string) []string {
 	out := make([]string, 0, len(lines))
 	inCode := false
-	offsets := map[string]int{}
 	for _, l := range lines {
-		if l.Kind == reducer.EntryAssistantText {
-			if s, ok := styledAssistantLine(l, assistants, offsets); ok {
-				out = append(out, s)
-				continue
-			}
+		if l.Kind == reducer.EntryAssistantText && l.Markdown {
+			out = append(out, l.Styled)
+			continue
 		}
 		switch l.Kind {
 		case reducer.EntryAssistantText:

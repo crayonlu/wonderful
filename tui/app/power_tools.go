@@ -39,7 +39,7 @@ func (m *Model) toggleAllCards() tea.Cmd {
 	}
 	expanded := !m.allCardsExpanded(sid)
 	m.reduce(reducer.SetAllExpandedMsg{SessionID: sid, Expanded: expanded})
-	m.cache = transcript.NewRenderCache()
+	m.cache = m.newTranscriptCache()
 	if expanded {
 		m.setNotice("Expanded all tool cards")
 	} else {
@@ -74,7 +74,7 @@ func (m *Model) toggleThinkingCards() tea.Cmd {
 	}
 	expanded := !all
 	m.reduce(reducer.SetThinkingExpandedMsg{SessionID: sid, Expanded: expanded})
-	m.cache = transcript.NewRenderCache()
+	m.cache = m.newTranscriptCache()
 	if expanded {
 		m.followTail = false
 		m.setNotice("Expanded thinking")

@@ -121,12 +121,15 @@ func TestUXCursorAwareEditor(t *testing.T) {
 		t.Fatalf("Ctrl+K = %q", got)
 	}
 
-	// History recall places the cursor at the end of the recalled prompt.
+	// History recall places the cursor at the end of the recalled prompt; the
+	// history modal owns keys while open, so the composer caret appears once
+	// the selection is kept and the modal closes.
 	h.key("enter")
 	h.key("up")
 	if got := h.m.State().Sessions["s1"].Draft; got != "first\nsecond line" {
 		t.Fatalf("HistoryPrev = %q", got)
 	}
+	h.key("enter")
 	if !strings.Contains(h.screen(), "second line▏") {
 		t.Fatalf("history cursor not at end:\n%s", h.screen())
 	}

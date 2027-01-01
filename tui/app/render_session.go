@@ -164,11 +164,7 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 	if len(visible) > body {
 		visible = visible[:body]
 	}
-	var assistants map[string]styledAssistant
-	if !m.rawMarkdown {
-		assistants = assistantMarkdownMap(sm, visible, wrapW, m.cfg.Theme, m.isWorking(sm.SessionID))
-	}
-	styled := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame), assistants)
+	styled := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame))
 	if m.rawMarkdown {
 		for i, l := range visible {
 			if l.Kind == reducer.EntryAssistantText {
@@ -203,7 +199,7 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 		} else {
 			line = paint(m.cfg.Theme, "", false, l.Text)
 		}
-		hiddenFence := l.Kind == reducer.EntryAssistantText && strings.HasPrefix(strings.TrimSpace(l.Text), "```")
+		hiddenFence := l.Kind == reducer.EntryAssistantText && !l.Markdown && strings.HasPrefix(strings.TrimSpace(l.Text), "```")
 		if hiddenFence {
 			if prevBlank {
 				prevID = l.EntryID
@@ -277,7 +273,7 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	case m.drafts != nil && m.drafts.HasStash(sid):
 		top = "Stashed"
 	}
-	return renderBoxedComposer(m.cfg.Theme, width, m.promptFocused, body, top)
+	return renderBoxedComposer(m.cfg.Theme, width, m.composerHasFocus(), body, top)
 }
 
 // renderComposerLines renders the plain divider and 1..4 draft lines (fallback
@@ -294,8 +290,22 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 	return out
 }
 
+// modalOverlayCapturingKeys reports whether a modal/list overlay owns key input
+// ahead of the composer (mirrors handleKey's early overlay guards).
+func (m *Model) modalOverlayCapturingKeys() bool {
+	return m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
+		m.rewind != nil || m.picker != nil || m.historyOpen || m.sessionPaneOpen()
+}
+
+// composerHasFocus reports whether the session composer visually owns input.
+// When a modal or search bar captures keys, the composer must not draw an active
+// accent border and text caret.
+func (m *Model) composerHasFocus() bool {
+	return m.promptFocused && !m.modalOverlayCapturingKeys() && !m.searchActive
+}
+
 func (m *Model) composerSlot() string {
-	if m.promptFocused {
+	if m.composerHasFocus() {
 		return "accent"
 	}
 	return "muted"
@@ -311,10 +321,11 @@ func (m *Model) composerContentLines(sid string, width int) []string {
 		return []string{fitStyledLine(prefix, width)}
 	}
 	avail := width - 2
+	focused := m.composerHasFocus()
 	draft := m.draftOf(sid)
 	if draft == "" {
 		placeholder := placeholderUnfocused
-		if m.promptFocused {
+		if focused {
 			placeholder = placeholderFocused
 			if m.shellMode {
 				placeholder = placeholderShellPrompt
@@ -332,7 +343,7 @@ func (m *Model) composerContentLines(sid string, width int) []string {
 		draft = prompt.CollapseForDisplay(draft)
 		cursor = len([]rune(draft))
 	}
-	display := composerDisplayLines(th, draft, cursor, avail, m.promptFocused)
+	display := composerDisplayLines(th, draft, cursor, avail, focused)
 	out := []string{fitStyledLine(prefix+display[0], width)}
 	for _, l := range display[1:] {
 		out = append(out, fitStyledLine(paint(th, slot, false, "  ")+l, width))
