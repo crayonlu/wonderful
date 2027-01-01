@@ -335,7 +335,9 @@ func (m *Model) composerContentLines(sid string, width int) []string {
 			return []string{prefix + paint(th, "accent", true, "▏") +
 				paint(th, "muted", false, textutil.Truncate(placeholder, avail-1))}
 		}
-		return []string{prefix + paint(th, "muted", false, textutil.Truncate(placeholder, avail))}
+		// Reserve the caret cell as a blank space when unfocused so the
+		// placeholder starts at the exact same column in both focus states.
+		return []string{prefix + " " + paint(th, "muted", false, textutil.Truncate(placeholder, max(avail-1, 0)))}
 	}
 	cursor := m.cursorOf(sid)
 	// 0838: collapse long pastes for display only; the stored draft stays intact.

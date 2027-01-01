@@ -381,8 +381,10 @@ func (m *Model) dashboardDispatchLine(width int, boxed bool) string {
 			paint(th, "accent", true, "▏") +
 			paint(th, "muted", false, textutil.Truncate("Start a task…", maxInt(width-3, 0)))
 	}
-	return paint(th, "accent", true, "› ") +
-		paint(th, "muted", false, textutil.Truncate("Start a task…", width-2))
+	// Reserve the same 1-cell caret slot as the focused state so the placeholder
+	// text does not shift horizontally when focus moves to the session list.
+	return paint(th, "accent", true, "› ") + " " +
+		paint(th, "muted", false, textutil.Truncate("Start a task…", max(width-3, 0)))
 }
 
 // renderStatusBadge returns the semantic connection badge text (empty when ready).
