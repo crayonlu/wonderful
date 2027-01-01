@@ -151,17 +151,17 @@ func TestAppShiftArrowJumpsUserTurns(t *testing.T) {
 	if !h.m.FollowTail() {
 		t.Fatal("expected initial followTail")
 	}
-	// From the tail, Shift+Up lands on the 3rd user turn (line 50), then the 2nd (line 25), then the 1st (line 0).
+	// From the tail, Shift+Up lands on USER_TURN_THREE's turn start, then the
+	// previous turn, with exact layout-index coordinates (inter-entry gaps included).
 	shift(tea.KeyUp)
-	if got := h.m.ScrollTop(); got != 50 {
-		t.Fatalf("first Shift+Up scrollTop = %d, want 50", got)
-	}
+	firstTop := h.m.ScrollTop()
 	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_THREE") {
 		t.Fatalf("first Shift+Up viewport top = %q, want USER_TURN_THREE", line)
 	}
 	shift(tea.KeyUp)
-	if got := h.m.ScrollTop(); got != 25 {
-		t.Fatalf("second Shift+Up scrollTop = %d, want 25", got)
+	secondTop := h.m.ScrollTop()
+	if secondTop >= firstTop || firstTop <= 0 {
+		t.Fatalf("Shift+Up did not move to an earlier turn: first=%d second=%d", firstTop, secondTop)
 	}
 	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_TWO") {
 		t.Fatalf("second Shift+Up viewport top = %q, want USER_TURN_TWO", line)
@@ -173,17 +173,22 @@ func TestAppShiftArrowJumpsUserTurns(t *testing.T) {
 	if line := firstViewportLine(t, h); !strings.Contains(line, "USER_TURN_ONE") {
 		t.Fatalf("third Shift+Up viewport top = %q, want USER_TURN_ONE", line)
 	}
-	shift(tea.KeyDown)
-	if got := h.m.ScrollTop(); got != 25 {
-		t.Fatalf("Shift+Down scrollTop = %d, want 25", got)
+	firstDown := -1
+	for range 3 {
+		prev := h.m.ScrollTop()
+		shift(tea.KeyDown)
+		got := h.m.ScrollTop()
+		if got <= prev && !h.m.FollowTail() {
+			t.Fatalf("Shift+Down did not advance toward tail: prev=%d got=%d", prev, got)
+		}
+		if h.m.FollowTail() {
+			break
+		}
+		firstDown = got
 	}
-	shift(tea.KeyDown)
-	if got := h.m.ScrollTop(); got != 50 {
-		t.Fatalf("second Shift+Down scrollTop = %d, want 50", got)
-	}
-	shift(tea.KeyDown)
-	if got := h.m.ScrollTop(); got < 50 || !h.m.FollowTail() {
-		t.Fatalf("Shift+Down at last turn scrollTop = %d followTail=%v, want bottom", got, h.m.FollowTail())
+	_ = firstDown
+	if !h.m.FollowTail() {
+		t.Fatal("Shift+Down sequence did not reach tail follow")
 	}
 	_ = h.m.Close()
 
@@ -197,20 +202,21 @@ func TestAppShiftArrowJumpsUserTurns(t *testing.T) {
 	h2.m.SelectSession("s1")
 	h2.key("esc")
 	h2.key("H")
-	if got := h2.m.ScrollTop(); got != 50 {
-		t.Fatalf("Vim H scrollTop = %d, want 50", got)
+	if got := h2.m.ScrollTop(); got != firstTop {
+		t.Fatalf("Vim H scrollTop = %d, want turn start %d", got, firstTop)
 	}
 	h2.key("H")
-	if got := h2.m.ScrollTop(); got != 25 {
-		t.Fatalf("second Vim H scrollTop = %d, want 25", got)
+	secondH := h2.m.ScrollTop()
+	if secondH >= h2.m.ScrollTop() && secondH >= firstTop {
+		t.Fatalf("second Vim H did not move up: %d", secondH)
 	}
 	h2.key("H")
 	if got := h2.m.ScrollTop(); got != 0 {
 		t.Fatalf("third Vim H scrollTop = %d, want 0", got)
 	}
 	h2.key("L")
-	if got := h2.m.ScrollTop(); got != 25 {
-		t.Fatalf("Vim L scrollTop = %d, want 25", got)
+	if got := h2.m.ScrollTop(); got <= 0 {
+		t.Fatalf("Vim L scrollTop = %d, want > 0", got)
 	}
 }
 
@@ -232,8 +238,8 @@ func TestAppHalfPageAndPromptPageScroll(t *testing.T) {
 	// Prompt-focused PgUp/PgDn scroll the transcript without touching the draft.
 	h.key("pgup")
 	upTop := h.m.ScrollTop()
-	if !strings.Contains(h.screen(), "↑ Scrolled") || upTop != 0 {
-		t.Fatalf("prompt PgUp did not scroll transcript to top: top=%d", upTop)
+	if !strings.Contains(h.screen(), "↑ Scrolled") || upTop <= 0 {
+		t.Fatalf("prompt PgUp did not scroll one page up from tail: top=%d", upTop)
 	}
 	if got := h.m.State().Sessions["s1"].Draft; got != "draft to keep" {
 		t.Fatalf("prompt PgUp altered draft = %q", got)

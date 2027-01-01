@@ -40,17 +40,18 @@ type Key struct {
 // explicit (no globals) so tests can assert byte-for-byte draft retention
 // across session switches.
 type DraftStore struct {
-	drafts  map[string]string
-	history map[string][]string
-	cursor  map[string]int // -1 = editing current draft
-	stash   map[string]string
+	drafts     map[string]string
+	history    map[string][]string
+	cursor     map[string]int // -1 = editing current draft
+	savedDraft map[string]string
+	stash      map[string]string
 }
 
 // NewDraftStore returns an empty store.
 func NewDraftStore() *DraftStore {
 	return &DraftStore{
 		drafts: map[string]string{}, history: map[string][]string{},
-		cursor: map[string]int{}, stash: map[string]string{},
+		cursor: map[string]int{}, savedDraft: map[string]string{}, stash: map[string]string{},
 	}
 }
 
@@ -58,6 +59,7 @@ func NewDraftStore() *DraftStore {
 func (d *DraftStore) Set(sid, text string) {
 	d.drafts[sid] = text
 	d.cursor[sid] = -1
+	delete(d.savedDraft, sid)
 }
 
 // Get returns the full draft text for a session.
@@ -87,6 +89,7 @@ func (d *DraftStore) Submit(sid string) string {
 	}
 	d.drafts[sid] = ""
 	d.cursor[sid] = -1
+	delete(d.savedDraft, sid)
 	return text
 }
 
@@ -137,6 +140,7 @@ func (d *DraftStore) HistoryPrev(sid string) (string, bool) {
 	}
 	cur, ok := d.cursor[sid]
 	if !ok || cur == -1 {
+		d.savedDraft[sid] = d.drafts[sid]
 		cur = len(h)
 	}
 	if cur == 0 {
@@ -148,8 +152,8 @@ func (d *DraftStore) HistoryPrev(sid string) (string, bool) {
 	return h[cur], true
 }
 
-// HistoryNext walks forward in the session history. Past the newest entry the
-// draft is cleared.
+// HistoryNext walks forward in the session history. Past the newest entry it
+// restores the in-progress draft saved when the history walk began.
 func (d *DraftStore) HistoryNext(sid string) (string, bool) {
 	h := d.history[sid]
 	cur, ok := d.cursor[sid]
@@ -159,8 +163,9 @@ func (d *DraftStore) HistoryNext(sid string) (string, bool) {
 	cur++
 	if cur >= len(h) {
 		d.cursor[sid] = -1
-		d.drafts[sid] = ""
-		return "", true
+		d.drafts[sid] = d.savedDraft[sid]
+		delete(d.savedDraft, sid)
+		return d.drafts[sid], true
 	}
 	d.cursor[sid] = cur
 	d.drafts[sid] = h[cur]

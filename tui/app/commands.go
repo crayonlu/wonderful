@@ -113,6 +113,31 @@ func (m *Model) closePalette() {
 	m.atCands = nil
 	m.argBox = nil
 	m.paletteSelected = 0
+	m.palettePrevDraft = ""
+	m.palettePrevDraftSet = false
+}
+
+func (m *Model) restorePalettePrevDraft(sid string) {
+	saved, ok := m.palettePrevDraft, m.palettePrevDraftSet
+	m.closePalette()
+	if ok {
+		m.setDraft(sid, saved)
+		m.setCursor(sid, len([]rune(saved)))
+	}
+}
+
+func byteOffsetAtRune(s string, runeIdx int) int {
+	if runeIdx <= 0 {
+		return 0
+	}
+	n := 0
+	for i := range s {
+		if n >= runeIdx {
+			return i
+		}
+		n++
+	}
+	return len(s)
 }
 
 // slashPaletteTriggerDraft reports whether draft is only the slash trigger that
@@ -137,7 +162,9 @@ func (m *Model) openCommandPalette() tea.Cmd {
 	if m.state.View == reducer.ViewSession {
 		sid := m.activeSessionID()
 		m.promptFocused = true
+		prevDraft := m.draftOf(sid)
 		m.setDraft(sid, "/")
+		m.palettePrevDraft, m.palettePrevDraftSet = prevDraft, true
 		return m.refreshPalette(sid)
 	}
 	m.palette = visibleCommands("", m.effectiveCommands(), m.availableOps)
@@ -185,7 +212,7 @@ func (m *Model) refreshPalette(sid string) tea.Cmd {
 			return nil
 		}
 	}
-	if token, _, ok := commands.CompletionToken(draft, len(draft)); ok {
+	if token, _, ok := commands.CompletionToken(draft, byteOffsetAtRune(draft, m.cursorOf(sid))); ok {
 		q := strings.TrimPrefix(token, commands.ATTrigger)
 		cands, err := commands.FileCandidates(m.cwdOf(sid), q, commands.MaxFileResults)
 		if err == nil {
@@ -231,11 +258,20 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 		// 0846: closed-set slash commands open their picker on both Tab and
 		// Enter, never leaving a bare "/model " draft for hand-typing.
 		if cmd, opened := m.pickerCommand(sid, name); opened {
-			m.consumeDraft(sid)
+			prevDraft, hasPrev := m.palettePrevDraft, m.palettePrevDraftSet
+			if m.state.View == reducer.ViewSession {
+				m.consumeDraft(sid)
+			}
 			m.closePalette()
+			if hasPrev {
+				m.setDraft(sid, prevDraft)
+				m.setCursor(sid, len([]rune(prevDraft)))
+			}
 			return cmd
 		}
-		if execute {
+		// Commands with a required <arg> must collect the argument in the
+		// composer before running rather than executing an empty argument.
+		if execute && !strings.Contains(item.Spec.ArgHint, "<") {
 			m.setDraft(sid, name)
 			m.setCursor(sid, len([]rune(name)))
 			m.closePalette()
@@ -253,13 +289,16 @@ func (m *Model) applyPalette(sid string, execute bool) tea.Cmd {
 	case paletteAt:
 		if m.paletteSelected < 0 || m.paletteSelected >= len(m.atCands) {
 			m.closePalette()
+			if execute && m.state.View == reducer.ViewSession {
+				return m.submitPrompt(sid)
+			}
 			return nil
 		}
 		cand := m.atCands[m.paletteSelected]
 		draft := m.draftOf(sid)
-		updated, _ := commands.ApplyFileCompletion(draft, len(draft), cand.Path, cand.IsDir)
+		updated, newBytePos := commands.ApplyFileCompletion(draft, byteOffsetAtRune(draft, m.cursorOf(sid)), cand.Path, cand.IsDir)
 		m.setDraft(sid, updated)
-		m.setCursor(sid, len([]rune(updated)))
+		m.setCursor(sid, len([]rune(updated[:newBytePos])))
 		m.closePalette()
 		return nil
 	}
@@ -345,6 +384,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	m.consumeDraft(sid)
 	m.restoreStash(sid)
 	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
+	m.followTail = true
 	return func() tea.Msg {
 		ctx, cancel := m.promptCtx()
 		defer cancel()

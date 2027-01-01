@@ -96,8 +96,53 @@ func (m *Model) deleteBeforeCursor(sid string) {
 	if pos <= 0 {
 		return
 	}
-	m.setDraft(sid, string(r[pos:]))
-	m.setCursor(sid, 0)
+	start := lineStartRune(r, pos)
+	m.setDraft(sid, string(r[:start])+string(r[pos:]))
+	m.setCursor(sid, start)
+}
+
+func lineStartRune(r []rune, pos int) int {
+	for i := min(pos, len(r)); i > 0; i-- {
+		if r[i-1] == '\n' {
+			return i
+		}
+	}
+	return 0
+}
+
+func lineEndRune(r []rune, pos int) int {
+	for i := max(pos, 0); i < len(r); i++ {
+		if r[i] == '\n' {
+			return i
+		}
+	}
+	return len(r)
+}
+
+// moveCursorVertical moves the cursor one logical line up or down, keeping the
+// rune column where possible. Returns false when already on the first/last line.
+func (m *Model) moveCursorVertical(sid string, delta int) bool {
+	r := []rune(m.draftOf(sid))
+	pos := min(max(m.cursorOf(sid), 0), len(r))
+	start := lineStartRune(r, pos)
+	col := pos - start
+	if delta < 0 {
+		if start == 0 {
+			return false
+		}
+		prevEnd := start - 1
+		prevStart := lineStartRune(r, prevEnd)
+		m.setCursor(sid, prevStart+min(col, prevEnd-prevStart))
+		return true
+	}
+	end := lineEndRune(r, pos)
+	if end >= len(r) {
+		return false
+	}
+	nextStart := end + 1
+	nextEnd := lineEndRune(r, nextStart)
+	m.setCursor(sid, nextStart+min(col, nextEnd-nextStart))
+	return true
 }
 
 func (m *Model) deleteToEndOfLine(sid string) {
@@ -128,9 +173,11 @@ func (m *Model) editPromptKey(sid string, k tea.KeyPressMsg, act keyAction) bool
 	case actCursorRight:
 		m.setCursor(sid, m.cursorOf(sid)+1)
 	case actCursorHome:
-		m.setCursor(sid, 0)
+		r := []rune(m.draftOf(sid))
+		m.setCursor(sid, lineStartRune(r, m.cursorOf(sid)))
 	case actCursorEnd:
-		m.setCursor(sid, len([]rune(m.draftOf(sid))))
+		r := []rune(m.draftOf(sid))
+		m.setCursor(sid, lineEndRune(r, m.cursorOf(sid)))
 	case actBackspace:
 		m.backspaceAt(sid)
 	case actDeleteForward:

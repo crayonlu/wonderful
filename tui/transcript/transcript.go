@@ -22,11 +22,13 @@ const toolCollapseLines = 5
 // Line is one rendered transcript row. When Markdown is true, Styled holds the
 // ANSI-styled visual line and Text holds its plain text for search and layout.
 type Line struct {
-	Text     string
-	Styled   string
-	Markdown bool
-	EntryID  string
-	Kind     reducer.EntryKind
+	Text         string
+	Styled       string
+	Markdown     bool
+	Gap          bool
+	Continuation bool
+	EntryID      string
+	Kind         reducer.EntryKind
 }
 
 type blockKey struct {
@@ -51,6 +53,9 @@ type RenderCache struct {
 	LayoutCalls     int
 	AssistantCustom func(sm *reducer.SessionModel, i int) bool
 	LayoutAssistant func(sm *reducer.SessionModel, i int, width int) []Line
+	// BlockGap appends blank separator rows inside each cached block so height
+	// index, viewport slicing and rendered lines share exact coordinates.
+	BlockGap int
 }
 
 // NewRenderCache returns an empty cache.
@@ -87,11 +92,19 @@ func (c *RenderCache) block(sm *reducer.SessionModel, i, width int) []Line {
 		return b.lines
 	}
 	c.LayoutCalls++
-	var lines []Line
+	var body []Line
 	if custom {
-		lines = c.LayoutAssistant(sm, i, width)
+		body = c.LayoutAssistant(sm, i, width)
 	} else {
-		lines = layoutEntry(e, width)
+		body = layoutEntry(e, width)
+	}
+	lines := body
+	if c.BlockGap > 0 {
+		lines = make([]Line, len(body), len(body)+c.BlockGap)
+		copy(lines, body)
+		for range c.BlockGap {
+			lines = append(lines, Line{Kind: e.Kind, EntryID: e.ID, Gap: true})
+		}
 	}
 	c.blocks[key] = cachedBlock{sig: sig, lines: lines}
 	return lines
@@ -291,6 +304,7 @@ func diffCardLines(e *reducer.Entry, width int) []Line {
 	var out []Line
 	for _, d := range e.Diffs {
 		card := diffview.ComputeCard(d.Path, d.OldText, d.NewText, diffview.DefaultBudget)
+		card.Expanded = true // tool entry itself is already expanded by the user
 		for _, l := range diffview.RenderDiffCard(card, width, theme.Theme{}) {
 			out = append(out, Line{Text: l, EntryID: e.ID, Kind: e.Kind})
 		}
@@ -325,7 +339,7 @@ func prefixBlock(prefix, text string, width int, e *reducer.Entry) []Line {
 		} else {
 			s = strings.Repeat(" ", pw) + l.Text
 		}
-		out = append(out, Line{Text: textutil.Truncate(s, width), EntryID: e.ID, Kind: e.Kind})
+		out = append(out, Line{Text: textutil.Truncate(s, width), Continuation: i > 0, EntryID: e.ID, Kind: e.Kind})
 	}
 	return out
 }

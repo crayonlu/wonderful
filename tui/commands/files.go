@@ -66,7 +66,15 @@ func ApplyFileCompletion(text string, cursor int, rel string, isDir bool) (strin
 		insert += "/"
 	}
 	out := text[:start] + insert + text[cursor:]
-	return out, start + len(insert)
+	newCursor := start + len(insert)
+	// Separate the completed file token from subsequent words with one space so
+	// continued typing neither glues onto the filename nor reopens the popup.
+	if !isDir {
+		rest := strings.TrimPrefix(text[cursor:], " ")
+		out = text[:start] + insert + " " + rest
+		newCursor = start + len(insert) + 1
+	}
+	return out, newCursor
 }
 
 // FileCandidates lists workspace candidates matching query, ranked fuzzily.

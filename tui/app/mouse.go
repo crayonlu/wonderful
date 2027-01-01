@@ -164,9 +164,14 @@ func (m *Model) handlePaletteClick(v tea.MouseClickMsg) tea.Cmd {
 
 func (m *Model) dismissPaletteLikeEsc() {
 	sid := m.activeSessionID()
-	if m.paletteKind == paletteSlash && slashPaletteTriggerDraft(m.draftOf(sid)) {
-		m.setDraft(sid, "")
-	} else if m.paletteKind == paletteAt && atPaletteTriggerDraft(m.draftOf(sid)) {
+	if m.palettePrevDraftSet {
+		m.restorePalettePrevDraft(sid)
+		return
+	}
+	// Bare trigger popups drop their bare trigger on backdrop click (0853);
+	// typed filters like /mod keep their draft text and only close the popup.
+	if (m.paletteKind == paletteSlash && m.draftOf(sid) == "/") ||
+		(m.paletteKind == paletteAt && m.draftOf(sid) == "@") {
 		m.setDraft(sid, "")
 	}
 	m.closePalette()

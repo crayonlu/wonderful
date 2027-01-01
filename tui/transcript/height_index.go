@@ -145,7 +145,7 @@ func (c *RenderCache) estimatedHeight(sm *reducer.SessionModel, i, width int, si
 	if b, ok := c.blocks[blockKey{id: e.ID, width: width}]; ok && b.sig == sig {
 		return max1(len(b.lines))
 	}
-	return max1(estimateEntryHeight(e, width))
+	return max1(estimateEntryHeight(e, width)) + c.BlockGap
 }
 
 // sortSearchEntry returns the index of the first entry whose cumulative height

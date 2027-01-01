@@ -53,6 +53,10 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 	out := make([]string, 0, len(lines))
 	inCode := false
 	for _, l := range lines {
+		if l.Gap {
+			out = append(out, "")
+			continue
+		}
 		if l.Kind == reducer.EntryAssistantText && l.Markdown {
 			out = append(out, l.Styled)
 			continue
@@ -60,9 +64,13 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 		switch l.Kind {
 		case reducer.EntryAssistantText:
 			trimmed := strings.TrimSpace(l.Text)
-			if strings.HasPrefix(trimmed, "```") {
+			if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
 				inCode = !inCode
-				out = append(out, "")
+				label := strings.TrimSpace(strings.TrimLeft(trimmed, "`~"))
+				if label == "" {
+					label = "code"
+				}
+				out = append(out, paint(th, "muted", false, "── "+textutil.Truncate(label, 40)+" "))
 				continue
 			}
 			if inCode {
@@ -72,12 +80,18 @@ func styleTranscriptLines(th theme.Theme, lines []transcript.Line, frame string)
 			out = append(out, styleMarkdownLine(th, l.Text))
 		case reducer.EntryUser:
 			userText := stripHarnessUserText(l.Text)
+			bar := "▎ "
 			if strings.HasPrefix(userText, "› ") {
 				userText = strings.TrimPrefix(userText, "› ")
 			} else if strings.HasPrefix(userText, "  ") {
 				userText = strings.TrimPrefix(userText, "  ")
 			}
-			out = append(out, paint(th, "accent", true, "▎ ")+paint(th, "", true, styleImageBadges(th, userText)))
+			if l.Continuation {
+				bar = "│ "
+				out = append(out, paint(th, "muted", false, bar)+styleImageBadges(th, userText))
+				continue
+			}
+			out = append(out, paint(th, "accent", true, bar)+paint(th, "", true, styleImageBadges(th, userText)))
 		case reducer.EntryThinking:
 			out = append(out, styleThinkingLine(th, l.Text))
 		case reducer.EntryToolCall:

@@ -420,19 +420,30 @@ func (m *Model) recordRewindRows(card []string) {
 }
 
 func (m *Model) recordHistoryRows(card []string, width, height int) {
-	items := m.drafts.History(m.activeSessionID())
-	start := historyVisibleStart(m.historyIndex, width, height)
-	idx := start
+	// Derive item screen rows structurally from the selected row's position so
+	// truncated long items or substring collisions never break click targets.
+	selY := -1
 	for y, l := range card {
-		if idx >= len(items) {
-			return
+		if strings.Contains(ansi.Strip(l), selectMarker) {
+			selY = y
+			break
 		}
-		plain := ansi.Strip(l)
-		item := items[idx]
-		if item != "" && strings.Contains(plain, item) &&
-			(strings.Contains(plain, selectMarker) || strings.Contains(plain, "  ")) {
-			m.modalRowY[y] = idx
-			idx++
+	}
+	if selY < 0 {
+		return
+	}
+	items := m.drafts.History(m.activeSessionID())
+	_, vPad := modalPadding(width, height)
+	maxRows := maxInt(height-10-2*vPad, 1)
+	start := maxInt(0, min(m.historyIndex-maxRows+1, maxInt(len(items)-maxRows, 0)))
+	if m.historyIndex < maxRows {
+		start = 0
+	}
+	end := min(start+maxRows, len(items))
+	for i := start; i < end; i++ {
+		y := selY + (i - m.historyIndex)
+		if y >= 0 && y < len(card) {
+			m.modalRowY[y] = i
 		}
 	}
 }

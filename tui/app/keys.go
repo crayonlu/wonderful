@@ -69,7 +69,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isCtrlKey(k, "r") {
 		return m, m.openResumePicker()
 	}
-	if isCtrlKey(k, "m") && m.state.View == reducer.ViewSession && !m.promptFocused {
+	if (k.String() == "ctrl+m" || k.Keystroke() == "ctrl+m") &&
+		m.state.View == reducer.ViewSession && m.paletteKind == paletteNone {
 		return m, m.openModelPicker(m.activeSessionID())
 	}
 	// 0842: Ctrl+O expands/collapses every tool & thinking card; Ctrl+F opens
@@ -147,8 +148,12 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// so /quit and /exit quit in real PTYs as well as unit tests.
 		return m, m.applyPalette(sid, isSubmitKey(k) || act == actComplete)
 	case actCancel:
-		// 0853: Esc drops the trigger draft that opened the palette; argument
-		// drafts (e.g. "/model ") stay intact.
+		// Ctrl+P opened palette snapshots the pre-palette draft and restores it
+		// on Esc; typed trigger palettes drop only their trigger token (0853).
+		if m.palettePrevDraftSet {
+			m.restorePalettePrevDraft(sid)
+			return m, nil
+		}
 		if m.paletteKind == paletteSlash && slashPaletteTriggerDraft(m.draftOf(sid)) {
 			m.setDraft(sid, "")
 		} else if m.paletteKind == paletteAt && atPaletteTriggerDraft(m.draftOf(sid)) {
@@ -180,12 +185,17 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openHelp()
 		return m, nil
 	}
-	// 0836: Ctrl+J queues a follow-up while a parent turn is working.
-	if isCtrlKey(k, "j") && m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) != "" {
-		text := strings.TrimSpace(m.draftOf(sid))
-		m.consumeDraft(sid)
-		m.closePalette()
-		return m, m.queueFollowUp(sid, text)
+	// 0836: Ctrl+J queues a follow-up while working, otherwise inserts a newline;
+	// never fall through to Enter submit on LF/Ctrl+J encodings.
+	if k.String() == "ctrl+j" || k.Keystroke() == "ctrl+j" {
+		if m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) != "" {
+			text := strings.TrimSpace(m.draftOf(sid))
+			m.consumeDraft(sid)
+			m.closePalette()
+			return m, m.queueFollowUp(sid, text)
+		}
+		m.insertNewlineAt(sid)
+		return m, m.refreshPalette(sid)
 	}
 	if m.draftOf(sid) == "" && m.cycleDetailKey(k) {
 		return m, nil
@@ -215,6 +225,9 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case actSubmit:
 		return m, m.submitPrompt(sid)
 	case actMoveUp:
+		if m.moveCursorVertical(sid, -1) {
+			return m, nil
+		}
 		if m.draftOf(sid) == "" && m.openHistoryPanel(sid) {
 			return m, nil
 		}
@@ -223,8 +236,19 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.refreshPalette(sid)
 		}
 	case actMoveDown:
+		if m.moveCursorVertical(sid, 1) {
+			return m, nil
+		}
 		if text, ok := m.drafts.HistoryNext(sid); ok {
 			m.setDraftFromHistory(sid, text)
+			return m, m.refreshPalette(sid)
+		}
+	case actCursorEnd:
+		if !m.followTail && k.String() == "end" {
+			m.scrollSession(sid, actBottom)
+			return m, nil
+		}
+		if m.editPromptKey(sid, k, act) {
 			return m, m.refreshPalette(sid)
 		}
 	case actCancel:

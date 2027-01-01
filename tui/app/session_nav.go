@@ -95,8 +95,14 @@ func (m *Model) scrollSession(sid string, act keyAction) {
 		top = transcript.JumpTurnTop(starts, top, dir, maxTop)
 		follow = dir > 0
 	case actPageUp:
+		if follow {
+			top = maxTop
+		}
 		top, follow = top-body, false
 	case actPageDown:
+		if follow {
+			top = maxTop
+		}
 		top, follow = top+body, true
 	case actHalfPageUp, actHalfPageDown:
 		if follow {
@@ -114,23 +120,58 @@ func (m *Model) scrollSession(sid string, act keyAction) {
 		top, follow = maxTop, true
 	}
 	m.scrollTop = clampInt(top, 0, maxTop)
-	m.followTail = follow && m.scrollTop >= maxTop
+	m.followTail = m.scrollTop >= maxTop
 }
 
-// toggleToolCard expands or collapses the last tool card in the active
-// transcript, revealing inline diff hunks (0825).
-func (m *Model) toggleToolCard(sid string) {
+// toggleToolCard toggles the first visible tool card on screen (falling back to
+// the last tool card when no card is visible).
+func (m *Model) toggleToolCard(sid string) { m.setToolCardState(sid, -1) }
+
+// foldToolCard applies an explicit collapse (false) or expand (true) direction
+// to the visible target card (Vim h/l).
+func (m *Model) foldToolCard(sid string, expand bool) {
+	m.setToolCardState(sid, map[bool]int{true: 1, false: 0}[expand])
+}
+
+func (m *Model) setToolCardState(sid string, mode int) {
 	sm := m.state.Sessions[sid]
 	if sm == nil {
 		return
 	}
-	for i := len(sm.Entries) - 1; i >= 0; i-- {
-		if sm.Entries[i].Kind == reducer.EntryToolCall {
-			c := *sm
-			c.Entries = append([]reducer.Entry(nil), sm.Entries...)
-			c.Entries[i].Expanded = !c.Entries[i].Expanded
-			m.state.Sessions[sid] = &c
-			return
+	target := -1
+	// Prefer a tool card currently visible in the viewport, topmost first.
+	for y := 0; y < m.size.Height; y++ {
+		id := m.transcriptRowEntry[y]
+		if id == "" {
+			continue
+		}
+		for i := range sm.Entries {
+			if sm.Entries[i].ID == id && sm.Entries[i].Kind == reducer.EntryToolCall {
+				target = i
+				break
+			}
+		}
+		if target >= 0 {
+			break
 		}
 	}
+	if target < 0 {
+		for i := len(sm.Entries) - 1; i >= 0; i-- {
+			if sm.Entries[i].Kind == reducer.EntryToolCall {
+				target = i
+				break
+			}
+		}
+	}
+	if target < 0 {
+		return
+	}
+	c := *sm
+	c.Entries = append([]reducer.Entry(nil), sm.Entries...)
+	if mode < 0 {
+		c.Entries[target].Expanded = !c.Entries[target].Expanded
+	} else {
+		c.Entries[target].Expanded = mode == 1
+	}
+	m.state.Sessions[sid] = &c
 }

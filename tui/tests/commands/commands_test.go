@@ -229,7 +229,7 @@ func TestFileAtCompletionReplacesToken(t *testing.T) {
 
 	// Replacement removes the whole old token (no residue).
 	out, cursor := commands.ApplyFileCompletion(text, len(text), "README.md", false)
-	if out != "帮我看 @README.md" {
+	if out != "帮我看 @README.md " {
 		t.Fatalf("completion result = %q", out)
 	}
 	if cursor != len(out) {

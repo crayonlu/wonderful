@@ -166,7 +166,7 @@ func TestAppAtPaletteTabApplyAndPrompt(t *testing.T) {
 		t.Fatalf("@ palette not shown:\n%s", h.screen())
 	}
 	h.key("tab")
-	if got := h.m.State().Sessions["s1"].Draft; got != "帮我看 @README.md" {
+	if got := h.m.State().Sessions["s1"].Draft; got != "帮我看 @README.md " {
 		t.Fatalf("Tab completion draft = %q, want 帮我看 @README.md", got)
 	}
 	h.key("enter")

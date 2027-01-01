@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/reducer"
@@ -76,6 +77,9 @@ func (m *Model) toggleThinkingCards() tea.Cmd {
 	m.reduce(reducer.SetThinkingExpandedMsg{SessionID: sid, Expanded: expanded})
 	m.cache = m.newTranscriptCache()
 	if expanded {
+		width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
+		total := transcript.EstimateTotalHeight(sm, width, m.cache)
+		m.scrollTop = max(total-m.sessionViewportHeight(), 0)
 		m.followTail = false
 		m.setNotice("Expanded thinking")
 	} else {
@@ -86,6 +90,11 @@ func (m *Model) toggleThinkingCards() tea.Cmd {
 
 // openSearch activates the inline Ctrl+F transcript search bar (0842).
 func (m *Model) openSearch() {
+	if !m.searchActive {
+		m.searchPrevPromptFocus = m.promptFocused
+		m.searchPrevScrollTop = m.scrollTop
+		m.searchPrevFollowTail = m.followTail
+	}
 	m.searchActive = true
 	m.searchQuery = ""
 	m.searchMatches = nil
@@ -96,10 +105,16 @@ func (m *Model) openSearch() {
 }
 
 func (m *Model) closeSearch() {
+	restoreFocus, prevScroll, prevFollow := m.searchPrevPromptFocus, m.searchPrevScrollTop, m.searchPrevFollowTail
 	m.searchActive = false
 	m.searchQuery = ""
 	m.searchMatches = nil
 	m.searchIndex = 0
+	m.promptFocused = restoreFocus
+	m.followTail = prevFollow
+	if !prevFollow {
+		m.scrollTop = prevScroll
+	}
 }
 
 // recomputeSearchMatches scans the laid-out transcript lines case-insensitively
@@ -153,7 +168,7 @@ func isShiftEnter(k tea.KeyPressMsg) bool {
 func (m *Model) handleSearchKey(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	switch {
-	case s == "esc":
+	case s == "esc", s == "ctrl+f":
 		m.closeSearch()
 		return nil
 	case isShiftEnter(k), s == "up":
@@ -175,6 +190,92 @@ func (m *Model) handleSearchKey(k tea.KeyPressMsg) tea.Cmd {
 		m.recomputeSearchMatches()
 	}
 	return nil
+}
+
+// highlightSearchLine highlights every query span on the styled line without
+// stripping syntax colors or code gutters: current match gets reverse video,
+// other matches get underline.
+func highlightSearchLine(styled, plain, query string, active bool) string {
+	if query == "" || plain == "" {
+		return styled
+	}
+	type span struct{ start, end int }
+	lowerText, lowerQuery := strings.ToLower(plain), strings.ToLower(query)
+	var spans []span
+	for off := 0; off+len(lowerQuery) <= len(lowerText); {
+		idx := strings.Index(lowerText[off:], lowerQuery)
+		if idx < 0 {
+			break
+		}
+		bStart := off + idx
+		bEnd := bStart + len(lowerQuery)
+		spans = append(spans, span{start: len([]rune(lowerText[:bStart])), end: len([]rune(lowerText[:bEnd]))})
+		off = bEnd
+	}
+	if len(spans) == 0 {
+		return styled
+	}
+	openSGR, closeSGR := "\x1b[4m", "\x1b[24m"
+	if active {
+		openSGR, closeSGR = "\x1b[7m", "\x1b[27m"
+	}
+	var b strings.Builder
+	col, si := 0, 0
+	openSpan := false
+	inEscape := false
+	escBuf := ""
+	flushEsc := func() {
+		b.WriteString(escBuf)
+		if openSpan {
+			b.WriteString(openSGR)
+		}
+		escBuf = ""
+	}
+	escKind := byte(0)
+	for i := 0; i < len(styled); {
+		ch := styled[i]
+		if inEscape {
+			escBuf += string(ch)
+			i++
+			if escKind == ']' {
+				if ch == 0x07 || (ch == '\\' && strings.HasSuffix(escBuf, "\x1b\\")) {
+					inEscape = false
+					flushEsc()
+				}
+			} else if (ch >= '@' && ch <= '~') && len(escBuf) > 2 {
+				inEscape = false
+				flushEsc()
+			}
+			continue
+		}
+		if ch == 0x1b && i+1 < len(styled) {
+			if si < len(spans) && col >= spans[si].start && openSpan {
+				b.WriteString(closeSGR)
+				openSpan = false
+			}
+			inEscape, escBuf = true, "\x1b"
+			escKind = styled[i+1]
+			escBuf = "\x1b" + string(escKind)
+			i += 2
+			continue
+		}
+		r, size := utf8.DecodeRuneInString(styled[i:])
+		w := textutil.Width(string(r))
+		for si < len(spans) && col >= spans[si].end {
+			si++
+		}
+		if si < len(spans) && col >= spans[si].start && col < spans[si].end && !openSpan {
+			b.WriteString(openSGR)
+			openSpan = true
+		}
+		b.WriteRune(r)
+		col += w
+		i += size
+	}
+	if openSpan {
+		b.WriteString(closeSGR)
+	}
+	return b.String()
 }
 
 func (m *Model) renderSearchBar(width int) string {

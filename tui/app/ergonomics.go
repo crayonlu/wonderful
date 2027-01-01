@@ -122,7 +122,7 @@ func (m *Model) scrollSessionLines(sid string, delta int) {
 	}
 	top = clampInt(top+delta, 0, maxTop)
 	m.scrollTop = top
-	m.followTail = delta > 0 && top >= maxTop
+	m.followTail = top >= maxTop
 }
 
 // handlePaste implements AC-0838-2: bracketed paste inserts atomically at the
@@ -148,6 +148,16 @@ func (m *Model) handlePaste(v tea.PasteMsg) tea.Cmd {
 func (m *Model) handleSafeCtrlC() tea.Cmd {
 	if m.helpOpen {
 		m.closeHelp()
+		return nil
+	}
+	if m.sessionPaneOpen() {
+		m.queueOpen = false
+		m.todosOpen = false
+		m.blockViewerOpen = false
+		return nil
+	}
+	if m.historyOpen {
+		m.closeHistoryPanel(m.activeSessionID(), true)
 		return nil
 	}
 	if m.paletteKind != paletteNone {

@@ -117,7 +117,7 @@ func TestUXCursorAwareEditor(t *testing.T) {
 		navKey(h, tea.KeyRight)
 	}
 	keyPress(h, ctrlRune('k'))
-	if got := h.m.State().Sessions["s1"].Draft; got != "first\nsecond line" {
+	if got := h.m.State().Sessions["s1"].Draft; got != "first line\nsecon" {
 		t.Fatalf("Ctrl+K = %q", got)
 	}
 
@@ -126,11 +126,11 @@ func TestUXCursorAwareEditor(t *testing.T) {
 	// the selection is kept and the modal closes.
 	h.key("enter")
 	h.key("up")
-	if got := h.m.State().Sessions["s1"].Draft; got != "first\nsecond line" {
+	if got := h.m.State().Sessions["s1"].Draft; got != "first line\nsecon" {
 		t.Fatalf("HistoryPrev = %q", got)
 	}
 	h.key("enter")
-	if !strings.Contains(h.screen(), "second line▏") {
+	if !strings.Contains(h.screen(), "secon▏") {
 		t.Fatalf("history cursor not at end:\n%s", h.screen())
 	}
 }
@@ -343,13 +343,21 @@ func TestAppLongTranscriptFollowTailAndScrollback(t *testing.T) {
 		t.Fatalf("follow-tail screen leaked scroll-line-001:\n%s", screen)
 	}
 
-	// Esc + PageUp detaches from the tail and shows earlier lines with the pill.
+	// Esc + PageUp detaches from the tail and scrolls one page up; a second
+	// PageUp reaches the top and reveals scroll-line-001.
 	h.key("esc")
 	h.key("pgup")
 	screen = h.screen()
 	if !strings.Contains(screen, "↑ Scrolled · End to follow") {
 		t.Fatalf("scrollback screen missing detached-tail pill:\n%s", screen)
 	}
+	for range 8 {
+		if h.m.ScrollTop() == 0 {
+			break
+		}
+		h.key("pgup")
+	}
+	screen = h.screen()
 	if !strings.Contains(screen, "scroll-line-001") {
 		t.Fatalf("scrollback screen missing earlier line scroll-line-001:\n%s", screen)
 	}

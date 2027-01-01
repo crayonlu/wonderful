@@ -72,8 +72,12 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.insertRune(sid, printable(k))
 		}
 		return m, m.refreshPalette(sid)
-	case actConfirm, actFold, actExpand:
+	case actConfirm:
 		m.toggleToolCard(sid)
+	case actFold:
+		m.foldToolCard(sid, false)
+	case actExpand:
+		m.foldToolCard(sid, true)
 	case actMoveUp, actPrevTurn, actPageUp, actHalfPageUp, actTop:
 		m.scrollSession(sid, act)
 	case actMoveDown, actNextTurn, actPageDown, actHalfPageDown, actBottom:

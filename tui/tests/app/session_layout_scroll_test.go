@@ -13,9 +13,9 @@ func TestSessionLayoutScrollShortOverflowScrollableByWheelAndPageKeys(t *testing
 	h := newHarness(t, nil)
 	h.ready()
 	// At 100x24: header (3) + gap (1) + boxed composer (3) + footer (1) = 8 chrome rows,
-	// leaving a 16-row transcript viewport. seedTranscript(19) renders 19 exact
-	// Markdown lines (trailing blank source line is not a visual row), giving a
-	// 3-line overflow (maxTop=3).
+	// leaving a 16-row transcript viewport. seedTranscript(19) produces 20 lines
+	// (19 numbered lines + trailing newline), a 4-line overflow that was completely
+	// unscrollable under the old height-3=21 math.
 	h.m.Update(tea.WindowSizeMsg{Width: 100, Height: 24})
 	seedSession(h, "s1", "short-overflow", "/tmp", "idle")
 	seedTranscript(h, "s1", 19)
@@ -23,42 +23,54 @@ func TestSessionLayoutScrollShortOverflowScrollableByWheelAndPageKeys(t *testing
 
 	screen := h.screen()
 	if !strings.Contains(screen, "scroll-line-019") || strings.Contains(screen, "scroll-line-001") {
-		t.Fatalf("expected overflow at tail (019 visible, 001 hidden):\n%s", screen)
+		t.Fatalf("expected 4-line overflow at tail (019 visible, 001 hidden):\n%s", screen)
 	}
 
 	wheelUp := tea.MouseWheelMsg{Button: tea.MouseWheelUp}
 	wheelDown := tea.MouseWheelMsg{Button: tea.MouseWheelDown}
 
-	// Wheel up 1 notch (-3 lines) from maxTop=3 lands exactly at top (scrollTop=0).
+	// Wheel up 1 notch (-3 lines) from maxTop=4 lands at scrollTop=1.
 	h.m.Update(wheelUp)
-	if h.m.FollowTail() || h.m.ScrollTop() != 0 {
-		t.Fatalf("after 1st wheelUp: followTail=%v scrollTop=%d, want false, 0", h.m.FollowTail(), h.m.ScrollTop())
+	if h.m.FollowTail() || h.m.ScrollTop() != 1 {
+		t.Fatalf("after 1st wheelUp: followTail=%v scrollTop=%d, want false, 1", h.m.FollowTail(), h.m.ScrollTop())
 	}
 	screen = h.screen()
-	if !strings.Contains(screen, "↑ Scrolled · End to follow") || !strings.Contains(screen, "scroll-line-001") || strings.Contains(screen, "scroll-line-019") {
-		t.Fatalf("1st wheelUp did not reach top of transcript:\n%s", screen)
+	if !strings.Contains(screen, "↑ Scrolled · End to follow") || !strings.Contains(screen, "scroll-line-002") || strings.Contains(screen, "scroll-line-019") {
+		t.Fatalf("1st wheelUp did not scroll 3 lines up from tail:\n%s", screen)
 	}
 
-	// Wheel down 1 notch (+3 lines) hits maxTop=3 and re-attaches followTail.
+	// Wheel up again reaches top (scrollTop=0) showing line 001.
+	h.m.Update(wheelUp)
+	if h.m.ScrollTop() != 0 {
+		t.Fatalf("after 2nd wheelUp: scrollTop=%d, want 0", h.m.ScrollTop())
+	}
+	if !strings.Contains(h.screen(), "scroll-line-001") {
+		t.Fatalf("2nd wheelUp did not reach scroll-line-001:\n%s", h.screen())
+	}
+
+	// Wheel down 1 notch (+3 lines) lands at scrollTop=3 (still 1 line above maxTop=4).
 	h.m.Update(wheelDown)
-	if !h.m.FollowTail() || h.m.ScrollTop() != 3 {
-		t.Fatalf("after wheelDown: followTail=%v scrollTop=%d, want true, 3", h.m.FollowTail(), h.m.ScrollTop())
-	}
-	if !strings.Contains(h.screen(), "scroll-line-019") {
-		t.Fatalf("wheelDown did not return to tail:\n%s", h.screen())
+	if h.m.FollowTail() || h.m.ScrollTop() != 3 {
+		t.Fatalf("after 1st wheelDown: followTail=%v scrollTop=%d, want false, 3", h.m.FollowTail(), h.m.ScrollTop())
 	}
 
-	// PgUp / PgDn also scroll this 3-line overflow cleanly.
+	// Wheel down again hits maxTop=4 and re-attaches followTail.
+	h.m.Update(wheelDown)
+	if !h.m.FollowTail() || h.m.ScrollTop() != 4 {
+		t.Fatalf("after 2nd wheelDown: followTail=%v scrollTop=%d, want true, 4", h.m.FollowTail(), h.m.ScrollTop())
+	}
+
+	// PgUp / PgDn also scroll this 4-line overflow cleanly.
 	h.key("pgup")
 	if h.m.FollowTail() || h.m.ScrollTop() != 0 {
-		t.Fatalf("PgUp on 3-line overflow: followTail=%v scrollTop=%d, want false, 0", h.m.FollowTail(), h.m.ScrollTop())
+		t.Fatalf("PgUp on 4-line overflow: followTail=%v scrollTop=%d, want false, 0", h.m.FollowTail(), h.m.ScrollTop())
 	}
 	if screen := h.screen(); !strings.Contains(screen, "scroll-line-001") || strings.Contains(screen, "scroll-line-019") {
-		t.Fatalf("PgUp did not reveal top of overflow:\n%s", screen)
+		t.Fatalf("PgUp did not reveal top of 4-line overflow:\n%s", screen)
 	}
 	h.key("pgdown")
-	if !h.m.FollowTail() || h.m.ScrollTop() != 3 {
-		t.Fatalf("PgDown on 3-line overflow: followTail=%v scrollTop=%d, want true, 3", h.m.FollowTail(), h.m.ScrollTop())
+	if !h.m.FollowTail() || h.m.ScrollTop() != 4 {
+		t.Fatalf("PgDown on 4-line overflow: followTail=%v scrollTop=%d, want true, 4", h.m.FollowTail(), h.m.ScrollTop())
 	}
 
 	// Dynamic chrome shrinkage: working + search reduce viewport by 2 rows (body=14),
@@ -71,8 +83,8 @@ func TestSessionLayoutScrollShortOverflowScrollableByWheelAndPageKeys(t *testing
 	h2.m.SelectSession("s2")
 	keyPress(h2, ctrlRune('f'))
 	h2.m.Update(wheelUp)
-	if h2.m.FollowTail() || h2.m.ScrollTop() != 1 {
-		t.Fatalf("dynamic chrome wheelUp: followTail=%v scrollTop=%d, want false, 1", h2.m.FollowTail(), h2.m.ScrollTop())
+	if h2.m.FollowTail() || h2.m.ScrollTop() != 2 {
+		t.Fatalf("dynamic chrome wheelUp: followTail=%v scrollTop=%d, want false, 2", h2.m.FollowTail(), h2.m.ScrollTop())
 	}
 }
 

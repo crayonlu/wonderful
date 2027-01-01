@@ -10,6 +10,7 @@ func (m *Model) openHistoryPanel(sid string) bool {
 	if len(h) == 0 {
 		return false
 	}
+	m.historyPrevDraft = m.draftOf(sid)
 	m.historyOpen = true
 	m.historyIndex = len(h) - 1
 	m.setDraftFromHistory(sid, h[m.historyIndex])
@@ -17,11 +18,15 @@ func (m *Model) openHistoryPanel(sid string) bool {
 	return true
 }
 
-func (m *Model) closeHistoryPanel(sid string, clearDraft bool) {
+// closeHistoryPanel closes the panel. When restorePrev is true (Esc, backdrop,
+// Ctrl+C, walking past newest) it restores the draft present before browsing.
+func (m *Model) closeHistoryPanel(sid string, restorePrev bool) {
+	prev := m.historyPrevDraft
 	m.historyOpen = false
 	m.historyIndex = 0
-	if clearDraft {
-		m.setDraft(sid, "")
+	if restorePrev {
+		m.setDraft(sid, prev)
+		m.setCursor(sid, len([]rune(prev)))
 	}
 }
 

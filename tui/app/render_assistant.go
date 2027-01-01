@@ -22,6 +22,7 @@ type markdownSegment struct {
 // visual rows. Streaming tail entries and raw-markdown mode use plain layout.
 func (m *Model) newTranscriptCache() *transcript.RenderCache {
 	c := transcript.NewRenderCache()
+	c.BlockGap = 1
 	c.AssistantCustom = func(sm *reducer.SessionModel, i int) bool {
 		e := &sm.Entries[i]
 		if m.rawMarkdown || e.Kind != reducer.EntryAssistantText || strings.TrimSpace(e.Text) == "" {

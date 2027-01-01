@@ -165,87 +165,44 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 		visible = visible[:body]
 	}
 	styled := styleTranscriptLines(m.cfg.Theme, visible, spinnerFrame(m.spinnerFrame))
-	if m.rawMarkdown {
-		for i, l := range visible {
-			if l.Kind == reducer.EntryAssistantText {
-				styled[i] = l.Text
-			}
-		}
-	}
+	var matches map[int]bool
+	activeSearchRow := -1
 	if m.searchActive && m.searchQuery != "" {
-		matches := m.searchMatchSet()
-		for i, l := range visible {
-			if matches[res.Top+i] {
-				styled[i] = paint(m.cfg.Theme, "needs_input", true, textutil.Truncate(l.Text, wrapW))
-			}
+		matches = m.searchMatchSet()
+		if m.searchIndex >= 0 && m.searchIndex < len(m.searchMatches) {
+			activeSearchRow = m.searchMatches[m.searchIndex]
 		}
 	}
-
-	// Insert a subtle 1-row vertical gap between distinct entries so turns,
-	// thinking lines, tool cards and assistant replies breathe cleanly.
-	spaced := make([]string, 0, len(styled)+8)
-	rowIDs := make([]string, 0, len(styled)+8)
-	prevID := ""
-	prevBlank := true
-	for i, l := range visible {
-		if prevID != "" && l.EntryID != prevID && !prevBlank {
-			spaced = append(spaced, "")
-			rowIDs = append(rowIDs, "")
-			prevBlank = true
+	// Block heights already include the 1-row inter-entry gap (BlockGap), so
+	// visible rows from RenderViewportLines map 1:1 onto screen rows. Never
+	// insert or drop rows here after viewport windowing.
+	lines := make([]string, body)
+	for i := 0; i < body; i++ {
+		if i >= len(visible) {
+			lines[i] = fitStyledLine("", width)
+			continue
 		}
-		line := ""
-		if i < len(styled) {
+		l := visible[i]
+		line := l.Text
+		if m.rawMarkdown {
+			line = l.Text
+		} else if i < len(styled) {
 			line = styled[i]
+		}
+		if matches != nil && !l.Gap && matches[res.Top+i] {
+			line = highlightSearchLine(line, l.Text, m.searchQuery, res.Top+i == activeSearchRow)
+		}
+		if l.Kind == reducer.EntryUser && !m.rawMarkdown {
+			line = paintUserBand(m.cfg.Theme, insetLine(line, pad, width), width)
 		} else {
-			line = paint(m.cfg.Theme, "", false, l.Text)
+			line = insetLine(line, pad, width)
 		}
-		hiddenFence := l.Kind == reducer.EntryAssistantText && !l.Markdown && strings.HasPrefix(strings.TrimSpace(l.Text), "```")
-		if hiddenFence {
-			if prevBlank {
-				prevID = l.EntryID
-				continue
-			}
-			line = ""
-		}
-		for _, part := range strings.Split(line, "\n") {
-			if l.Kind == reducer.EntryUser {
-				part = paintUserBand(m.cfg.Theme, insetLine(part, pad, width), width)
-			} else {
-				part = insetLine(part, pad, width)
-			}
-			if strings.TrimSpace(part) == "" && prevBlank {
-				continue
-			}
-			spaced = append(spaced, part)
-			rowIDs = append(rowIDs, l.EntryID)
-			prevBlank = strings.TrimSpace(part) == ""
-		}
-		prevID = l.EntryID
-	}
-
-	if len(spaced) > body {
-		if m.followTail {
-			spaced = spaced[len(spaced)-body:]
-			rowIDs = rowIDs[len(rowIDs)-body:]
-		} else {
-			spaced = spaced[:body]
-			rowIDs = rowIDs[:body]
+		lines[i] = fitStyledLine(line, width)
+		if m.transcriptRowEntry != nil && !l.Gap && l.EntryID != "" {
+			m.transcriptRowEntry[screenY+i] = l.EntryID
 		}
 	}
-	for len(spaced) < body {
-		spaced = append(spaced, "")
-		rowIDs = append(rowIDs, "")
-	}
-	if m.transcriptRowEntry == nil {
-		m.transcriptRowEntry = map[int]string{}
-	}
-	for i := range spaced {
-		spaced[i] = fitStyledLine(spaced[i], width)
-		if i < len(rowIDs) && rowIDs[i] != "" {
-			m.transcriptRowEntry[screenY+i] = rowIDs[i]
-		}
-	}
-	return spaced
+	return lines
 }
 
 func (m *Model) sessionEmptyState(body, width int) []string {

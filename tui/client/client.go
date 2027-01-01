@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 )
 
@@ -94,7 +95,13 @@ type Error struct {
 
 func (e *Error) Error() string {
 	if e.Data.Code != "" {
-		return e.Data.Code + ": " + e.Message
+		msg := e.Message
+		if rest, ok := strings.CutPrefix(msg, e.Data.Code+": "); ok {
+			msg = strings.TrimSpace(rest)
+		} else if rest, ok := strings.CutPrefix(msg, e.Data.Code+" "); ok {
+			msg = strings.TrimSpace(rest)
+		}
+		return e.Data.Code + ": " + msg
 	}
 	return fmt.Sprintf("jsonrpc %d: %s", e.Code, e.Message)
 }

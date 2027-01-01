@@ -96,26 +96,29 @@ type Model struct {
 	turnStart     map[string]time.Time
 
 	// Visual polish: per-session rune cursor, demand-driven spinner and overlays.
-	cursorPos    map[string]int
-	spinnerFrame int
-	tickRunning  bool
-	headless     bool
-	helpOpen     bool
-	helpFilter   string
-	helpScroll   int
-	historyOpen  bool
-	historyIndex int
-	composerTop  int
+	cursorPos        map[string]int
+	spinnerFrame     int
+	tickRunning      bool
+	headless         bool
+	helpOpen         bool
+	helpFilter       string
+	helpScroll       int
+	historyOpen      bool
+	historyIndex     int
+	historyPrevDraft string
+	composerTop      int
 
 	// 0829: per-session drafts/history and the server op/skill catalogue.
-	drafts          *prompt.DraftStore
-	availableOps    map[string]bool
-	skills          []skillSpec
-	paletteKind     paletteKind
-	paletteQuery    string
-	paletteSelected int
-	palette         []rankedCommand
-	atCands         []commands.FileMatch
+	drafts              *prompt.DraftStore
+	availableOps        map[string]bool
+	skills              []skillSpec
+	paletteKind         paletteKind
+	paletteQuery        string
+	paletteSelected     int
+	palette             []rankedCommand
+	palettePrevDraft    string
+	palettePrevDraftSet bool
+	atCands             []commands.FileMatch
 
 	// 0823: dashboard interaction state.
 	dashFocus           dashboard.FocusZone
@@ -157,10 +160,13 @@ type Model struct {
 	catalogSession string
 
 	// 0842: inline Ctrl+F transcript search state.
-	searchActive  bool
-	searchQuery   string
-	searchMatches []int
-	searchIndex   int
+	searchActive          bool
+	searchQuery           string
+	searchMatches         []int
+	searchIndex           int
+	searchPrevPromptFocus bool
+	searchPrevScrollTop   int
+	searchPrevFollowTail  bool
 
 	// 0856: full screen clear requested on Dashboard↔Session view switches.
 	viewClearPending bool
