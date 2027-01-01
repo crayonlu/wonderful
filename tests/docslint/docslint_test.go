@@ -16,7 +16,7 @@ func repoRoot(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "scripts", "check-issues.sh")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "scripts", "check-docs.sh")); err != nil {
 		t.Fatalf("repo root not found at %s: %v", root, err)
 	}
 	return root
@@ -31,35 +31,6 @@ func runLint(t *testing.T, script string, extraEnv []string, args ...string) (st
 	cmd.Stderr = &out
 	err := cmd.Run()
 	return out.String(), err
-}
-
-// issueFixture copies the real 0902 spec into a temp root so a single rule can
-// be broken without disturbing any other check.
-func issueFixture(t *testing.T, root string, transform func([]string) []string) {
-	t.Helper()
-	src, err := os.ReadFile(filepath.Join(repoRoot(t), "issues", "0902-docs-lint.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimRight(string(src), "\n"), "\n")
-	lines = transform(lines)
-	dir := filepath.Join(root, "issues")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "0902-fixture.md"), []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func filterLines(lines []string, drop func(string) bool) []string {
-	out := make([]string, 0, len(lines))
-	for _, l := range lines {
-		if !drop(l) {
-			out = append(out, l)
-		}
-	}
-	return out
 }
 
 func assertFailContains(t *testing.T, out string, err error, want string) {
@@ -129,38 +100,7 @@ func writeDoc(t *testing.T, root, rel, content string) {
 	}
 }
 
-// AC-0902-1: a missing required section must fail with MISSING[...].
-func TestCheckIssuesMissingSection(t *testing.T) {
-	root := t.TempDir()
-	issueFixture(t, root, func(lines []string) []string {
-		return filterLines(lines, func(l string) bool { return l == "## 5. 验证方法" })
-	})
-	out, err := runLint(t, "check-issues.sh", []string{"WF_LINT_ROOT=" + root})
-	assertFailContains(t, out, err, "MISSING[## 5. 验证方法]")
-}
-
-// AC-0902-2: an issue with no AC rows must fail.
-func TestCheckIssuesNoACRows(t *testing.T) {
-	root := t.TempDir()
-	issueFixture(t, root, func(lines []string) []string {
-		return filterLines(lines, func(l string) bool { return strings.HasPrefix(l, "| AC-") })
-	})
-	out, err := runLint(t, "check-issues.sh", []string{"WF_LINT_ROOT=" + root})
-	assertFailContains(t, out, err, "NO AC ROWS")
-}
-
-// AC-0902-3: the title must use '# NNNN — <title>' with an em dash.
-func TestCheckIssuesBadTitle(t *testing.T) {
-	root := t.TempDir()
-	issueFixture(t, root, func(lines []string) []string {
-		lines[0] = "# 0902 - docs.lint (wrong dash)"
-		return lines
-	})
-	out, err := runLint(t, "check-issues.sh", []string{"WF_LINT_ROOT=" + root})
-	assertFailContains(t, out, err, "BAD TITLE")
-}
-
-// AC-0902-4: out-of-range citation line numbers must fail with LINE OOR.
+// Out-of-range citation line numbers must fail with LINE OOR.
 func TestCheckDocsLineOOR(t *testing.T) {
 	root := t.TempDir()
 	writeRefsRepo(t, root, "pi", map[string]string{"sample.txt": "one\ntwo\nthree\n"}, false)
@@ -195,12 +135,9 @@ func TestCheckDocsLockSHADrift(t *testing.T) {
 	}
 }
 
-// AC-0902-7: both lints pass on the real repository.
+// Docs lint passes on the real repository.
 func TestDocsLintsPassOnRepo(t *testing.T) {
 	root := repoRoot(t)
-	if out, err := runLint(t, "check-issues.sh", nil); err != nil {
-		t.Fatalf("check-issues.sh failed on repo:\n%s", out)
-	}
 	if out, err := runLint(t, "check-docs.sh", nil, "--allow-missing-refs"); err != nil {
 		t.Fatalf("check-docs.sh --allow-missing-refs failed on repo:\n%s", out)
 	}

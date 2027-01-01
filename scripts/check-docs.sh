@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resolve every refs/<repo>/<path>:<line> citation in docs/ and issues/ against the
+# Resolve every refs/<repo>/<path>:<line> citation in docs/ against the
 # checkout, check relative markdown links, and detect refs/LOCK.json SHA drift.
 # --allow-missing-refs skips citation resolution when refs/ is not materialized.
 # --allow-drift permits a LOCK SHA that differs from the checkout HEAD.
@@ -26,7 +26,7 @@ link_re = re.compile(r"\]\(([^)#]+\.md[^)]*)\)")
 
 cites = set()
 md_files = []
-for base in ("docs", "issues"):
+for base in ("docs",):
     d = os.path.join(root, base)
     if not os.path.isdir(d):
         continue

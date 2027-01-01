@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforce the file-size budget in docs/009-engineering-standards.md.
-#   *.go <= 1000 lines (soft 600); main.go/doc.go <= 300; docs/*.md <= 500; issues/*.md <= 600.
+#   *.go <= 1000 lines (soft 600); main.go/doc.go <= 300; docs/*.md <= 500.
 # Generated files listed in scripts/file-size-allowlist.txt are exempt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -12,7 +12,6 @@ limit_for() {
   case "$1" in
     *.go) echo 1000 ;;
     docs/*.md) echo 500 ;;
-    issues/*.md) echo 600 ;;
     *) echo 0 ;;
   esac
 }

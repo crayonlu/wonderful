@@ -11,15 +11,12 @@ and real Agent Loop reliability on live models — not filling out boilerplate s
 ### Change tiers (pick the lightest tier that fits)
 
 - **L1 — Daily iteration (default)**: bugfixes, TUI polish, Agent Loop/prompt tuning, small features.
-  - **Do NOT** create `issues/NNNN-*.md`, edit `issues/index.md`, or append `WORKLOG.md`.
   - Ship: code + focused regression test + real runtime/visual check + clear Conventional Commit.
 - **L2 — Medium design**: cross-package refactor or new subsystem.
   - Write a short 3-section note (Problem / Plan / Verification) in `docs/design/` or PR body.
 - **L3 — Architecture & contracts**: `wf-core` public interfaces, `wf.server.v1` wire protocol, or a
   new third-party dependency.
   - Write an ADR in `docs/adr/`.
-
-Legacy `issues/0001–0882` and `WORKLOG.md` are archived history; do not add ceremonial entries.
 
 ## Hard guardrails (always enforce)
 

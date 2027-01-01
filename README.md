@@ -43,20 +43,18 @@ must match or beat.
 
 - Scorecard: [`docs/006-sota-scorecard.md`](docs/006-sota-scorecard.md)
 - Verification & test strategy: [`docs/005-testing-and-verification.md`](docs/005-testing-and-verification.md)
-- The full backlog, one plugin per issue: [`issues/index.md`](issues/index.md)
 
 ## Read this first
 
-- Coding agents: [`AGENTS.md`](AGENTS.md) — the hard constraints (reuse-first, file-size budget, no UI, spec-first).
-- Humans: `docs/000` → `001` → `002` → `003` → `004` → `009` → `010` → `011` → `006` → `issues/index.md`.
-- Deferred dependency evidence: [`BACKFILL.md`](BACKFILL.md) (callback triggers) and [`docs/scorecard-status.md`](docs/scorecard-status.md) (SOTA-D vs SOTA-V).
+- Coding agents: [`AGENTS.md`](AGENTS.md) — workspace guardrails and tiered workflow.
+- Humans: `docs/000` → `001` → `002` → `003` → `004` → `009` → `010` → `011` → `006`.
+- Scorecard status: [`docs/scorecard-status.md`](docs/scorecard-status.md).
 
 ## Status
 
 M1–M7 are implemented: the headless harness (`wf`), the C/S daemon (`wf-server`) and the terminal
-client (`wf-tui`). Every capability is specified as an issue with reference analysis, a Go design,
-a verification plan, acceptance criteria, and sources; `scripts/verify-m7.sh` is the one-shot
-delivery gate for the server + TUI milestone and CI runs it on Linux and macOS.
+client (`wf-tui`). `scripts/verify-m7.sh` is the one-shot delivery gate for the server + TUI
+milestone and CI runs it on Linux and macOS.
 
 ## Repository layout
 
@@ -68,11 +66,10 @@ wonderful/
 ├── server/                 # C/S daemon module (`wf-server`, ADR 0007/0008)
 ├── tui/                    # TUI client module (`wf-tui`, ADR 0007/0009)
 ├── docs/                   # vision, philosophy, architecture, plugin ABI, standards, ADRs
-├── issues/                 # one plugin = one issue (the backlog)
 ├── specs/                  # external spec lock (SPEC_LOCK.json) + wf.server.v1 schemas
 ├── refs/                   # pinned reference sources (gitignored; see refs/README.md)
-├── scripts/                # lint, file-size, release, benchmark and M7 delivery gates
-└── .github/                # CI, PR/issue templates
+├── scripts/                # dev loop, live eval, visual QA, lint, file-size, release gates
+└── .github/                # CI and PR template
 ```
 
 ## Building
@@ -97,8 +94,7 @@ thin launcher that forwards arguments, stdio and the exit code to `wf-server`.
 
 ## Contributing
 
-Spec-driven, issue-first, worklog-on-every-change. See [`CONTRIBUTING.md`](CONTRIBUTING.md) and
-[`docs/004-spec-driven-development.md`](docs/004-spec-driven-development.md).
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) and [`docs/004-spec-driven-development.md`](docs/004-spec-driven-development.md).
 
 ## License
 

@@ -54,14 +54,13 @@ new dependency requires an ADR.
 | Go source (`*.go`) | 600 lines | 1000 lines |
 | `main.go` / `doc.go` | 200 lines | 300 lines |
 | `docs/*.md` | 300 lines | 500 lines |
-| `issues/NNNN-*.md` | 400 lines | 600 lines |
 
 Prefer cohesive files over artificial 20-line splits; split when a file mixes unrelated responsibilities or exceeds the hard limit (`scripts/check-file-size.sh`). Generated files must start with `// Code generated ... DO NOT EDIT.` and be listed in `scripts/file-size-allowlist.txt`.
 
 ## 4. Change discipline
 
 Follow the tiered workflow in `docs/004-spec-driven-development.md`:
-- **L1 (default)**: code + focused tests + real runtime/visual verification + Conventional Commit (no issue file or `WORKLOG.md` needed).
+- **L1 (default)**: code + focused tests + real runtime/visual verification + Conventional Commit.
 - **L2**: short 3-section design note (Problem / Plan / Verification).
 - **L3**: ADR in `docs/adr/` for new third-party libraries, `wf-core` public interfaces, or wire protocol changes.
 

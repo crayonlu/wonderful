@@ -1,10 +1,9 @@
 # 004 — Development workflow (tiered)
 
-Status: updated · 2026-12-31 (replaces pre-development 10-section spec-per-change mandate)
+Status: accepted · 2026-12-31
 
-During pre-development (2026-12-20–2026-12-31), every change required a 10-section issue spec in
-`issues/NNNN-*.md` and a `WORKLOG.md` entry. That phase is complete (`issues/0001–0882` remain as
-historical design archive).
+`wonderful` uses a lightweight tiered workflow focused on product correctness, fast iteration, and
+real verification.
 
 ## Tiered change discipline
 
@@ -21,9 +20,3 @@ Precedence when documents conflict: **user instruction > AGENTS.md > ADR > docs/
 - **TUI**: real terminal rendering & interaction (alignment, contrast, scrollback, overlays, resize) + targeted Go tests.
 - **Agent Loop**: live multi-turn tool-use runs against a real model (e.g. local Magpie) + unit/race tests.
 - **Core / Server**: `go vet ./...` and `go test -race ./...` across touched modules; module boundaries enforced in CI.
-
-## Archived artifacts
-
-- `issues/0001–0882` and `issues/index.md`: frozen historical specs. New L1/L2 work does not add issue files.
-- `WORKLOG.md` and `BACKFILL.md`: superseded by `git log` for routine work; do not append per-commit entries.
-- `scripts/check-issues.sh` and `scripts/check-ac-tests.py`: kept as manual/legacy tools, no longer blocking CI gates.
