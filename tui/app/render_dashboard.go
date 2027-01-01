@@ -102,6 +102,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 	} else if len(rows) == 0 && strings.TrimSpace(m.dashFilter) != "" {
 		lines = append(lines, m.dashboardNoMatchState(listSpace, width)...)
 	} else {
+		cols := m.dashboardColumnWidths(rows, inner, now)
 		emitted := 0
 		seenSection := false
 		for i, r := range rows {
@@ -117,7 +118,7 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 			}
 			m.dashRowY[len(lines)] = i
 			isSel := i == m.selected
-			lines = append(lines, insetLine(m.renderDashboardRow(r, isSel, inner, now), pad, width))
+			lines = append(lines, insetLine(m.renderDashboardRow(r, isSel, inner, now, cols), pad, width))
 			emitted++
 		}
 		for len(lines) < height-len(peek)-footerRows {
@@ -234,7 +235,44 @@ func (m *Model) dashboardNoMatchState(listSpace, width int) []string {
 	return out
 }
 
-func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64) string {
+// dashboardColumns holds fixed display widths for dashboard session columns.
+// Title, badge, summary, and time cells are padded to these exact widths so
+// every row lines up vertically regardless of title length or pin state.
+type dashboardColumns struct {
+	title   int
+	badge   int
+	summary int
+	time    int
+}
+
+func (m *Model) dashboardColumnWidths(rows []dashboard.Row, inner int, nowMS int64) dashboardColumns {
+	badgeW, timeW := 6, 3
+	for _, r := range rows {
+		if r.Kind != dashboard.RowEntry {
+			continue
+		}
+		bw := textutil.Width(activityBadge(m.cfg.Theme, r.Entry.Activity, spinnerFrame(m.spinnerFrame)))
+		badgeW = max(badgeW, min(bw, 16))
+		tw := textutil.Width(relTime(nowMS - r.Entry.LastChangeUnixMS))
+		timeW = max(timeW, min(tw, 8))
+	}
+	// Fixed non-title/non-summary cells: prefix(2) + pin slot(2) + badge/time gaps(2+2+2).
+	fixed := 2 + 2 + 2 + badgeW + 2 + 2 + timeW
+	middle := max(inner-fixed, 0)
+	const minTitleW = 12
+	const summaryMinTotal = 16 // 2-col gap + 14 summary cells minimum
+	cols := dashboardColumns{badge: badgeW, time: timeW}
+	if middle >= minTitleW+summaryMinTotal {
+		cols.title = min(middle-summaryMinTotal, max(minTitleW, middle*45/100))
+		cols.summary = middle - cols.title - 2
+	} else {
+		// Narrow terminal: omit summary column and give its budget to the title.
+		cols.title = middle
+	}
+	return cols
+}
+
+func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64, cols dashboardColumns) string {
 	th := m.cfg.Theme
 	if r.Kind == dashboard.RowSectionHeader {
 		label := dashboardSectionTitle(r.Label) + " (" + strconv.Itoa(r.Count) + ")"
@@ -254,48 +292,40 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	if selected {
 		prefix = paint(th, "accent", true, "▌ ")
 	}
-	pin := ""
+	pinRaw := ""
 	if r.Entry.Pinned || m.dashPinned[r.Entry.SessionID] {
-		pin = " " + paint(th, "muted", false, "★")
+		pinRaw = paint(th, "muted", false, "★")
 	}
-	badge := activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame))
-	right := paint(th, "muted", false, relTime(nowMS-r.Entry.LastChangeUnixMS))
+	pinCell := textutil.Pad(pinRaw, 2)
 
-	prefixW, pinW, badgeW, rightW := textutil.Width(prefix), textutil.Width(pin), textutil.Width(badge), textutil.Width(right)
-	availLeft := width - rightW - 1
-	if availLeft < 1 {
-		return joinLeftRight(prefix+title, right, width)
+	truncTitle := textutil.Truncate(title, cols.title)
+	name := truncTitle
+	if selected {
+		name = paint(th, "accent", true, truncTitle)
 	}
-	badgeSep, badgeSepW := "  ", 2
-	titleBudget := availLeft - (prefixW + pinW + badgeSepW + badgeW)
-	if titleBudget < 1 {
-		badgeSep, badgeSepW = " ", 1
-		titleBudget = availLeft - (prefixW + pinW + badgeSepW + badgeW)
-	}
+	titleCell := textutil.Pad(name, cols.title)
+	badgeCell := textutil.Pad(activityBadge(th, r.Entry.Activity, spinnerFrame(m.spinnerFrame)), cols.badge)
 
-	var left string
-	if titleBudget >= 1 {
-		truncTitle := textutil.Truncate(title, titleBudget)
-		name := truncTitle
-		if selected {
-			name = paint(th, "accent", true, truncTitle)
+	var b strings.Builder
+	b.WriteString(prefix)
+	b.WriteString(titleCell)
+	b.WriteString(pinCell)
+	b.WriteString("  ")
+	b.WriteString(badgeCell)
+	if cols.summary > 0 {
+		sumCell := ""
+		if sum := plainMarkdown(oneLineText(r.Entry.LastTurnSummary)); sum != "" {
+			sumCell = "· " + sum
 		}
-		left = prefix + name + pin + badgeSep + badge
-		if r.Entry.LastTurnSummary != "" {
-			if rem := availLeft - (prefixW + textutil.Width(truncTitle) + pinW + badgeSepW + badgeW); rem >= 6 {
-				if sum := plainMarkdown(oneLineText(r.Entry.LastTurnSummary)); sum != "" {
-					left += "  " + paint(th, "muted", false, textutil.Truncate("· "+sum, rem-2))
-				}
-			}
-		}
-	} else {
-		name := title
-		if selected {
-			name = paint(th, "accent", true, title)
-		}
-		left = prefix + name + pin + badgeSep + badge
+		b.WriteString("  ")
+		b.WriteString(paint(th, "muted", false, textutil.Pad(textutil.Truncate(sumCell, cols.summary), cols.summary)))
 	}
-	return joinLeftRight(left, right, width)
+	b.WriteString("  ")
+	rt := relTime(nowMS - r.Entry.LastChangeUnixMS)
+	padLeft := max(cols.time-textutil.Width(rt), 0)
+	b.WriteString(strings.Repeat(" ", padLeft))
+	b.WriteString(paint(th, "muted", false, rt))
+	return textutil.Pad(b.String(), width)
 }
 
 func (m *Model) dashboardDispatchLine(width int, boxed bool) string {
