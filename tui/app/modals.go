@@ -42,8 +42,17 @@ func keyFromTea(k tea.KeyPressMsg) prompt.Key {
 }
 
 func (m *Model) handlePermissionKey(k tea.KeyPressMsg) tea.Cmd {
-	if m.perm.Closed {
+	if m.perm == nil || m.perm.Closed {
 		m.perm = nil
+		return nil
+	}
+	if k.String() == "pgup" || k.Code == tea.KeyPgUp {
+		m.perm.ScrollOffset = max(m.perm.ScrollOffset-max(m.permDetailRows, 1), 0)
+		return nil
+	}
+	if k.String() == "pgdown" || k.Code == tea.KeyPgDown {
+		step := max(m.permDetailRows, 1)
+		m.perm.ScrollOffset += step
 		return nil
 	}
 	next, ans := prompt.HandlePermissionKey(*m.perm, keyFromTea(k))
@@ -83,11 +92,20 @@ func (m *Model) resolvePermission(modal *prompt.PermissionModalModel, ans *promp
 }
 
 func (m *Model) handleAskKey(k tea.KeyPressMsg) tea.Cmd {
-	if m.ask.Closed {
+	if m.ask == nil || m.ask.Closed {
 		m.ask = nil
 		return nil
 	}
+	if k.String() == "shift+tab" && !m.ask.CustomActive && m.ask.Page > 0 {
+		next := *m.ask
+		next.Page--
+		return m.applyAskStep(next, nil)
+	}
 	next, sub := prompt.HandleAskKey(*m.ask, keyFromTea(k))
+	return m.applyAskStep(next, sub)
+}
+
+func (m *Model) applyAskStep(next prompt.AskModalModel, sub *prompt.AskSubmission) tea.Cmd {
 	m.ask = &next
 	if sub == nil {
 		return nil

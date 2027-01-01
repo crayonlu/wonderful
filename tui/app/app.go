@@ -186,6 +186,7 @@ type Model struct {
 	paletteBounds      overlayBounds
 	paletteRowY        map[int]int
 	modalRowY          map[int]int
+	permDetailRows     int
 	transcriptRowEntry map[int]string
 	blockViewerScroll  int
 }

@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -59,6 +60,9 @@ func (p *pickerModal) filtered() []pickerItem {
 		if it.Label != "" && it.Label != it.ID {
 			keys[i] += " " + strings.ToLower(it.Label)
 		}
+		if it.Description != "" {
+			keys[i] += " " + strings.ToLower(it.Description)
+		}
 	}
 	matches := fuzzy.Find(q, keys)
 	out := make([]pickerItem, 0, len(matches))
@@ -114,7 +118,7 @@ func (m *Model) openModelPicker(sid string) tea.Cmd {
 func (m *Model) openEffortPicker(sid string) tea.Cmd {
 	m.picker = &pickerModal{
 		Kind: pickerKindEffort, Title: "Choose reasoning effort",
-		Current: m.effort, SessionID: sid,
+		Current: firstNonEmpty(m.effort, "medium"), SessionID: sid,
 		Items: append([]pickerItem(nil), effortPickerItems...),
 	}
 	m.closePalette()
@@ -271,9 +275,14 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 			p.Selected = (p.Selected - 1 + n) % n
 		}
 		return nil
-	case "down":
+	case "down", "tab":
 		if n > 0 {
 			p.Selected = (p.Selected + 1) % n
+		}
+		return nil
+	case "shift+tab":
+		if n > 0 {
+			p.Selected = (p.Selected - 1 + n) % n
 		}
 		return nil
 	case "enter":
@@ -328,15 +337,21 @@ func (m *Model) pickerSubmit(p *pickerModal, item pickerItem) tea.Cmd {
 // rendered (possibly truncated or repeated) text of a label.
 func renderPickerBody(p *pickerModal, width, room int, th theme.Theme) (body []string, first, count int) {
 	inner := modalContentWidth(width)
+	if room < 1 {
+		room = 1
+	}
 	out := []string{
 		paint(th, "accent", true, p.Title),
 		paint(th, "accent", false, "Filter: "+p.Filter+"▏"),
-		paint(th, "border", false, strings.Repeat("─", inner)),
-		"",
 	}
-	out = out[:clampInt(room-1, 0, len(out))]
+	if room >= 8 && len(out) <= room-5 {
+		out = append(out, paint(th, "border", false, strings.Repeat("─", inner)), "")
+	}
 	if p.Loading {
-		return append(out, paint(th, "muted", false, "Loading models…")), 0, 0
+		if len(out) < room {
+			return append(out, paint(th, "muted", false, "Loading models…")), 0, 0
+		}
+		return out, 0, 0
 	}
 	items := p.filtered()
 	maxRows := maxInt(room-len(out), 1)
@@ -344,6 +359,11 @@ func renderPickerBody(p *pickerModal, width, room int, th theme.Theme) (body []s
 	start := 0
 	if sel >= maxRows {
 		start = sel - maxRows + 1
+	}
+	if len(items) > maxRows {
+		end := min(start+maxRows, len(items))
+		out[1] = paint(th, "accent", false, "Filter: "+p.Filter+"▏") +
+			paint(th, "muted", false, fmt.Sprintf("  (%d-%d/%d)", start+1, end, len(items)))
 	}
 	for i := start; i < len(items) && i < start+maxRows; i++ {
 		it := items[i]

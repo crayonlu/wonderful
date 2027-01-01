@@ -68,7 +68,7 @@ func HelpHints() []Hint {
 // PickerHints are shown while the model/effort/resume picker is open.
 func PickerHints() []Hint {
 	return []Hint{
-		{Keys: "↑/↓", Label: "select"},
+		{Keys: "↑/↓", Label: "select", Pinned: true},
 		{Keys: "type", Label: "filter"},
 		{Keys: "Enter", Label: "apply", Pinned: true},
 		{Keys: "Esc", Label: "cancel", Pinned: true},

@@ -105,31 +105,33 @@ var helpSections = []struct {
 }{
 	{"Dashboard", []helpRow{
 		{"↑/↓ · Enter · n", "select · open · new"},
-		{"/ · Tab · ^G/T/X", "search · peek · pin · cancel"},
+		{"/ · Tab · ^G · ^T", "search · peek · group · pin"},
 		{"Ctrl+P · Ctrl+R", "commands · resume"},
 	}},
 	{"Session & Scrollback", []helpRow{
-		{"↑/↓ · PgUp/PgDn", "scroll transcript"},
-		{"Shift+↑/↓ · H/L", "prev/next user turn"},
-		{"Tab · Enter", "focus · expand card"},
+		{"↑/↓ · PgUp/PgDn", "scroll (list focus)"},
+		{"Shift+↑/↓", "prev/next user turn"},
+		{"Tab · Enter", "focus · expand (list)"},
 		{"Ctrl+U · Ctrl+D", "half-page scroll"},
-		{"[ / ] · Esc", "cycle · dashboard"},
-		{"Ctrl+F/O/E", "find · expand · thinking"},
+		{"Ctrl+\\ · [ ]", "home · cycle session"},
+		{"Ctrl+F · Ctrl+O", "find · expand cards"},
 		{"Ctrl+P/R/M", "commands · resume · model"},
 		{"/resume · /quit", "resume · exit"},
+		{"Ctrl+X · Ctrl+E", "interrupt · thinking (list)"},
 	}},
 	{"Prompt Editor", []helpRow{
-		{"←/→ · Home/End", "move · start/end"},
+		{"←/→ · Home/End", "move · line start/end"},
 		{"Bksp · Del · ^W/U/K", "delete · word · lines"},
-		{"Enter · Shift/Alt+Enter", "send · newline"},
-		{"Ctrl+J · Ctrl+S", "follow-up · stash"},
+		{"Enter · Alt+Enter", "send · newline"},
+		{"Ctrl+J · Ctrl+S", "newline/queue · stash"},
 	}},
 	{"Modals", []helpRow{
-		{"↑/↓ · 1-9 · Enter", "select · confirm · Esc cancel"},
+		{"↑/↓ · Enter · Esc", "select · confirm · cancel"},
+		{"Mouse", "click select · wheel scroll"},
 	}},
 	{"Simple vs Vim", []helpRow{
 		{"Simple", "type to focus & insert"},
-		{"Vim", "j/k · i · h/l fold"},
+		{"Vim", "j/k · i · h/l fold · H/L turn"},
 	}},
 }
 
@@ -147,11 +149,12 @@ func helpRowMatches(r helpRow, title, filter string) bool {
 // frameModalWithMax without silent bottom clipping.
 func helpBodyBudget(width, height, composerTop int) int {
 	availH := modalAvailHeight(height, composerTop)
-	if width < 30 {
-		return maxInt(availH-2, 1)
-	}
 	limit := maxInt(availH-2, 1)
-	return maxInt(limit-2, 1)
+	_, vPad := modalPadding(width, height)
+	if vPad > 0 && limit >= 2*vPad+4 {
+		limit -= 2 * vPad
+	}
+	return maxInt(limit, 1)
 }
 
 type helpSection struct {
@@ -330,7 +333,9 @@ func layoutHelpBody(th theme.Theme, width, height, composerTop int, filter strin
 	if filter != "" {
 		body = append(body, paint(th, "accent", false, "Filter: "+filter+"▏"))
 	}
-	body = append(body, "")
+	if usable >= 6 {
+		body = append(body, "")
+	}
 
 	if filter != "" && matched == 0 {
 		body = append(body, paint(th, "muted", false, "(no matching shortcuts)"))
@@ -361,14 +366,23 @@ func layoutHelpBody(th theme.Theme, width, height, composerTop int, filter strin
 	maxScroll = maxInt(len(content)-viewH, 0)
 	scroll = clampInt(scroll, 0, maxScroll)
 	end := minInt(scroll+viewH, len(content))
-	// Never clip mid-section leaving an orphan section heading with 0 rows below it.
-	for end > scroll+1 && (content[end-1].isHeading || content[end-1].isBlank) {
+	start := clampInt(scroll, 0, end)
+	for end > start+1 && (content[end-1].isHeading || content[end-1].isBlank) {
 		end--
 	}
-	for _, line := range content[scroll:end] {
+	if viewH <= 3 {
+		for start < end && (content[start].isHeading || content[start].isBlank) {
+			start++
+		}
+	}
+	if start >= end {
+		start = clampInt(scroll, 0, maxInt(len(content)-1, 0))
+		end = minInt(start+maxInt(viewH, 1), len(content))
+	}
+	for _, line := range content[start:end] {
 		body = append(body, line.text)
 	}
-	hint := helpScrollHint(scroll, len(content)-end)
+	hint := helpScrollHint(start, len(content)-end)
 	body = append(body, paint(th, "muted", false, textutil.Truncate(hint, innerW)))
 	return body, maxScroll, viewH
 }

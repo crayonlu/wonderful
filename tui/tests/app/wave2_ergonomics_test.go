@@ -57,13 +57,13 @@ func TestHelpModalTwoColumnZeroEllipsis(t *testing.T) {
 		t.Fatalf("help did not open:\n%s", plain)
 	}
 	for _, want := range []string{
-		"Ctrl+F/O/E", "find · expand · thinking",
+		"Ctrl+F · Ctrl+O", "find · expand cards",
 		"Ctrl+P/R/M", "commands · resume · model",
-		"Enter · Shift/Alt+Enter", "send · newline",
-		"Ctrl+J · Ctrl+S", "follow-up · stash",
-		"↑/↓ · 1-9 · Enter", "select · confirm · Esc cancel",
-		"Shift+↑/↓ · H/L", "prev/next user turn",
-		"Tab · Enter", "focus · expand card",
+		"Enter · Alt+Enter", "send · newline",
+		"Ctrl+J · Ctrl+S", "newline/queue · stash",
+		"↑/↓ · Enter · Esc", "select · confirm · cancel",
+		"Shift+↑/↓", "prev/next user turn",
+		"Tab · Enter", "focus · expand (list)",
 	} {
 		if !strings.Contains(plain, want) {
 			t.Fatalf("help missing %q:\n%s", want, plain)

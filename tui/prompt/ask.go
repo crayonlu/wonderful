@@ -83,13 +83,16 @@ func HandleAskKey(m AskModalModel, key Key) (AskModalModel, *AskSubmission) {
 		switch key.Kind {
 		case KeyChar:
 			m.Custom[m.Page] += string(key.Char)
+		case KeySpace:
+			m.Custom[m.Page] += " "
 		case KeyBackspace:
 			if r := []rune(m.Custom[m.Page]); len(r) > 0 {
 				m.Custom[m.Page] = string(r[:len(r)-1])
 			}
-		case KeyEsc:
-			m.Closed = true
-			return m, &AskSubmission{Cancelled: true}
+		case KeyEsc, KeyUp, KeyDown:
+			// Exit custom text edit first without cancelling the survey.
+			m.CustomActive = false
+			return m, nil
 		case KeyEnter, KeyTab:
 			m.CustomActive = false
 			return askAdvance(m)
@@ -98,7 +101,18 @@ func HandleAskKey(m AskModalModel, key Key) (AskModalModel, *AskSubmission) {
 	}
 
 	switch key.Kind {
-	case KeyEsc:
+	case KeyEsc, KeyLeft:
+		if m.Page > 0 {
+			m.Page--
+			m.Highlight = 0
+			for i, c := range m.Checked[m.Page] {
+				if c {
+					m.Highlight = i
+					break
+				}
+			}
+			return m, nil
+		}
 		m.Closed = true
 		return m, &AskSubmission{Cancelled: true}
 	case KeyUp:

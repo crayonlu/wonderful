@@ -32,11 +32,9 @@ func (m *Model) handleOverlayWheel(dir int) bool {
 		m.movePickerSelection(dir)
 		return true
 	case m.perm != nil:
-		if dir < 0 {
-			_ = m.handlePermissionKey(tea.KeyPressMsg{Code: tea.KeyUp})
-		} else {
-			_ = m.handlePermissionKey(tea.KeyPressMsg{Code: tea.KeyDown})
-		}
+		// Wheel scrolls long command/path details rather than moving selection
+		// away from the option the user was reading.
+		m.perm.ScrollOffset = max(m.perm.ScrollOffset+dir, 0)
 		return true
 	case m.ask != nil:
 		if dir < 0 {

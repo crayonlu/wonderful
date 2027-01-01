@@ -255,6 +255,17 @@ func (m *Model) footerHints() []shortcuts.Hint {
 			return out
 		}
 	}
+	if m.state.View == reducer.ViewSession && m.promptFocused &&
+		m.paletteKind == paletteNone && m.draftOf(sid) != "" {
+		out := make([]shortcuts.Hint, 0, len(hints))
+		for _, h := range hints {
+			if h.Keys == "?" && h.Label == "help" {
+				continue
+			}
+			out = append(out, h)
+		}
+		return out
+	}
 	return hints
 }
 
@@ -357,15 +368,22 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	if width >= 30 {
 		room -= 2 // card borders
 	}
+	_, vPad := modalPadding(width, height)
 	var choices choiceBody
 	switch {
 	case m.helpOpen:
 		card = m.renderHelpOverlay(width, height)
 	case m.perm != nil:
-		choices = styledPermissionBody(m.perm, width, room, th)
+		choices = m.styledPermissionBody(m.perm, width, room)
+		if m.state.View == reducer.ViewDashboard && len(choices.lines) > 0 {
+			choices.lines[0] = textutil.Truncate(m.dashboardModalSessionLabel(m.perm.SessionID), maxInt(room-4, 1)) + " · " + choices.lines[0]
+		}
 		card = frameModal(th, "permission", "needs_input", choices.lines, width, height, m.composerTop)
 	case m.ask != nil:
 		choices = styledAskBody(*m.ask, width, room, th)
+		if m.state.View == reducer.ViewDashboard && len(choices.lines) > 0 {
+			choices.lines[0] = textutil.Truncate(m.dashboardModalSessionLabel(m.ask.SessionID), maxInt(room-4, 1)) + " · " + choices.lines[0]
+		}
 		card = frameModal(th, "Question", "needs_input", choices.lines, width, height, m.composerTop)
 	case m.plan != nil:
 		choices = styledPlanBody(m.plan, width, room, th)
@@ -393,9 +411,18 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 			lines[i] = overlayBgLine(th, l, width)
 		}
 	}
-	// Symmetric frame padding leaves the body centered between the header
-	// and composer. Only map rows explicitly emitted as controls.
-	bodyY := 2 + maxInt(0, (avail-2-len(choices.lines))/2)
+	// Map option rows from the card's actual top border so centering and inner
+	// vertical padding never offset mouse click targets.
+	bodyY := 0
+	for y, l := range card {
+		if strings.Contains(ansi.Strip(l), "╭") {
+			bodyY = y + 1
+			if vPad > 0 && len(choices.lines)+2+2*vPad <= maxInt(avail-2, 1) {
+				bodyY += vPad
+			}
+			break
+		}
+	}
 	for i := 0; i < choices.count && len(choices.lines) <= room; i++ {
 		m.modalRowY[bodyY+choices.row+i] = choices.first + i
 	}

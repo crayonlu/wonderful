@@ -188,6 +188,14 @@ func rawInputText(raw json.RawMessage) string {
 	if json.Unmarshal(raw, &s) == nil {
 		return s
 	}
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) == nil {
+		for _, k := range []string{"command", "cmd", "path", "filePath", "query"} {
+			if v, ok := obj[k].(string); ok && strings.TrimSpace(v) != "" {
+				return v
+			}
+		}
+	}
 	return strings.TrimSpace(string(raw))
 }
 

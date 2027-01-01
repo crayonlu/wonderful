@@ -100,13 +100,13 @@ func TestModalsPolishHelpDesktopTwoColAlignment(t *testing.T) {
 			// Every left-column description must start at the exact same display column.
 			leftDescs := []string{
 				"select · open · new",
-				"search · peek · pin · cancel",
+				"search · peek · group · pin",
 				"commands · resume",
-				"move · start/end",
+				"move · line start/end",
 				"delete · word · lines",
 				"send · newline",
-				"follow-up · stash",
-				"select · confirm · Esc cancel",
+				"newline/queue · stash",
+				"select · confirm · cancel",
 			}
 			leftCol := -1
 			for _, desc := range leftDescs {
@@ -129,12 +129,12 @@ func TestModalsPolishHelpDesktopTwoColAlignment(t *testing.T) {
 
 			// Every right-column description must also align at a uniform display column.
 			rightDescs := []string{
-				"scroll transcript",
+				"scroll (list focus)",
 				"prev/next user turn",
-				"focus · expand card",
+				"focus · expand (list)",
 				"half-page scroll",
-				"cycle · dashboard",
-				"find · expand · thinking",
+				"home · cycle session",
+				"find · expand cards",
 				"commands · resume · model",
 				"resume · exit",
 				"type to focus & insert",

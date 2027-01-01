@@ -82,12 +82,14 @@ func HandlePermissionKey(m PermissionModalModel, key Key) (PermissionModalModel,
 		case key.Char == 'n' || key.Char == 'N':
 			return rejectPermission(m)
 		case key.Char == 'y' || key.Char == 'Y':
-			// Submit the current selection (typically allow_once).
-			if m.Selected >= 0 && m.Selected < len(m.Options) {
-				m.Closed = true
-				ans := &PermissionAnswer{Outcome: "selected", OptionID: m.Options[m.Selected].OptionID}
-				m.ClosedAnswer = ans
-				return m, ans
+			// y always means allow once, never an unrelated highlighted row.
+			for _, o := range m.Options {
+				if o.Kind == "allow_once" {
+					m.Closed = true
+					ans := &PermissionAnswer{Outcome: "selected", OptionID: o.OptionID}
+					m.ClosedAnswer = ans
+					return m, ans
+				}
 			}
 			return m, nil
 		}

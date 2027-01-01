@@ -272,6 +272,24 @@ func layoutChoices(header string, details, options []string, note string, select
 	return b
 }
 
+func (m *Model) dashboardModalSessionLabel(sid string) string {
+	if row, ok := m.state.Roster[sid]; ok && row.Title != "" {
+		return oneLineText(row.Title)
+	}
+	return sid
+}
+
+func (m *Model) styledPermissionBody(m2 *prompt.PermissionModalModel, width, room int) choiceBody {
+	b := styledPermissionBody(m2, width, room, m.cfg.Theme)
+	// Approximate visible detail lines from emitted body height above options.
+	rows := b.row
+	if rows < 1 {
+		rows = 1
+	}
+	m.permDetailRows = max(rows-1, 1)
+	return b
+}
+
 func styledPermissionBody(m *prompt.PermissionModalModel, width, room int, th theme.Theme) choiceBody {
 	details, options := prompt.PermissionSections(*m, modalContentWidth(width))
 	header := oneLineText(details[0])
@@ -320,7 +338,7 @@ func styledAskBody(m prompt.AskModalModel, width, room int, th theme.Theme) choi
 		return choiceBody{}
 	}
 	q := m.Questions[m.Page]
-	head := "Question"
+	head := fmt.Sprintf("Question %d/%d", m.Page+1, len(m.Questions))
 	if q.Header != "" {
 		head += " · " + q.Header
 	}

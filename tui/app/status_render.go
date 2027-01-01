@@ -105,18 +105,26 @@ func paintFooterHints(th theme.Theme, hints []shortcuts.Hint, width int) string 
 	if len(kept) == 0 {
 		return ""
 	}
-	parts := make([]string, 0, len(kept))
-	for _, h := range kept {
+	renderPart := func(h shortcuts.Hint, withLabel bool) string {
 		key := paint(th, "", false, h.Keys)
-		if h.Label == "" {
-			parts = append(parts, key)
-			continue
-		}
 		label := strings.TrimPrefix(h.Label, " ")
-		parts = append(parts, key+" "+paint(th, "muted", false, label))
+		if !withLabel || label == "" {
+			return key
+		}
+		return key + " " + paint(th, "muted", false, label)
 	}
-	line := strings.Join(parts, paint(th, "muted", false, " · "))
-	return textutil.Truncate(line, width)
+	sep := paint(th, "muted", false, " · ")
+	parts := make([]string, len(kept))
+	for i, h := range kept {
+		parts[i] = renderPart(h, true)
+	}
+	for len(parts) > 1 && textutil.Width(strings.Join(parts, sep)) > width {
+		parts = parts[:len(parts)-1]
+	}
+	if textutil.Width(strings.Join(parts, sep)) > width && len(parts) == 1 {
+		parts[0] = renderPart(kept[0], false)
+	}
+	return textutil.Truncate(strings.Join(parts, sep), width)
 }
 
 // renderSlashPalette renders ranked slash palette entries using theme colours

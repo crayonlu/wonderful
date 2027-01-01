@@ -217,6 +217,12 @@ func (m *Model) sessionEmptyState(body, width int) []string {
 // renderSessionComposer draws the boxed composer in the session view, falling
 // back to the plain single-line divider when the screen is too narrow or short.
 func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int) []string {
+	// Short screens with an open modal collapse the composer to one compact
+	// prompt line so the modal has room for its command/question context.
+	if height < 16 && (m.modalOverlayCapturingKeys() || m.helpOpen) {
+		line := m.composerContentLines(sid, contentWidth(width))[0]
+		return []string{insetLine(line, layoutPad(width), width)}
+	}
 	if !boxedComposerFits(width, height, chromeRows) {
 		return m.renderComposerLines(sid, width)
 	}
