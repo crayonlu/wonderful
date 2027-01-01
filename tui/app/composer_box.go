@@ -12,17 +12,13 @@ import (
 const boxedComposerMinWidth = 8
 
 // composerInnerPad returns the symmetric horizontal padding inside the rounded
-// composer borders so prompt text never touches the vertical border glyph.
-// Matches Grok Build CHROME_PAD = 2 on comfortable widths.
+// composer borders. Keep it at 1 cell so left/right spacing stays tight and
+// proportional to the border spacing around the prompt row.
 func composerInnerPad(boxW int) int {
-	switch {
-	case boxW >= 24:
-		return 2
-	case boxW >= 16:
+	if boxW >= 16 {
 		return 1
-	default:
-		return 0
 	}
+	return 0
 }
 
 // composerContentWidth returns the text width available inside the boxed
