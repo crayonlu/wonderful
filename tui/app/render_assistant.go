@@ -80,35 +80,12 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 			continue
 		}
 
-		codeW := max(width-2, 1)
-		fence := "```" + seg.lang + "\n" + seg.body + "\n```"
-		rich := markdown.Render(fence, codeW, th)
-		start, end := trimBlankRange(rich)
-		gutter := paint(th, "muted", false, "│ ")
-		block := make([]transcript.Line, 0, end-start)
-		for _, raw := range rich[start:end] {
-			// Glamour's code highlighter may emit tabs for leading indentation;
-			// expand them so terminal tab stops cannot distort hardwrap widths.
-			raw = strings.ReplaceAll(raw, "\t", "    ")
-			plainRaw := xansi.Strip(raw)
-			if strings.TrimSpace(plainRaw) == "" {
-				block = append(block, transcript.Line{
-					Styled: gutter, Markdown: true, EntryID: e.ID, Kind: e.Kind,
-				})
-				continue
-			}
-			wrapped := xansi.Hardwrap(raw, codeW, true)
-			for part := range strings.SplitSeq(wrapped, "\n") {
-				part = textutil.Truncate(part, codeW)
-				block = append(block, transcript.Line{
-					Text: xansi.Strip(part), Styled: gutter + part,
-					Markdown: true, EntryID: e.ID, Kind: e.Kind,
-				})
-			}
-		}
-		if len(block) == 0 {
+		rich := markdown.RenderCodeBlock(seg.body, seg.lang, width, th)
+		block := make([]transcript.Line, 0, len(rich))
+		for _, l := range rich {
+			plain := strings.TrimPrefix(strings.TrimRight(xansi.Strip(l), " \t"), "│ ")
 			block = append(block, transcript.Line{
-				Styled: gutter, Markdown: true, EntryID: e.ID, Kind: e.Kind,
+				Text: plain, Styled: l, Markdown: true, EntryID: e.ID, Kind: e.Kind,
 			})
 		}
 		blocks = append(blocks, block)
@@ -132,18 +109,6 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 		out = append(out, blank)
 	}
 	return out
-}
-
-func trimBlankRange(lines []string) (start, end int) {
-	start = 0
-	for start < len(lines) && strings.TrimSpace(xansi.Strip(lines[start])) == "" {
-		start++
-	}
-	end = len(lines)
-	for end > start && strings.TrimSpace(xansi.Strip(lines[end-1])) == "" {
-		end--
-	}
-	return start, end
 }
 
 // splitMarkdownSegments splits CommonMark source into prose and fenced code
