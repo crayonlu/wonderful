@@ -171,7 +171,9 @@ func styleToolLine(th theme.Theme, s, frame string) string {
 	case "✗":
 		return paint(th, "danger", true, glyph) + styleToolTitle(th, rest)
 	case "◌", "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏":
-		_ = frame
+		if frame != "" {
+			glyph = frame
+		}
 		return paint(th, "working", true, glyph) + styleToolTitle(th, rest)
 	}
 	trimmed := strings.TrimLeft(s, " ")

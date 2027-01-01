@@ -109,7 +109,9 @@ func (m *Model) hasActiveWork() bool {
 }
 
 // spinnerTickCmd schedules at most one pending 200ms tick, and only while
-// there is active work or an armed delete confirmation.
+// there is active work or an armed delete confirmation. update's defer calls
+// it after every message so server-driven state changes re-arm a stopped chain
+// without waiting for key or mouse input.
 func (m *Model) spinnerTickCmd() tea.Cmd {
 	if m.headless || m.tickRunning || !m.hasActiveWork() {
 		return nil
@@ -120,7 +122,10 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 
 // update implements the core message switch for tea.Model; the exported Update
 // wrapper in view_clear.go adds the view-change tea.ClearScreen command (0856).
-func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
+func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
+	defer func() {
+		cmd = tea.Batch(cmd, m.spinnerTickCmd())
+	}()
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.size = view.Size{
@@ -204,7 +209,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if text != "" {
 			m.reduce(reducer.AppendEntryMsg{SessionID: v.sessionID, Kind: kind, Text: text})
 		}
-		return m, m.spinnerTickCmd()
+		return m, nil
 	case resumeListMsg:
 		if v.err != nil {
 			m.picker = nil
@@ -218,11 +223,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case tea.MouseWheelMsg:
 		m.handleMouseWheel(v)
-		return m, m.spinnerTickCmd()
+		return m, nil
 	case tea.MouseClickMsg:
-		return m, tea.Batch(m.handleMouseClick(v), m.spinnerTickCmd())
+		return m, m.handleMouseClick(v)
 	case tea.PasteMsg:
-		return m, tea.Batch(m.handlePaste(v), m.spinnerTickCmd())
+		return m, m.handlePaste(v)
 	case actionDoneMsg:
 		if v.err != nil {
 			m.reportError(v.err)
@@ -266,13 +271,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		m.tickRunning = false
 		m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
-		return m, m.spinnerTickCmd()
+		return m, nil
 	case tea.KeyPressMsg:
 		m.notice = ""
-		_, cmd := m.handleKey(v)
-		return m, tea.Batch(cmd, m.spinnerTickCmd())
+		_, cmd = m.handleKey(v)
+		return m, cmd
 	}
-	return m, m.spinnerTickCmd()
+	return m, nil
 }
 
 // ApplyStatus applies one transport status transition and returns the sync
