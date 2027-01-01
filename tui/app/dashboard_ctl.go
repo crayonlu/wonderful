@@ -92,6 +92,22 @@ func (m *Model) hasDashboardSessions() bool {
 // from a bubbletea key press.
 func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
+	if s == "ctrl+\\" || k.Keystroke() == "ctrl+\\" {
+		// Ctrl+\ is session -> dashboard navigation; never quit from Dashboard.
+		return m, nil
+	}
+	if s == "ctrl+o" {
+		// Expand collapsed inactive/idle groups (mouse users can also click headers).
+		m.dashExpandedMore["idle"] = true
+		if m.dashCollapsed == nil {
+			m.dashCollapsed = map[string]bool{}
+		}
+		for g := range m.dashCollapsed {
+			m.dashCollapsed[g] = false
+		}
+		m.dashCollapsed["inactive"] = false
+		return m, nil
+	}
 	empty := !m.hasDashboardSessions()
 	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
 	// live session, so standalone PTY startup/quit does not need the Esc ladder.
@@ -308,11 +324,42 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.dashPinned[e.SessionID] = e.Pinned
 			cmds = append(cmds, m.togglePin(e.SessionID, e.Pinned))
 		case dashboard.QuitUI:
-			_ = m.Close()
-			return m, tea.Quit
+			return m.confirmDashboardQuit()
 		}
 	}
 	return m, tea.Batch(cmds...)
+}
+
+func (m *Model) confirmDashboardQuit() (tea.Model, tea.Cmd) {
+	now := m.now().UnixMilli()
+	if now < m.quitArmedUntil {
+		_ = m.Close()
+		return m, tea.Quit
+	}
+	m.quitArmedUntil = now + quitConfirmWindowMS
+	m.setNotice("Press Esc again within 1.5s to quit (or Ctrl+C twice)")
+	return m, nil
+}
+
+func (m *Model) toggleDashboardGroup(group string) {
+	if m.dashCollapsed == nil {
+		m.dashCollapsed = map[string]bool{}
+	}
+	cur := group == "inactive"
+	if v, ok := m.dashCollapsed[group]; ok {
+		cur = v
+	}
+	m.dashCollapsed[group] = !cur
+}
+
+func (m *Model) expandDashboardMore(group string) {
+	if group == "" {
+		group = "idle"
+	}
+	if m.dashExpandedMore == nil {
+		m.dashExpandedMore = map[string]bool{}
+	}
+	m.dashExpandedMore[group] = true
 }
 
 func (m *Model) dashCursorOf() int {
@@ -469,14 +516,15 @@ func dashboardQuitCommand(filterOrDraft string) bool {
 }
 
 func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState, searchActive bool) (dashboard.KeyEvent, bool) {
-	if s == "delete" || s == "backspace" {
+	if s == "delete" {
 		if searchActive {
 			return dashboard.KeyEvent{}, false
 		}
 		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
 			return dashboard.KeyEvent{}, false
 		}
-		// Delete/Backspace arms the 2s double-confirm delete window.
+		// Only Delete arms deletion so the "Press Delete again" banner matches
+		// the key to press. Backspace never deletes session rows.
 		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
 	}
 	switch act {
@@ -491,7 +539,11 @@ func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState,
 	case actConfirm:
 		return dashboard.KeyEvent{Kind: dashboard.KeyEnter}, true
 	case actDashboardCancel:
-		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
+		// Ctrl+X cancels a running turn only; never arms delete on idle rows.
+		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
+			return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
+		}
+		return dashboard.KeyEvent{}, false
 	case actPrevTurn:
 		return dashboard.KeyEvent{Kind: dashboard.KeyPrevSession}, true
 	case actNextTurn:

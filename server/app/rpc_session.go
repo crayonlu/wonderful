@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -482,7 +485,7 @@ func (s *Server) recomputeRoster() {
 		}
 		resident[id] = roster.RosterEntry{
 			SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: act,
-			LastTurnSummary: lastSummary, Resident: true, LastChangeUnixMS: now,
+			LastTurnSummary: lastSummary, Resident: true, LastChangeUnixMS: s.rosterChangeTime(id, fmt.Sprintf("%s|%s|%s|%s|%d", act, lastSummary, title, model, contextPercent), now),
 			Pinned: pinnedSet[id], Origin: "local",
 			ContextPercent: contextPercent, GitBranch: roster.ReadGitBranch(cwd),
 		}
@@ -505,9 +508,13 @@ func (s *Server) recomputeRoster() {
 				if ov, ok := titleOv[id]; ok {
 					title = ov
 				}
+				diskMS := now
+				if fi, serr := os.Stat(filepath.Join(s.reg.sessionDir, id+".db")); serr == nil && fi.ModTime().UnixMilli() > 0 {
+					diskMS = fi.ModTime().UnixMilli()
+				}
 				all = append(all, roster.RosterEntry{
 					SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: roster.ActInactive,
-					Resident: false, LastChangeUnixMS: now, Pinned: pinnedSet[id], Origin: "local",
+					Resident: false, LastChangeUnixMS: s.rosterChangeTime(id, fmt.Sprintf("disk|%s|%d", title, diskMS), diskMS), Pinned: pinnedSet[id], Origin: "local",
 					GitBranch: roster.ReadGitBranch(cwd),
 				})
 			}
@@ -519,6 +526,20 @@ func (s *Server) recomputeRoster() {
 		s.storeTouch(seenIDs)
 	}
 	s.roster.Replace(all)
+}
+
+func (s *Server) rosterChangeTime(id, sig string, now int64) int64 {
+	s.rosterClockMu.Lock()
+	defer s.rosterClockMu.Unlock()
+	if s.rosterLastSig == nil {
+		s.rosterLastSig = map[string]string{}
+		s.rosterLastChange = map[string]int64{}
+	}
+	if prev, ok := s.rosterLastSig[id]; !ok || prev != sig {
+		s.rosterLastSig[id] = sig
+		s.rosterLastChange[id] = now
+	}
+	return s.rosterLastChange[id]
 }
 
 func contextPercentOf(drv wfrun.TurnDriver) int {

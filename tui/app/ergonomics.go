@@ -88,9 +88,17 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 		m.placeDashboardCaret(v)
 		return nil
 	}
-	if rowIdx, ok := m.dashRowY[v.Y]; ok {
+	if rowIdx, ok := m.dashRowY[v.Y]; ok && rowIdx >= 0 {
 		rows := m.dashboardRows()
-		if rowIdx >= 0 && rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowEntry {
+		if rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowSectionHeader {
+			m.toggleDashboardGroup(rows[rowIdx].Group)
+			return nil
+		}
+		if rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowMore {
+			m.expandDashboardMore(rows[rowIdx].Group)
+			return nil
+		}
+		if rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowEntry {
 			m.dashFocus = dashboard.ZoneList
 			if m.selected == rowIdx {
 				sid := rows[rowIdx].SessionID

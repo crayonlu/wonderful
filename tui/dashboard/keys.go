@@ -168,9 +168,13 @@ func HandleKey(st UXState, key KeyEvent, nowMS int64) (UXState, []Effect) {
 	st = refreshRows(st, nowMS)
 
 	// Any key other than Ctrl+X cancels an armed deletion window.
+	wasDeleteArmed := st.DeleteArmedID != ""
 	if key.Kind != KeyCtrlX {
 		st.DeleteArmedID = ""
 		st.DeleteArmedUntilMS = 0
+	}
+	if wasDeleteArmed && key.Kind == KeyEsc {
+		return st, nil
 	}
 
 	if key.Kind == KeyEsc {

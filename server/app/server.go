@@ -64,13 +64,16 @@ type Server struct {
 	subagents map[string]*SubagentBinding
 	subOrder  map[string][]string
 
-	mu          sync.Mutex
-	clients     map[uint64]*transport.Conn
-	att         map[string]map[uint64]*clientAttachment
-	rosterSubs  map[uint64]*transport.Conn
-	lastActive  time.Time
-	draining    atomic.Bool
-	activePumps atomic.Int32
+	mu               sync.Mutex
+	rosterClockMu    sync.Mutex
+	rosterLastSig    map[string]string
+	rosterLastChange map[string]int64
+	clients          map[uint64]*transport.Conn
+	att              map[string]map[uint64]*clientAttachment
+	rosterSubs       map[uint64]*transport.Conn
+	lastActive       time.Time
+	draining         atomic.Bool
+	activePumps      atomic.Int32
 	// OnShutdown is called after a drain completes (server process exits).
 	OnShutdown func()
 	// ShutdownDone is closed once drain finishes and OnShutdown is about to run.

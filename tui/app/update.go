@@ -271,6 +271,10 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 	case tickMsg:
 		m.tickRunning = false
 		m.spinnerFrame = (m.spinnerFrame + 1) % len(spinnerFrames)
+		if m.deleteArmedID != "" && m.deleteArmedUntil > 0 && m.now().UnixMilli() > m.deleteArmedUntil {
+			m.deleteArmedID = ""
+			m.deleteArmedUntil = 0
+		}
 		return m, nil
 	case tea.KeyPressMsg:
 		m.notice = ""

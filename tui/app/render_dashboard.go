@@ -299,7 +299,15 @@ func (m *Model) dashboardColumnWidths(rows []dashboard.Row, inner int, nowMS int
 func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, nowMS int64, cols dashboardColumns) string {
 	th := m.cfg.Theme
 	if r.Kind == dashboard.RowSectionHeader {
-		label := dashboardSectionTitle(r.Label) + " (" + strconv.Itoa(r.Count) + ")"
+		collapsed := r.Group == "inactive"
+		if v, ok := m.dashCollapsed[r.Group]; ok {
+			collapsed = v
+		}
+		glyph := "▾ "
+		if collapsed {
+			glyph = "▸ "
+		}
+		label := glyph + dashboardSectionTitle(r.Label) + " (" + strconv.Itoa(r.Count) + ")"
 		return paint(th, "muted", false, textutil.Truncate(label, width))
 	}
 	if r.Kind == dashboard.RowMore {
