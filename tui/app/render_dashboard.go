@@ -239,29 +239,53 @@ func (m *Model) dashboardNoMatchState(listSpace, width int) []string {
 // Title, badge, summary, and time cells are padded to these exact widths so
 // every row lines up vertically regardless of title length or pin state.
 type dashboardColumns struct {
-	title   int
-	badge   int
-	summary int
-	time    int
+	title     int
+	badge     int
+	summary   int
+	time      int
+	showBadge bool
+}
+
+// dashboardGroupConveysActivity reports whether the row's section header already
+// states this row's activity (e.g. rows under Idle (N) in state grouping), making
+// a repeated per-row status badge redundant.
+func dashboardGroupConveysActivity(r dashboard.Row) bool {
+	act := r.Entry.Activity
+	if act == "" {
+		act = "idle"
+	}
+	return r.Group != "pinned" && r.Group == act
 }
 
 func (m *Model) dashboardColumnWidths(rows []dashboard.Row, inner int, nowMS int64) dashboardColumns {
 	badgeW, timeW := 6, 3
+	showBadge := false
 	for _, r := range rows {
 		if r.Kind != dashboard.RowEntry {
 			continue
 		}
-		bw := textutil.Width(activityBadge(m.cfg.Theme, r.Entry.Activity, spinnerFrame(m.spinnerFrame)))
-		badgeW = max(badgeW, min(bw, 16))
+		if !dashboardGroupConveysActivity(r) {
+			showBadge = true
+		}
 		tw := textutil.Width(relTime(nowMS - r.Entry.LastChangeUnixMS))
 		timeW = max(timeW, min(tw, 8))
 	}
-	// Fixed non-title/non-summary cells: prefix(2) + pin slot(2) + badge/time gaps(2+2+2).
-	fixed := 2 + 2 + 2 + badgeW + 2 + 2 + timeW
+	cols := dashboardColumns{time: timeW, showBadge: showBadge}
+	fixed := 2 + 2 + 2 + timeW // prefix(2) + pin slot(2) + time gap(2) + time cell
+	if showBadge {
+		for _, r := range rows {
+			if r.Kind != dashboard.RowEntry {
+				continue
+			}
+			bw := textutil.Width(activityBadge(m.cfg.Theme, r.Entry.Activity, spinnerFrame(m.spinnerFrame)))
+			badgeW = max(badgeW, min(bw, 16))
+		}
+		cols.badge = badgeW
+		fixed += 2 + badgeW
+	}
 	middle := max(inner-fixed, 0)
 	const minTitleW = 12
 	const summaryMinTotal = 16 // 2-col gap + 14 summary cells minimum
-	cols := dashboardColumns{badge: badgeW, time: timeW}
 	if middle >= minTitleW+summaryMinTotal {
 		cols.title = min(middle-summaryMinTotal, max(minTitleW, middle*45/100))
 		cols.summary = middle - cols.title - 2
@@ -310,8 +334,10 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 	b.WriteString(prefix)
 	b.WriteString(titleCell)
 	b.WriteString(pinCell)
-	b.WriteString("  ")
-	b.WriteString(badgeCell)
+	if cols.showBadge {
+		b.WriteString("  ")
+		b.WriteString(badgeCell)
+	}
 	if cols.summary > 0 {
 		sumCell := ""
 		if sum := plainMarkdown(oneLineText(r.Entry.LastTurnSummary)); sum != "" {
