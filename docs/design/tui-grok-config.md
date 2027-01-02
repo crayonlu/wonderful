@@ -66,9 +66,20 @@
 - **入口与别名**：`/settings`（别名 `/config`、`/preferences`、`/prefs`，均可带可选初始过滤词如
   `/settings theme`）、`F2` / `Ctrl+,`（Agent 屏幕，再按一次或按 `Esc` 关闭），以及
   `keybindings.toml` 里的 `open_settings` 动作（`agent_screen` 表）。帮助页新增 `F2 · Ctrl+,` 条目。
-- **布局与标签页**：卡片标题 `╭─ Settings ──╮`，顶部三个 Grok 同款标签页 `Appearance` / `Mouse` /
-  `Editor & Input`，固定两列（左标签、右当前值，Bool 显示 `On`/`Off`），底部显示当前行说明或
-  保存反馈（`Saved · tui.toml` 3 秒后恢复为行说明）。
+- **布局（对照本机 Grok Build 2.0.31 实际渲染截图重做）**：
+  - 方角卡片 `┌─ Settings ───... [✗] ─┐`（选择器详情页面包屑标题 `┌─ Settings › <名称> ─... [✗] ─┐`），
+    右上角 `[✗]` 可点击关闭；卡片固定占满 composer 上方高度，不随内容多少忽高忽低。
+  - 顶部 `/ to search` 搜索行 + 通栏分隔线（按 `/` 进入 `search: <query>▏` 输入态），下方为**单一
+    连续滚动列表 + 内联分组标题**（`  Appearance ──────`、`  Mouse ──────`、`  Editor & Input ──────`），
+    不用顶部分段 Tab 栏。
+  - 行前缀 `▸`；选中行在彩色模式下用 accent 粗体 `▸` + 粗体标签（无背景色块，保持 `wf` 透明画布契约），
+    NO_COLOR 下用 `❯` 区分且整屏 0 SGR 转义。值列严格右对齐：Bool 只显示 `On`/`Off`（无 `›`），枚举显示
+    `值  ›`，尾部留白与 Grok 一致（值尾到右边框固定 6 列）。
+  - **二级选择器详情页**（`Enter` 或 `→` 打开枚举项）：顶部面包屑 + 加粗设置名 + 多行灰色说明段落 +
+    `●`（当前已生效值）/`○`（其他选项）`名称 · 描述` 单选列表（光标所在标签加粗，描述悬挂缩进对齐）。
+    `Enter`/`Space` 应用并回到主列表，`Esc` 取消不写盘。
+  - 卡片底部内置 Grok 式居中的 `|` 分隔按键提示行（键名加粗、描述置灰，搜索/选择器模式提示词同步切换），
+    上方显示 `Tip · <当前行说明>`（保存后短暂显示 `Saved · tui.toml`），全局底栏只保留状态元数据。
 - **21 个真实配置项**：
   - `Appearance`：Theme、Auto dark theme、Auto light theme、Compact mode、Show thinking blocks、
     Tool call density、Snap prompt to top on send、Shortcut hints、Status line（builtin/disabled，
@@ -77,17 +88,14 @@
     1 行平滑滚动）、Scroll lines（0 表示用速度倍率）、Invert scroll。
   - `Editor & Input`：Vim keys（off/nav/all，写入 `[keys] vim`）、Start in multiline、Follow-up behavior、
     Double Esc、Single Ctrl+C quit、Default selected permission。
-- **交互（对齐 Grok 提示习惯）**：
-  - `Tab`/`Shift+Tab` 切换标签页，`↑/↓` 移动，`Space`/`Enter` 切换 Bool 或打开 Enum 内嵌选择器/Int 数值编辑。
-  - `←/→` 在普通模式下直接步进枚举/数值（实时生效并写盘）。
-  - 打字即过滤（跨所有标签页搜索标签、关键词和描述），`Backspace` 编辑过滤词，`Enter` 提交过滤词
-    （随后 `Space`/`Enter` 可正常操作选中行），`Esc` 在过滤中先清空过滤再按一次才关闭弹窗。
-  - Enum 选择器内 `↑/↓` 移动、`Enter`/`Space` 应用、`Esc` 取消且不写盘；Int 编辑内输入数字、
-    `Enter` 提交（按范围钳制）、`Esc` 还原。
-  - `Ctrl+R` 把选中行重置为默认（从配置文件中删除该键并重新加载合并配置；`keys.vim` 同时清理旧
-    `ui.vim_mode`）。注：为不与 `type to filter` 冲突，`Ctrl+R` 取代 Grok 的 `d` 重置键。
-  - 鼠标：点击标签栏切页；第一次点击行选中、再次点击切换/打开；选择器选项单击直接应用；滚轮移动选择；
-    点击背景卡片外关闭设置（纯本地弹窗，无副作用）。
+- **交互（与 Grok Settings 一致）**：
+  - `↑/↓` 或 `j/k` 移动（分组标题不参与选择），`g/G` 顶/底，`Tab`/`Shift+Tab` 跳到下一/上一分组的第一个设置。
+  - `Space` 快速切换/步进当前值（立即写盘），`Enter`/`→` 打开详情选择器（Enum）、数字输入（Int）或切换（Bool），
+    `←/→` 在普通模式步进。
+  - 按 `/` 进入搜索输入态：`Backspace` 编辑、`Enter` 提交过滤（回到快捷键模式）、`↑/↓` 可边输入边移动、
+    `Esc` 清空过滤（再按 `Esc` 关闭弹窗）。因为平时不处于输入态，`d` 可像 Grok 一样直接重置选中项
+    （`Ctrl+R` 也作为别名保留），重置即从 `tui.toml` 删除该键并重载合并配置。
+  - 鼠标：第一次点击行选中、再次点击编辑/切换；详情选项单击直接应用；滚轮移动；点 `[✗]` 或卡片外关闭。
 - **实时生效与持久化**：任何修改立即应用到当前 Model（含主题、渲染缓存、Vim 模式、多行输入、
   滚轮参数等），并原子写入 `WF_TUI_CONFIG`（默认 `~/.wonderful/tui.toml`，0600 权限，临时文件 +
   rename）。写入时保留文件里已有的其他表和键（如 `[ui.status_line]`、`[features]`），若原文件

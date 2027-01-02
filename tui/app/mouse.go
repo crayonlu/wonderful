@@ -117,6 +117,9 @@ func (m *Model) handleOverlayClick(v tea.MouseClickMsg) (tea.Cmd, bool) {
 	if !m.overlayCapturesMouse() {
 		return nil, false
 	}
+	if m.settings != nil {
+		return m.handleSettingsMouseClick(v), true
+	}
 	if m.blockViewerOpen && !m.decisionOpen() && !m.helpOpen {
 		return nil, true
 	}

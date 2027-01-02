@@ -19,36 +19,38 @@ func TestSettingsSlashAliasesF2AndEscLadder(t *testing.T) {
 	// F2 opens settings without touching draft; F2 closes it.
 	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyF2}))
 	sc := h.screen()
-	if !strings.Contains(sc, "Settings") || !strings.Contains(sc, "Appearance") || !strings.Contains(sc, "Theme") {
-		t.Fatalf("F2 did not render Settings modal:\n%s", sc)
+	if !strings.Contains(sc, "Settings") || !strings.Contains(sc, "Appearance") || !strings.Contains(sc, "Theme") ||
+		!strings.Contains(sc, "/ to search") || !strings.Contains(sc, "[✗]") {
+		t.Fatalf("F2 did not render Grok-style Settings modal:\n%s", sc)
 	}
 	if got := h.m.State().Sessions["s1"].Draft; got != "KEEP_SETTINGS_DRAFT" {
 		t.Fatalf("opening settings clobbered draft: %q", got)
 	}
 	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyF2}))
-	if strings.Contains(h.screen(), "Editor & Input") {
+	if strings.Contains(h.screen(), "Settings") {
 		t.Fatalf("second F2 did not close Settings:\n%s", h.screen())
 	}
 
-	// /settings with initial filter + Esc clear ladder, then /config alias.
-	pressKey(h, tea.KeyPressMsg{Code: 'u', Text: "u", Mod: tea.ModCtrl}) // clear existing draft
+	// /settings with initial filter + Esc clear ladder, then aliases.
+	pressKey(h, tea.KeyPressMsg{Code: 'u', Text: "u", Mod: tea.ModCtrl})
 	h.runes("/settings multiline")
 	h.key("enter")
-	if !strings.Contains(h.screen(), "Start in multiline") || !strings.Contains(h.screen(), "Filter: multiline") {
-		t.Fatalf("/settings filter did not narrow to Start in multiline:\n%s", h.screen())
+	sc = h.screen()
+	if !strings.Contains(sc, "Start in multiline") || !strings.Contains(sc, "search: multiline") {
+		t.Fatalf("/settings filter did not narrow to Start in multiline:\n%s", sc)
 	}
 	h.key("esc") // clears filter, keeps modal open
-	if !strings.Contains(h.screen(), "Appearance") {
+	if !strings.Contains(h.screen(), "Settings") || strings.Contains(h.screen(), "search: multiline") {
 		t.Fatalf("first Esc with filter closed modal instead of clearing filter:\n%s", h.screen())
 	}
 	h.key("esc") // closes modal
-	if strings.Contains(h.screen(), "Type to filter settings") {
+	if strings.Contains(h.screen(), "Settings") {
 		t.Fatalf("second Esc did not close Settings:\n%s", h.screen())
 	}
 	for _, alias := range []string{"/config", "/preferences", "/prefs"} {
 		h.runes(alias)
 		h.key("enter")
-		if !strings.Contains(h.screen(), "Editor & Input") {
+		if !strings.Contains(h.screen(), "Settings") {
 			t.Fatalf("alias %s did not open Settings:\n%s", alias, h.screen())
 		}
 		h.key("esc")
@@ -65,14 +67,15 @@ func TestSettingsLiveApplyPersistAndReset(t *testing.T) {
 	h.runes("/settings")
 	h.key("enter")
 
-	// Filter to Compact mode: typing sets filter, Enter commits filter, Space toggles.
+	// / enters search mode, typing filters, Enter commits, Space toggles Bool.
+	h.key("/")
 	h.runes("compact mode")
 	sc := h.screen()
-	if !strings.Contains(sc, "Compact mode") || !strings.Contains(sc, "Filter: compact mode") {
-		t.Fatalf("typing in settings did not filter:\n%s", sc)
+	if !strings.Contains(sc, "Compact mode") || !strings.Contains(sc, "search: compact mode") {
+		t.Fatalf("search did not filter to Compact mode:\n%s", sc)
 	}
-	h.key("enter") // commit filter input
-	h.key("space") // toggle Compact mode
+	h.key("enter") // commit search
+	h.key("space") // Space toggle
 	if !strings.Contains(h.screen(), "On") {
 		t.Fatalf("Space did not toggle Compact mode On:\n%s", h.screen())
 	}
@@ -83,56 +86,60 @@ func TestSettingsLiveApplyPersistAndReset(t *testing.T) {
 
 	// Left/Right step on Int setting: filter to Scroll speed and step right (50 -> 55).
 	h.key("esc") // clear filter
+	h.key("/")
 	h.runes("scroll speed")
-	h.key("enter") // commit filter
-	h.key("right") // step value
+	h.key("enter") // commit search
+	h.key("right")
 	b, _ = os.ReadFile(cfgPath)
 	if !strings.Contains(string(b), "scroll_speed = 55") {
 		t.Fatalf("Right arrow did not persist scroll_speed=55:\n%s", b)
 	}
 
-	// Ctrl+R resets selected setting (removes scroll_speed from file).
-	pressKey(h, tea.KeyPressMsg{Code: 'r', Text: "r", Mod: tea.ModCtrl})
+	// Grok's `d` key resets selected setting (removes scroll_speed from file).
+	h.key("d")
 	b, _ = os.ReadFile(cfgPath)
 	if strings.Contains(string(b), "scroll_speed") {
-		t.Fatalf("Ctrl+R did not remove scroll_speed override:\n%s", b)
+		t.Fatalf("d did not reset scroll_speed override:\n%s", b)
 	}
 
-	// Switch tab via Tab and toggle Multiline via Enter.
-	h.key("esc") // clear filter
-	h.key("tab") // -> Mouse
-	h.key("tab") // -> Editor & Input
-	if !strings.Contains(h.screen(), "Start in multiline") {
-		t.Fatalf("Tab did not switch to Editor & Input tab:\n%s", h.screen())
+	// Tab jumps selection to next inline section (Mouse -> Editor & Input).
+	h.key("tab")
+	if !strings.Contains(h.screen(), "Scroll speed") {
+		t.Fatalf("Tab from search did not land on Mouse section:\n%s", h.screen())
 	}
-	// Close with Esc and reopen via mouse click on a row + backdrop dismiss.
+	h.key("tab")
+	if !strings.Contains(h.screen(), "Start in multiline") || !strings.Contains(h.screen(), "Editor & Input") {
+		t.Fatalf("second Tab did not land on Editor & Input section:\n%s", h.screen())
+	}
 	h.key("esc")
-	if strings.Contains(h.screen(), "Type to filter settings") {
+	if strings.Contains(h.screen(), "Settings") {
 		t.Fatal("Esc did not close settings")
 	}
 }
 
-func TestSettingsEscInChooserCancelsWithoutSaving(t *testing.T) {
+func TestSettingsDetailChooserViewAndEscCancel(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()
-	seedSession(h, "s1", "esc-chooser", "/tmp", "idle")
+	seedSession(h, "s1", "chooser-detail", "/tmp", "idle")
 	h.m.SelectSession("s1")
 	h.runes("/settings")
 	h.key("enter")
-	// Space on first row (Theme enum) opens chooser.
-	h.key("space")
-	if !strings.Contains(h.screen(), "Esc cancel") {
-		t.Fatalf("chooser did not open:\n%s", h.screen())
+
+	// Enter on Theme (Enum) opens detail chooser with breadcrumb title and descriptions.
+	h.key("enter")
+	sc := h.screen()
+	if !strings.Contains(sc, "Settings › Theme") || !strings.Contains(sc, "Esc cancel") ||
+		(!strings.Contains(sc, "●") && !strings.Contains(sc, "◉")) || !strings.Contains(sc, "Monochrome") {
+		t.Fatalf("detail chooser view missing Grok elements:\n%s", sc)
 	}
-	h.key("down") // highlight next option, do not commit
-	h.key("esc")  // must cancel chooser without writing
-	if strings.Contains(h.screen(), "Esc cancel") {
-		t.Fatalf("Esc in chooser did not close chooser:\n%s", h.screen())
+	h.key("down") // move cursor highlight (not committed yet)
+	h.key("esc")  // cancel chooser -> back to list, nothing saved
+	sc = h.screen()
+	if strings.Contains(sc, "Settings › Theme") || !strings.Contains(sc, "Settings") {
+		t.Fatalf("Esc did not return from detail chooser to main settings list:\n%s", sc)
 	}
-	if _, err := os.Stat(filepath.Join(h.cfgDir, "tui.toml")); err == nil {
-		if b, _ := os.ReadFile(filepath.Join(h.cfgDir, "tui.toml")); strings.Contains(string(b), "theme") {
-			t.Fatalf("cancelled chooser persisted theme to tui.toml:\n%s", b)
-		}
+	if b, _ := os.ReadFile(filepath.Join(h.cfgDir, "tui.toml")); strings.Contains(string(b), "theme") {
+		t.Fatalf("cancelled detail chooser wrote theme to disk:\n%s", b)
 	}
 }
 
@@ -143,10 +150,10 @@ func TestSettingsMouseClickSelectAndBackdropClose(t *testing.T) {
 	h.m.SelectSession("s1")
 	h.runes("/settings")
 	h.key("enter")
-	_ = h.m.View() // populate hit-test maps
+	_ = h.m.View()
 
-	clickY := func(y int) {
-		_, cmd := h.m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 20, Y: y})
+	clickAt := func(x, y int) {
+		_, cmd := h.m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: x, Y: y})
 		h.m.RunCmd(cmd)
 		_ = h.m.View()
 	}
@@ -163,23 +170,39 @@ func TestSettingsMouseClickSelectAndBackdropClose(t *testing.T) {
 	if y < 0 {
 		t.Fatalf("Compact mode row not rendered:\n%s", h.screen())
 	}
-	// First click selects row (without toggling), second click toggles.
-	clickY(y)
+	clickAt(20, y) // first click selects
 	before, _ := os.ReadFile(filepath.Join(h.cfgDir, "tui.toml"))
 	if strings.Contains(string(before), "compact_mode = true") {
 		t.Fatal("first click on unselected row should only select, not toggle")
 	}
 	y = findRowY("Compact mode")
-	clickY(y)
+	clickAt(20, y) // second click opens/edits -> Bool toggles
 	b, err := os.ReadFile(filepath.Join(h.cfgDir, "tui.toml"))
 	if err != nil || !strings.Contains(string(b), "compact_mode = true") {
-		t.Fatalf("two clicks on Compact mode did not persist toggle: err=%v\n%s", err, b)
+		t.Fatalf("second click on Bool row did not persist toggle: err=%v\n%s", err, b)
 	}
 
-	// Backdrop click (top-left corner outside card) closes Settings.
-	_, cmd := h.m.Update(tea.MouseClickMsg{Button: tea.MouseLeft, X: 0, Y: 0})
-	h.m.RunCmd(cmd)
-	if strings.Contains(h.screen(), "Type to filter settings") {
+	// Clicking the [✗] button on the top-right border closes Settings.
+	lines := strings.Split(h.screen(), "\n")
+	closeX, closeY := -1, -1
+	for i, l := range lines {
+		if idx := strings.Index(l, "[✗]"); idx >= 0 {
+			closeX, closeY = idx+1, i
+			break
+		}
+	}
+	if closeX < 0 {
+		t.Fatal("[✗] close button missing from card top border")
+	}
+	clickAt(closeX, closeY)
+	if strings.Contains(h.screen(), "Settings") {
+		t.Fatal("clicking [✗] did not close Settings")
+	}
+
+	// Backdrop click also closes.
+	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyF2}))
+	clickAt(0, 0)
+	if strings.Contains(h.screen(), "Settings") {
 		t.Fatal("backdrop click did not close Settings")
 	}
 }

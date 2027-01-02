@@ -451,13 +451,12 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 			break
 		}
 	}
+	if m.settings != nil {
+		// Settings maps its own exact screen rows and bounds for [✗] hit-testing.
+		return
+	}
 	for i := 0; i < choices.count && len(choices.lines) <= room; i++ {
 		m.modalRowY[bodyY+choices.row+i] = choices.first + i
-	}
-	if m.settings != nil {
-		for bodyIdx, clickID := range m.settingsLineClick {
-			m.modalRowY[m.settingsCardBodyStart+bodyIdx] = clickID
-		}
 	}
 	m.modalBounds = boundsFromLines(card, 0, width)
 }

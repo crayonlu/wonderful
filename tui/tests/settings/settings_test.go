@@ -8,8 +8,8 @@ import (
 
 func TestSettingsStateTabsFilterAndActions(t *testing.T) {
 	s := settings.NewState(map[string]string{"ui.theme": "terminal", "ui.compact_mode": "false"})
-	if s.Tab != settings.TabAppearance || len(s.Visible()) < 8 {
-		t.Fatalf("initial state wrong: tab=%d visible=%d", s.Tab, len(s.Visible()))
+	if s.Tab != settings.TabAppearance || len(s.Visible()) < 15 {
+		t.Fatalf("initial continuous list wrong: tab=%d visible=%d", s.Tab, len(s.Visible()))
 	}
 	// Bool activate toggles and returns typed bool action.
 	vis := s.Visible()
@@ -29,20 +29,16 @@ func TestSettingsStateTabsFilterAndActions(t *testing.T) {
 		t.Fatalf("Bool toggle action = %+v", act)
 	}
 
-	// Enum chooser flow.
-	s.TypeFilter("theme")
-	s.TypeFilter("") // no-op text still keeps filter
-	// Replace filter cleanly with exact label match.
+	// Enum detail chooser flow: Edit opens chooser, Activate (Space) quick-cycles.
 	s.Filter = "Shortcut hints"
-	s.Filtering = true
 	s.Filtering = false
 	s.Selected = 0
 	r := s.SelectedRow()
 	if r == nil || r.Key != "ui.shortcut_hints" {
 		t.Fatalf("filtered selection = %+v", r)
 	}
-	if s.Activate() != nil || !s.Choosing {
-		t.Fatal("Enum Activate did not open chooser")
+	if s.Edit() != nil || !s.Choosing {
+		t.Fatal("Enum Edit did not open chooser detail view")
 	}
 	s.Move(1)
 	ch := s.CommitChoice()
@@ -65,8 +61,8 @@ func TestSettingsStateTabsFilterAndActions(t *testing.T) {
 	if !ok || v != "55" {
 		t.Fatalf("scroll speed step = %q %v", v, ok)
 	}
-	if s.Activate() != nil || !s.EditInt {
-		t.Fatal("Int Activate did not enter edit mode")
+	if s.Edit() != nil || !s.EditInt {
+		t.Fatal("Int Edit did not enter edit mode")
 	}
 	s.EditBuf = "999"
 	ia := s.CommitIntEdit()

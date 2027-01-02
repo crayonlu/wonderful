@@ -5,16 +5,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
-	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/crayonlu/wonderful/tui/config"
 	"github.com/crayonlu/wonderful/tui/keybinds"
 	"github.com/crayonlu/wonderful/tui/settings"
-	"github.com/crayonlu/wonderful/tui/shortcuts"
-	"github.com/crayonlu/wonderful/tui/textutil"
-	"github.com/crayonlu/wonderful/tui/theme"
 )
 
 // openSettings opens the interactive settings modal (Grok /settings, F2, Ctrl+,).
@@ -32,11 +27,12 @@ func (m *Model) openSettings(initialFilter string) {
 		st.Filtering = true
 	}
 	m.settings = st
+	m.settingsScrollFlow = 0
 }
 
 func (m *Model) closeSettings() {
 	m.settings = nil
-	m.settingsLineClick = nil
+	m.settingsScreenClick = nil
 }
 
 func (m *Model) currentSettingsValues() map[string]string {
@@ -75,6 +71,10 @@ func (m *Model) currentSettingsValues() map[string]string {
 	}
 }
 
+func isSettingsEsc(k tea.KeyPressMsg) bool {
+	return k.String() == "esc" || (k.Code == tea.KeyEscape && k.Mod == 0)
+}
+
 func (m *Model) handleSettingsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := m.settings
 	if s == nil {
@@ -88,8 +88,11 @@ func (m *Model) handleSettingsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.closeSettings()
 		return m, nil
 	}
+
 	if s.EditInt {
 		switch {
+		case isSettingsEsc(k):
+			s.EditInt = false
 		case isSubmitKey(k):
 			if act := s.CommitIntEdit(); act != nil {
 				m.applySettingsAction(act)
@@ -105,65 +108,40 @@ func (m *Model) handleSettingsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+
 	if s.Choosing {
 		switch {
-		case k.String() == "esc" || (k.Code == tea.KeyEscape && k.Mod == 0):
-			s.ResetTransient() // Esc cancel/revert chooser without saving
+		case isSettingsEsc(k):
+			s.ResetTransient() // Esc cancel: back to list without saving
 		case isSubmitKey(k) || k.String() == "space":
 			if act := s.CommitChoice(); act != nil {
 				m.applySettingsAction(act)
 			}
+		case k.String() == "up" || k.String() == "k":
+			s.Move(-1)
+		case k.String() == "down" || k.String() == "j":
+			s.Move(1)
+		case k.String() == "d" || isCtrlKey(k, "r"):
+			m.resetSelectedSetting()
+		}
+		return m, nil
+	}
+
+	// Search input mode (entered with /, committed with Enter).
+	if s.Filtering {
+		switch {
+		case isSettingsEsc(k):
+			s.Filter = ""
+			s.Filtering = false
+			s.Selected = 0
+		case isSubmitKey(k):
+			s.Filtering = false // Enter commit: keep filtered list, resume shortcuts
+		case k.String() == "backspace":
+			s.Backspace()
 		case k.String() == "up":
 			s.Move(-1)
 		case k.String() == "down":
 			s.Move(1)
-		}
-		return m, nil
-	}
-	switch {
-	case k.String() == "esc" || (k.Code == tea.KeyEscape && k.Mod == 0):
-		if s.Filtering || s.Filter != "" {
-			s.Filter = ""
-			s.Filtering = false
-			s.Selected = 0
-			return m, nil
-		}
-		m.closeSettings()
-		return m, nil
-	case k.String() == "tab":
-		s.SwitchTab(1)
-		return m, nil
-	case k.String() == "shift+tab":
-		s.SwitchTab(-1)
-		return m, nil
-	case k.String() == "up":
-		s.Move(-1)
-		return m, nil
-	case k.String() == "down":
-		s.Move(1)
-		return m, nil
-	case isCtrlKey(k, "r"):
-		if row := s.SelectedRow(); row != nil {
-			remove := []string{row.Key}
-			if row.Key == "keys.vim" {
-				remove = append(remove, "ui.vim_mode")
-			}
-			s.ResetTransient()
-			m.saveSettings(nil, remove, "Reset to default")
-		}
-		return m, nil
-	case k.String() == "backspace":
-		if s.Filter != "" {
-			s.Backspace()
-		}
-		return m, nil
-	}
-	if s.Filtering {
-		switch {
-		case isSubmitKey(k):
-			s.Filtering = false
-		case k.String() == "space":
-			s.TypeFilter(" ")
 		default:
 			if text := printable(k); text != "" {
 				s.TypeFilter(text)
@@ -171,24 +149,70 @@ func (m *Model) handleSettingsKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+
 	switch {
-	case isSubmitKey(k) || k.String() == "space":
+	case isSettingsEsc(k):
+		if s.Filter != "" {
+			s.Filter = ""
+			s.Selected = 0
+			return m, nil
+		}
+		m.closeSettings()
+	case k.String() == "up" || k.String() == "k":
+		s.Move(-1)
+	case k.String() == "down" || k.String() == "j":
+		s.Move(1)
+	case k.String() == "g" || k.String() == "home":
+		s.JumpEdge(true)
+	case k.String() == "G" || k.String() == "shift+g" || k.String() == "end":
+		s.JumpEdge(false)
+	case k.String() == "tab":
+		s.SwitchTab(1)
+		m.settingsScrollFlow = -1 // anchor jumped section header at window top
+	case k.String() == "shift+tab":
+		s.SwitchTab(-1)
+		m.settingsScrollFlow = -1
+	case k.String() == "/":
+		s.Filtering = true
+	case k.String() == "space":
 		if act := s.Activate(); act != nil {
 			m.applySettingsAction(act)
 		}
-		return m, nil
+	case isSubmitKey(k):
+		if act := s.Edit(); act != nil {
+			m.applySettingsAction(act)
+		}
+	case k.String() == "right":
+		if r := s.SelectedRow(); r != nil && r.Kind == settings.KindEnum {
+			if act := s.Edit(); act != nil {
+				m.applySettingsAction(act)
+			}
+		} else {
+			m.stepSelectedSetting(1)
+		}
 	case k.String() == "left":
 		m.stepSelectedSetting(-1)
-		return m, nil
-	case k.String() == "right":
-		m.stepSelectedSetting(1)
-		return m, nil
-	default:
-		if text := printable(k); text != "" {
-			s.TypeFilter(text)
-		}
-		return m, nil
+	case k.String() == "d" || isCtrlKey(k, "r"):
+		m.resetSelectedSetting()
 	}
+	return m, nil
+}
+
+func (m *Model) resetSelectedSetting() {
+	s := m.settings
+	if s == nil {
+		return
+	}
+	row := s.SelectedRow()
+	if row == nil {
+		return
+	}
+	remove := []string{row.Key}
+	if row.Key == "keys.vim" {
+		remove = append(remove, "ui.vim_mode")
+	}
+	s.ResetTransient()
+	m.saveSettings(nil, remove, "Reset to default")
 }
 
 func (m *Model) stepSelectedSetting(dir int) {
@@ -204,16 +228,19 @@ func (m *Model) stepSelectedSetting(dir int) {
 	if !ok {
 		return
 	}
-	var v any = next
+	m.applySettingsAction(actionToPersist(r, next))
+}
+
+func actionToPersist(r *settings.Row, next string) *settings.Action {
 	switch r.Kind {
 	case settings.KindBool:
-		v = next == "true"
+		return &settings.Action{Key: r.Key, Value: next == "true"}
 	case settings.KindInt:
-		if n, err := strconv.Atoi(next); err == nil {
-			v = int64(n)
-		}
+		n, _ := strconv.Atoi(next)
+		return &settings.Action{Key: r.Key, Value: int64(n)}
+	default:
+		return &settings.Action{Key: r.Key, Value: next}
 	}
-	m.applySettingsAction(&settings.Action{Key: r.Key, Value: v})
 }
 
 func (m *Model) applySettingsAction(act *settings.Action) {
@@ -256,12 +283,18 @@ func (m *Model) handleSettingsClick(code int) tea.Cmd {
 		return nil
 	}
 	switch {
-	case code == -200:
-		s.SwitchTab(1)
+	case code >= -300 && code <= -201: // section header click: jump to section's first row
+		sec := -300 - code
+		vis := s.Visible()
+		for pos, rowIdx := range vis {
+			if s.Rows[rowIdx].Tab == sec {
+				s.ResetTransient()
+				s.Selected = pos
+				break
+			}
+		}
 	case code >= 10000:
-		optIdx := code - 10000
-		s.Choosing = true
-		s.ChoiceIndex = optIdx
+		s.ChoiceIndex = code - 10000
 		if act := s.CommitChoice(); act != nil {
 			m.applySettingsAction(act)
 		}
@@ -269,14 +302,15 @@ func (m *Model) handleSettingsClick(code int) tea.Cmd {
 		vis := s.Visible()
 		for pos, rowIdx := range vis {
 			if rowIdx == code {
-				if s.Selected == pos && !s.Choosing {
-					if act := s.Activate(); act != nil {
+				if s.Selected == pos {
+					if act := s.Edit(); act != nil {
 						m.applySettingsAction(act)
 					}
 				} else {
 					s.ResetTransient()
 					s.Filtering = false
 					s.Selected = pos
+					s.Tab = s.Rows[rowIdx].Tab
 				}
 				break
 			}
@@ -285,273 +319,21 @@ func (m *Model) handleSettingsClick(code int) tea.Cmd {
 	return nil
 }
 
-func settingsOptionLabel(r *settings.Row, val string) string {
-	for _, o := range r.Options {
-		if o.Value == val {
-			return o.Label
-		}
-	}
-	return val
-}
-
-func (m *Model) settingsFooterHints() []shortcuts.Hint {
-	s := m.settings
-	if s == nil {
+func (m *Model) handleSettingsMouseClick(v tea.MouseClickMsg) tea.Cmd {
+	if m.settings == nil {
 		return nil
 	}
-	if s.EditInt {
-		return []shortcuts.Hint{
-			{Keys: "type", Label: "number", Pinned: true},
-			{Keys: "Enter", Label: "commit", Pinned: true},
-			{Keys: "Esc", Label: "revert", Pinned: true},
-		}
+	b := m.settingsBounds
+	if v.Y == b.Y && b.Y >= 0 && v.X >= m.settingsCloseX0 && v.X < m.settingsCloseX1 {
+		m.closeSettings()
+		return nil
 	}
-	if s.Choosing {
-		return []shortcuts.Hint{
-			{Keys: "↑/↓", Label: "select"},
-			{Keys: "Enter", Label: "apply", Pinned: true},
-			{Keys: "Esc", Label: "cancel", Pinned: true},
-		}
+	if v.Y < b.Y || v.Y >= b.Y+b.H || v.X < b.X || v.X >= b.X+b.W {
+		m.closeSettings()
+		return nil
 	}
-	if s.Filtering {
-		return []shortcuts.Hint{
-			{Keys: "↑/↓", Label: "nav"},
-			{Keys: "Backspace", Label: "edit"},
-			{Keys: "Enter", Label: "commit", Pinned: true},
-			{Keys: "Esc", Label: "clear", Pinned: true},
-		}
+	if code, ok := m.settingsScreenClick[v.Y]; ok {
+		return m.handleSettingsClick(code)
 	}
-	if s.Filter != "" {
-		return []shortcuts.Hint{
-			{Keys: "↑/↓", Label: "nav"},
-			{Keys: "Space", Label: "change", Pinned: true},
-			{Keys: "Esc", Label: "clear", Pinned: true},
-		}
-	}
-	return []shortcuts.Hint{
-		{Keys: "↑/↓", Label: "nav"},
-		{Keys: "Tab", Label: "tabs"},
-		{Keys: "Space/Enter", Label: "change"},
-		{Keys: "^R", Label: "reset"},
-		{Keys: "Esc", Label: "close", Pinned: true},
-	}
-}
-
-func (m *Model) renderSettingsOverlay(width, height int) []string {
-	s := m.settings
-	th := m.cfg.Theme
-	avail := modalAvailHeight(height, m.composerTop)
-	maxBody := maxInt(avail-4, 1)
-	boxW := modalWidthCapped(width, modalMaxWidth)
-	hPad, _ := modalPadding(width, height)
-	innerW := maxInt(boxW-2-2*hPad, 1)
-
-	m.settingsLineClick = map[int]int{}
-	var body []string
-	addLine := func(styled string, click int) int {
-		body = append(body, textutil.Truncate(styled, innerW))
-		idx := len(body) - 1
-		if click != 0 {
-			m.settingsLineClick[idx] = click
-		}
-		return idx
-	}
-
-	// Tab bar (clicking switches to the next tab).
-	var tabParts []string
-	for i, cat := range settings.Categories {
-		if i == s.Tab {
-			tabParts = append(tabParts, paint(th, "accent", true, cat))
-		} else {
-			tabParts = append(tabParts, paint(th, "muted", false, cat))
-		}
-	}
-	addLine(strings.Join(tabParts, "   "), -200)
-
-	// Filter line.
-	if s.Filtering {
-		addLine(paint(th, "accent", false, "Filter: ")+s.Filter+paint(th, "accent", true, "▏"), 0)
-	} else if s.Filter != "" {
-		addLine(paint(th, "accent", false, "Filter: ")+s.Filter, 0)
-	} else {
-		addLine(paint(th, "muted", false, "Type to filter settings…"), 0)
-	}
-
-	// Reserve the final body line for save status or selected row description.
-	blankHeader := maxBody >= 12
-	headerLines := 2
-	if blankHeader {
-		headerLines++
-		addLine("", 0)
-	}
-	availRows := max(maxBody-headerLines-1, 1)
-
-	vis := s.Visible()
-	if len(vis) == 0 {
-		addLine(paint(th, "muted", false, "No matching settings"), 0)
-	} else {
-		s.Selected = min(max(s.Selected, 0), len(vis)-1)
-		chooserExtra := 0
-		if s.Choosing {
-			chooserExtra = min(len(s.SelectedRow().Options), max(availRows-1, 0))
-		}
-		itemCost := func(i int) int {
-			if i == s.Selected {
-				return 1 + chooserExtra
-			}
-			return 1
-		}
-		// Expand window from s.Selected outward within availRows.
-		first, last := s.Selected, s.Selected+1
-		used := itemCost(s.Selected)
-		for {
-			grew := false
-			if first > 0 && used+itemCost(first-1) <= availRows {
-				first--
-				used += itemCost(first)
-				grew = true
-			}
-			if last < len(vis) && used+itemCost(last) <= availRows {
-				last++
-				used += itemCost(last - 1)
-				grew = true
-			}
-			if !grew {
-				break
-			}
-		}
-
-		labelW := min(max(innerW/2-2, 10), 32)
-		valW := max(innerW-labelW-4, 4) // 2-cell marker + 2-cell gap
-		for vi := first; vi < last; vi++ {
-			r := &s.Rows[vis[vi]]
-			sel := vi == s.Selected
-			marker := "  "
-			if sel {
-				marker = paint(th, "accent", true, "▌ ")
-			}
-			valText := settingsRowValueText(s, r, sel)
-			valStyled := paint(th, "accent", sel, valText)
-			if r.Kind == settings.KindBool {
-				if r.Value == "true" {
-					valStyled = paint(th, "success", true, valText)
-				} else {
-					valStyled = paint(th, "muted", false, valText)
-				}
-			} else if s.Choosing && sel {
-				valStyled = paint(th, "muted", false, valText)
-			}
-			rowLine := marker + textutil.Pad(textutil.Truncate(r.Label, labelW), labelW) + "  " +
-				textutil.Pad(textutil.Truncate(valStyled, valW), valW)
-			addLine(rowLine, vis[vi])
-
-			if s.Choosing && sel && chooserExtra > 0 {
-				opts := r.Options
-				startOpt := min(max(s.ChoiceIndex-chooserExtra/2, 0), max(len(opts)-chooserExtra, 0))
-				for oi := startOpt; oi < len(opts) && oi < startOpt+chooserExtra; oi++ {
-					mark, slot := "○ ", "muted"
-					if oi == s.ChoiceIndex {
-						mark, slot = "● ", "accent"
-					}
-					optLine := "    " + paint(th, slot, oi == s.ChoiceIndex, mark+settingsOptionLabel(r, opts[oi].Value))
-					addLine(optLine, 10000+oi)
-				}
-			}
-		}
-	}
-
-	for len(body) < maxBody-1 {
-		body = append(body, strings.Repeat(" ", innerW))
-	}
-	statusText, statusSlot := "", "muted"
-	boldStatus := false
-	if m.settingsStatusMsg != "" && (m.settingsStatusErr || m.now().Sub(m.settingsSavedAt) < 3*time.Second) {
-		statusText = m.settingsStatusMsg
-		if m.settingsStatusErr {
-			statusSlot = "danger"
-		} else {
-			statusSlot, boldStatus = "success", true
-		}
-	} else {
-		m.settingsStatusMsg = ""
-		if r := s.SelectedRow(); r != nil {
-			statusText = r.Description
-		}
-	}
-	body = append(body, paint(th, statusSlot, boldStatus, textutil.Truncate(statusText, innerW)))
-
-	card := frameModalWithMax(th, "Settings", "accent", body, width, height, modalMaxWidth, m.composerTop)
-	card = drawSettingsCardTitle(card, th, "Settings")
-	m.settingsCardBodyStart = settingsBodyStartIndex(card, body)
-	return card
-}
-
-func drawSettingsCardTitle(card []string, th theme.Theme, title string) []string {
-	for i, l := range card {
-		plain := xansi.Strip(l)
-		u := strings.IndexRune(plain, '╭')
-		if u < 0 {
-			continue
-		}
-		leftPad := strings.Repeat(" ", strings.Count(plain[:u], " "))
-		rest := []rune(plain[u:])
-		boxW := len(rest)
-		label := " " + title + " "
-		dashAfter := max(boxW-2-1-textutil.Width(label), 0)
-		borderLeft := paint(th, "accent", false, "╭─")
-		borderRight := paint(th, "accent", false, strings.Repeat("─", dashAfter)+"╮")
-		card[i] = leftPad + borderLeft + paint(th, "accent", true, label) + borderRight
-		break
-	}
-	return card
-}
-
-func settingsRowValueText(s *settings.State, r *settings.Row, selected bool) string {
-	switch r.Kind {
-	case settings.KindBool:
-		if r.Value == "true" {
-			return "On"
-		}
-		return "Off"
-	case settings.KindInt:
-		if selected && s.EditInt {
-			return s.EditBuf + "▏"
-		}
-		if r.Key == "ui.max_thoughts_width" && r.Value == "0" {
-			return "Auto (full width)"
-		}
-		if r.Key == "ui.scroll_lines" && r.Value == "0" {
-			return "Auto (speed)"
-		}
-		return r.Value
-	default:
-		lbl := settingsOptionLabel(r, r.Value)
-		if selected && !s.Choosing {
-			return lbl + "  ›"
-		}
-		return lbl
-	}
-}
-
-// settingsBodyStartIndex finds the exact index in card where body[0] sits.
-func settingsBodyStartIndex(card, body []string) int {
-	if len(body) == 0 {
-		return 1
-	}
-	first := xansi.Strip(body[0])
-	if strings.TrimSpace(first) == "" {
-		return 1
-	}
-	for i, l := range card {
-		if strings.Contains(xansi.Strip(l), strings.TrimSpace(first)) && i > 0 {
-			return i
-		}
-	}
-	// Fallback: find top border row.
-	for i, l := range card {
-		if strings.Contains(l, "╭") {
-			return i + 1
-		}
-	}
-	return 0
+	return nil
 }
