@@ -127,80 +127,64 @@ func paintFooterHints(th theme.Theme, hints []shortcuts.Hint, width int) string 
 	return textutil.Truncate(strings.Join(parts, sep), width)
 }
 
-// renderSlashPalette renders ranked slash palette entries using theme colours
-// only. It shows aliases, argument hints, source badges and unavailable ops.
-// renderSlashPalette renders ranked slash palette entries in a clean 2-column
-// layout (command + aliases aligned on the left, descriptions lined up on the right).
-func renderSlashPalette(items []rankedCommand, selected, width int, th theme.Theme) string {
+// renderSlashPalette renders slash entries in Grok Build's inline completion
+// style: 4-cell marker area ("  ❯ " on selected, spaces otherwise), command name
+// with accent-matched query letters, muted argument hint, and a fixed left
+// column width so descriptions line up in one clean column.
+func renderSlashPalette(items []rankedCommand, selected, width int, th theme.Theme, query ...string) string {
 	if width < 1 {
 		width = 1
 	}
-	leftCol := 0
-	leftTexts := make([]string, len(items))
-	for i, item := range items {
-		spec := item.Spec
-		left := "/" + spec.Name
-		if len(spec.Aliases) > 0 {
-			left += " [" + strings.Join(spec.Aliases, ",") + "]"
-		}
-		if spec.ArgHint != "" {
-			left += " " + spec.ArgHint
-		}
-		leftTexts[i] = left
-		if w := textutil.Width(left); w > leftCol {
-			leftCol = w
-		}
+	q := ""
+	if len(query) > 0 {
+		q = strings.TrimPrefix(strings.TrimSpace(query[0]), "/")
 	}
-	maxCol := clampInt(width*42/100, 14, 28)
-	if capW := maxInt(width-2, 1); maxCol > capW {
-		maxCol = capW
-	}
-	if leftCol > maxCol {
-		leftCol = maxCol
-	}
+	leftFieldW := clampInt(width*28/100, 14, 32)
+	markerW := 4 // "  ❯ " or "    "
+	gapW := 2
+	descOffset := markerW + leftFieldW + gapW
 
 	lines := make([]string, 0, len(items))
 	for i, item := range items {
 		spec := item.Spec
-		marker := "  "
+		marker := "    "
 		if i == selected {
-			marker = paint(th, "accent", true, "▌ ")
+			marker = "  " + paint(th, "accent", true, "❯ ")
 		}
-		name := "/" + spec.Name
-		left := textutil.Truncate(leftTexts[i], leftCol)
-		shownName := left
-		extra := ""
-		if strings.HasPrefix(left, name) {
-			shownName = name
-			extra = strings.TrimPrefix(left, name)
+		nameStyled := styleSlashName(th, "/"+spec.Name, q, i == selected && item.Available)
+		hintStyled := ""
+		if spec.ArgHint != "" {
+			hintStyled = paint(th, "muted", false, " "+spec.ArgHint)
 		}
-		pad := maxInt(leftCol-textutil.Width(left), 0) + 2
+		shownLeft := textutil.Truncate(nameStyled+hintStyled, leftFieldW)
+		midGap := strings.Repeat(" ", maxInt(descOffset-markerW-textutil.Width(shownLeft), 1))
 
-		var desc strings.Builder
-		if spec.Description != "" {
-			desc.WriteString(spec.Description)
-		}
+		descText := spec.Description
 		if spec.Source == "skill" {
-			desc.WriteString(" [skill]")
+			descText += " [skill]"
 		}
 		if !item.Available {
-			desc.WriteString(" [unavailable]")
+			descText += " [unavailable]"
+			shownLeft = paint(th, "muted", false, nameStyled+hintStyled)
 		}
-
-		gap := strings.Repeat(" ", pad)
-		var line string
-		if !item.Available {
-			line = marker + paint(th, "muted", false, left+gap+desc.String())
-		} else if i == selected {
-			line = marker + paint(th, "accent", true, shownName) +
-				paint(th, "muted", false, extra+gap+desc.String())
-		} else {
-			line = marker + paint(th, "", false, shownName) +
-				paint(th, "muted", false, extra+gap+desc.String())
-		}
+		line := marker + shownLeft + midGap + paint(th, "muted", false, descText)
 		lines = append(lines, textutil.Truncate(line, width))
 	}
 	return strings.Join(lines, "\n")
+}
+
+func styleSlashName(th theme.Theme, name, query string, selected bool) string {
+	if query != "" {
+		lower := strings.ToLower(name)
+		idx := strings.Index(lower, strings.ToLower(query))
+		if idx >= 0 {
+			end := idx + len(query)
+			return paint(th, "", selected, name[:idx]) +
+				paint(th, "accent", true, name[idx:end]) +
+				paint(th, "", selected, name[end:])
+		}
+	}
+	return paint(th, "", selected, name)
 }
 
 // renderArgPalette draws the inline closed-set argument combobox above the
@@ -220,7 +204,7 @@ func renderArgPalette(p *pickerModal, selected, width int, th theme.Theme) strin
 	for i, it := range items {
 		marker := "  "
 		if i == selected {
-			marker = paint(th, "accent", true, "▌ ")
+			marker = paint(th, "accent", true, "❯ ")
 		}
 		current := "  "
 		if it.ID == p.Current {
@@ -260,7 +244,7 @@ func renderAtPalette(cands []commands.FileMatch, selected, width int, th theme.T
 	for i, c := range cands {
 		marker := "  "
 		if i == selected {
-			marker = paint(th, "accent", true, "▌ ")
+			marker = paint(th, "accent", true, "❯ ")
 		}
 		label := commands.ATTrigger + c.Path
 		if i == selected {

@@ -82,7 +82,7 @@ func (m *Model) toggleThinkingCards() tea.Cmd {
 	m.reduce(reducer.SetThinkingExpandedMsg{SessionID: sid, Expanded: expanded})
 	m.cache = m.newTranscriptCache()
 	if expanded {
-		width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
+		width := m.transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 		total := transcript.EstimateTotalHeight(sm, width, m.cache)
 		m.scrollTop = max(total-m.sessionViewportHeight(), 0)
 		m.followTail = false
@@ -135,7 +135,7 @@ func (m *Model) recomputeSearchMatches() {
 	if sm == nil {
 		return
 	}
-	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
+	width := m.transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 	lines := transcript.LayoutTranscript(sm, width, m.cache)
 	for i, l := range lines {
 		if strings.Contains(strings.ToLower(l.Text), q) {

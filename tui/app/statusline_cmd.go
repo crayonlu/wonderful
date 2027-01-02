@@ -106,7 +106,7 @@ func (m *Model) startStatusLineCmd(trigger string) tea.Cmd {
 			payload.Turn = &statusline.TurnInfo{StartedAtMS: &ms}
 		}
 	}
-	cols := max(m.size.Width-2*layoutPad(m.size.Width)-2*m.statusLinePadding, 1)
+	cols := max(m.size.Width-2*m.layoutPad(m.size.Width)-2*m.statusLinePadding, 1)
 	rows := max(len(m.statusLineLines), 1)
 	dir, script, pad := st.CWD, m.statusLineCommand, m.statusLinePadding
 	sig := m.statusLineTriggerSig()

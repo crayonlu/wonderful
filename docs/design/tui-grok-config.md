@@ -101,6 +101,26 @@
   rename）。写入时保留文件里已有的其他表和键（如 `[ui.status_line]`、`[features]`），若原文件
   TOML 损坏则拒绝覆盖并报 `WF0828`。保存后重新调用 `loadUIConfig` 加载合并配置，保证与启动时行为一致。
 
+### 页面左右留白配置与 Grok 风格 `/` 面板
+
+- **页面两侧留白（`[ui]`）**：
+  - `ui.outer_hpad`（整数 `-1`–`64`，默认 `-1` 表示 `Auto`）：`0` 贴边，`1` 两侧各留 1 格，以此类推。
+    单独设置 `outer_hpad` 时默认取消 128 列居中上限，让内容真正铺满到指定边距；也可搭配 `ui.max_content_width`。
+  - `ui.max_content_width`（整数，默认 `128`，`0` 表示铺满两侧留白内的全部宽度）：限制居中画布的最大列宽。
+  - 环境变量 `WF_OUTER_HPAD`、`WF_MAX_CONTENT_WIDTH` 可覆盖文件值。布局计算改为 `Model` 方法（
+    `m.layoutPad` / `m.contentWidth`），header、transcript、composer、footer、`/` 面板共享同一列网格，
+    无全局可变状态、无测试竞态。两项也已加入 `/settings` 的 Appearance 分组（`Page outer padding`、
+    `Max content width`），可实时调整并写盘。
+- **`/`、`@`、参数补全面板改为 Grok Build 内联列表样式**（对照本机 Grok 2.0.31 实拍）：
+  - 去掉浮层圆角框和 `"/ commands"` 大标题行；列表左右边缘与 composer 输入框严格对齐，上下各一条通栏细横线，
+    下横线紧贴 composer 顶边框。
+  - 顶部横线右端嵌入当前匹配总数（如 `──...──15─`）；参数面板和 `@` 面板在横线左端保留 `/ model`、
+    `@ files` 上下文标签。
+  - 行格式：选中行 `  ❯ `（accent 粗体）+ 命令名，未选中行等宽空格缩进，命令名严格左对齐；不再显示 `[c]` 方括号
+    别名（别名仍参与模糊搜索）；参数提示 `ArgHint` 用灰色；命令名中匹配到的查询子串用 accent 色高亮；描述列在固定
+    列偏移处对齐并用灰色显示（左侧超宽名称截断为 `…` 不会挤乱描述列）。最多同时显示 8 项，键盘选择越界时窗口滚动。
+  - 面板底部全局快捷键提示保持 `↑/↓ select · Tab complete · Enter run · Esc close` 上下文提示。
+
 ## Verification
 
 - 新增测试（均在 `tests/` 目录树）：

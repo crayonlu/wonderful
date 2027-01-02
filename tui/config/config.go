@@ -44,7 +44,10 @@ type UI struct {
 	SingleCtrlCQuit         bool
 	DefaultSelectedPerm     string
 	TabWidth                int
-	MaxThoughtsWidth        int // 0 = uncapped; 40-500 caps thinking block width
+	OuterHPad               int  // -1 = auto (default); 0-64 explicit outer gutter
+	MaxContentWidth         int  // default 128 centered cap; 0 = full width inside gutters
+	MaxContentWidthExplicit bool `toml:"-"`
+	MaxThoughtsWidth        int  // 0 = uncapped; 40-500 caps thinking block width
 	StatusLineType          string
 	StatusLineCommand       string
 	StatusLinePadding       int
@@ -63,7 +66,7 @@ type File struct {
 func Default() File {
 	return File{
 		UI: UI{
-			Theme: "terminal", VimMode: false, Vim: "off",
+			Theme: "terminal", VimMode: false, Vim: "off", OuterHPad: -1, MaxContentWidth: 128,
 			StatusLine:          slices.Clone(DefaultStatusLine),
 			ShowThinkingBlocks:  true,
 			ToolCallDensity:     "compact-all-grouped",
@@ -100,6 +103,8 @@ type rawUI struct {
 	DefaultSelectedPerm *string `toml:"default_selected_permission"`
 	MaxThoughtsWidth    *int    `toml:"max_thoughts_width"`
 	TabWidth            *int    `toml:"tab_width"`
+	OuterHPad           *int    `toml:"outer_hpad"`
+	MaxContentWidth     *int    `toml:"max_content_width"`
 }
 
 type rawStatusLine struct {
@@ -326,6 +331,16 @@ func (r *rawFile) apply(cfg *File) {
 	if r.UI.TabWidth != nil {
 		u.TabWidth = min(max(*r.UI.TabWidth, 1), 16)
 	}
+	if r.UI.OuterHPad != nil {
+		u.OuterHPad = min(max(*r.UI.OuterHPad, -1), 64)
+	}
+	if r.UI.MaxContentWidth != nil {
+		u.MaxContentWidth = min(max(*r.UI.MaxContentWidth, 0), 1000)
+		if u.MaxContentWidth > 0 && u.MaxContentWidth < 40 {
+			u.MaxContentWidth = 40
+		}
+		u.MaxContentWidthExplicit = true
+	}
 	if r.Scrollback.Display.TabWidth != nil {
 		u.TabWidth = min(max(*r.Scrollback.Display.TabWidth, 1), 16)
 	}
@@ -397,6 +412,8 @@ func (c *File) applyEnv(get func(string) string) {
 	raw.UI.ScrollSpeed = envInt(get, "WF_SCROLL_SPEED")
 	raw.UI.MaxThoughtsWidth = envInt(get, "WF_MAX_THOUGHTS_WIDTH")
 	raw.UI.TabWidth = envInt(get, "WF_TAB_WIDTH")
+	raw.UI.OuterHPad = envInt(get, "WF_OUTER_HPAD")
+	raw.UI.MaxContentWidth = envInt(get, "WF_MAX_CONTENT_WIDTH")
 	raw.UI.ScrollMode = envStr(get, "WF_SCROLL_MODE")
 	raw.Features.Keybindings = envBool(get, "WF_KEYBINDINGS")
 	if s := strings.TrimSpace(get("WF_STATUS_LINE_TYPE")); s != "" {

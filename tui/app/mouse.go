@@ -332,7 +332,7 @@ func (m *Model) placeComposerCaret(v tea.MouseClickMsg) {
 	for _, line := range lines[:target] {
 		offset += len([]rune(line)) + 1
 	}
-	idx := composerRuneAtX(lines[target], col, m.promptFocused && target == row, v.X, width, boxed)
+	idx := m.composerRuneAtX(lines[target], col, m.promptFocused && target == row, v.X, width, boxed)
 	m.setCursor(sid, offset+idx)
 }
 
@@ -344,5 +344,5 @@ func (m *Model) placeDashboardCaret(v tea.MouseClickMsg) {
 	width := clampInt(m.size.Width, minWidth, maxWidth)
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	boxed := boxedComposerFits(width, height, m.composerTop)
-	m.setDashCursor(composerRuneAtX(m.dashDraft, m.dashCursorOf(), true, v.X, width, boxed))
+	m.setDashCursor(m.composerRuneAtX(m.dashDraft, m.dashCursorOf(), true, v.X, width, boxed))
 }

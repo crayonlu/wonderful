@@ -111,38 +111,37 @@ func TestJourneyPaletteMouseAndEffortPicker(t *testing.T) {
 		sendKeys(t, ui, "seed palette transcript\r")
 		waitIdleReply(t, ui, "PALETTE_TAIL_OK")
 
-		// Open bare slash palette and verify geometry, single header chrome, and initial selection.
+		// Open bare slash palette and verify inline rule geometry and initial selection.
 		sendKeys(t, ui, "/")
-		palCol, palRow := waitFindText(t, ui, "/ commands", journeyWait)
+		palCol, palRow := waitFindText(t, ui, "/compact", journeyWait)
 		_, compRow := waitFindText(t, ui, "›", journeyWait)
 		if palRow >= compRow {
 			t.Fatalf("slash palette row %d not above composer row %d:\n%s", palRow, compRow, ui.Screen())
 		}
-		if n := countOccurrences(ui, "/ commands"); n != 1 {
-			t.Fatalf("slash palette header duplicated (%d copies):\n%s", n, ui.Screen())
+		if n := countOccurrences(ui, "❯ /compact"); n != 1 {
+			t.Fatalf("slash selection duplicated (%d copies):\n%s", n, ui.Screen())
 		}
 		waitScreen(t, ui, "↑/↓ select", journeyWait)
-		waitRowParts(t, ui, "initial slash highlight on /compact", "▌", "/compact")
+		waitRowParts(t, ui, "initial slash highlight on /compact", "❯", "/compact")
 		assertLayoutInvariants(t, ui.Screen(), ptyCols)
 
-		// Clicking the palette header stays inside the overlay without dismissing or mutating draft.
-		click(ui, palCol, palRow)
+		// Clicking the top rule row (one row above first item) stays inside overlay.
+		click(ui, palCol, palRow-1)
 		waitStable(t, ui, func() bool {
 			s := ui.Screen()
-			return strings.Contains(s, "/ commands") && strings.Contains(s, "› /▏")
-		}, 150*time.Millisecond, journeyWait, "palette header click keeps palette and / draft")
+			return strings.Contains(s, "❯ /compact") && strings.Contains(s, "› /▏")
+		}, 150*time.Millisecond, journeyWait, "palette rule click keeps palette and / draft")
 
 		// Wheel down moves slash selection without scrolling the transcript underneath.
 		wheel(ui, palCol, palRow, false)
-		waitRowParts(t, ui, "wheel-down slash highlight on /status", "▌", "/status")
+		waitRowParts(t, ui, "wheel-down slash highlight on /status", "❯", "/status")
 		if strings.Contains(ui.Screen(), "↑ Scrolled") {
 			t.Fatalf("wheel inside slash palette detached transcript:\n%s", ui.Screen())
 		}
 
-		// Backdrop click above palette dismisses it, clears bare "/" trigger, restores session footer.
-		bgCol, bgRow := overlayBackdropAbove(t, ui, "/ commands")
-		click(ui, bgCol, bgRow)
-		waitGone(t, ui, "/ commands", journeyWait)
+		// Backdrop click above palette top rule dismisses it, clears bare "/" draft.
+		click(ui, palCol, max(palRow-3, 2))
+		waitGone(t, ui, "Compact the context now", journeyWait)
 		waitGone(t, ui, "↑/↓ select", journeyWait)
 		waitScreen(t, ui, "Enter send", journeyWait)
 		assertComposerFocusedEmpty(t, ui, "after slash backdrop dismiss")
@@ -152,7 +151,7 @@ func TestJourneyPaletteMouseAndEffortPicker(t *testing.T) {
 		sendKeys(t, ui, "/he")
 		clickRowParts(t, ui, "slash /help row", "/help", "Show keybindings help")
 		waitScreen(t, ui, "Keybindings", journeyWait)
-		waitGone(t, ui, "/ commands", journeyWait)
+		waitGone(t, ui, "Compact the context now", journeyWait)
 		assertLayoutInvariants(t, ui.Screen(), ptyCols)
 
 		helpBgCol, helpBgRow := overlayBackdropAbove(t, ui, "Keybindings")
@@ -166,14 +165,13 @@ func TestJourneyPaletteMouseAndEffortPicker(t *testing.T) {
 		// and clicking a row applies effort.set and clears the draft.
 		sendKeys(t, ui, "/effort ")
 		argCol, argRow := waitFindText(t, ui, "/ effort", journeyWait)
-		waitRowParts(t, ui, "initial arg highlight on low", "▌", "low")
+		waitRowParts(t, ui, "initial arg highlight on low", "❯", "low")
 		wheel(ui, argCol, argRow, false)
-		waitRowParts(t, ui, "wheel-down arg highlight on medium", "▌", "medium")
+		waitRowParts(t, ui, "wheel-down arg highlight on medium", "❯", "medium")
 		if strings.Contains(ui.Screen(), "↑ Scrolled") {
 			t.Fatalf("wheel inside /effort arg palette detached transcript:\n%s", ui.Screen())
 		}
-		argBgCol, argBgRow := overlayBackdropAbove(t, ui, "/ effort")
-		click(ui, argBgCol, argBgRow)
+		click(ui, argCol, max(argRow-1, 2)) // row above top rule is backdrop
 		waitGone(t, ui, "/ effort", journeyWait)
 		waitRowParts(t, ui, "preserved /effort arg draft after backdrop dismiss", "› /effort ▏")
 
@@ -206,10 +204,10 @@ func TestJourneyPaletteMouseAndEffortPicker(t *testing.T) {
 		openEffortViaSlashClick := func() (int, int) {
 			t.Helper()
 			sendKeys(t, ui, "/")
-			waitScreen(t, ui, "/ commands", journeyWait)
+			waitScreen(t, ui, "/compact", journeyWait)
 			clickRowParts(t, ui, "unfiltered slash /effort row", "/effort", "Choose reasoning effort")
 			waitScreen(t, ui, "Choose reasoning effort", journeyWait)
-			waitGone(t, ui, "/ commands", journeyWait)
+			waitGone(t, ui, "Compact the context now", journeyWait)
 			waitScreen(t, ui, "Enter apply", journeyWait)
 			screen := ui.Screen()
 			if n := countOccurrences(ui, "Choose reasoning effort"); n != 1 {

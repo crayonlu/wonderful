@@ -3,6 +3,7 @@ package app
 import (
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,8 +113,8 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 		return
 	}
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	stripRows := m.sessionBottomStripRows(width, height)
 	minIdx := 1
 	if height >= 4 {
@@ -137,8 +138,8 @@ func (m *Model) overlayFooter(lines []string, width int) {
 		return
 	}
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	left := m.footerLeft(th, inner)
 	right := m.footerRight(th, inner, left)
 	// Fit complete status segments after reserving space for the actual hints.
@@ -313,77 +314,115 @@ func rewindFooterHints(s *rewind.UIState) []shortcuts.Hint {
 	}
 }
 
-// overlayPalette renders the / or @ completion box strictly above the
-// composer's top divider so the typed input line is always visible.
+// overlayPalette renders the / or @ completion list in Grok Build's unframed
+// style: full composer-width horizontal rules above and below (top rule embeds
+// the match count), aligned flush to the composer's outer edges.
 func (m *Model) overlayPalette(lines []string, width, height int) {
 	if m.paletteKind == paletteNone || height < 4 {
 		return
 	}
 	th := m.cfg.Theme
-	header := "/ commands"
-	switch m.paletteKind {
-	case paletteAt:
-		header = "@ files"
-	case paletteArg:
-		header = "/ arguments"
-		if m.argBox != nil {
-			header = "/ " + m.argBox.Kind
-		}
-	}
-	contentW := paletteContentWidth(width)
+	outer := m.layoutPad(width)
+	innerW := m.contentWidth(width)
+
 	var body []string
 	switch m.paletteKind {
 	case paletteSlash:
-		body = strings.Split(renderSlashPalette(m.palette, m.paletteSelected, contentW, m.cfg.Theme), "\n")
+		if len(m.palette) == 0 {
+			body = []string{paint(th, "muted", false, "(no matching commands)")}
+		} else {
+			body = strings.Split(renderSlashPalette(m.palette, m.paletteSelected, innerW, th, m.paletteHighlightQuery()), "\n")
+		}
 	case paletteArg:
-		body = strings.Split(renderArgPalette(m.argBox, m.paletteSelected, contentW, m.cfg.Theme), "\n")
+		body = strings.Split(renderArgPalette(m.argBox, m.paletteSelected, innerW, th), "\n")
 	default:
-		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, contentW, m.cfg.Theme), "\n")
+		body = strings.Split(renderAtPalette(m.atCands, m.paletteSelected, innerW, th), "\n")
 	}
+
 	composerTop := clampInt(m.composerTop, 2, height-1)
-	avail := composerTop - 2 // preserve the session header
-	if avail <= 0 {
-		return
+	rules := innerW >= 20 && composerTop >= 6
+	var box []string
+	var first, limit int
+	if rules {
+		// Bottom rule sits immediately above composer top border (composerTop - 1).
+		limit = minInt(8, maxInt(composerTop-4, 1)) // reserve 2 rules + >=2 header rows
+		limit = minInt(limit, len(body))
+		if limit < 1 {
+			limit = 1
+		}
+		first = maxInt(0, minInt(m.paletteSelected+1, len(body))-limit)
+		first = minInt(first, maxInt(len(body)-limit, 0))
+		items := body[first:minInt(first+limit, len(body))]
+
+		labelPlain := ""
+		switch m.paletteKind {
+		case paletteAt:
+			labelPlain = "@ files"
+		case paletteArg:
+			if m.argBox != nil {
+				labelPlain = "/ " + m.argBox.Kind
+			}
+		}
+		leftLabel := ""
+		if labelPlain != "" {
+			leftLabel = labelPlain + " "
+		}
+		countText := ""
+		if n := m.paletteCount(); n > 0 {
+			countText = strconv.Itoa(n)
+		}
+		dashes := maxInt(innerW-textutil.Width(leftLabel)-textutil.Width(countText)-1, 1)
+		topRule := paint(th, "muted", true, leftLabel) +
+			paint(th, "border", false, strings.Repeat("─", dashes)) +
+			paint(th, "muted", false, countText) + paint(th, "border", false, "─")
+		bottomRule := paint(th, "border", false, strings.Repeat("─", innerW))
+		box = append([]string{topRule}, items...)
+		box = append(box, bottomRule)
+	} else {
+		limit = minInt(6, maxInt(composerTop-3, 1))
+		limit = minInt(limit, len(body))
+		first = maxInt(0, minInt(m.paletteSelected+1, len(body))-limit)
+		first = minInt(first, maxInt(len(body)-limit, 0))
+		box = body[first:minInt(first+limit, len(body))]
 	}
-	// Window the items, never the frame. The same window maps mouse rows
-	// back to their original indices, even when scrolling past the first page.
-	framed := width >= 30 && avail >= 3
-	border := 0
-	if framed {
-		border = 1
-	}
-	room := avail - 2*border
-	var heading []string
-	if room >= 2 {
-		heading = append(heading, paint(th, "accent", true, header))
-	}
-	if room >= 6 {
-		heading = append(heading, "")
-	}
-	limit := room - len(heading)
-	first := maxInt(0, minInt(m.paletteSelected+1, len(body))-limit)
-	items := body[first:minInt(first+limit, len(body))]
-	box := append(heading, items...)
-	if framed {
-		box = framePaletteBox(th, header, "accent", box, width)
-	}
+
 	start := composerTop - len(box)
-	if start >= 4 {
-		start--
+	if start < 0 {
+		start = 0
 	}
 	for i, l := range box {
-		lines[start+i] = overlayBgLine(th, l, width)
-	}
-	if m.paletteCount() > 0 {
-		for i := range items {
-			m.paletteRowY[start+border+len(heading)+i] = first + i
+		if start+i >= 0 && start+i < len(lines)-1 {
+			padded := textutil.Pad(textutil.Truncate(l, innerW), innerW)
+			lines[start+i] = overlayBgLine(th, insetLine(padded, outer, width), width)
 		}
 	}
-	boxW := width
-	if framed {
-		boxW = modalWidthCapped(width, modalPaletteMaxWidth)
+	nonItemTop := 0
+	if rules {
+		nonItemTop = 1
 	}
-	m.paletteBounds = overlayBounds{X: (width - boxW) / 2, Y: start, W: boxW, H: len(box)}
+	if m.paletteCount() > 0 || len(m.palette) > 0 {
+		for i := 0; i < limit && nonItemTop+i < len(box); i++ {
+			m.paletteRowY[start+nonItemTop+i] = first + i
+		}
+	}
+	m.paletteBounds = overlayBounds{X: outer, Y: start, W: innerW, H: len(box)}
+}
+
+func (m *Model) paletteHighlightQuery() string {
+	var draft string
+	if m.state.View == reducer.ViewDashboard {
+		draft = m.dashDraft
+	} else {
+		draft = m.draftOf(m.activeSessionID())
+	}
+	if !strings.HasPrefix(draft, "/") {
+		return ""
+	}
+	tok := strings.TrimPrefix(draft, "/")
+	if i := strings.IndexAny(tok, " \t\n"); i >= 0 {
+		tok = tok[:i]
+	}
+	return tok
 }
 
 func (m *Model) overlayModal(lines []string, width, height int) {

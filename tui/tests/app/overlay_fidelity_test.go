@@ -88,31 +88,21 @@ func TestAppOverlayClearsUnderlyingTranscript(t *testing.T) {
 		t.Fatalf("transcript sentinel not visible before overlay:\n%s", h.screen())
 	}
 
-	// Slash palette: the card rows must be free of transcript text.
+	// Slash palette: all rows between the top rule and composer top must be
+	// palette-owned (no transcript bleed on palette lines).
 	h.runes("/")
 	lines := assertFullWidthClearedRows(t, rawScreen(h), width)
-	first, last := -1, -1
+	selRow := -1
 	for i, l := range lines {
-		plain := ansi.Strip(l)
-		if first < 0 && strings.Contains(plain, "/ commands") {
-			// Walk back to the palette's top border.
-			first = i
-			for j := i; j >= 0; j-- {
-				if strings.Contains(ansi.Strip(lines[j]), "╭") {
-					first = j
-					break
-				}
-			}
-		}
-		if first >= 0 && strings.Contains(plain, "╰") {
-			last = i
+		if strings.Contains(ansi.Strip(l), "❯ /") {
+			selRow = i
 			break
 		}
 	}
-	if first < 0 || last < first {
-		t.Fatalf("slash palette card not found:\n%s", h.screen())
+	if selRow <= 0 {
+		t.Fatalf("slash palette selection row not found:\n%s", h.screen())
 	}
-	for i := first; i <= last; i++ {
+	for i := selRow; i < len(lines) && !strings.Contains(ansi.Strip(lines[i]), "╭"); i++ {
 		if strings.Contains(ansi.Strip(lines[i]), "UNDERLYING_SENTINEL") {
 			t.Fatalf("slash palette row %d leaked transcript:\n%s", i, lines[i])
 		}

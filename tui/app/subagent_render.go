@@ -30,8 +30,8 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 		title = row.Title
 	}
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	lines := m.sessionHeaderLines(title, width)
 	if height >= 14 {
 		lines = append(lines, "")
@@ -97,8 +97,8 @@ func (m *Model) renderParentDetail(sid string, sm *reducer.SessionModel, width, 
 
 func (m *Model) renderChildDetail(sid string, sm *reducer.SessionModel, width, height int) string {
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	v := m.parentSubagentView(sm)
 	banner := subagents.RenderChildBanner(sm, v)
 	lines := m.sessionHeaderLines(banner, width)

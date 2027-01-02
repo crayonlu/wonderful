@@ -205,7 +205,7 @@ func TestUXPaletteAnchoredAboveComposer(t *testing.T) {
 		typed string
 		want  string
 	}{
-		{"/compact", "/compact [c]"},
+		{"/compact", "/compact"},
 		{"@RE", "@README.md"},
 	} {
 		if tc.typed[0] == '@' {

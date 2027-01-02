@@ -81,7 +81,7 @@ func TestAppDashboardSlashQuitExits(t *testing.T) {
 			} else {
 				h.runes("quit")
 			}
-			if !strings.Contains(h.screen(), "▌ /quit") {
+			if !strings.Contains(h.screen(), "❯ /quit") {
 				t.Fatalf("palette did not highlight /quit:\n%s", h.screen())
 			}
 			cmd := h.m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyEnter})

@@ -31,8 +31,8 @@ type sessionLayout struct {
 
 func (m *Model) sessionLiveLines(sid string, width, height int) []string {
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	var live []string
 	if row, ok := m.state.Roster[sid]; ok && row.Activity == "working" {
 		label := spinnerFrame(m.spinnerFrame) + " Working · " +
@@ -63,8 +63,8 @@ func (m *Model) sessionLiveLines(sid string, width, height int) []string {
 }
 
 func (m *Model) computeSessionLayout(sid string, width, height int) sessionLayout {
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	headerRows := 2
 	if height >= 14 {
 		headerRows = 3 // 2 header lines + breathing row below header rule
@@ -148,7 +148,7 @@ func (m *Model) sessionHeaderLines(title string, width int) []string {
 	if strings.TrimSpace(title) != "" {
 		label = "wonderful · " + title
 	}
-	return headerLines(m.cfg.Theme, label, quietSessionHeaderCounts(rosterCounts(m.state)), width, pill)
+	return m.headerLines(m.cfg.Theme, label, quietSessionHeaderCounts(rosterCounts(m.state)), width, pill)
 }
 
 // styledViewport renders only the visible transcript window, preserving each
@@ -161,8 +161,8 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 	if sm == nil || len(sm.Entries) == 0 {
 		return m.sessionEmptyState(body, width)
 	}
-	pad := layoutPad(width)
-	wrapW := transcriptWrapWidth(width)
+	pad := m.layoutPad(width)
+	wrapW := m.transcriptWrapWidth(width)
 
 	reqTop := top
 	if m.followTail {
@@ -234,13 +234,13 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	// Short screens with an open modal collapse the composer to one compact
 	// prompt line so the modal has room for its command/question context.
 	if height < 16 && (m.modalOverlayCapturingKeys() || m.helpOpen) {
-		line := m.composerContentLines(sid, contentWidth(width))[0]
-		return []string{insetLine(line, layoutPad(width), width)}
+		line := m.composerContentLines(sid, m.contentWidth(width))[0]
+		return []string{insetLine(line, m.layoutPad(width), width)}
 	}
 	if !boxedComposerFits(width, height, chromeRows) {
 		return m.renderComposerLines(sid, width)
 	}
-	body := m.composerContentLines(sid, composerContentWidth(width))
+	body := m.composerContentLines(sid, m.composerContentWidth(width))
 	top := ""
 	switch {
 	case m.shellMode:
@@ -250,7 +250,7 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 	case m.drafts != nil && m.drafts.HasStash(sid):
 		top = "Stashed"
 	}
-	return renderBoxedComposer(m.cfg.Theme, width, m.composerHasFocus(), body, top)
+	return m.renderBoxedComposer(m.cfg.Theme, width, m.composerHasFocus(), body, top)
 }
 
 // renderComposerLines renders the plain divider and 1..4 draft lines (fallback
@@ -258,11 +258,11 @@ func (m *Model) renderSessionComposer(sid string, width, height, chromeRows int)
 func (m *Model) renderComposerLines(sid string, width int) []string {
 	th := m.cfg.Theme
 	slot := m.composerSlot()
-	inner := contentWidth(width)
+	inner := m.contentWidth(width)
 	out := []string{paint(th, slot, false, strings.Repeat("─", inner))}
 	out = append(out, m.composerContentLines(sid, inner)...)
 	for i := range out {
-		out[i] = insetLine(out[i], layoutPad(width), width)
+		out[i] = insetLine(out[i], m.layoutPad(width), width)
 	}
 	return out
 }

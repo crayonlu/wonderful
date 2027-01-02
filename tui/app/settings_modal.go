@@ -58,6 +58,8 @@ func (m *Model) currentSettingsValues() map[string]string {
 		"ui.status_line.has_command":     strconv.FormatBool(m.statusLineCommand != ""),
 		"ui.max_thoughts_width":          strconv.Itoa(m.maxThoughtsWidth),
 		"ui.tab_width":                   strconv.Itoa(m.tabWidth),
+		"ui.outer_hpad":                  strconv.Itoa(m.outerHPad),
+		"ui.max_content_width":           strconv.Itoa(m.maxContentWidth),
 		"ui.scroll_speed":                strconv.Itoa(m.scrollSpeed),
 		"ui.scroll_mode":                 firstNonEmpty(u.ScrollMode, "auto"),
 		"ui.scroll_lines":                strconv.Itoa(m.scrollLines),

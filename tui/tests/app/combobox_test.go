@@ -67,7 +67,7 @@ func TestAppModelArgumentComboboxFiltersAndApplies(t *testing.T) {
 
 	h.runes("gpt")
 	screen = h.screen()
-	if !strings.Contains(screen, "▌   gpt-4o") || strings.Contains(screen, "claude-sonnet-4-5") ||
+	if !strings.Contains(screen, "❯   gpt-4o") || strings.Contains(screen, "claude-sonnet-4-5") ||
 		strings.Contains(screen, "    fake/model") {
 		t.Fatalf("argument combobox did not filter by text after space:\n%s", screen)
 	}

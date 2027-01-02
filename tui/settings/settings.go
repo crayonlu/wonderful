@@ -143,6 +143,10 @@ func schemaRows(v map[string]string) []Row {
 			Min: 0, Max: 500, Step: 20, Description: "Maximum column width for thinking blocks. 0 uses the full width; otherwise 40–500.", Keywords: "thinking width columns"},
 		{Key: "ui.tab_width", Label: "Code tab width", Tab: TabAppearance, Kind: KindInt, Default: "4",
 			Min: 1, Max: 16, Step: 1, Description: "Spaces per tab character inside syntax-highlighted code blocks.", Keywords: "tab spaces code indent"},
+		{Key: "ui.outer_hpad", Label: "Page outer padding", Tab: TabAppearance, Kind: KindInt, Default: "-1",
+			Min: -1, Max: 24, Step: 1, Description: "Left/right page gutter cells. Auto keeps the centered canvas; explicit values use that gutter.", Keywords: "padding margin outer gutter hpad page"},
+		{Key: "ui.max_content_width", Label: "Max content width", Tab: TabAppearance, Kind: KindInt, Default: "128",
+			Min: 0, Max: 1000, Step: 8, Description: "Maximum centered content width (default 128). 0 = full width inside outer padding.", Keywords: "width canvas max content centered"},
 
 		{Key: "ui.scroll_speed", Label: "Scroll speed", Tab: TabMouse, Kind: KindInt, Default: "50",
 			Min: 1, Max: 100, Step: 5, Description: "Mouse-wheel and trackpad scroll speed multiplier (1–100, 50 = 1.0x).", Keywords: "speed mouse wheel scroll"},
@@ -383,7 +387,15 @@ func (s *State) CycleStep(r *Row, dir int) (string, bool) {
 		cur, _ := strconv.Atoi(r.Value)
 		step := max(r.Step, 1)
 		next := cur + dir*step
-		if r.Key == "ui.max_thoughts_width" {
+		if r.Key == "ui.max_content_width" {
+			if dir < 0 && next < 40 {
+				next = 0
+			} else if dir > 0 && cur == 0 {
+				next = 128
+			} else if next > 0 {
+				next = min(max(next, 40), r.Max)
+			}
+		} else if r.Key == "ui.max_thoughts_width" {
 			if dir < 0 && next < 40 {
 				next = 0
 			} else if dir > 0 && cur == 0 {

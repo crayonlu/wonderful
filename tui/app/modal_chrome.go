@@ -186,43 +186,6 @@ func padBodyLines(body []string, innerW int) []string {
 
 // paletteContentWidth returns the text width available inside the rounded
 // palette box after borders and horizontal inner padding.
-func paletteContentWidth(width int) int {
-	if width < 30 {
-		return maxInt(width, 1)
-	}
-	hPad := 1
-	if width >= 60 {
-		hPad = 2
-	}
-	return maxInt(modalWidthCapped(width, modalPaletteMaxWidth)-2-2*hPad, 1)
-}
-
-// framePaletteBox renders a rounded-border completion box anchored above the
-// composer with comfortable inner horizontal padding.
-func framePaletteBox(th theme.Theme, title, slot string, body []string, width int) []string {
-	if width < 30 {
-		return append([]string{textutil.Truncate(title, width)}, body...)
-	}
-	boxW := modalWidthCapped(width, modalPaletteMaxWidth)
-	hPad := 1
-	if width >= 60 {
-		hPad = 2
-	}
-	innerW := maxInt(boxW-2-2*hPad, 1)
-	padded := padBodyLines(body, innerW)
-	hp := strings.Repeat(" ", hPad)
-	for i, l := range padded {
-		padded[i] = hp + l + hp
-	}
-	card := borderStyle(th, slot, title).Width(boxW).
-		Render(strings.Join(padded, "\n"))
-	lines := strings.Split(card, "\n")
-	left := (width - boxW) / 2
-	for i, l := range lines {
-		lines[i] = bgSpaces(th, left) + textutil.Truncate(l, boxW)
-	}
-	return lines
-}
 
 func compactTrailingBlanks(lines []string) []string {
 	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {

@@ -289,22 +289,22 @@ func TestJourneyWheelScrollAndOverlaysEscapeLadder(t *testing.T) {
 	}, journeyWait, "wheel-down re-attach to tail")
 
 	sendKeys(t, ui, "/")
-	waitScreen(t, ui, "/ commands", journeyWait)
-	palCol, palRow, palOK := findText(ui, "/ commands")
+	waitScreen(t, ui, "Compact the context now", journeyWait)
+	_, palRow, palOK := findText(ui, "Compact the context now")
 	compCol, compRow, compOK := findText(ui, "›")
 	if !palOK || !compOK {
 		t.Fatalf("slash palette or composer missing:\n%s", ui.Screen())
 	}
 	if palRow >= compRow {
 		t.Fatalf("slash palette row %d is not above composer row %d (cols %d/%d):\n%s",
-			palRow, compRow, palCol, compCol, ui.Screen())
+			palRow, compRow, compCol, compCol, ui.Screen())
 	}
 	assertLayoutInvariants(t, ui.Screen(), ptyCols)
 
 	sendKeys(t, ui, "\x1b[B")
-	waitScreen(t, ui, "/ commands", 3*time.Second)
+	waitScreen(t, ui, "Compact the context now", 3*time.Second)
 	sendKeys(t, ui, "\x1b")
-	waitGone(t, ui, "/ commands", journeyWait)
+	waitGone(t, ui, "Compact the context now", journeyWait)
 	if strings.Contains(ui.Screen(), "↑/↓ select") {
 		t.Fatalf("Esc left slash palette chrome on screen:\n%s", ui.Screen())
 	}

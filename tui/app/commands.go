@@ -414,7 +414,7 @@ func (m *Model) snapSentPromptToTop(sid string) {
 	if sm == nil || len(sm.Entries) == 0 {
 		return
 	}
-	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
+	width := m.transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
 	starts := transcript.TurnStarts(sm, width, m.cache)
 	if len(starts) == 0 {
 		return

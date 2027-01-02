@@ -29,7 +29,7 @@ func TestAppCtrlPOpensCommandPalette(t *testing.T) {
 
 	h.m.RunCmd(h.m.ApplyKey(ctrlRune('p')))
 	screen := h.screen()
-	for _, want := range []string{"/ commands", "/resume", "/quit"} {
+	for _, want := range []string{"❯ /", "/resume", "/quit"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("Ctrl+P palette missing %q:\n%s", want, screen)
 		}
@@ -41,7 +41,7 @@ func TestAppCtrlPOpensCommandPalette(t *testing.T) {
 	h.key("esc")       // unfocus prompt to scrollback
 	h.key("?")
 	screen = h.screen()
-	if !strings.Contains(screen, "Keybindings") || strings.Contains(screen, "/ commands") {
+	if !strings.Contains(screen, "Keybindings") || strings.Contains(screen, "❯ /") {
 		t.Fatalf("? did not open help cleanly:\n%s", screen)
 	}
 	h.key("esc")
@@ -53,7 +53,7 @@ func TestAppCtrlPOpensCommandPalette(t *testing.T) {
 	}
 	h.m.RunCmd(h.m.ApplyKey(ctrlRune('p')))
 	screen = h.screen()
-	if !strings.Contains(screen, "/ commands") || !strings.Contains(screen, "/resume") {
+	if !strings.Contains(screen, "❯ /") || !strings.Contains(screen, "/resume") {
 		t.Fatalf("Dashboard Ctrl+P did not open palette:\n%s", screen)
 	}
 }
@@ -139,7 +139,7 @@ func TestAppSlashEscClearsTriggerDraft(t *testing.T) {
 	h.m.SelectSession("s1")
 
 	h.runes("/")
-	if !strings.Contains(h.screen(), "/ commands") {
+	if !strings.Contains(h.screen(), "❯ /") {
 		t.Fatalf("typing / did not open slash palette:\n%s", h.screen())
 	}
 	h.key("esc")

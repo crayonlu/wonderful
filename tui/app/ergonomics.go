@@ -126,7 +126,7 @@ func (m *Model) scrollSessionLines(sid string, delta int) {
 		return
 	}
 	body := m.sessionViewportHeight()
-	total := transcript.EstimateTotalHeight(sm, transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth)), m.cache)
+	total := transcript.EstimateTotalHeight(sm, m.transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth)), m.cache)
 	maxTop := maxInt(total-body, 0)
 	top := m.scrollTop
 	if m.followTail {

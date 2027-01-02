@@ -312,6 +312,12 @@ func settingsRowLine(th theme.Theme, s *settings.State, r *settings.Row, sel boo
 		case (r.Key == "ui.max_thoughts_width" || r.Key == "ui.scroll_lines") && r.Value == "0":
 			valPlain = "Auto"
 			valStyled = paint(th, "", sel, valPlain)
+		case r.Key == "ui.outer_hpad" && r.Value == "-1":
+			valPlain = "Auto"
+			valStyled = paint(th, "", sel, valPlain)
+		case r.Key == "ui.max_content_width" && r.Value == "0":
+			valPlain = "Full width"
+			valStyled = paint(th, "", sel, valPlain)
 		default:
 			valPlain = r.Value
 			valStyled = paint(th, "", sel, valPlain)

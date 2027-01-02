@@ -115,11 +115,11 @@ func TestMouseClickSlashPaletteAppliesAndDismisses(t *testing.T) {
 	h.key("esc")
 
 	h.runes("/")
-	if !strings.Contains(h.screen(), "/ commands") {
+	if !strings.Contains(h.screen(), "❯ /") {
 		t.Fatalf("bare / did not open palette:\n%s", h.screen())
 	}
-	clickAt(h, 8, 5)
-	if strings.Contains(h.screen(), "/ commands") {
+	clickAt(h, 8, 3)
+	if strings.Contains(h.screen(), "❯ /") {
 		t.Fatalf("clicking outside palette did not dismiss it:\n%s", h.screen())
 	}
 	if got := h.m.State().Sessions["s1"].Draft; got != "" {
@@ -139,9 +139,9 @@ func TestMouseClickSlashPaletteAppliesAndDismisses(t *testing.T) {
 
 	h.key("esc")
 	h.runes("/")
-	clickAt(h, 8, 5)
-	if strings.Contains(h.screen(), "/ commands") {
-		t.Fatalf("setup: palette should be dismissed")
+	clickAt(h, 8, 3)
+	if strings.Contains(h.screen(), "❯ /") {
+		t.Fatal("setup: palette should be dismissed")
 	}
 	h.runes("/")
 	composerY := -1
@@ -153,19 +153,18 @@ func TestMouseClickSlashPaletteAppliesAndDismisses(t *testing.T) {
 	if composerY < 0 {
 		t.Fatalf("composer slash draft not found:\n%s", h.screen())
 	}
-	// Close the palette without clearing by clicking the header, then reopen via composer.
-	headerY := findRow(h.screen(), "/ commands")
-	if headerY >= 0 {
-		clickAt(h, 20, headerY)
+	// Clicking the top rule (non-item row inside palette bounds) keeps palette and draft.
+	selRowY := findRow(h.screen(), "❯ /")
+	if selRowY > 0 {
+		clickAt(h, 20, selRowY-1)
 	}
 	if h.m.State().Sessions["s1"].Draft != "/" {
-		// Header click is inside the palette and must keep the trigger draft.
-		t.Fatalf("palette header click changed draft to %q", h.m.State().Sessions["s1"].Draft)
+		t.Fatalf("palette rule click changed draft to %q", h.m.State().Sessions["s1"].Draft)
 	}
-	clickAt(h, 8, 5)
+	clickAt(h, 8, 3)
 	h.runes("/")
 	clickAt(h, 12, composerY)
-	if !strings.Contains(h.screen(), "/ commands") {
+	if !strings.Contains(h.screen(), "❯ /") {
 		t.Fatalf("clicking composer with / draft did not reopen palette:\n%s", h.screen())
 	}
 }

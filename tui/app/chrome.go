@@ -124,11 +124,7 @@ func centerStyledLine(_ theme.Theme, styled string, width int) string {
 
 const maxCanvasWidth = 128
 
-// layoutPad returns the symmetric outer horizontal gutter for a terminal of
-// width columns so content never scrapes the terminal edges on desktop/laptop
-// sizes while preserving every column on tiny (<50) screens. Ultra-wide
-// terminals keep the workspace centered in a 128-column canvas.
-func layoutPad(width int) int {
+func defaultLayoutPad(width int) int {
 	switch {
 	case width > 132:
 		return (width - maxCanvasWidth) / 2
@@ -141,21 +137,47 @@ func layoutPad(width int) int {
 	}
 }
 
-// contentWidth returns the usable width inside symmetric outer gutters.
-func contentWidth(width int) int {
-	pad := layoutPad(width)
-	w := maxInt(width-2*pad, 1)
-	if width > 132 && w > maxCanvasWidth {
-		return maxCanvasWidth
+// layoutPad returns the left outer gutter for the current model's configured
+// ui.outer_hpad and ui.max_content_width. When ui.outer_hpad is explicitly set
+// without ui.max_content_width, content fills the terminal inside that gutter.
+func (m *Model) layoutPad(width int) int {
+	return m.layoutGeometry(width).pad
+}
+
+func (m *Model) contentWidth(width int) int {
+	return m.layoutGeometry(width).inner
+}
+
+type layoutGeom struct{ pad, inner int }
+
+func (m *Model) layoutGeometry(width int) layoutGeom {
+	if width < 1 {
+		return layoutGeom{pad: 0, inner: 1}
 	}
-	return w
+	autoPad := defaultLayoutPad(width)
+	pad := autoPad
+	if m.outerHPad >= 0 {
+		pad = min(m.outerHPad, maxInt((width-4)/2, 0))
+	}
+	inner := maxInt(width-2*pad, 1)
+	maxW := m.maxContentWidth
+	applyDefaultCap := true
+	if m.outerHPad >= 0 && !m.maxContentWidthExplicit {
+		applyDefaultCap = false
+	}
+	if maxW <= 0 {
+		applyDefaultCap = false
+	}
+	if applyDefaultCap && maxW > 0 && inner > maxW {
+		inner = maxW
+	}
+	pad = maxInt(pad, (width-inner)/2)
+	return layoutGeom{pad: pad, inner: inner}
 }
 
 // transcriptWrapWidth is the prose wrap width used by the session viewport.
-// It matches the centered canvas so header, transcript, composer and footer
-// share one column on ultra-wide monitors.
-func transcriptWrapWidth(width int) int {
-	return contentWidth(width)
+func (m *Model) transcriptWrapWidth(width int) int {
+	return m.contentWidth(width)
 }
 
 // insetLine indents s by pad leading spaces and fits it within width columns.
@@ -170,9 +192,9 @@ func insetLine(s string, pad, width int) string {
 // headerLines renders the two-line themed header aligned to the outer gutter:
 // bold accent title with semantic status chips, followed by a subtle rule with
 // an optional pill.
-func headerLines(th theme.Theme, title string, counts map[string]int, width int, pill string) []string {
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+func (m *Model) headerLines(th theme.Theme, title string, counts map[string]int, width int, pill string) []string {
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	titlePart := paint(th, "accent", true, "◆ "+title)
 	var chips []string
 	if counts["needs_input"] > 0 {

@@ -231,17 +231,20 @@ type Model struct {
 	keybinds *keybinds.Bindings
 
 	// /settings modal state.
-	settings            *settings.State
-	settingsScreenClick map[int]int
-	settingsBounds      overlayBounds
-	settingsCloseX0     int
-	settingsCloseX1     int
-	settingsScrollFlow  int
-	settingsStatusMsg   string
-	settingsStatusErr   bool
-	settingsSavedAt     time.Time
-	tuiConfigPath       string
-	scrollMode          string
+	settings                *settings.State
+	settingsScreenClick     map[int]int
+	settingsBounds          overlayBounds
+	settingsCloseX0         int
+	settingsCloseX1         int
+	settingsScrollFlow      int
+	settingsStatusMsg       string
+	settingsStatusErr       bool
+	settingsSavedAt         time.Time
+	tuiConfigPath           string
+	scrollMode              string
+	outerHPad               int
+	maxContentWidth         int
+	maxContentWidthExplicit bool
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.

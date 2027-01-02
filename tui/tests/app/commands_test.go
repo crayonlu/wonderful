@@ -31,7 +31,7 @@ func TestAppSlashOpRoutingNeverSendsPrompt(t *testing.T) {
 	h.m.SelectSession("s1")
 
 	h.runes("/compact")
-	if !strings.Contains(h.screen(), "/compact [c]") {
+	if !strings.Contains(h.screen(), "❯ /compact") {
 		t.Fatalf("live slash palette not shown:\n%s", h.screen())
 	}
 	h.runes(" focus on tests")

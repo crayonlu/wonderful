@@ -23,20 +23,20 @@ func composerInnerPad(boxW int) int {
 
 // composerContentWidth returns the text width available inside the boxed
 // composer for a terminal of width columns.
-func composerContentWidth(width int) int {
-	boxW := maxInt(contentWidth(width), 3)
+func (m *Model) composerContentWidth(width int) int {
+	boxW := maxInt(m.contentWidth(width), 3)
 	hPad := composerInnerPad(boxW)
 	return maxInt(boxW-2-2*hPad, 1)
 }
 
 // composerTextOriginX is the screen column of the first draft rune inside the
 // boxed composer: outer gutter + left border + inner pad + "› ".
-func composerTextOriginX(width int, boxed bool) int {
+func (m *Model) composerTextOriginX(width int, boxed bool) int {
 	if !boxed {
-		return layoutPad(width) + 2
+		return m.layoutPad(width) + 2
 	}
-	boxW := maxInt(contentWidth(width), 3)
-	return layoutPad(width) + 1 + composerInnerPad(boxW) + 2
+	boxW := maxInt(m.contentWidth(width), 3)
+	return m.layoutPad(width) + 1 + composerInnerPad(boxW) + 2
 }
 
 // runeIndexAtDisplayCol maps a visible display column onto a rune offset,
@@ -97,14 +97,14 @@ func composerLineScrollStart(runes []rune, avail, cursor int) int {
 	return start
 }
 
-func composerRuneAtX(line string, cursor int, showCursor bool, x, width int, boxed bool) int {
-	col := x - composerTextOriginX(width, boxed)
+func (m *Model) composerRuneAtX(line string, cursor int, showCursor bool, x, width int, boxed bool) int {
+	col := x - m.composerTextOriginX(width, boxed)
 	if !showCursor {
 		return runeIndexAtDisplayCol(line, col)
 	}
-	inner := contentWidth(width)
+	inner := m.contentWidth(width)
 	if boxed {
-		inner = composerContentWidth(width)
+		inner = m.composerContentWidth(width)
 	}
 	runes := []rune(line)
 	start := composerLineScrollStart(runes, inner-2, cursor)
@@ -117,9 +117,9 @@ func composerRuneAtX(line string, cursor int, showCursor bool, x, width int, box
 // renderBoxedComposer draws the rounded prompt box aligned to the outer gutter:
 // a top `╭─╮` divider, side `│` borders with breathing room around the 1..4
 // content lines, and a clean uninterrupted bottom `╰─╯` rule.
-func renderBoxedComposer(th theme.Theme, width int, focused bool, body []string, topCaption ...string) []string {
-	outer := layoutPad(width)
-	boxW := maxInt(contentWidth(width), 3)
+func (m *Model) renderBoxedComposer(th theme.Theme, width int, focused bool, body []string, topCaption ...string) []string {
+	outer := m.layoutPad(width)
+	boxW := maxInt(m.contentWidth(width), 3)
 	slot := "border"
 	if focused {
 		slot = "accent"

@@ -45,6 +45,9 @@ func (m *Model) applyUIPreferences(uiCfg config.File) {
 	if m.scrollMode == "" {
 		m.scrollMode = "auto"
 	}
+	m.outerHPad = u.OuterHPad
+	m.maxContentWidth = u.MaxContentWidth
+	m.maxContentWidthExplicit = u.MaxContentWidthExplicit
 	m.tuiConfigPath = resolveTUIConfigPath(os.Getenv)
 	m.shortcutHints = u.ShortcutHints
 	if m.shortcutHints == "" {

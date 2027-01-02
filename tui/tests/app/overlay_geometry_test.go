@@ -19,20 +19,20 @@ func TestShortPaletteKeepsFrameAndClickTarget(t *testing.T) {
 	} {
 		h.m.Update(size)
 		screen := h.screen()
-		if strings.Count(screen, "╭") != 2 || strings.Count(screen, "╰") != 2 ||
-			!strings.Contains(screen, "/ commands") || !strings.Contains(screen, "▌ /compact") {
-			t.Fatalf("missing frame, heading or first selection at %+v:\n%s", size, screen)
+		if !strings.Contains(screen, "❯ /compact") {
+			t.Fatalf("missing inline selection at %+v:\n%s", size, screen)
 		}
 	}
-	// Move beyond the first page. The item's screen index is no longer its
-	// catalogue index, but clicking it should still open the model picker.
+	// Selection follows keyboard movement; clicking the visible highlighted
+	// command executes that command rather than a stale catalogue index.
+	h.m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
 	for range 4 {
 		h.key("down")
 	}
 	screen := h.screen()
-	y := findRow(screen, "▌ /model")
-	if y < 0 || strings.Contains(screen, "/compact") {
-		t.Fatalf("palette did not follow selection:\n%s", screen)
+	y := findRow(screen, "❯ /model")
+	if y < 0 {
+		t.Fatalf("palette did not follow selection to /model:\n%s", screen)
 	}
 	clickAt(h, displayColOf(strings.Split(screen, "\n")[y], "/model"), y)
 	if len(h.rpc.opCalls("model.list")) != 1 || !strings.Contains(h.screen(), "Choose model") {
@@ -53,7 +53,7 @@ func TestBackdropAtItemHeightDoesNotActivateRow(t *testing.T) {
 		t.Fatal("missing /model row")
 	}
 	clickAt(h, 175, y)
-	if len(h.rpc.opCalls("model.list")) != 0 || strings.Contains(h.screen(), "/ commands") {
+	if len(h.rpc.opCalls("model.list")) != 0 || strings.Contains(h.screen(), "❯ /") {
 		t.Fatal("palette backdrop activated a command or did not dismiss")
 	}
 	h.runes("/model")

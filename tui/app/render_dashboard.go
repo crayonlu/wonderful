@@ -40,13 +40,13 @@ func peekLines(sm *reducer.SessionModel, width int) []string {
 // renderDashboardLines renders the full themed dashboard screen.
 func (m *Model) renderDashboardLines(width, height int) []string {
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	now := m.now().UnixMilli()
 	rows := dashboard.BuildDashboardRows(rosterSlice(m.state), m.dashboardOptions(), now)
 	counts := rosterCounts(m.state)
 
-	lines := headerLines(th, "wonderful", counts, width, "")
+	lines := m.headerLines(th, "wonderful", counts, width, "")
 	if height >= 14 {
 		lines = append(lines, "") // breathing row below header rule
 	}
@@ -143,8 +143,8 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 
 func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string {
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	if !boxedComposerFits(width, height, chromeRows) {
 		return []string{
 			insetLine(paint(th, "border", false, strings.Repeat("─", inner)), pad, width),
@@ -157,8 +157,8 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	if m.dashSearch {
 		topCaption = "Search"
 	}
-	body := []string{m.dashboardDispatchLine(composerContentWidth(width), true)}
-	return renderBoxedComposer(th, width, focused, body, topCaption)
+	body := []string{m.dashboardDispatchLine(m.composerContentWidth(width), true)}
+	return m.renderBoxedComposer(th, width, focused, body, topCaption)
 }
 
 func (m *Model) dashboardWorkspaceLabel() string {

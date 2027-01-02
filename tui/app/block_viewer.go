@@ -94,8 +94,8 @@ func wrapBlockViewerLines(text string, inner int) []string {
 // renderBlockViewerLines fills the session screen with the latest block text.
 func (m *Model) renderBlockViewerLines(width, height int) []string {
 	th := m.cfg.Theme
-	pad := layoutPad(width)
-	inner := contentWidth(width)
+	pad := m.layoutPad(width)
+	inner := m.contentWidth(width)
 	out := make([]string, height)
 	out[0] = insetLine(paint(th, "accent", true, textutil.Truncate("◆ Block", inner)), pad, width)
 	if height > 1 {

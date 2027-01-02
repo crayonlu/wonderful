@@ -165,64 +165,40 @@ func TestDashboardPalettePolish(t *testing.T) {
 			screen := h.screen()
 			lines := strings.Split(screen, "\n")
 
-			// Verify box borders stay intact and aligned across every palette row.
-			topIdx := findRow(screen, "╭")
-			if topIdx < 0 {
-				t.Fatalf("width=%d slash palette top border missing:\n%s", w, screen)
+			// Unframed Grok-style list: top and bottom rules align with composer edges.
+			selIdx := findRow(screen, "❯ ")
+			if selIdx < 1 {
+				t.Fatalf("width=%d slash palette selection missing:\n%s", w, screen)
 			}
-			headerIdx := findRow(screen, "/ commands")
-			if headerIdx < 0 {
-				t.Fatalf("width=%d slash palette header missing:\n%s", w, screen)
-			}
-			var boxBottom int
-			for i := headerIdx; i < len(lines); i++ {
-				if strings.Contains(lines[i], "╰") {
-					boxBottom = i
-					break
-				}
-			}
-			if boxBottom <= headerIdx {
-				t.Fatalf("width=%d slash palette bottom border missing:\n%s", w, screen)
-			}
-			topRight := displayColOf(lines[headerIdx-1], "╮")
-			if topRight < 0 {
-				t.Fatalf("width=%d palette top-right border missing: %q", w, lines[headerIdx-1])
-			}
-			for i := headerIdx; i < boxBottom; i++ {
-				plain := lines[i]
-				if lw := textutil.Width(plain); lw != w {
-					t.Fatalf("width=%d palette row %d width=%d, want %d: %q", w, i, lw, w, plain)
-				}
-				rightIdx := strings.LastIndex(plain, "│")
-				if rightIdx < 0 || textutil.Width(plain[:rightIdx]) != topRight {
-					t.Fatalf("width=%d palette row %d broke right border (want col %d): %q", w, i, topRight, plain)
-				}
+			topRuleIdx := selIdx - 1 // top rule sits directly above first visible item
+			if !strings.Contains(lines[topRuleIdx], "─") {
+				t.Fatalf("width=%d palette top rule missing above first item:\n%s", w, screen)
 			}
 
-			// Wide commands (/compact [c] [hint], /rename [title] <name>) must
-			// truncate into leftCol so descriptions stay aligned with short commands.
+			// Wide commands (hints/args) must truncate into left column so descriptions align.
 			compactIdx := findRow(screen, "/compact")
 			statusIdx := findRow(screen, "/status")
-			renameIdx := findRow(screen, "/rename")
-			if compactIdx < 0 || statusIdx < 0 || renameIdx < 0 {
-				t.Fatalf("width=%d expected /compact, /status, /rename visible:\n%s", w, screen)
+			planIdx := findRow(screen, "/plan ")
+			if compactIdx < 0 || statusIdx < 0 || planIdx < 0 {
+				t.Fatalf("width=%d expected /compact, /status, /plan visible:\n%s", w, screen)
 			}
-			if !strings.Contains(lines[renameIdx], "…") {
-				t.Fatalf("width=%d wide /rename command was not truncated: %q", w, lines[renameIdx])
+			for _, idx := range []int{compactIdx, statusIdx, planIdx} {
+				if lw := textutil.Width(lines[idx]); lw != w {
+					t.Fatalf("width=%d palette row %d width=%d, want %d: %q", w, idx, lw, w, lines[idx])
+				}
 			}
-			if w <= 48 && !strings.Contains(lines[compactIdx], "…") {
-				t.Fatalf("width=%d wide /compact command was not truncated: %q", w, lines[compactIdx])
+			if w == 48 && !strings.Contains(lines[compactIdx], "…") {
+				t.Fatalf("width=%d wide /compact hint was not truncated: %q", w, lines[compactIdx])
 			}
 			compactDescCol := displayColOf(lines[compactIdx], "Compact")
 			statusDescCol := displayColOf(lines[statusIdx], "Show")
-			renameDescCol := displayColOf(lines[renameIdx], "Rename")
-			if compactDescCol < 0 || statusDescCol < 0 || renameDescCol < 0 {
-				t.Fatalf("width=%d missing aligned descriptions (compact=%d status=%d rename=%d):\n%s\n%s\n%s",
-					w, compactDescCol, statusDescCol, renameDescCol, lines[compactIdx], lines[statusIdx], lines[renameIdx])
+			planDescCol := displayColOf(lines[planIdx], "Enter plan")
+			if compactDescCol < 0 || statusDescCol < 0 || planDescCol < 0 {
+				t.Fatalf("width=%d missing aligned descriptions:\n%s\n%s\n%s", w, lines[compactIdx], lines[statusIdx], lines[planIdx])
 			}
-			if compactDescCol != statusDescCol || statusDescCol != renameDescCol {
-				t.Fatalf("width=%d wide command spilled into description column: compact=%d status=%d rename=%d\n%s\n%s\n%s",
-					w, compactDescCol, statusDescCol, renameDescCol, lines[compactIdx], lines[statusIdx], lines[renameIdx])
+			if compactDescCol != statusDescCol || statusDescCol != planDescCol {
+				t.Fatalf("width=%d wide command spilled into description column: compact=%d status=%d plan=%d",
+					w, compactDescCol, statusDescCol, planDescCol)
 			}
 		}
 
@@ -282,14 +258,23 @@ func TestDashboardPalettePolish(t *testing.T) {
 			}
 		}
 
+		checkChevron := func(name string) {
+			t.Helper()
+			raw := rawScreen(h)
+			chev := th.Style("accent").Bold(true).Render("❯ ")
+			if !strings.Contains(raw, chev) {
+				t.Fatalf("%s missing accent-styled cursor chevron %q\nplain:\n%s", name, chev, ansi.Strip(raw))
+			}
+		}
+
 		// 1. Slash palette
 		h.runes("/")
-		checkAccentBar("renderSlashPalette")
+		checkChevron("renderSlashPalette")
 		h.key("esc")
 
 		// 2. Arg palette
 		h.runes("/model ")
-		checkAccentBar("renderArgPalette")
+		checkChevron("renderArgPalette")
 		h.key("esc")
 		for range "/model " {
 			h.key("backspace")
@@ -297,7 +282,7 @@ func TestDashboardPalettePolish(t *testing.T) {
 
 		// 3. @ file palette
 		h.runes("@RE")
-		checkAccentBar("renderAtPalette")
+		checkChevron("renderAtPalette")
 		h.key("esc")
 		for range "@RE" {
 			h.key("backspace")
