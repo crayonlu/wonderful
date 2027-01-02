@@ -44,6 +44,7 @@ func DashboardHints() []Hint {
 	return []Hint{
 		{Keys: "n", Label: "new"},
 		{Keys: "/", Label: "search"},
+		{Keys: "Del", Label: "delete"},
 		{Keys: "Tab", Label: "peek"},
 		{Keys: "?", Label: "help", Pinned: true},
 	}

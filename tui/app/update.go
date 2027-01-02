@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"strings"
 	"time"
@@ -59,8 +60,9 @@ type opResultMsg struct {
 
 // actionDoneMsg carries the result of a protocol call.
 type actionDoneMsg struct {
-	method string
-	err    error
+	method    string
+	sessionID string
+	err       error
 }
 
 // sessionCreatedMsg selects a freshly created session.
@@ -99,7 +101,7 @@ const tickInterval = 200 * time.Millisecond
 
 // hasActiveWork reports whether the UI needs a live 200ms tick.
 func (m *Model) hasActiveWork() bool {
-	if m.deleteArmedID != "" {
+	if m.deleteArmedID != "" || m.deleteSlashArmedSID != "" || m.dashDeleteMsg != "" {
 		return true
 	}
 	for _, row := range m.state.Roster {
@@ -281,9 +283,31 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 			return m, nil
 		}
 		if v.method == "session/delete" {
+			sid := v.sessionID
+			prevIdx := m.selected
 			m.promptFocused = false
+			if sid != "" {
+				next := *m.state
+				next.Roster = maps.Clone(m.state.Roster)
+				delete(next.Roster, sid)
+				if m.state.Sessions != nil {
+					next.Sessions = maps.Clone(m.state.Sessions)
+					delete(next.Sessions, sid)
+				}
+				if next.ActiveSessionID == sid {
+					next.ActiveSessionID = ""
+				}
+				m.state = &next
+				m.selected = prevIdx
+				m.clampDashboardSelectionToEntry(prevIdx)
+			} else {
+				m.highlightDashboardSession()
+			}
+			m.disarmDeleteAll()
 			m.setView(reducer.ViewDashboard)
-			m.highlightDashboardSession()
+			if m.dashFocus != dashboard.ZoneDispatch {
+				m.dashFocus = dashboard.ZoneList
+			}
 		}
 		return m, nil
 	case rewindListMsg:
@@ -328,6 +352,14 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 		if m.deleteArmedID != "" && m.deleteArmedUntil > 0 && m.now().UnixMilli() > m.deleteArmedUntil {
 			m.deleteArmedID = ""
 			m.deleteArmedUntil = 0
+		}
+		if m.deleteSlashArmedSID != "" && m.deleteSlashArmedUntil > 0 && m.now().UnixMilli() > m.deleteSlashArmedUntil {
+			m.disarmDeleteSlash()
+			m.setNotice("")
+		}
+		if m.dashDeleteMsg != "" && m.dashDeleteMsgUntil > 0 && m.now().UnixMilli() > m.dashDeleteMsgUntil {
+			m.dashDeleteMsg = ""
+			m.dashDeleteMsgUntil = 0
 		}
 		return m, nil
 	case tea.KeyPressMsg:

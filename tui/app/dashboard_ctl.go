@@ -123,6 +123,16 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.openHelp()
 		return m, nil
 	}
+	if s == "esc" && (m.deleteArmedID != "" || m.deleteSlashArmedSID != "" || m.dashDeleteMsg != "") {
+		m.disarmDeleteAll()
+		m.setNotice("")
+		return m, nil
+	}
+	// Forward-Delete (KeyDelete, Mac fn+Delete) always acts on the selected
+	// session row, never swallowed by draft editing in the bottom composer.
+	if s == "delete" && !m.dashSearch {
+		return m.handleDashboardDeleteKey()
+	}
 	// On an empty dashboard or when the user explicitly focused the dashboard
 	// composer (e.g. by clicking it), typing drafts a task in the bottom box
 	// and Enter creates a new session and submits it.
@@ -535,6 +545,70 @@ func dashboardQuitCommand(filterOrDraft string) bool {
 	s := strings.ToLower(strings.TrimSpace(filterOrDraft))
 	s = strings.TrimPrefix(s, "/")
 	return s == "quit" || s == "exit"
+}
+
+// clampDashboardSelectionToEntry keeps m.selected on a visible session row
+// after rows are removed by deletion (preferring the nearest entry).
+func (m *Model) clampDashboardSelectionToEntry(preferIdx int) {
+	rows := m.dashboardRows()
+	if len(rows) == 0 {
+		m.selected = -1
+		return
+	}
+	for i := preferIdx; i >= 0 && i < len(rows); i-- {
+		if rows[i].Kind == dashboard.RowEntry {
+			m.selected = i
+			return
+		}
+	}
+	for i := 0; i < len(rows); i++ {
+		if rows[i].Kind == dashboard.RowEntry {
+			m.selected = i
+			return
+		}
+	}
+	m.selected = -1
+}
+
+// handleDashboardDeleteKey arms a deletion of the highlighted session
+// row (falling back to the first visible entry when no specific row is selected).
+func (m *Model) handleDashboardDeleteKey() (tea.Model, tea.Cmd) {
+	rows := m.dashboardRows()
+	idx := -1
+	if m.selected >= 0 && m.selected < len(rows) && rows[m.selected].Kind == dashboard.RowEntry {
+		idx = m.selected
+	} else {
+		for i, r := range rows {
+			if r.Kind == dashboard.RowEntry {
+				idx = i
+				break
+			}
+		}
+	}
+	if idx < 0 {
+		m.disarmDeleteAll()
+		return m, nil
+	}
+	sid := rows[idx].SessionID
+	m.selected = idx
+	m.dashFocus = dashboard.ZoneList
+	m.closePalette()
+	now := m.now().UnixMilli()
+	if m.sessionDeleteBusy(sid) {
+		m.disarmDeleteAll()
+		m.dashDeleteMsg = `Cannot delete "` + m.sessionTitleOrID(sid) + `" while working — press Ctrl+X to stop the turn first`
+		m.dashDeleteMsgUntil = now + 5000
+		return m, nil
+	}
+	if m.deleteArmedID == sid && m.deleteArmedUntil > now {
+		m.disarmDeleteAll()
+		return m, m.deleteSession(sid)
+	}
+	m.disarmDeleteSlash()
+	m.dashDeleteMsg = ""
+	m.deleteArmedID = sid
+	m.deleteArmedUntil = now + 2000
+	return m, nil
 }
 
 func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState, searchActive bool) (dashboard.KeyEvent, bool) {

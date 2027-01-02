@@ -88,7 +88,7 @@ func TestShortcutsSessionHintsByState(t *testing.T) {
 }
 
 func TestShortcutsDashboardAndOverlayHints(t *testing.T) {
-	const want = "n new · / search · Tab peek · ? help"
+	const want = "n new · / search · Del delete · Tab peek · ? help"
 	if got := shortcuts.Bar(shortcuts.DashboardHints(), 80); got != want {
 		t.Fatalf("DashboardHints bar = %q, want %q", got, want)
 	}

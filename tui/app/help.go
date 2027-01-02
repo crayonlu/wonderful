@@ -106,6 +106,7 @@ var helpSections = []struct {
 	{"Dashboard", []helpRow{
 		{"↑/↓ · Enter · n", "select · open · new"},
 		{"/ · Tab · ^G · ^T", "search · peek · group · pin"},
+		{"Del×2 · /delete", "delete · confirm twice"},
 		{"Ctrl+P · Ctrl+R", "commands · resume"},
 	}},
 	{"Session & Scrollback", []helpRow{

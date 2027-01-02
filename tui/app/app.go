@@ -128,22 +128,25 @@ type Model struct {
 	atCands             []commands.FileMatch
 
 	// 0823: dashboard interaction state.
-	dashFocus           dashboard.FocusZone
-	dashRowY            map[int]int
-	dashPeek            bool
-	dashPreview         bool
-	dashSearch          bool
-	dashFilter          string
-	dashGrouping        dashboard.Grouping
-	dashCollapsed       map[string]bool
-	dashExpandedMore    map[string]bool
-	dashPinned          map[string]bool
-	dashPinnedOrder     []string
-	deleteArmedID       string
-	deleteArmedUntil    int64
-	deleteSlashArmedSID string
-	dashVisible         []string
-	dashDetailIndex     int
+	dashFocus             dashboard.FocusZone
+	dashRowY              map[int]int
+	dashPeek              bool
+	dashPreview           bool
+	dashSearch            bool
+	dashFilter            string
+	dashGrouping          dashboard.Grouping
+	dashCollapsed         map[string]bool
+	dashExpandedMore      map[string]bool
+	dashPinned            map[string]bool
+	dashPinnedOrder       []string
+	deleteArmedID         string
+	deleteArmedUntil      int64
+	deleteSlashArmedSID   string
+	deleteSlashArmedUntil int64
+	dashDeleteMsg         string
+	dashDeleteMsgUntil    int64
+	dashVisible           []string
+	dashDetailIndex       int
 
 	// 0830: selected subagent activity card in the parent detail view.
 	subagentSelected int

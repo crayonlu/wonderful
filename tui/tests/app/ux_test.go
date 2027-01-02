@@ -268,7 +268,7 @@ func TestUXDashboardEmptyStateShortcutsAndFooter(t *testing.T) {
 		"◆ wonderful",
 		"No active sessions",
 		"Type a task below to begin",
-		"n new · / search · Tab peek · ? help",
+		"n new · / search · Del delete · Tab peek · ? help",
 		"Start a task…",
 	} {
 		if !strings.Contains(screen, want) {

@@ -121,7 +121,7 @@ func (m *Model) sessionBottomStripRows(width, height int) int {
 }
 
 func (m *Model) overlayErrors(lines []string, width, height int) {
-	if m.notice == "" && len(m.errors) == 0 {
+	if m.notice == "" && len(m.errors) == 0 && m.deleteBannerText() == "" {
 		return
 	}
 	th := m.cfg.Theme
@@ -133,6 +133,12 @@ func (m *Model) overlayErrors(lines []string, width, height int) {
 		minIdx = 2 // preserve the 2-row header
 	}
 	idx := minInt(m.composerTop-stripRows-1, maxInt(height-2, 1))
+	if m.state.View != reducer.ViewDashboard {
+		if b := m.deleteBannerText(); b != "" && idx >= minIdx {
+			lines[idx] = overlayBgLine(th, insetLine(paint(th, "danger", true, textutil.Truncate(b, inner)), pad, width), width)
+			idx--
+		}
+	}
 	if m.notice != "" && idx >= minIdx {
 		lines[idx] = overlayBgLine(th, insetLine(paint(th, "needs_input", false, textutil.Truncate("! "+m.notice, inner)), pad, width), width)
 		idx--

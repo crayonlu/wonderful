@@ -100,7 +100,12 @@ func (m *Model) deleteSession(sid string) tea.Cmd {
 	if sid == "" {
 		return nil
 	}
-	return m.callCmd("session/delete", map[string]any{"sessionId": sid, "confirm": true})
+	return func() tea.Msg {
+		ctx, cancel := callCtx()
+		defer cancel()
+		err := m.tr.Call(ctx, "session/delete", map[string]any{"sessionId": sid, "confirm": true}, nil)
+		return actionDoneMsg{method: "session/delete", sessionID: sid, err: err}
+	}
 }
 
 // forkSession copies the current session through _com.wonderful/session/fork

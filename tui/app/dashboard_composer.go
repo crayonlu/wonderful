@@ -247,6 +247,9 @@ func (m *Model) submitDashboardSlash(text string) (bool, tea.Cmd) {
 		return false, nil
 	}
 
+	if !strings.EqualFold(res.Command, "delete") {
+		m.disarmDeleteSlash()
+	}
 	sid := m.selectedDashboardSession()
 	m.setDashDraft("")
 	m.closePalette()

@@ -51,13 +51,8 @@ func (m *Model) renderDashboardLines(width, height int) []string {
 		lines = append(lines, "") // breathing row below header rule
 	}
 
-	if m.deleteArmedID != "" {
-		title := m.deleteArmedID
-		if row, ok := m.state.Roster[m.deleteArmedID]; ok && row.Title != "" {
-			title = row.Title
-		}
-		warn := `Press Delete again to delete "` + title + `" · Esc to cancel`
-		lines = append(lines, insetLine(paint(th, "danger", true, textutil.Truncate(warn, inner)), pad, width))
+	if b := m.deleteBannerText(); b != "" {
+		lines = append(lines, insetLine(paint(th, "danger", true, textutil.Truncate(b, inner)), pad, width))
 	}
 	if !m.dashSearch && m.dashFilter != "" {
 		pill := `Filtered: "` + m.dashFilter + `" · Esc clear`
