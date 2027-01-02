@@ -433,6 +433,7 @@ func (m *Model) editDashboardDraftKey(k tea.KeyPressMsg) bool {
 		r := []rune(m.dashDraft)
 		pos := m.dashCursorOf()
 		if pos <= 0 {
+			m.removeLastAttachment("dash")
 			return true
 		}
 		m.dashDraft = string(append([]rune(nil), r[:pos-1]...)) + string(r[pos:])

@@ -51,6 +51,7 @@ func (m *Model) currentSettingsValues() map[string]string {
 		"ui.auto_light_theme":            u.AutoLightTheme,
 		"ui.compact_mode":                strconv.FormatBool(m.compactMode),
 		"ui.show_thinking_blocks":        strconv.FormatBool(m.showThinkingBlocks),
+		"ui.hover_preview":               strconv.FormatBool(m.hoverPreviewOn),
 		"ui.tool_call_density":           m.toolDensity,
 		"ui.page_flip_on_send":           strconv.FormatBool(m.pageFlipOnSend),
 		"ui.shortcut_hints":              m.shortcutHints,

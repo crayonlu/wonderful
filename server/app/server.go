@@ -194,6 +194,8 @@ func (s *Server) Handle(c *transport.Conn, m proto.Message) {
 
 func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error) {
 	switch m.Method {
+	case "_com.wonderful/session/image":
+		return s.rpcSessionImage(m.Params)
 	case "session/new":
 		return s.rpcSessionNew(c, m.Params)
 	case "session/load":

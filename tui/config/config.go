@@ -31,6 +31,7 @@ type UI struct {
 	AutoLightTheme          string
 	CompactMode             bool
 	ShowThinkingBlocks      bool
+	HoverPreview            bool
 	ToolCallDensity         string
 	PageFlipOnSend          bool
 	MultilineDefault        bool
@@ -89,6 +90,7 @@ type rawUI struct {
 	AutoLightTheme      *string `toml:"auto_light_theme"`
 	CompactMode         *bool   `toml:"compact_mode"`
 	ShowThinkingBlocks  *bool   `toml:"show_thinking_blocks"`
+	HoverPreview        *bool   `toml:"hover_preview"`
 	ToolCallDensity     *string `toml:"tool_call_density"`
 	PageFlipOnSend      *bool   `toml:"page_flip_on_send"`
 	MultilineDefault    *bool   `toml:"multiline_default"`
@@ -297,6 +299,7 @@ func (r *rawFile) apply(cfg *File) {
 	setPtr(&u.AutoLightTheme, r.UI.AutoLightTheme)
 	setPtr(&u.CompactMode, r.UI.CompactMode)
 	setPtr(&u.ShowThinkingBlocks, r.UI.ShowThinkingBlocks)
+	setPtr(&u.HoverPreview, r.UI.HoverPreview)
 	setEnum(&u.ToolCallDensity, r.UI.ToolCallDensity,
 		"detailed", "compact-shells", "compact-ungrouped", "compact-grouped", "compact-all-grouped")
 	setPtr(&u.PageFlipOnSend, r.UI.PageFlipOnSend)
@@ -404,6 +407,7 @@ func (c *File) applyEnv(get func(string) string) {
 	}
 	raw.UI.CompactMode = envBool(get, "WF_COMPACT_MODE")
 	raw.UI.ShowThinkingBlocks = envBool(get, "WF_SHOW_THINKING_BLOCKS")
+	raw.UI.HoverPreview = envBool(get, "WF_HOVER_PREVIEW")
 	raw.UI.PageFlipOnSend = envBool(get, "WF_PAGE_FLIP_ON_SEND")
 	raw.UI.MultilineDefault = envBool(get, "WF_MULTILINE_DEFAULT")
 	raw.UI.InvertScroll = envBool(get, "WF_INVERT_SCROLL")

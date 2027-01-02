@@ -23,6 +23,7 @@ func (m *Model) applyUIPreferences(uiCfg config.File) {
 	m.vimMode = m.vimSetting != "off"
 	m.compactMode = u.CompactMode
 	m.showThinkingBlocks = u.ShowThinkingBlocks
+	m.hoverPreviewOn = u.HoverPreview
 	m.toolDensity = u.ToolCallDensity
 	if m.toolDensity == "" {
 		m.toolDensity = "compact-all-grouped"

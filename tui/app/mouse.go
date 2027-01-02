@@ -14,7 +14,7 @@ func (m *Model) decisionOpen() bool {
 }
 
 func (m *Model) overlayCapturesMouse() bool {
-	return m.helpOpen || m.settings != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
+	return m.helpOpen || m.settings != nil || m.imgViewer != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
 		m.rewind != nil || m.picker != nil || m.historyOpen ||
 		m.queueOpen || m.todosOpen || m.blockViewerOpen ||
 		m.paletteKind != paletteNone
@@ -119,6 +119,9 @@ func (m *Model) handleOverlayClick(v tea.MouseClickMsg) (tea.Cmd, bool) {
 	}
 	if m.settings != nil {
 		return m.handleSettingsMouseClick(v), true
+	}
+	if m.imgViewer != nil {
+		return m.handleImageViewerClick(v), true
 	}
 	if m.blockViewerOpen && !m.decisionOpen() && !m.helpOpen {
 		return nil, true
@@ -267,6 +270,8 @@ func (m *Model) dismissOverlayFromBackdrop() tea.Cmd {
 		m.closeHelp()
 	case m.settings != nil:
 		m.closeSettings()
+	case m.imgViewer != nil:
+		m.imgViewer = nil
 	case m.picker != nil && !m.decisionOpen():
 		m.picker = nil
 	case m.historyOpen && !m.decisionOpen():

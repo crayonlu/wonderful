@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/keybinds"
 	"github.com/crayonlu/wonderful/tui/keymap"
 	"github.com/crayonlu/wonderful/tui/reducer"
@@ -17,8 +18,13 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.helpOpen {
 		return m, m.handleHelpKey(k)
 	}
+	m.hoverCard = nil
+	m.hoverKey = ""
 	if m.settings != nil {
 		return m.handleSettingsKey(k)
+	}
+	if m.imgViewer != nil {
+		return m.handleImageViewerKey(k)
 	}
 	if m.perm != nil {
 		return m, m.handlePermissionKey(k)
@@ -130,6 +136,16 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	} else if k.String() != "esc" {
 		m.lastEmptyEscAt = 0
+	}
+	// Alt+V pastes an image from clipboard (or plain text fallback) into prompt.
+	if k.Mod&tea.ModAlt != 0 && (k.String() == "alt+v" || k.Keystroke() == "alt+v") &&
+		(m.state.View == reducer.ViewSession || m.state.View == reducer.ViewDashboard) && !m.modalOverlayCapturingKeys() {
+		if m.state.View == reducer.ViewSession {
+			m.promptFocused = true
+		} else {
+			m.dashFocus = dashboard.ZoneDispatch
+		}
+		return m, m.pasteClipboardMediaCmd(m.attachmentMapKey())
 	}
 	// Grok-style F2 / Ctrl+, opens Settings on the agent screen (rebindable via open_settings).
 	if m.state.View == reducer.ViewSession && m.paletteKind == paletteNone &&
@@ -273,6 +289,9 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.insertNewlineAt(sid)
 			return m, m.refreshPalette(sid)
 		}
+	}
+	if k.String() == "backspace" && m.draftOf(sid) == "" && m.removeLastAttachment(sid) {
+		return m, nil
 	}
 	act := resolveKey(keyStroke(k), keymap.CtxPrompt, m.vimMode)
 	if act == actNone && isSubmitKey(k) {

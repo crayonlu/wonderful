@@ -156,6 +156,8 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	topCaption := ""
 	if m.dashSearch {
 		topCaption = "Search"
+	} else if n := len(m.attachmentsFor("dash")); n > 0 {
+		topCaption = itoa(n) + " image(s) attached · Enter send"
 	}
 	body := []string{m.dashboardDispatchLine(m.composerContentWidth(width), true)}
 	return m.renderBoxedComposer(th, width, focused, body, topCaption)

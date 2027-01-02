@@ -30,7 +30,12 @@ func (m *Model) View() tea.View {
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	v := tea.NewView(m.renderScreen(width, height))
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
+	if m.hoverPreviewOn {
+		v.MouseMode = tea.MouseModeAllMotion
+	} else {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	v.Images = m.viewImages()
 	return v
 }
 
@@ -40,6 +45,11 @@ func (m *Model) renderScreen(width, height int) string {
 	m.paletteRowY = map[int]int{}
 	m.modalRowY = map[int]int{}
 	m.transcriptRowEntry = map[int]string{}
+	m.hoverImgRect = nil
+	m.viewerImgRect = nil
+	if m.state.View != reducer.ViewSession {
+		m.chipSpans = nil
+	}
 	lines := m.renderScreenLines(width, height)
 	m.overlayErrors(lines, width, height)
 	m.overlayFooter(lines, width)
@@ -47,6 +57,7 @@ func (m *Model) renderScreen(width, height int) string {
 		m.overlayPalette(lines, width, height)
 	}
 	m.overlayModal(lines, width, height)
+	m.renderHoverCardOverlay(lines, width, height)
 	for i := range lines {
 		// Bubble Tea parses View content into cells and drops CSI erase
 		// sequences, so every row must itself occupy the full terminal width.
@@ -54,6 +65,7 @@ func (m *Model) renderScreen(width, height int) string {
 		// a reliable clear on a real PTY.
 		lines[i] = overlayBgLine(m.cfg.Theme, lines[i], width)
 	}
+	m.lastRenderedLines = append(m.lastRenderedLines[:0], lines...)
 	return strings.Join(lines, "\n")
 }
 
@@ -212,6 +224,8 @@ func (m *Model) footerHints() []shortcuts.Hint {
 	switch {
 	case m.helpOpen:
 		return shortcuts.HelpHints()
+	case m.imgViewer != nil:
+		return m.imageViewerFooterHints()
 	case m.settings != nil:
 		return m.settingsFooterHints()
 	case m.perm != nil:
@@ -440,6 +454,8 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	switch {
 	case m.helpOpen:
 		card = m.renderHelpOverlay(width, height)
+	case m.imgViewer != nil:
+		card = m.renderImageViewerOverlay(width, height)
 	case m.settings != nil:
 		card = m.renderSettingsOverlay(width, height)
 	case m.perm != nil:
@@ -492,8 +508,8 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 			break
 		}
 	}
-	if m.settings != nil {
-		// Settings maps its own exact screen rows and bounds for [✗] hit-testing.
+	if m.settings != nil || m.imgViewer != nil {
+		// Settings and image viewer map their own exact hit regions.
 		return
 	}
 	for i := 0; i < choices.count && len(choices.lines) <= room; i++ {

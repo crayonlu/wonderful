@@ -125,6 +125,7 @@ var helpSections = []struct {
 		{"Bksp · Del · ^W/U/K", "delete · word · lines"},
 		{"Enter · Alt+Enter", "send · newline"},
 		{"Ctrl+J · Ctrl+S", "newline/queue · stash"},
+		{"Alt+V", "paste image · /attach path"},
 	}},
 	{"Modals", []helpRow{
 		{"↑/↓ · Enter · Esc", "select · confirm · cancel"},

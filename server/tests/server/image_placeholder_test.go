@@ -120,7 +120,17 @@ func TestServerImagePlaceholderLiveAndResumed(t *testing.T) {
 
 	c2 := h.dial(nil)
 	c2.mustCall("session/load", map[string]any{"sessionId": sid, "cwd": mustAbs(t)})
-	replayed := c2.waitFor(3*time.Second, isImageUserChunk)
+	// The live prompt above now also genuinely ingests and persists its image on
+	// the turn, so select the manually seeded "shot.png" chunk specifically.
+	replayed := c2.waitFor(3*time.Second, func(n map[string]any) bool {
+		if !isImageUserChunk(n) {
+			return false
+		}
+		p, _ := n["params"].(map[string]any)
+		upd, _ := p["update"].(map[string]any)
+		content, _ := upd["content"].(map[string]any)
+		return content["uri"] == "shot.png"
+	})
 	if replayed == nil {
 		t.Fatalf("session/load did not replay image chunk (frames=%d)", len(c2.all()))
 	}

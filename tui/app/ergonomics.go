@@ -59,6 +59,12 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 	if cmd, handled := m.handleOverlayClick(v); handled {
 		return cmd
 	}
+	if m.hoverCard != nil && m.hoverCard.box.W > 0 {
+		b := m.hoverCard.box
+		if v.X >= b.X && v.X < b.X+b.W && v.Y >= b.Y && v.Y < b.Y+b.H {
+			return m.openImageViewer(m.hoverCard.target)
+		}
+	}
 	height := clampInt(m.size.Height, minHeight, maxHeight)
 	composerTop := m.composerTop
 	if composerTop <= 0 {
@@ -76,6 +82,20 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 			return nil
 		}
 		if v.Y >= 2 && v.Y < composerTop {
+			if c, ok := m.chipSpanAt(v.X, v.Y); ok {
+				if v.X >= c.removeX0 && v.X < c.removeX {
+					list := m.promptAttachments[c.key]
+					if c.index >= 0 && c.index < len(list) {
+						m.promptAttachments[c.key] = append(list[:c.index], list[c.index+1:]...)
+						m.setNotice("Removed image attachment")
+					}
+					return nil
+				}
+				return m.openImageViewer(imageRefTarget{key: "file:" + c.path, source: "local", value: c.path, label: filepathBaseName(c.path)})
+			}
+			if t, ok := m.imageTokenSpanAt(v.X, v.Y); ok {
+				return m.openImageViewer(t)
+			}
 			if m.toggleClickedTranscriptEntry(v.Y) {
 				return nil
 			}
@@ -149,6 +169,13 @@ func (m *Model) handlePaste(v tea.PasteMsg) tea.Cmd {
 	if sid == "" || m.isChildSession(sid) {
 		return nil
 	}
+	// Pasting local image file path(s) attaches them as image chips.
+	if paths := pastedImagePaths(v.Content, m.sessionCwdForMedia(sid)); len(paths) > 0 {
+		for _, p := range paths {
+			m.addAttachment(sid, p)
+		}
+		return nil
+	}
 	m.promptFocused = true
 	m.insertRuneAt(sid, strings.ReplaceAll(v.Content, "\r\n", "\n"))
 	return m.refreshPalette(sid)
@@ -164,6 +191,10 @@ func (m *Model) handleSafeCtrlC() tea.Cmd {
 	}
 	if m.settings != nil {
 		m.closeSettings()
+		return nil
+	}
+	if m.imgViewer != nil {
+		m.imgViewer = nil
 		return nil
 	}
 	if m.sessionPaneOpen() {

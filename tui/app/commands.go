@@ -391,9 +391,10 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 		}
 		return m.submitLiveSteer(sid, text)
 	}
+	promptText, promptBlocks := m.preparePromptWithAttachments(sid, text)
 	m.consumeDraft(sid)
 	m.restoreStash(sid)
-	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
+	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: promptText})
 	m.followTail = true
 	if m.pageFlipOnSend {
 		m.snapSentPromptToTop(sid)
@@ -403,7 +404,7 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 		defer cancel()
 		err := m.tr.Call(ctx, "session/prompt", map[string]any{
 			"sessionId": sid,
-			"prompt":    []map[string]any{{"type": "text", "text": text}},
+			"prompt":    promptBlocks,
 		}, nil)
 		return promptResultMsg{sessionID: sid, err: err}
 	}
@@ -490,6 +491,9 @@ func (m *Model) executeUIActionArg(action, sid, raw string) tea.Cmd {
 	}
 	arg := slashArgText(raw)
 	switch action {
+	case commands.UIKindAttachImage:
+		m.attachImageByPathArg(sid, arg)
+		return nil
 	case commands.UIKindOpenSettings:
 		m.openSettings(arg)
 		return nil

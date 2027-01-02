@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/client"
+	"github.com/crayonlu/wonderful/tui/dashboard"
 	"github.com/crayonlu/wonderful/tui/keymap"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/rewind"
@@ -165,6 +167,10 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 		}
 		return m, nil
 	case sessionCreatedMsg:
+		if m.promptAttachments != nil && len(m.promptAttachments["dash"]) > 0 {
+			m.promptAttachments[v.sessionID] = append(m.promptAttachments[v.sessionID], m.promptAttachments["dash"]...)
+			delete(m.promptAttachments, "dash")
+		}
 		m.tr.TrackSession(v.sessionID)
 		m.reduce(reducer.SelectSessionMsg{SessionID: v.sessionID})
 		m.syncSessionState(v.sessionID)
@@ -228,6 +234,47 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 		return m, m.handleMouseClick(v)
 	case tea.PasteMsg:
 		return m, m.handlePaste(v)
+	case tea.MouseMotionMsg:
+		return m, m.handleMouseMotion(v)
+	case tea.ImageSupportMsg:
+		vs := v
+		m.imgSupport = &vs
+		return m, nil
+	case imageLoadedMsg:
+		m.handleImageLoaded(v)
+		return m, nil
+	case hoverSettleMsg:
+		return m, m.handleHoverSettle(v)
+	case clipboardImagePasteMsg:
+		if v.imagePath != "" {
+			m.addAttachment(v.key, v.imagePath)
+		} else if strings.TrimSpace(v.text) != "" {
+			if v.key == "dash" || m.state.View == reducer.ViewDashboard {
+				m.dashDraft = m.dashDraft + v.text
+				m.setDashCursor(len([]rune(m.dashDraft)))
+				m.dashFocus = dashboard.ZoneDispatch
+			} else {
+				sid := m.activeSessionID()
+				m.setDraft(sid, m.draftOf(sid)+v.text)
+				m.setCursor(sid, len([]rune(m.draftOf(sid))))
+			}
+			m.setNotice("Pasted text from clipboard")
+		} else if v.err != nil {
+			m.setNotice(oneLineText(v.err.Error()))
+		}
+		return m, nil
+	case imageCopyResultMsg:
+		if v.err != nil {
+			m.setNotice(oneLineText(v.err.Error()))
+		} else {
+			m.setNotice("Copied image to clipboard")
+		}
+		return m, nil
+	case imageOpenResultMsg:
+		if v.err != nil {
+			m.setNotice("WF8128: could not open image viewer: " + oneLineText(v.err.Error()))
+		}
+		return m, nil
 	case actionDoneMsg:
 		if v.err != nil {
 			m.reportError(v.err)

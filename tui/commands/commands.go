@@ -27,6 +27,7 @@ const (
 	UIKindSetDensity    = "set_density"
 	UIKindSetTheme      = "set_theme"
 	UIKindOpenSettings  = "open_settings"
+	UIKindAttachImage   = "attach_image"
 )
 
 var uiKinds = map[string]bool{
@@ -35,6 +36,7 @@ var uiKinds = map[string]bool{
 	UIKindOpenResume: true, UIKindQuitUI: true, UIKindForkSession: true,
 	UIKindDeleteSession: true, UIKindToggleCompact: true,
 	UIKindSetDensity: true, UIKindSetTheme: true, UIKindOpenSettings: true,
+	UIKindAttachImage: true,
 }
 
 // UIKindValid reports whether kind is in the closed local-action set.
@@ -110,6 +112,8 @@ func Builtin() []CommandSpec {
 			ArgHint: "[name]", Action: CommandAction{UIKind: UIKindSetTheme}, Source: "builtin", Category: "view"},
 		{Name: "settings", Aliases: []string{"config", "preferences", "prefs"}, Description: "Open interactive settings",
 			ArgHint: "[filter]", Action: CommandAction{UIKind: UIKindOpenSettings}, Source: "builtin", Category: "view"},
+		{Name: "attach", Aliases: []string{"img"}, Description: "Attach an image file (or Alt+V paste image; Backspace removes)",
+			ArgHint: "<path>", Action: CommandAction{UIKind: UIKindAttachImage}, Source: "builtin", Category: "input"},
 		{Name: "rewind", Aliases: []string{"rw", "undo"}, Description: "Open rewind checkpoints",
 			Action: CommandAction{UIKind: UIKindOpenRewind}, Source: "builtin", Category: "recovery"},
 		{Name: "clear", Description: "Clear the current view",

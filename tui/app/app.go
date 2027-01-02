@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"image"
 	"os"
 	"sync"
 	"time"
@@ -53,6 +54,10 @@ type Config struct {
 	InitialPrompt string
 	// 0842: injectable clipboard writer (defaults to pbcopy / wl-copy / xclip / xsel).
 	CopyFunc func(string) error
+	// PasteMediaFunc optionally overrides Alt+V clipboard reads (tests inject this
+	// so they never read the real desktop clipboard). Returns PNG bytes, fallback
+	// text, or an error.
+	PasteMediaFunc func(ctx context.Context) ([]byte, string, error)
 }
 
 type paletteKind int
@@ -245,6 +250,33 @@ type Model struct {
 	outerHPad               int
 	maxContentWidth         int
 	maxContentWidthExplicit bool
+
+	// Media attachments and native image previews (ADR-0011).
+	hoverPreviewOn    bool
+	promptAttachments map[string][]string
+	liveChipSpans     []attachmentChipSpan
+	liveScreenStartY  int
+	chipSpans         []attachmentChipSpan
+	hoverX, hoverY    int
+	hoverKey          string
+	hoverCard         *imagePreviewCard
+	imgViewer         *imagePreviewCard
+	imgCache          map[string]image.Image
+	imgInflight       map[string]bool
+	imgTempDir        string
+	imgSupport        *tea.ImageSupportMsg
+	lastRenderedLines []string
+	viewerCloseX0     int
+	viewerCloseX1     int
+	viewerBtnY        int
+	viewerOpenX0      int
+	viewerOpenX1      int
+	viewerCopyX0      int
+	viewerCopyX1      int
+	viewerPathX0      int
+	viewerPathX1      int
+	viewerImgRect     *image.Rectangle
+	hoverImgRect      *image.Rectangle
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.
@@ -390,6 +422,9 @@ func (m *Model) Close() error {
 		close(m.done)
 		if m.tr != nil {
 			_ = m.tr.Close()
+		}
+		if m.imgTempDir != "" {
+			_ = os.RemoveAll(m.imgTempDir)
 		}
 	})
 	return nil

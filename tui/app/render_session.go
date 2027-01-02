@@ -59,6 +59,13 @@ func (m *Model) sessionLiveLines(sid string, width, height int) []string {
 			live = append(live, insetLine(fitStyledLine(l, inner), pad, width))
 		}
 	}
+	m.liveChipSpans = nil
+	if len(m.attachmentsFor(sid)) > 0 && !m.isChildSession(sid) {
+		chipLine := m.renderAttachmentChips(sid, inner, pad, width, len(live))
+		if chipLine != "" {
+			live = append(live, chipLine)
+		}
+	}
 	return live
 }
 
@@ -131,6 +138,8 @@ func (m *Model) renderSessionLines(width, height int) []string {
 	for range layout.bannerSlots {
 		lines = append(lines, "")
 	}
+	m.liveScreenStartY = len(lines)
+	m.chipSpans = append([]attachmentChipSpan(nil), m.liveChipSpans...)
 	lines = append(lines, layout.live...)
 	lines = append(lines, layout.search...)
 	m.composerTop = len(lines)
@@ -270,7 +279,7 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 // modalOverlayCapturingKeys reports whether a modal/list overlay owns key input
 // ahead of the composer (mirrors handleKey's early overlay guards).
 func (m *Model) modalOverlayCapturingKeys() bool {
-	return m.helpOpen || m.settings != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
+	return m.helpOpen || m.settings != nil || m.imgViewer != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
 		m.rewind != nil || m.picker != nil || m.historyOpen || m.sessionPaneOpen()
 }
 

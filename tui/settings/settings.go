@@ -147,6 +147,8 @@ func schemaRows(v map[string]string) []Row {
 			Min: -1, Max: 24, Step: 1, Description: "Left/right page gutter cells. Auto keeps the centered canvas; explicit values use that gutter.", Keywords: "padding margin outer gutter hpad page"},
 		{Key: "ui.max_content_width", Label: "Max content width", Tab: TabAppearance, Kind: KindInt, Default: "128",
 			Min: 0, Max: 1000, Step: 8, Description: "Maximum centered content width (default 128). 0 = full width inside outer padding.", Keywords: "width canvas max content centered"},
+		{Key: "ui.hover_preview", Label: "Media hover preview", Tab: TabAppearance, Kind: KindBool, Default: "false",
+			Description: "Preview images when hovering [image:] badges, markdown images, or attachment chips. Enables mouse all-motion tracking.", Keywords: "hover media image picture preview mouse"},
 
 		{Key: "ui.scroll_speed", Label: "Scroll speed", Tab: TabMouse, Kind: KindInt, Default: "50",
 			Min: 1, Max: 100, Step: 5, Description: "Mouse-wheel and trackpad scroll speed multiplier (1–100, 50 = 1.0x).", Keywords: "speed mouse wheel scroll"},

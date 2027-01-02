@@ -343,6 +343,20 @@ func (r *runtime) SubmitPrompt(ctx context.Context, prompt string, sink wfcore.E
 	return r.runLocked(ctx, req)
 }
 
+// SubmitPromptWithAttachments submits a prompt with local attachment file paths
+// ingested via attach.image (images / PDFs) and persisted on the user turn.
+// Optional interface discovered by the server without widening TurnDriver.
+func (r *runtime) SubmitPromptWithAttachments(ctx context.Context, prompt string, attachments []string, sink wfcore.EventSink) (wfcli.HeadlessResponse, error) {
+	req := r.req
+	req.Prompt = prompt
+	req.Attachments = append([]string(nil), attachments...)
+	req.Resend = false
+	if sink != nil {
+		req.Sink = sink
+	}
+	return r.runLocked(ctx, req)
+}
+
 func (r *runtime) runLocked(ctx context.Context, req wfcli.HeadlessRequest) (wfcli.HeadlessResponse, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

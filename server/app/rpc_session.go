@@ -206,6 +206,7 @@ type promptBlock struct {
 	MimeType string         `json:"mimeType"`
 	URI      string         `json:"uri"`
 	Name     string         `json:"name"`
+	Data     string         `json:"data"`
 	Meta     map[string]any `json:"_meta"`
 }
 
@@ -276,7 +277,19 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 	if cwd := s.reg.cwdForSession(p.SessionID); cwd != "" {
 		turnCtx = wfcore.WithScopeValue(turnCtx, wfcore.ScopeWorkspace, cwd)
 	}
-	resp, err := drv.SubmitPrompt(turnCtx, text, sessionSink{srv: s, sessionID: p.SessionID})
+	attachPaths, cleanup := collectPromptImagePaths(p.Prompt, s.reg.cwdForSession(p.SessionID))
+	defer cleanup()
+	sink := sessionSink{srv: s, sessionID: p.SessionID}
+	resp, err := func() (wfcli.HeadlessResponse, error) {
+		if len(attachPaths) > 0 {
+			if ad, ok := drv.(interface {
+				SubmitPromptWithAttachments(context.Context, string, []string, wfcore.EventSink) (wfcli.HeadlessResponse, error)
+			}); ok {
+				return ad.SubmitPromptWithAttachments(turnCtx, text, attachPaths, sink)
+			}
+		}
+		return drv.SubmitPrompt(turnCtx, text, sink)
+	}()
 	s.recomputeRoster()
 	if err != nil {
 		if isTurnInterrupted(resp.Exit, err) {
