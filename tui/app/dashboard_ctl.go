@@ -129,30 +129,33 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	dispatchFocused := m.dashFocus == dashboard.ZoneDispatch
 	if !m.dashSearch && (empty || dispatchFocused || m.dashDraft != "") {
 		if m.editDashboardDraftKey(k) {
-			return m, nil
+			if m.dashDraft != "" {
+				m.dashFocus = dashboard.ZoneDispatch
+			}
+			return m, m.refreshDashPalette()
 		}
 		switch {
 		case s == "esc":
+			// Zero-friction Dashboard contract (tested): Esc clears composer draft.
+			m.closePalette()
 			if m.dashDraft != "" {
 				m.setDashDraft("")
-				return m, nil
 			}
-			if dispatchFocused {
-				m.dashFocus = dashboard.ZoneList
-				return m, nil
-			}
+			m.dashFocus = dashboard.ZoneList
+			return m, nil
 		case m.multilineDefault && (isShiftEnter(k) || isAltEnterKey(k)):
 			return m.submitDashboardComposerDraft()
 		case m.multilineDefault && isSubmitKey(k):
 			m.insertDashRune("\n")
-			return m, nil
+			return m, m.refreshDashPalette()
 		case isSubmitKey(k):
 			return m.submitDashboardComposerDraft()
 		default:
 			text := printable(k)
 			if text != "" && (dispatchFocused || m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
 				m.insertDashRune(text)
-				return m, nil
+				m.dashFocus = dashboard.ZoneDispatch
+				return m, m.refreshDashPalette()
 			}
 		}
 	}
@@ -362,11 +365,8 @@ func (m *Model) setDashDraft(text string) {
 }
 
 func (m *Model) submitDashboardComposerDraft() (tea.Model, tea.Cmd) {
-	// 0859: on a dashboard composer a "/quit" draft is a local quit,
-	// not a prompt to dispatch to a new session.
-	if dashboardQuitCommand(m.dashDraft) {
-		_ = m.Close()
-		return m, tea.Quit
+	if handled, cmd := m.submitDashboardSlash(strings.TrimSpace(m.dashDraft)); handled {
+		return m, cmd
 	}
 	if strings.TrimSpace(m.dashDraft) != "" {
 		m.pendingPrompt = m.dashDraft

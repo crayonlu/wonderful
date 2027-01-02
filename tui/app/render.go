@@ -244,6 +244,8 @@ func (m *Model) footerHints() []shortcuts.Hint {
 		return shortcuts.SearchHints()
 	case m.state.View == reducer.ViewDashboard && m.dashSearch:
 		return shortcuts.DashboardSearchHints()
+	case m.dashboardComposerFooterHints():
+		return m.dashboardComposerHints()
 	case m.state.View == reducer.ViewDashboard:
 		return shortcuts.DashboardHints()
 	}

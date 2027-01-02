@@ -151,6 +151,9 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	if m.dashComposerPaletteActive() {
+		return m.handleDashComposerPaletteKey(k)
+	}
 	sid := m.activeSessionID()
 	act := resolveKey(keyStroke(k), keymap.CtxAutocomplete, m.vimMode)
 	if act == actNone && isSubmitKey(k) {

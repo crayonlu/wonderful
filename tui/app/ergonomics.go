@@ -188,6 +188,12 @@ func (m *Model) handleSafeCtrlC() tea.Cmd {
 		m.closeSearch()
 		return nil
 	}
+	if m.state.View == reducer.ViewDashboard && m.dashDraft != "" {
+		m.setDashDraft("")
+		m.closePalette()
+		m.setNotice("Draft cleared")
+		return nil
+	}
 	esc := tea.KeyPressMsg{Code: tea.KeyEscape}
 	switch {
 	case m.perm != nil:
