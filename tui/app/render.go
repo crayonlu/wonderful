@@ -172,6 +172,12 @@ func (m *Model) footerLeft(th theme.Theme, inner int) string {
 		}
 		return left
 	}
+	if m.statusLineType == "disabled" {
+		if badge := m.connectionBadge(); badge != "" {
+			return paintStatusText(th, badge, false)
+		}
+		return ""
+	}
 	return paintStatusText(th, m.renderStatusLine(inner), status.ContextAlarm(m.statusState()))
 }
 
@@ -241,7 +247,25 @@ func (m *Model) footerHints() []shortcuts.Hint {
 	sid := m.activeSessionID()
 	sm := m.state.Sessions[sid]
 	child := sm != nil && sm.IsChild
+	if m.shortcutHints == "minimal" && !child && !m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) == "" {
+		return []shortcuts.Hint{{Keys: "?", Label: "help", Pinned: true}}
+	}
 	hints := shortcuts.SessionHints(m.promptFocused, m.isWorking(sid), child, m.vimMode)
+	if m.promptFocused && !child {
+		if m.isWorking(sid) && m.followUpBehavior == "queue" {
+			for i := range hints {
+				if hints[i].Keys == "Enter" {
+					hints[i].Label = "queue"
+				}
+			}
+		} else if !m.isWorking(sid) && m.multilineDefault {
+			out := make([]shortcuts.Hint, 0, len(hints)+1)
+			out = append(out, shortcuts.Hint{Keys: "Shift+Enter", Label: "send", Pinned: true},
+				shortcuts.Hint{Keys: "Enter", Label: "newline"})
+			out = append(out, hints[1:]...)
+			hints = out
+		}
+	}
 	if child {
 		v := m.parentSubagentView(sm)
 		if v == nil || !v.HasCancelCap {

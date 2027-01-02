@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/crayonlu/wonderful/tui/keybinds"
 	"github.com/crayonlu/wonderful/tui/keymap"
 	"github.com/crayonlu/wonderful/tui/reducer"
 )
@@ -37,6 +38,14 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.searchActive {
 		return m, m.handleSearchKey(k)
 	}
+	if act, ok := m.matchKeybinding(keybinds.TableAlways, k); ok {
+		return m, m.runKeybindAction(act)
+	}
+	if m.state.View == reducer.ViewSession && m.paletteKind == paletteNone {
+		if act, ok := m.matchKeybinding(keybinds.TableAgentScreen, k); ok {
+			return m, m.runKeybindAction(act)
+		}
+	}
 	if m.sessionPaneOpen() {
 		return m.handleSessionPaneKey(k)
 	}
@@ -53,7 +62,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// 0850: Ctrl+\ returns from the session view to the Dashboard (dashboard's
 	// own Ctrl+\ behaviour stays owned by dashboard.HandleKey).
-	if isCtrlKey(k, "\\") && m.state.View == reducer.ViewSession {
+	if isCtrlKey(k, "\\") && m.state.View == reducer.ViewSession &&
+		!m.keybinds.ReplacesDefault(keybinds.TableAlways, "open_dashboard") {
 		m.promptFocused = false
 		m.closePalette()
 		m.setView(reducer.ViewDashboard)
@@ -70,7 +80,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, m.openResumePicker()
 	}
 	if (k.String() == "ctrl+m" || k.Keystroke() == "ctrl+m") &&
-		m.state.View == reducer.ViewSession && m.paletteKind == paletteNone {
+		m.state.View == reducer.ViewSession && m.paletteKind == paletteNone &&
+		!m.keybinds.ReplacesDefault(keybinds.TableAgentScreen, "model_picker") {
 		return m, m.openModelPicker(m.activeSessionID())
 	}
 	// 0842: Ctrl+O expands/collapses every tool & thinking card; Ctrl+F opens
@@ -84,7 +95,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	}
 	// 0867: Ctrl+E expands/collapses thinking cards only while scrollback is
 	// focused. Prompt-focused Ctrl+E still jumps to end of line.
-	if isCtrlKey(k, "e") && m.state.View == reducer.ViewSession && !m.promptFocused {
+	if isCtrlKey(k, "e") && m.state.View == reducer.ViewSession && !m.promptFocused &&
+		!m.keybinds.ReplacesDefault(keybinds.TableAgentScreen, "expand_all_thinking") {
 		return m, m.toggleThinkingCards()
 	}
 	if m.handleStashKey(k) {
@@ -95,6 +107,26 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isCtrlKey(k, "x") && m.state.View == reducer.ViewSession &&
 		m.isWorking(m.activeSessionID()) {
 		return m, m.interruptWorkingTurn(m.activeSessionID())
+	}
+	// ui.double_escape = "rewind": on an idle session with an empty draft and
+	// existing turns, two Esc presses within 1.5s open rewind checkpoints.
+	if m.doubleEscape == "rewind" && m.state.View == reducer.ViewSession &&
+		m.paletteKind == paletteNone && k.Code == tea.KeyEscape && k.Mod == 0 {
+		sid := m.activeSessionID()
+		sm := m.state.Sessions[sid]
+		if sm != nil && len(sm.Entries) > 0 && !m.isWorking(sid) && strings.TrimSpace(m.draftOf(sid)) == "" {
+			now := m.now().UnixMilli()
+			if m.lastEmptyEscSID == sid && now-m.lastEmptyEscAt <= 1500 {
+				m.lastEmptyEscAt = 0
+				m.promptFocused = false
+				m.closePalette()
+				return m, m.openRewind(sid)
+			}
+			m.lastEmptyEscAt = now
+			m.lastEmptyEscSID = sid
+		}
+	} else if k.String() != "esc" {
+		m.lastEmptyEscAt = 0
 	}
 	switch m.focusContext() {
 	case keymap.CtxAutocomplete:
@@ -170,6 +202,9 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
+	if m.vimSetting == "all" && m.promptVimNormal {
+		return m.handlePromptVimNormal(sid, k)
+	}
 	// 0882: Shift+Tab cycles plan mode without writing the chord into the draft.
 	if m.state.View == reducer.ViewSession && m.promptFocused && isShiftTab(k) {
 		return m, m.togglePlanMode(sid)
@@ -217,6 +252,15 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			}
 		}
 	}
+	if m.multilineDefault {
+		if isShiftEnter(k) || isAltEnterKey(k) {
+			return m, m.submitPrompt(sid)
+		}
+		if isSubmitKey(k) {
+			m.insertNewlineAt(sid)
+			return m, m.refreshPalette(sid)
+		}
+	}
 	act := resolveKey(keyStroke(k), keymap.CtxPrompt, m.vimMode)
 	if act == actNone && isSubmitKey(k) {
 		act = actSubmit
@@ -257,6 +301,11 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.exitShellMode()
 			return m, nil
 		}
+		// [keys] vim = "all": Esc in Insert mode enters prompt Normal mode.
+		if m.vimSetting == "all" {
+			m.promptVimNormal = true
+			return m, nil
+		}
 		// Esc unfocuses the prompt to CtxScrollback without clearing the draft.
 		// 0852: during a working turn Esc never interrupts; point at the cancel chords.
 		m.promptFocused = false
@@ -267,6 +316,7 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case actFocusScrollback:
 		// 0850: Tab hands focus to scrollback without touching the draft.
 		m.promptFocused = false
+		m.promptVimNormal = false
 		m.closePalette()
 	case actPageUp, actPageDown:
 		// 0850: PageUp/PageDown scroll the transcript even while the prompt is
@@ -283,3 +333,7 @@ func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 func (m *Model) insertRune(sid, text string) { m.insertRuneAt(sid, text) }
 
 func (m *Model) backspaceDraft(sid string) { m.backspaceAt(sid) }
+
+func isAltEnterKey(k tea.KeyPressMsg) bool {
+	return k.Code == tea.KeyEnter && k.Mod&tea.ModAlt != 0
+}

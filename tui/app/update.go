@@ -124,7 +124,7 @@ func (m *Model) spinnerTickCmd() tea.Cmd {
 // wrapper in view_clear.go adds the view-change tea.ClearScreen command (0856).
 func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 	defer func() {
-		cmd = tea.Batch(cmd, m.spinnerTickCmd())
+		cmd = tea.Batch(cmd, m.spinnerTickCmd(), m.statusLineTimerCmd(), m.maybeRunStatusLine())
 	}()
 	switch v := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -267,6 +267,13 @@ func (m *Model) update(msg tea.Msg) (_ tea.Model, cmd tea.Cmd) {
 			m.reduce(reducer.ClearSessionEntriesMsg{SessionID: sid})
 			return m, m.syncSession(sid)
 		}
+		return m, nil
+	case statusLineResultMsg:
+		m.applyStatusLineResult(v)
+		return m, nil
+	case statusLineTickMsg:
+		m.statusLineTimerArmed = false
+		m.statusLineDebounceArmed = false
 		return m, nil
 	case tickMsg:
 		m.tickRunning = false

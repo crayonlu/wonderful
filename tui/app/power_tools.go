@@ -40,6 +40,11 @@ func (m *Model) toggleAllCards() tea.Cmd {
 	}
 	expanded := !m.allCardsExpanded(sid)
 	m.reduce(reducer.SetAllExpandedMsg{SessionID: sid, Expanded: expanded})
+	if sm := m.state.Sessions[sid]; sm != nil {
+		for i := range sm.Entries {
+			m.recordToolToggle(sm, sm.Entries[i].ID, expanded)
+		}
+	}
 	m.cache = m.newTranscriptCache()
 	if expanded {
 		m.setNotice("Expanded all tool cards")

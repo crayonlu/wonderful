@@ -23,13 +23,17 @@ const (
 	UIKindQuitUI        = "quit_ui"
 	UIKindForkSession   = "fork_session"
 	UIKindDeleteSession = "delete_session"
+	UIKindToggleCompact = "toggle_compact"
+	UIKindSetDensity    = "set_density"
+	UIKindSetTheme      = "set_theme"
 )
 
 var uiKinds = map[string]bool{
 	UIKindNewSession: true, UIKindOpenDashboard: true, UIKindToggleVim: true,
 	UIKindClearView: true, UIKindOpenRewind: true,
 	UIKindOpenResume: true, UIKindQuitUI: true, UIKindForkSession: true,
-	UIKindDeleteSession: true,
+	UIKindDeleteSession: true, UIKindToggleCompact: true,
+	UIKindSetDensity: true, UIKindSetTheme: true,
 }
 
 // UIKindValid reports whether kind is in the closed local-action set.
@@ -95,8 +99,14 @@ func Builtin() []CommandSpec {
 			Action: CommandAction{UIKind: UIKindDeleteSession}, Source: "builtin", Category: "session"},
 		{Name: "dashboard", Aliases: []string{"dash", "sessions", "home", "welcome"}, Description: "Open the agent dashboard",
 			Action: CommandAction{UIKind: UIKindOpenDashboard}, Source: "builtin", Category: "view"},
-		{Name: "vim-mode", Aliases: []string{"vim"}, Description: "Toggle Simple/Vim keys",
-			Action: CommandAction{UIKind: UIKindToggleVim}, Source: "builtin", Category: "view"},
+		{Name: "vim-mode", Aliases: []string{"vim"}, Description: "Set Vim keys (off, nav, all)",
+			ArgHint: "[off|nav|all]", Action: CommandAction{UIKind: UIKindToggleVim}, Source: "builtin", Category: "view"},
+		{Name: "compact-mode", Description: "Toggle denser transcript spacing",
+			Action: CommandAction{UIKind: UIKindToggleCompact}, Source: "builtin", Category: "view"},
+		{Name: "density", Description: "Set tool call density (detailed, compact-*, or cycle)",
+			ArgHint: "[level]", Action: CommandAction{UIKind: UIKindSetDensity}, Source: "builtin", Category: "view"},
+		{Name: "theme", Aliases: []string{"t"}, Description: "Switch theme (terminal, dark, light, mono, auto)",
+			ArgHint: "[name]", Action: CommandAction{UIKind: UIKindSetTheme}, Source: "builtin", Category: "view"},
 		{Name: "rewind", Aliases: []string{"rw", "undo"}, Description: "Open rewind checkpoints",
 			Action: CommandAction{UIKind: UIKindOpenRewind}, Source: "builtin", Category: "recovery"},
 		{Name: "clear", Description: "Clear the current view",

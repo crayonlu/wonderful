@@ -16,6 +16,16 @@ import (
 // slots, wrapped to width-2 columns behind a `│ ` gutter. SGR sequences are
 // closed on every line so line indices match visual rows 1:1.
 func RenderCodeBlock(src, lang string, width int, th theme.Theme) []string {
+	return RenderCodeBlockTabWidth(src, lang, width, 4, th)
+}
+
+// RenderCodeBlockTabWidth is RenderCodeBlock with a configurable spaces-per-tab
+// expansion (clamped to 1–16, default 4).
+func RenderCodeBlockTabWidth(src, lang string, width, tabWidth int, th theme.Theme) []string {
+	if tabWidth < 1 || tabWidth > 16 {
+		tabWidth = 4
+	}
+	tabSpaces := strings.Repeat(" ", tabWidth)
 	width = max(width, 1)
 	codeW := max(width-2, 1)
 	src = strings.ReplaceAll(strings.ReplaceAll(src, "\r\n", "\n"), "\r", "\n")
@@ -24,11 +34,11 @@ func RenderCodeBlock(src, lang string, width int, th theme.Theme) []string {
 	var styledLines []string
 	if !th.IsMono() {
 		if it, err := codeLexer(src, lang).Tokenise(nil, src); err == nil {
-			styledLines = highlightTokenLines(it, th)
+			styledLines = highlightTokenLinesWithTabs(it, th, tabSpaces)
 		}
 	}
 	if styledLines == nil {
-		styledLines = plainCodeLines(src)
+		styledLines = plainCodeLinesWithTabs(src, tabSpaces)
 	}
 
 	start, end := 0, len(styledLines)
@@ -81,6 +91,10 @@ func codeLexer(src, lang string) chroma.Lexer {
 // resetting ANSI styles before every newline so multi-line tokens (block
 // comments, raw strings) never leak SGR state across rows.
 func highlightTokenLines(it chroma.Iterator, th theme.Theme) []string {
+	return highlightTokenLinesWithTabs(it, th, "    ")
+}
+
+func highlightTokenLinesWithTabs(it chroma.Iterator, th theme.Theme, tabSpaces string) []string {
 	var chunks [][]string
 	cur := []string{}
 	flush := func() {
@@ -88,7 +102,7 @@ func highlightTokenLines(it chroma.Iterator, th theme.Theme) []string {
 		cur = nil
 	}
 	for tok := it(); tok != chroma.EOF; tok = it() {
-		val := strings.ReplaceAll(tok.Value, "\t", "    ")
+		val := strings.ReplaceAll(tok.Value, "\t", tabSpaces)
 		st := codeTokenStyle(th, tok.Type)
 		first := true
 		for part := range strings.SplitSeq(val, "\n") {
@@ -114,9 +128,13 @@ func highlightTokenLines(it chroma.Iterator, th theme.Theme) []string {
 }
 
 func plainCodeLines(src string) []string {
+	return plainCodeLinesWithTabs(src, "    ")
+}
+
+func plainCodeLinesWithTabs(src, tabSpaces string) []string {
 	lines := make([]string, 0, 8)
 	for l := range strings.SplitSeq(src, "\n") {
-		lines = append(lines, strings.ReplaceAll(l, "\t", "    "))
+		lines = append(lines, strings.ReplaceAll(l, "\t", tabSpaces))
 	}
 	return lines
 }

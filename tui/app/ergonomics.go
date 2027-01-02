@@ -31,11 +31,14 @@ func (m *Model) handleMouseWheel(v tea.MouseWheelMsg) {
 	default:
 		return
 	}
+	if m.invertScroll {
+		dir = -dir
+	}
 	if m.handleOverlayWheel(dir) {
 		return
 	}
 	if m.state.View == reducer.ViewSession {
-		m.scrollSessionLines(m.activeSessionID(), dir*wheelScrollLines)
+		m.scrollSessionLines(m.activeSessionID(), dir*m.wheelLinesPerTick())
 		return
 	}
 	key := dashboard.KeyDown
@@ -117,6 +120,7 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 }
 
 func (m *Model) scrollSessionLines(sid string, delta int) {
+	m.pinnedSendTop = false
 	sm := m.state.Sessions[sid]
 	if sm == nil {
 		return
@@ -222,7 +226,7 @@ func (m *Model) handleSafeCtrlC() tea.Cmd {
 		m.setNotice("Draft cleared · Press Ctrl+C again to quit")
 		return nil
 	}
-	if now < m.quitArmedUntil {
+	if m.singleCtrlCQuit || now < m.quitArmedUntil {
 		_ = m.Close()
 		return tea.Quit
 	}

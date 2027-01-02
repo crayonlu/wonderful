@@ -1,11 +1,15 @@
 package app
 
 import (
+	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/commands"
+	"github.com/crayonlu/wonderful/tui/config"
 	"github.com/crayonlu/wonderful/tui/reducer"
+	"github.com/crayonlu/wonderful/tui/transcript"
 )
 
 // skillSpec is a user-invocable skill discovered via skill.list.
@@ -377,14 +381,23 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	if m.isChildSession(sid) || !reducer.CanPromptSession(m.state.Sessions[sid]) {
 		return nil // ACP forbids session/prompt on read-only child sessions
 	}
-	// 0836: non-slash Enter during a working parent turn steers it live.
+	// 0836: non-slash Enter during a working parent turn steers or queues per
+	// ui.follow_up_behavior (default "steer").
 	if m.isWorking(sid) {
+		if m.followUpBehavior == "queue" {
+			m.consumeDraft(sid)
+			m.restoreStash(sid)
+			return m.queueFollowUp(sid, text)
+		}
 		return m.submitLiveSteer(sid, text)
 	}
 	m.consumeDraft(sid)
 	m.restoreStash(sid)
 	m.reduce(reducer.UserPromptMsg{SessionID: sid, Text: text})
 	m.followTail = true
+	if m.pageFlipOnSend {
+		m.snapSentPromptToTop(sid)
+	}
 	return func() tea.Msg {
 		ctx, cancel := m.promptCtx()
 		defer cancel()
@@ -396,10 +409,42 @@ func (m *Model) submitPrompt(sid string) tea.Cmd {
 	}
 }
 
+func (m *Model) snapSentPromptToTop(sid string) {
+	sm := m.state.Sessions[sid]
+	if sm == nil || len(sm.Entries) == 0 {
+		return
+	}
+	width := transcriptWrapWidth(clampInt(m.size.Width, minWidth, maxWidth))
+	starts := transcript.TurnStarts(sm, width, m.cache)
+	if len(starts) == 0 {
+		return
+	}
+	m.scrollTop = starts[len(starts)-1]
+	m.followTail = false
+	m.pinnedSendTop = true
+}
+
 func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 	switch action {
 	case commands.UIKindToggleVim:
-		m.vimMode = !m.vimMode
+		// Bare /vim-mode keeps wf's Simple <-> Vim navigation toggle; use
+		// /vim-mode all (or keys.vim = "all") for prompt Normal/Insert editing.
+		if m.vimSetting == "off" {
+			m.setVimSetting("nav")
+		} else {
+			m.setVimSetting("off")
+		}
+		return nil
+	case commands.UIKindToggleCompact:
+		m.compactMode = !m.compactMode
+		m.cache = m.newTranscriptCache()
+		if m.compactMode {
+			m.setNotice("Compact mode: on")
+		} else {
+			m.setNotice("Compact mode: off")
+		}
+		return nil
+	case commands.UIKindSetDensity, commands.UIKindSetTheme:
 		return nil
 	case commands.UIKindOpenDashboard:
 		m.promptFocused = false
@@ -440,5 +485,62 @@ func (m *Model) executeUIActionArg(action, sid, raw string) tea.Cmd {
 		m.exportSession(sid, raw)
 		return nil
 	}
+	arg := slashArgText(raw)
+	switch action {
+	case commands.UIKindToggleVim:
+		switch strings.ToLower(arg) {
+		case "off", "nav", "all":
+			m.setVimSetting(strings.ToLower(arg))
+			return nil
+		case "":
+			return m.executeUIAction(action, sid)
+		default:
+			m.setNotice("Usage: /vim-mode off|nav|all")
+			return nil
+		}
+	case commands.UIKindSetDensity:
+		levels := []string{"compact-all-grouped", "compact-shells", "compact-ungrouped", "compact-grouped", "detailed"}
+		if arg == "" {
+			i := slices.Index(levels, m.toolDensity)
+			arg = levels[(i+1)%len(levels)]
+		}
+		if !slices.Contains(levels, arg) {
+			m.setNotice("Usage: /density compact-all-grouped|compact-shells|compact-ungrouped|compact-grouped|detailed")
+			return nil
+		}
+		m.toolDensity = arg
+		clear(m.toolExpandedExplicit)
+		m.cache = m.newTranscriptCache()
+		m.setNotice("Tool density: " + arg)
+		return nil
+	case commands.UIKindSetTheme:
+		themes := []string{"terminal", "dark", "light", "mono", "auto"}
+		if arg != "" {
+			arg = strings.ToLower(strings.TrimSpace(arg))
+		}
+		if arg == "" {
+			i := slices.Index(themes, m.uiConfig.UI.Theme)
+			arg = themes[(i+1)%len(themes)]
+		}
+		if !slices.Contains(themes, arg) && arg != "system" {
+			m.setNotice("Usage: /theme terminal|dark|light|mono|auto")
+			return nil
+		}
+		m.uiConfig.UI.Theme = arg
+		m.uiConfig.UI.ThemeExplicit = true
+		m.cfg.Theme = config.ResolveTheme(m.uiConfig.UI, os.Getenv)
+		m.cache = m.newTranscriptCache()
+		m.setNotice("Theme: " + arg)
+		return nil
+	}
 	return m.executeUIAction(action, sid)
+}
+
+func slashArgText(raw string) string {
+	s := strings.TrimSpace(raw)
+	i := strings.IndexAny(s, " \t\n")
+	if i < 0 {
+		return ""
+	}
+	return strings.TrimSpace(s[i+1:])
 }

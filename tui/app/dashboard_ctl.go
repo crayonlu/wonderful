@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/crayonlu/wonderful/tui/dashboard"
+	"github.com/crayonlu/wonderful/tui/keybinds"
 	"github.com/crayonlu/wonderful/tui/reducer"
 )
 
@@ -96,6 +97,9 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Ctrl+\ is session -> dashboard navigation; never quit from Dashboard.
 		return m, nil
 	}
+	if act, ok := m.matchKeybinding(keybinds.TableDashboardFocused, k); ok {
+		return m, m.runKeybindAction(act)
+	}
 	if s == "ctrl+o" {
 		// Expand collapsed inactive/idle groups (mouse users can also click headers).
 		m.dashExpandedMore["idle"] = true
@@ -137,20 +141,13 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 				m.dashFocus = dashboard.ZoneList
 				return m, nil
 			}
-		case isSubmitKey(k):
-			// 0859: on a dashboard composer a "/quit" draft is a local quit,
-			// not a prompt to dispatch to a new session.
-			if dashboardQuitCommand(m.dashDraft) {
-				_ = m.Close()
-				return m, tea.Quit
-			}
-			if strings.TrimSpace(m.dashDraft) != "" {
-				m.pendingPrompt = m.dashDraft
-				m.setDashDraft("")
-				m.dashFocus = dashboard.ZoneList
-				return m, m.newSession()
-			}
+		case m.multilineDefault && (isShiftEnter(k) || isAltEnterKey(k)):
+			return m.submitDashboardComposerDraft()
+		case m.multilineDefault && isSubmitKey(k):
+			m.insertDashRune("\n")
 			return m, nil
+		case isSubmitKey(k):
+			return m.submitDashboardComposerDraft()
 		default:
 			text := printable(k)
 			if text != "" && (dispatchFocused || m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
@@ -168,28 +165,10 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if s == "ctrl+g" {
-		mode := "state"
-		if m.dashGrouping == dashboard.GroupByState {
-			m.dashGrouping = dashboard.GroupByDir
-			mode = "cwd"
-		} else {
-			m.dashGrouping = dashboard.GroupByState
-		}
-		m.setNotice("")
-		return m, m.callCmd("_com.wonderful/workspace/grouping", map[string]any{"grouping": mode})
+		return m, m.toggleDashboardGrouping()
 	}
 	if s == "ctrl+t" {
-		sid := m.selectedDashboardSession()
-		if sid == "" {
-			return m, nil
-		}
-		pinned := !m.dashPinned[sid]
-		m.dashPinned[sid] = pinned
-		if row, ok := m.state.Roster[sid]; ok {
-			row.Pinned = pinned
-			m.reduce(reducer.RosterChangedMsg{Upserts: []reducer.RosterRow{row}})
-		}
-		return m, m.togglePin(sid, pinned)
+		return m, m.toggleDashboardPinSelected()
 	}
 	if s == "/" && !m.dashSearch {
 		m.dashSearch = true
@@ -380,6 +359,48 @@ func (m *Model) setDashCursor(pos int) {
 func (m *Model) setDashDraft(text string) {
 	m.dashDraft = text
 	m.setDashCursor(len([]rune(text)))
+}
+
+func (m *Model) submitDashboardComposerDraft() (tea.Model, tea.Cmd) {
+	// 0859: on a dashboard composer a "/quit" draft is a local quit,
+	// not a prompt to dispatch to a new session.
+	if dashboardQuitCommand(m.dashDraft) {
+		_ = m.Close()
+		return m, tea.Quit
+	}
+	if strings.TrimSpace(m.dashDraft) != "" {
+		m.pendingPrompt = m.dashDraft
+		m.setDashDraft("")
+		m.dashFocus = dashboard.ZoneList
+		return m, m.newSession()
+	}
+	return m, nil
+}
+
+func (m *Model) toggleDashboardGrouping() tea.Cmd {
+	mode := "state"
+	if m.dashGrouping == dashboard.GroupByState {
+		m.dashGrouping = dashboard.GroupByDir
+		mode = "cwd"
+	} else {
+		m.dashGrouping = dashboard.GroupByState
+	}
+	m.setNotice("")
+	return m.callCmd("_com.wonderful/workspace/grouping", map[string]any{"grouping": mode})
+}
+
+func (m *Model) toggleDashboardPinSelected() tea.Cmd {
+	sid := m.selectedDashboardSession()
+	if sid == "" {
+		return nil
+	}
+	pinned := !m.dashPinned[sid]
+	m.dashPinned[sid] = pinned
+	if row, ok := m.state.Roster[sid]; ok {
+		row.Pinned = pinned
+		m.reduce(reducer.RosterChangedMsg{Upserts: []reducer.RosterRow{row}})
+	}
+	return m.togglePin(sid, pinned)
 }
 
 func (m *Model) insertDashRune(text string) {

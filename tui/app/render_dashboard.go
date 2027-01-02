@@ -410,6 +410,9 @@ func (m *Model) connectionBadge() string {
 // themeTag returns the key-mode label shown on the right of the footer.
 // Default mode stays unlabeled so the chrome stays quiet.
 func (m *Model) themeTag() string {
+	if m.promptFocused && m.promptVimNormal {
+		return "[NORMAL]"
+	}
 	if m.vimMode {
 		return "[VIM]"
 	}

@@ -16,6 +16,9 @@ func (m *Model) handleScrollbackKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if sm != nil && sm.IsChild {
 		return m.handleChildDetailKey(k, sid)
 	}
+	if act, ok := m.matchKeybinding("scrollback_focused", k); ok {
+		return m, m.runKeybindAction(act)
+	}
 	if isHelpKey(k) {
 		m.openHelp()
 		return m, nil

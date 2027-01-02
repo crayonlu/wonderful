@@ -23,6 +23,14 @@ type markdownSegment struct {
 func (m *Model) newTranscriptCache() *transcript.RenderCache {
 	c := transcript.NewRenderCache()
 	c.BlockGap = 1
+	if m.compactMode {
+		c.BlockGap = 0
+	}
+	c.HideThinking = !m.showThinkingBlocks
+	c.ThinkingMaxWidth = m.maxThoughtsWidth
+	if m.toolDensity != "" && m.toolDensity != "compact-all-grouped" {
+		c.ToolExpanded = m.effectiveToolExpanded
+	}
 	c.AssistantCustom = func(sm *reducer.SessionModel, i int) bool {
 		e := &sm.Entries[i]
 		if m.rawMarkdown || e.Kind != reducer.EntryAssistantText || strings.TrimSpace(e.Text) == "" {
@@ -31,7 +39,7 @@ func (m *Model) newTranscriptCache() *transcript.RenderCache {
 		return !(m.isWorking(sm.SessionID) && i == len(sm.Entries)-1)
 	}
 	c.LayoutAssistant = func(sm *reducer.SessionModel, i int, width int) []transcript.Line {
-		return renderAssistantBlock(&sm.Entries[i], width, m.cfg.Theme)
+		return renderAssistantBlockWithTabs(&sm.Entries[i], width, m.cfg.Theme, m.tabWidth)
 	}
 	return c
 }
@@ -40,6 +48,10 @@ func (m *Model) newTranscriptCache() *transcript.RenderCache {
 // visual lines: prose via glamour and fenced code via syntax-styled hardwrapped
 // lines with a calm `│ ` gutter. Text holds plain content for search.
 func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcript.Line {
+	return renderAssistantBlockWithTabs(e, width, th, 4)
+}
+
+func renderAssistantBlockWithTabs(e *reducer.Entry, width int, th theme.Theme, tabWidth int) []transcript.Line {
 	width = max(width, 1)
 	mkLine := func(styled string) transcript.Line {
 		styled = textutil.Truncate(styled, width)
@@ -81,7 +93,7 @@ func renderAssistantBlock(e *reducer.Entry, width int, th theme.Theme) []transcr
 			continue
 		}
 
-		rich := markdown.RenderCodeBlock(seg.body, seg.lang, width, th)
+		rich := markdown.RenderCodeBlockTabWidth(seg.body, seg.lang, width, tabWidth, th)
 		block := make([]transcript.Line, 0, len(rich))
 		for _, l := range rich {
 			plain := strings.TrimPrefix(strings.TrimRight(xansi.Strip(l), " \t"), "│ ")

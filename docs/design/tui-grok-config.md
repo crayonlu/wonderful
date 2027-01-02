@@ -1,0 +1,76 @@
+# Grok Build 风格 TUI 配置兼容
+
+## Problem
+
+`wf-tui` 原先只读取 `~/.wonderful/tui.toml` 里的 3 个 `[ui]` 字段（`theme`、`vim_mode`、
+`status_line` 字符串数组），而 Grok Build 用户习惯在 `config.toml` 中配置 `[ui]` / `[keys]` /
+`[features]`（含 `[ui.status_line]` 表）、`keybindings.toml` 以及丰富的滚动/显示偏好。用户希望
+这些 TUI 配置项在 `wf` 中同样受支持且真正生效，而不是静态解析后闲置。
+
+## Plan
+
+- **配置分层与位置**：`tui/config` 新增 `LoadMerged(tuiPath, mainConfigPath, get)`。先读主配置
+  `WF_CONFIG`（默认 `~/.wonderful/config.toml`）的 `[ui]`/`[keys]`/`[features]`/`[scrollback.display]`，
+  再用 `WF_TUI_CONFIG`（默认 `~/.wonderful/tui.toml`）逐字段覆盖，最后应用 `WF_*` 环境变量。
+  每个文件用指针字段解码以区分“未设置”与“零值”。语法/类型错误返回带 `WF0828` 的错误并在启动横幅展示。
+- **支持的配置项（均映射到真实实现）**：
+  - `[keys] vim = "off" | "nav" | "all"`（兼容旧 `ui.vim_mode` 布尔值，同文件 `keys.vim` 优先）：
+    `nav` 开启滚动区/Dashboard/picker 的 Vim 导航；`all` 额外开启 prompt 的 Insert/Normal 编辑模式
+    （`Esc` 进入 Normal，`i`/`a`/`A`/`o`/`O` 回 Insert，支持 `h/j/k/l/w/b/0/$/x` 与 Enter 发送，
+    页脚标签显示 `[NORMAL]`）。`/vim-mode [off|nav|all]` 运行时设置，裸 `/vim-mode` 保持 wf 既有的
+    Simple↔Vim 导航切换契约。
+  - `ui.theme`（`terminal` / `dark` / `light` / `mono` / `auto`）+ `auto_dark_theme` / `auto_light_theme`：
+    `auto` 通过 `WF_APPEARANCE`/`GROK_APPEARANCE`/`COLORFGBG`/macOS `defaults AppleInterfaceStyle`
+    判断系统深浅色并映射到对应主题；`light` 使用蓝色主强调色保证浅底对比度；`NO_COLOR` 始终强制 Mono。
+    `/theme [name]` 支持运行时切换或循环。
+  - `ui.compact_mode`（`BlockGap = 0` 去掉条目间空行，`/compact-mode` 运行时切换）、
+    `ui.show_thinking_blocks`（`false` 时 thinking 只显示一行无预览的 `◇ thinking`）、
+    `ui.tool_call_density`（`compact-all-grouped` 默认保持 wf 现状；`detailed` 默认展开工具输出和 diff；
+    `compact-shells` 默认展开 shell 类工具输出；`compact-ungrouped`/`compact-grouped` 紧凑卡片；
+    `Enter`/`h`/`l` 手动折叠始终优先于密度默认值，`/density [level]` 运行时切换）、
+    `ui.max_thoughts_width`（40–500 限制思考块换行宽度）、`tab_width`（`[ui]` 或 `[scrollback.display]`，
+    1–16，作用于代码块 tab 展开）。
+  - `ui.page_flip_on_send`（`true` 时发送后把刚发送的用户 prompt 钉在视口顶部且脱离自动吸底，
+    使用 `RenderPinnedViewportLines` 支持底部未填满一屏时的顶部钉住；用户一滚动或按 `End` 即恢复正常
+    滚动模型）、`ui.multiline_default`（`true` 时 Enter 换行、Shift+Enter/Alt+Enter 发送，作用于会话和
+    Dashboard composer）、`ui.follow_up_behavior`（`steer` 默认保持 wf 现状，`queue` 时运行中按 Enter
+    改为排队 follow-up，页脚提示同步切换）。
+  - `ui.double_escape`（`rewind` 时空闲且空草稿、已有会话条目时 1.5s 内连按两次 `Esc` 打开 `/rewind`，
+    `none` 默认保持原行为）、`ui.single_ctrl_c_quit`（`true` 时无面板、无草稿、非运行状态单击 `Ctrl+C`
+    直接退出；默认 `false` 保留二次确认）、`ui.default_selected_permission`（`allow_once` 默认不改
+    初始第 0 项，`reject`/`allow_command_always`/`always_allow_all_sessions` 预选对应选项）。
+  - 滚动参数：`ui.scroll_lines`（1–10）、`ui.scroll_speed`（1–100，50 对应 1.0x，分段映射 0.1x–6.0x）、
+    `ui.invert_scroll`（反转滚轮方向）、`ui.scroll_mode`（`auto`/`wheel`/`trackpad` 解析保留）。
+  - `ui.shortcut_hints`（`minimal` 时空闲空草稿只显示 `? help`，一旦输入或开始运行自动恢复完整上下文提示）。
+  - `[ui.status_line]` 表（同时兼容旧 `status_line = [...]` 数组）：`type = "builtin" | "command" |
+    "disabled"`、`items`、`command`、`padding`（0–16）、`refresh_interval`（秒）。
+    `command` 类型异步通过 `sh -c` 执行脚本，stdin 传入 Grok 结构的 JSON（`session_id`/`model`/
+    `workspace`/`context_window`/`turn`/`trigger` 等，`encoding/json/v2`），10s 超时、64 KiB 输出上限、
+    最多 5 行、只保留 SGR 颜色并剔除光标控制序列、剥离 `WF_SERVER_TOKEN`/`BASH_ENV`；状态行渲染在
+    composer 上方的独立区域（仅在配置 command 且有输出时出现，不影响默认布局行高）。防抖 300ms、
+    运行期间不并发重入，`refresh_interval` 支持定时刷新且刷新失败保留上次输出。另支持
+    `WF_STATUS_LINE_TYPE`/`WF_STATUS_LINE_COMMAND` 环境变量。
+  - `[features] keybindings = true`（或 `WF_KEYBINDINGS=1`）开启 `keybindings.toml`（默认
+    `~/.wonderful/keybindings.toml`，可用 `WF_KEYBINDINGS_FILE` 指定）：支持 Grok 的 `always`、
+    `agent_screen`、`scrollback_focused`、`dashboard_focused` 表及其中对应 wf 真实功能的动作（约 30 个），
+    键值接受字符串、数组或 `[]`（解绑）。条目按 Grok 规则替换该动作的全部默认按键；同表冲突、未知动作、
+    在 `always`/`agent_screen` 绑裸字母等非法配置会拒绝整个文件、保留默认按键并显示 `WF0846` 错误。
+    滚动区/Dashboard 的裸字母绑定遵循 Vim 导航开关。
+- 新增独立小包 `tui/keybinds` 与 `tui/statusline`，`go-toml/v2` 从间接依赖提升为直接依赖（版本不变，
+  不新增第三方依赖）。不触碰 `wf.server.v1` 协议与 `wf-core`。
+
+## Verification
+
+- 新增测试（均在 `tests/` 目录树）：
+  - `tui/tests/uiconf/grok_config_test.go`：主配置/`tui.toml`/env 分层覆盖、`keys.vim` 优先级与旧别名、
+    `status_line` 数组/表双格式与边界钳制、`theme=auto` 深浅色与 `NO_COLOR`。
+  - `tui/tests/keybinds/keybinds_test.go`：字符串/数组/空数组解析、表上下文与 Vim 开关门控、冲突与非法项拒绝。
+  - `tui/tests/statusline/statusline_test.go`：JSON stdin 内容、padding、空输出移除行、SGR 保留与控制序列
+    剔除、非零退出报错、超时占位行。
+  - `tui/tests/transcript/cache_opts_test.go`：新 RenderCache 选项下 Layout 与高度索引一致。
+  - `tui/tests/app/grok_config_behavior_test.go`：多行默认输入与 follow-up 排队 RPC、双击 Esc 打开 rewind、
+    思考显隐正反例、详细工具密度与 minimal 页脚、`/compact-mode`、F6 自定义绑定替换 Ctrl+M 默认值、
+    Vim `all` Normal/Insert 编辑、权限 Reject 预选与单次 `Ctrl+C` 退出、`page_flip_on_send` 与滚轮参数。
+- 全量验证：`gofmt`、`go vet ./...`、`go test -race -count=1 ./...`（`tui` 模块）、
+  `./scripts/check-file-size.sh`，并在隔离 tmux + mock 模型环境用自定义 `tui.toml`/`keybindings.toml`
+  和外部 status line 脚本实测真实终端渲染与交互。

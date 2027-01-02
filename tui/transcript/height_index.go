@@ -145,7 +145,8 @@ func (c *RenderCache) estimatedHeight(sm *reducer.SessionModel, i, width int, si
 	if b, ok := c.blocks[blockKey{id: e.ID, width: width}]; ok && b.sig == sig {
 		return max1(len(b.lines))
 	}
-	return max1(estimateEntryHeight(e, width)) + c.BlockGap
+	ec := c.layoutOpts(sm, i)
+	return max1(estimateEntryHeightWithOpts(&ec, width, c.HideThinking, c.ThinkingMaxWidth)) + c.BlockGap
 }
 
 // sortSearchEntry returns the index of the first entry whose cumulative height
@@ -158,6 +159,10 @@ func (idx *heightIndex) sortSearchEntry(offset int) int {
 // line beyond counting). It lets a height index locate visible entries without
 // laying out the whole transcript.
 func estimateEntryHeight(e *reducer.Entry, width int) int {
+	return estimateEntryHeightWithOpts(e, width, false, 0)
+}
+
+func estimateEntryHeightWithOpts(e *reducer.Entry, width int, hideThinking bool, thinkingMaxWidth int) int {
 	if width < 1 {
 		width = 1
 	}
@@ -183,11 +188,14 @@ func estimateEntryHeight(e *reducer.Entry, width int) int {
 		}
 		return h
 	case reducer.EntryThinking:
-		if !e.Expanded {
+		if hideThinking || !e.Expanded {
 			return 1
 		}
 		if strings.TrimSpace(e.Text) == "" {
 			return 1
+		}
+		if thinkingMaxWidth >= 40 && width > thinkingMaxWidth {
+			width = thinkingMaxWidth
 		}
 		avail := width - textutil.Width("◇ ")
 		if avail < 1 {

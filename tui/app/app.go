@@ -15,6 +15,7 @@ import (
 	"github.com/crayonlu/wonderful/tui/commands"
 	"github.com/crayonlu/wonderful/tui/config"
 	"github.com/crayonlu/wonderful/tui/dashboard"
+	"github.com/crayonlu/wonderful/tui/keybinds"
 	"github.com/crayonlu/wonderful/tui/planreview"
 	"github.com/crayonlu/wonderful/tui/prompt"
 	"github.com/crayonlu/wonderful/tui/reducer"
@@ -189,6 +190,44 @@ type Model struct {
 	permDetailRows     int
 	transcriptRowEntry map[int]string
 	blockViewerScroll  int
+
+	// Grok-compatible TUI preferences and overlays.
+	vimSetting           string
+	promptVimNormal      bool
+	compactMode          bool
+	showThinkingBlocks   bool
+	toolDensity          string
+	toolExpandedExplicit map[string]bool
+	pageFlipOnSend       bool
+	pinnedSendTop        bool
+	multilineDefault     bool
+	followUpBehavior     string
+	doubleEscape         string
+	lastEmptyEscAt       int64
+	lastEmptyEscSID      string
+	scrollLines          int
+	scrollSpeed          int
+	wheelRemainder       float64
+	invertScroll         bool
+	shortcutHints        string
+	singleCtrlCQuit      bool
+	defaultSelectedPerm  string
+	maxThoughtsWidth     int
+	tabWidth             int
+
+	// External status_line command row state.
+	statusLineType          string
+	statusLineCommand       string
+	statusLinePadding       int
+	statusLineRefreshSec    int
+	statusLineLines         []string
+	statusLineRunning       bool
+	statusLineLastSig       string
+	statusLineLastRun       time.Time
+	statusLineTimerArmed    bool
+	statusLineDebounceArmed bool
+
+	keybinds *keybinds.Bindings
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.
@@ -200,8 +239,8 @@ func New(cfg Config) *Model {
 	if cfg.EnableSkillDiscovery || os.Getenv("WF_TUI_SKILLS") == "1" {
 		cfg.EnableSkillDiscovery = true
 	}
-	if cfg.Theme.Name == "" {
-		cfg.Theme = theme.Detect(os.Getenv, theme.DetectLevel(os.Getenv))
+	if cfg.Theme.Name == "" || uiCfg.UI.ThemeExplicit || uiCfg.UI.Theme != "terminal" {
+		cfg.Theme = config.ResolveTheme(uiCfg.UI, os.Getenv)
 	}
 	cfg.SocketPath = resolveSocket(cfg.SocketPath)
 	cfg.ServerBin = ResolveServerBin(cfg.ServerBin)
@@ -245,6 +284,7 @@ func New(cfg Config) *Model {
 		followUps: map[string][]string{}, subagentSelected: -1,
 		lastActivity: map[string]string{}, turnErrorSeq: map[string]uint64{},
 	}
+	m.applyUIPreferences(uiCfg)
 	m.cache = m.newTranscriptCache()
 	if cfgErr != nil {
 		m.pushError(cfgErr)
@@ -296,7 +336,7 @@ func (m *Model) promptCtx() (context.Context, context.CancelFunc) {
 
 // Init starts the inbound and status pumps plus the demand-driven spinner tick.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.waitStatus(), m.waitInbound(), m.spinnerTickCmd())
+	return tea.Batch(m.waitStatus(), m.waitInbound(), m.spinnerTickCmd(), m.statusLineTimerCmd())
 }
 
 func (m *Model) waitStatus() tea.Cmd {
@@ -362,6 +402,7 @@ func (m *Model) setView(v reducer.ViewKind) {
 	next := *m.state
 	next.View = v
 	m.state = &next
+	m.promptVimNormal = false
 	m.markViewChange(prev, next.View)
 }
 

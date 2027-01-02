@@ -55,7 +55,13 @@ type RenderCache struct {
 	LayoutAssistant func(sm *reducer.SessionModel, i int, width int) []Line
 	// BlockGap appends blank separator rows inside each cached block so height
 	// index, viewport slicing and rendered lines share exact coordinates.
-	BlockGap int
+	BlockGap     int
+	ToolExpanded func(sm *reducer.SessionModel, i int) bool
+	// HideThinking collapses thinking entries to a bare 1-line label with no
+	// preview text (ui.show_thinking_blocks = false).
+	HideThinking bool
+	// ThinkingMaxWidth caps the column width of thinking blocks (0 = full width).
+	ThinkingMaxWidth int
 }
 
 // NewRenderCache returns an empty cache.
@@ -74,11 +80,33 @@ func (c *RenderCache) useAssistantCustom(sm *reducer.SessionModel, i int) bool {
 }
 
 func (c *RenderCache) entrySig(sm *reducer.SessionModel, i int) entrySig {
-	sig := computeEntrySig(&sm.Entries[i])
+	e := &sm.Entries[i]
+	sig := computeEntrySig(e)
 	if c.useAssistantCustom(sm, i) {
 		sig = (sig ^ entrySig(0x9e3779b97f4a7c15)) * entrySig(fnvPrime64)
 	}
+	if e.Kind == reducer.EntryToolCall && c.ToolExpanded != nil {
+		if c.ToolExpanded(sm, i) {
+			sig = (sig ^ entrySig(0x517cc1b727220a95)) * entrySig(fnvPrime64)
+		}
+	}
+	if e.Kind == reducer.EntryThinking {
+		if c.HideThinking {
+			sig = (sig ^ entrySig(0x6eed0e9da4d94a4f)) * entrySig(fnvPrime64)
+		}
+		if c.ThinkingMaxWidth > 0 {
+			sig = (sig ^ entrySig(uint64(c.ThinkingMaxWidth))) * entrySig(fnvPrime64)
+		}
+	}
 	return sig
+}
+
+func (c *RenderCache) layoutOpts(sm *reducer.SessionModel, i int) reducer.Entry {
+	ec := sm.Entries[i]
+	if ec.Kind == reducer.EntryToolCall && c.ToolExpanded != nil {
+		ec.Expanded = c.ToolExpanded(sm, i)
+	}
+	return ec
 }
 
 // block returns the rendered lines for entry i of sm, re-laying out only when
@@ -96,7 +124,8 @@ func (c *RenderCache) block(sm *reducer.SessionModel, i, width int) []Line {
 	if custom {
 		body = c.LayoutAssistant(sm, i, width)
 	} else {
-		body = layoutEntry(e, width)
+		ec := c.layoutOpts(sm, i)
+		body = layoutEntryWithOpts(&ec, width, c.HideThinking, c.ThinkingMaxWidth)
 	}
 	lines := body
 	if c.BlockGap > 0 {
@@ -147,13 +176,17 @@ func firstLine(s string) string {
 }
 
 func layoutEntry(e *reducer.Entry, width int) []Line {
+	return layoutEntryWithOpts(e, width, false, 0)
+}
+
+func layoutEntryWithOpts(e *reducer.Entry, width int, hideThinking bool, thinkingMaxWidth int) []Line {
 	switch e.Kind {
 	case reducer.EntryUser:
 		return prefixBlock("› ", textutil.StripHarnessUserText(e.Text), width, e)
 	case reducer.EntryAssistantText:
 		return plainBlock(e.Text, width, e)
 	case reducer.EntryThinking:
-		return thinkingLines(e, width)
+		return thinkingLinesWithOpts(e, width, hideThinking, thinkingMaxWidth)
 	case reducer.EntryToolCall:
 		return toolCard(e, width)
 	case reducer.EntryPlan:
@@ -176,6 +209,13 @@ func layoutEntry(e *reducer.Entry, width int) []Line {
 }
 
 func thinkingLines(e *reducer.Entry, width int) []Line {
+	return thinkingLinesWithOpts(e, width, false, 0)
+}
+
+func thinkingLinesWithOpts(e *reducer.Entry, width int, hideThinking bool, thinkingMaxWidth int) []Line {
+	if hideThinking {
+		return []Line{{Text: textutil.Truncate("◇ thinking", width), EntryID: e.ID, Kind: e.Kind}}
+	}
 	if !e.Expanded {
 		preview := firstLine(e.Text)
 		text := "◇ thinking"
@@ -186,6 +226,9 @@ func thinkingLines(e *reducer.Entry, width int) []Line {
 	}
 	if strings.TrimSpace(e.Text) == "" {
 		return []Line{{Text: textutil.Truncate("◇ thinking", width), EntryID: e.ID, Kind: e.Kind}}
+	}
+	if thinkingMaxWidth >= 40 && width > thinkingMaxWidth {
+		width = thinkingMaxWidth
 	}
 	return prefixBlock("◇ ", e.Text, width, e)
 }
@@ -429,7 +472,7 @@ type ViewportLinesResult struct {
 // returning their text lines (at most height). A negative top follows the tail
 // (top = total-height). cache may be nil.
 func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportResult {
-	r := viewportLines(sm, width, height, top, cache)
+	r := viewportLines(sm, width, height, top, cache, false)
 	out := make([]string, len(r.Lines))
 	for i, l := range r.Lines {
 		out[i] = l.Text
@@ -440,10 +483,17 @@ func RenderViewport(sm *reducer.SessionModel, width, height, top int, cache *Ren
 // RenderViewportLines is RenderViewport with semantic Line values preserved so
 // callers can style the visible window without re-laying out the transcript.
 func RenderViewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportLinesResult {
-	return viewportLines(sm, width, height, top, cache)
+	return viewportLines(sm, width, height, top, cache, false)
 }
 
-func viewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportLinesResult {
+// RenderPinnedViewportLines renders from top without clamping to total-height,
+// so ui.page_flip_on_send can pin a just-sent prompt at the top row of the
+// viewport while its response is still short.
+func RenderPinnedViewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache) ViewportLinesResult {
+	return viewportLines(sm, width, height, top, cache, true)
+}
+
+func viewportLines(sm *reducer.SessionModel, width, height, top int, cache *RenderCache, pinTop bool) ViewportLinesResult {
 	if cache == nil {
 		cache = NewRenderCache()
 	}
@@ -466,7 +516,7 @@ func viewportLines(sm *reducer.SessionModel, width, height, top int, cache *Rend
 	if maxTop < 0 {
 		maxTop = 0
 	}
-	if top > maxTop {
+	if !pinTop && top > maxTop {
 		top = maxTop
 	}
 	start := idx.sortSearchEntry(top)

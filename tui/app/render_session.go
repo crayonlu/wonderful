@@ -50,6 +50,15 @@ func (m *Model) sessionLiveLines(sid string, width, height int) []string {
 			}
 		}
 	}
+	if m.statusLineType == "command" && len(m.statusLineLines) > 0 && !m.isChildSession(sid) {
+		rows := minInt(len(m.statusLineLines), 5)
+		if height < 20 && rows > 1 {
+			rows = 1
+		}
+		for _, l := range m.statusLineLines[:rows] {
+			live = append(live, insetLine(fitStyledLine(l, inner), pad, width))
+		}
+	}
 	return live
 }
 
@@ -159,7 +168,12 @@ func (m *Model) styledViewport(sm *reducer.SessionModel, width, body, top, scree
 	if m.followTail {
 		reqTop = -1
 	}
-	res := transcript.RenderViewportLines(sm, wrapW, body, reqTop, m.cache)
+	var res transcript.ViewportLinesResult
+	if m.pinnedSendTop && !m.followTail {
+		res = transcript.RenderPinnedViewportLines(sm, wrapW, body, m.scrollTop, m.cache)
+	} else {
+		res = transcript.RenderViewportLines(sm, wrapW, body, reqTop, m.cache)
+	}
 	visible := res.Lines
 	if len(visible) > body {
 		visible = visible[:body]

@@ -61,6 +61,7 @@ func (m *Model) parentSubagentViewportHeight(sid string, sm *reducer.SessionMode
 // scrollSession moves the transcript viewport according to the resolved
 // scrollback action, including real user-turn jumps and half-page scrolls (0850).
 func (m *Model) scrollSession(sid string, act keyAction) {
+	m.pinnedSendTop = false
 	sm := m.state.Sessions[sid]
 	if sm == nil {
 		return
@@ -168,10 +169,12 @@ func (m *Model) setToolCardState(sid string, mode int) {
 	}
 	c := *sm
 	c.Entries = append([]reducer.Entry(nil), sm.Entries...)
-	if mode < 0 {
-		c.Entries[target].Expanded = !c.Entries[target].Expanded
-	} else {
-		c.Entries[target].Expanded = mode == 1
+	curExpanded := c.Entries[target].Expanded
+	if m.toolDensity != "" && m.toolDensity != "compact-all-grouped" {
+		curExpanded = m.effectiveToolExpanded(sm, target)
 	}
+	nextExpanded := mode == 1 || (mode < 0 && !curExpanded)
+	c.Entries[target].Expanded = nextExpanded
+	m.recordToolToggle(sm, c.Entries[target].ID, nextExpanded)
 	m.state.Sessions[sid] = &c
 }

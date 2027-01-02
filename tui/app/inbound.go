@@ -173,6 +173,7 @@ func (m *Model) handlePermissionRequest(id json.RawMessage, raw json.RawMessage)
 			Kind: p.ToolCall.Kind, CommandText: cmdText,
 			Locations: paths, Options: p.Options,
 		}
+		m.selectDefaultPermissionOption(m.perm)
 	}
 	m.reduce(reducer.InteractionRequestedMsg{Interaction: inter})
 	return nil
@@ -222,6 +223,7 @@ func (m *Model) openInteraction(inter reducer.Interaction, acpID json.RawMessage
 			Title:      p.Title, Kind: p.Kind, CommandText: p.Target,
 			Options: p.Options,
 		}
+		m.selectDefaultPermissionOption(m.perm)
 	case "ask":
 		if m.ask != nil && m.ask.InteractionID == inter.ID {
 			return nil

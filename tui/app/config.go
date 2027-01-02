@@ -11,19 +11,17 @@ import (
 )
 
 func loadUIConfig(get func(string) string) (config.File, error) {
-	path := get("WF_TUI_CONFIG")
-	if path == "" {
-		if home, err := os.UserHomeDir(); err == nil {
-			p := filepath.Join(home, ".wonderful", "tui.toml")
-			if _, err := os.Stat(p); err == nil {
-				path = p
-			}
+	tuiPath := get("WF_TUI_CONFIG")
+	mainPath := get("WF_CONFIG")
+	if home, err := os.UserHomeDir(); err == nil {
+		if tuiPath == "" {
+			tuiPath = filepath.Join(home, ".wonderful", "tui.toml")
+		}
+		if mainPath == "" {
+			mainPath = filepath.Join(home, ".wonderful", "config.toml")
 		}
 	}
-	if path == "" {
-		return config.Default(), nil
-	}
-	return config.Load(path)
+	return config.LoadMerged(tuiPath, mainPath, get)
 }
 
 func resolveSocket(sock string) string {
