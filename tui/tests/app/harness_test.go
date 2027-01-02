@@ -323,6 +323,10 @@ func keyMsg(s string) tea.KeyPressMsg {
 	case "shift+tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	default:
+		if strings.HasPrefix(s, "ctrl+") && len([]rune(strings.TrimPrefix(s, "ctrl+"))) == 1 {
+			r := []rune(strings.TrimPrefix(s, "ctrl+"))[0]
+			return tea.KeyPressMsg{Code: r, Mod: tea.ModCtrl}
+		}
 		if len(s) == 1 {
 			return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 		}

@@ -83,7 +83,8 @@ func TestAppResumePickerListsAndLoadsSession(t *testing.T) {
 		}
 	}
 
-	// Fuzzy filter then Enter calls session/load and enters that session.
+	// Grok picker: "/" enters search mode, filter, then Enter opens session.
+	h.key("/")
 	h.runes("beta")
 	if strings.Contains(h.screen(), "Alpha session") || !strings.Contains(h.screen(), "Beta session") {
 		t.Fatalf("resume filter did not narrow:\n%s", h.screen())

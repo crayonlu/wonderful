@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 
 	_ "modernc.org/sqlite"
@@ -39,6 +40,7 @@ type Member struct {
 	TitleOverride string `json:"titleOverride,omitempty"`
 	LastSeenMS    int64  `json:"lastSeenMs"`
 	OriginKind    string `json:"originKind"`
+	Archived      bool   `json:"archived,omitempty"`
 }
 
 // LayoutSnapshot is the full dashboard layout state.
@@ -64,7 +66,8 @@ CREATE TABLE IF NOT EXISTS members(
     pin_rank INTEGER NOT NULL,
     title_override TEXT,
     last_seen_ms INTEGER NOT NULL,
-    origin_kind TEXT NOT NULL DEFAULT 'local'
+    origin_kind TEXT NOT NULL DEFAULT 'local',
+    archived INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS layout(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 `
@@ -124,6 +127,9 @@ func Open(path string) (*Store, error) {
 			_ = db.Close()
 			return nil, fmt.Errorf("%w: %v", ErrUnusable, err)
 		}
+		// Additive column migration for databases created before archive support.
+		// Ignore duplicate-column errors when the column already exists.
+		_, _ = db.Exec(`ALTER TABLE members ADD COLUMN archived INTEGER NOT NULL DEFAULT 0`)
 		_, _ = db.Exec(`INSERT OR IGNORE INTO meta(key, value) VALUES('schema_version', '1')`)
 		_, _ = db.Exec(`INSERT OR IGNORE INTO layout(key, value) VALUES('grouping', 'state'), ('preview_enabled', '1')`)
 	}
@@ -185,18 +191,19 @@ func (s *Store) Snapshot() (LayoutSnapshot, error) {
 
 func (s *Store) snapshotLocked() (LayoutSnapshot, error) {
 	out := LayoutSnapshot{Grouping: "state", PreviewEnabled: true, Members: []Member{}}
-	rows, err := s.db.Query(`SELECT session_id, origin, pinned, pin_rank, COALESCE(title_override,''), last_seen_ms, origin_kind FROM members ORDER BY pinned DESC, pin_rank ASC, last_seen_ms DESC, session_id ASC`)
+	rows, err := s.db.Query(`SELECT session_id, origin, pinned, pin_rank, COALESCE(title_override,''), last_seen_ms, origin_kind, archived FROM members ORDER BY pinned DESC, pin_rank ASC, last_seen_ms DESC, session_id ASC`)
 	if err != nil {
 		return out, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var m Member
-		var p int
-		if err := rows.Scan(&m.SessionID, &m.Origin, &p, &m.PinRank, &m.TitleOverride, &m.LastSeenMS, &m.OriginKind); err != nil {
+		var p, a int
+		if err := rows.Scan(&m.SessionID, &m.Origin, &p, &m.PinRank, &m.TitleOverride, &m.LastSeenMS, &m.OriginKind, &a); err != nil {
 			return out, err
 		}
 		m.Pinned = p == 1
+		m.Archived = a == 1
 		out.Members = append(out.Members, m)
 	}
 	_ = rows.Close()
@@ -479,6 +486,34 @@ func (s *Store) SetPreview(enabled bool) error {
 		v = "1"
 	}
 	if _, err := tx.Exec(`INSERT INTO layout(key, value) VALUES('preview_enabled', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, v); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SetArchived marks a session archived (hidden from Dashboard, history kept).
+// Upserts so disk-only sessions absent from members can still be archived.
+func (s *Store) SetArchived(id string, archived bool) error {
+	if !ValidSessionID(id) {
+		return ErrInvalidID
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	tx, err := s.beginWrite()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	v := 0
+	if archived {
+		v = 1
+	}
+	if _, err := tx.Exec(
+		`INSERT INTO members(session_id, origin, pinned, pin_rank, last_seen_ms, origin_kind, archived)
+		 VALUES(?, 'local', 0, 0, ?, 'local', ?)
+		 ON CONFLICT(session_id) DO UPDATE SET archived=excluded.archived`,
+		id, time.Now().UnixMilli(), v,
+	); err != nil {
 		return err
 	}
 	return tx.Commit()

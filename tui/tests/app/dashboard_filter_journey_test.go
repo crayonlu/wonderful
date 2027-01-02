@@ -102,7 +102,7 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 	t.Run("match_by_summary_state_inactive_and_case", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
 
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("CANARY")
 		screen := h.screen()
 		if !strings.Contains(screen, "deploy-pipeline") {
@@ -114,9 +114,8 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 			}
 		}
 		h.key("esc")
-		h.key("esc")
 
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("state:idle")
 		screen = h.screen()
 		if !strings.Contains(screen, "alpha-api") || !strings.Contains(screen, "beta-billing") {
@@ -126,15 +125,13 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 			t.Fatalf("state:idle filter included non-idle sessions:\n%s", screen)
 		}
 		h.key("esc")
-		h.key("esc")
 
 		// Filtering suspends default inactive collapse; Esc clear re-collapses it.
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("legacy")
 		if !strings.Contains(h.screen(), "legacy-cleanup") {
 			t.Fatalf("filter did not reveal collapsed inactive session:\n%s", h.screen())
 		}
-		h.key("esc")
 		h.key("esc")
 		screen = h.screen()
 		if strings.Contains(screen, "legacy-cleanup") {
@@ -150,14 +147,12 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 
 	t.Run("navigate_multi_match_and_open_second_match", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("state:idle")
-		h.key("esc") // keep filter active, leave search input
-
+		h.key("enter") // Grok: Enter keeps filter & exits search (highlights first match)
+		assertHighlightedRow(t, h, "alpha-api", "first match highlighted after Enter confirm")
 		h.key("down")
-		assertHighlightedRow(t, h, "alpha-api", "first Down in filtered idle list")
-		h.key("down")
-		assertHighlightedRow(t, h, "beta-billing", "second Down in filtered idle list")
+		assertHighlightedRow(t, h, "beta-billing", "next Down selects second match")
 		h.key("down")
 		assertHighlightedRow(t, h, "alpha-api", "Down wrap within filtered matches")
 		h.key("up")
@@ -169,7 +164,7 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 
 	t.Run("search_typing_n_q_question_never_triggers_shortcuts", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		for _, ch := range []string{"n", "q", "?"} {
 			if isQuitCmd(h.m.ApplyKey(keyMsg(ch))) {
 				t.Fatalf("typing %q during dashboard search emitted QuitMsg", ch)
@@ -190,58 +185,49 @@ func TestDashboardFilterMatchAndNavigateMultipleSessions(t *testing.T) {
 }
 
 func TestDashboardFilterDirectEnterSelection(t *testing.T) {
-	t.Run("enter_while_searching_from_initial_header", func(t *testing.T) {
+	t.Run("enter_confirms_filter_then_enter_opens_match", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		// Footer advertises "Enter open" while searching.
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("beta")
-		h.key("enter")
-		assertOpenedSession(t, h, "s-idle2", "Enter directly after /beta from initial state")
+		h.key("enter") // Grok: Enter confirms search and keeps filter
+		if h.m.State().View != reducer.ViewDashboard {
+			t.Fatalf("first Enter in search should stay on dashboard, got %v", h.m.State().View)
+		}
+		h.key("enter") // second Enter on highlighted match opens it
+		assertOpenedSession(t, h, "s-idle2", "Enter after confirmed /beta filter")
 
+		// Returning to Dashboard while filter is active keeps the filter pill.
 		h.m.RunCmd(h.m.ApplyKey(ctrlRune('\\')))
-		if strings.Contains(h.screen(), "╭ Search ") {
-			t.Fatalf("active search remained open after opening session and returning:\n%s", h.screen())
+		if !strings.Contains(h.screen(), "beta-billing") || strings.Contains(h.screen(), "alpha-api") {
+			t.Fatalf("active filter was not retained on Dashboard return:\n%s", h.screen())
 		}
 	})
 
-	t.Run("enter_while_searching_after_prior_bottom_selection", func(t *testing.T) {
+	t.Run("ctrl_slash_cancels_search_and_clears_filter", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.selectDashboardRow("beta-billing")
-		h.key("/")
-		h.runes("alpha")
-		h.key("enter")
-		assertOpenedSession(t, h, "s-idle1", "Enter directly after /alpha from prior bottom row")
-	})
-
-	t.Run("enter_after_esc_closes_search_opens_filtered_match", func(t *testing.T) {
-		h := newFilterJourneyHarness(t)
-		h.selectDashboardRow("alpha-api")
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("beta")
-		h.key("esc") // close search input; filter pill remains
-		h.key("enter")
-		assertOpenedSession(t, h, "s-idle2", "Enter after Esc closed search with filter active")
+		h.key("esc") // Grok: Esc cancels search and clears filter
+		if strings.Contains(h.screen(), "╭ Search ") || !strings.Contains(h.screen(), "alpha-api") {
+			t.Fatalf("Esc did not cancel search and clear filter:\n%s", h.screen())
+		}
 	})
 
-	t.Run("down_then_enter_while_searching_closes_search_on_return", func(t *testing.T) {
+	t.Run("down_then_enter_keep_then_enter_opens_match", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("beta")
 		h.key("down")
-		h.key("enter")
-		assertOpenedSession(t, h, "s-idle2", "Down + Enter while searching /beta")
-
-		h.m.RunCmd(h.m.ApplyKey(ctrlRune('\\')))
-		if strings.Contains(h.screen(), "╭ Search ") {
-			t.Fatalf("opening filtered session via Down+Enter left Search input active on return:\n%s", h.screen())
-		}
+		h.key("enter") // confirm filter
+		h.key("enter") // open highlighted match
+		assertOpenedSession(t, h, "s-idle2", "Down + Enter confirm + Enter open while searching /beta")
 	})
 }
 
 func TestDashboardFilterEditQueryBackspaceAndSlash(t *testing.T) {
 	t.Run("backspace_trims_typo_and_never_deletes_session", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("beta")
 		h.key("down")
 		assertHighlightedRow(t, h, "beta-billing", "Down while searching /beta")
@@ -263,7 +249,7 @@ func TestDashboardFilterEditQueryBackspaceAndSlash(t *testing.T) {
 
 	t.Run("slash_inside_search_filters_cwd_path", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("ws/billing")
 		screen := h.screen()
 		if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› ws/billing▏") {
@@ -279,7 +265,7 @@ func TestDashboardFilterEditQueryBackspaceAndSlash(t *testing.T) {
 func TestDashboardFilterNoMatchLifecycleAndNoAccidentalNewSession(t *testing.T) {
 	t.Run("active_search_no_match_navigation_enter_and_esc_clear", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("zzz-no-match")
 		screen := h.screen()
 		for _, title := range []string{"auth-approval", "deploy-pipeline", "alpha-api", "beta-billing", "legacy-cleanup"} {
@@ -300,7 +286,6 @@ func TestDashboardFilterNoMatchLifecycleAndNoAccidentalNewSession(t *testing.T) 
 		assertNoAccidentalSessionOrPrompt(t, h, "no-match active search")
 
 		h.key("esc")
-		h.key("esc")
 		if !strings.Contains(h.screen(), "alpha-api") || !strings.Contains(h.screen(), "beta-billing") {
 			t.Fatalf("Esc clear after no-match did not restore sessions:\n%s", h.screen())
 		}
@@ -308,9 +293,9 @@ func TestDashboardFilterNoMatchLifecycleAndNoAccidentalNewSession(t *testing.T) 
 
 	t.Run("no_match_after_first_esc_does_not_show_empty_state_or_quit_on_q", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("zzz-no-match")
-		h.key("esc")
+		h.key("enter")
 
 		if strings.Contains(h.screen(), "No active sessions") {
 			t.Errorf("filtered zero-match view falsely claimed \"No active sessions\":\n%s", h.screen())
@@ -320,43 +305,47 @@ func TestDashboardFilterNoMatchLifecycleAndNoAccidentalNewSession(t *testing.T) 
 		}
 	})
 
-	t.Run("no_match_after_first_esc_re_searching_with_slash_never_spawns_session", func(t *testing.T) {
+	t.Run("re_search_with_ctrl_slash_after_confirm_never_spawns_session", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("zzz-no-match")
-		h.key("esc")
-
-		// User starts a new search with "/beta" + Enter; must filter/open, never draft & spawn.
-		h.key("/")
+		h.key("enter") // keep filter
+		h.key("esc")   // clear kept filter
+		h.key("ctrl+/")
 		h.runes("beta")
-		h.key("enter")
-		assertNoAccidentalSessionOrPrompt(t, h, "re-searching /beta after zero-match Esc")
-		if !strings.Contains(h.screen(), "beta-billing") && h.m.State().ActiveSessionID != "s-idle2" {
-			t.Fatalf("re-searching /beta after zero-match Esc lost beta-billing:\n%s", h.screen())
+		h.key("enter") // confirm search
+		assertNoAccidentalSessionOrPrompt(t, h, "re-searching beta after zero-match")
+		if !strings.Contains(h.screen(), "beta-billing") {
+			t.Fatalf("re-searching beta lost beta-billing:\n%s", h.screen())
 		}
 	})
 
-	t.Run("no_match_after_first_esc_typing_and_enter_never_spawns_session", func(t *testing.T) {
+	t.Run("typing_on_filtered_list_edits_dispatch_draft_and_filter_refines_via_ctrl_slash", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("zzz-no-match")
-		h.key("esc")
+		h.key("enter") // keep filter
 
+		// Typing in list focus targets the dispatch box (Grok), never a hidden search box.
 		h.runes("alpha")
-		h.key("enter")
-		assertNoAccidentalSessionOrPrompt(t, h, "typing + Enter while zero-match filter is active")
-		if h.m.State().ActiveSessionID == "s-accidental-new" {
-			t.Fatalf("zero-match filtered dashboard spawned accidental session %q", h.m.State().ActiveSessionID)
+		if !strings.Contains(h.screen(), "› alpha▏") && !strings.Contains(h.screen(), "› alpha") {
+			t.Fatalf("typing on list did not target visible dispatch draft:\n%s", h.screen())
 		}
+		// Refining the filter is done via Ctrl+/ search mode and never spawns a session.
+		h.key("esc") // unfocus dispatch (draft kept)
+		h.key("ctrl+/")
+		h.runes("beta")
+		h.key("enter")
+		assertNoAccidentalSessionOrPrompt(t, h, "refine filter via Ctrl+/")
 	})
 }
 
 func TestDashboardFilterReturnToActiveRowAndEscClear(t *testing.T) {
 	openBetaViaFilter := func(t *testing.T, h *harness) {
 		t.Helper()
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("beta")
-		h.key("esc")
+		h.key("enter")
 		h.key("enter")
 		assertOpenedSession(t, h, "s-idle2", "open beta-billing via filter")
 	}
@@ -402,9 +391,9 @@ func TestDashboardFilterReturnToActiveRowAndEscClear(t *testing.T) {
 
 	t.Run("return_from_filtered_inactive_session_and_clear_filter", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("legacy")
-		h.key("esc")
+		h.key("enter")
 		h.key("enter")
 		assertOpenedSession(t, h, "s-inact", "open collapsed inactive session via filter")
 
@@ -424,11 +413,10 @@ func TestDashboardFilterReturnToActiveRowAndEscClear(t *testing.T) {
 
 	t.Run("detail_cycle_within_multi_match_filter_wraps_and_returns", func(t *testing.T) {
 		h := newFilterJourneyHarness(t)
-		h.key("/")
+		h.key("ctrl+/")
 		h.runes("state:idle")
-		h.key("esc")
-		h.key("down")
-		assertHighlightedRow(t, h, "alpha-api", "select first filtered idle row")
+		h.key("enter")
+		assertHighlightedRow(t, h, "alpha-api", "first filtered idle row highlighted on confirm")
 		h.key("enter")
 		assertOpenedSession(t, h, "s-idle1", "open alpha-api from state:idle filter")
 

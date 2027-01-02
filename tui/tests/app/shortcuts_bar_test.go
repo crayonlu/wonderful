@@ -93,7 +93,7 @@ func TestAppDashboardAndHelpShortcutsBar(t *testing.T) {
 	h := setupShortcutsHarness(t, width, 24)
 
 	dash := bottomBarLine(t, h, width)
-	const wantDash = "n new · / search · Del delete · Tab peek · ? help"
+	const wantDash = "Enter open · Ctrl+/ search · Ctrl+R rename · Ctrl+X archive · ? help"
 	if !strings.Contains(dash, wantDash) {
 		t.Fatalf("dashboard footer missing hints: %q", dash)
 	}

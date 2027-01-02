@@ -65,7 +65,7 @@ func TestAppCtrlOTogglesAllToolAndThinkingCards(t *testing.T) {
 		t.Fatalf("initial expanded = %d/%d, want 0/2", on, n)
 	}
 
-	h.m.RunCmd(h.m.ApplyKey(ctrlRune('o')))
+	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift}))
 	if on, n := expandedCount(); n != 2 || on != 2 {
 		t.Fatalf("Ctrl+O did not expand all cards: %d/%d", on, n)
 	}
@@ -76,7 +76,7 @@ func TestAppCtrlOTogglesAllToolAndThinkingCards(t *testing.T) {
 		}
 	}
 
-	h.m.RunCmd(h.m.ApplyKey(ctrlRune('o')))
+	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl | tea.ModShift}))
 	if on, n := expandedCount(); n != 2 || on != 0 {
 		t.Fatalf("second Ctrl+O did not collapse all cards: %d/%d", on, n)
 	}

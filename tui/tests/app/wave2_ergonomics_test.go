@@ -57,7 +57,7 @@ func TestHelpModalTwoColumnZeroEllipsis(t *testing.T) {
 		t.Fatalf("help did not open:\n%s", plain)
 	}
 	for _, want := range []string{
-		"Ctrl+F · Ctrl+O", "find · expand cards",
+		"Ctrl+F · Ctrl+O", "find · copy reply",
 		"Ctrl+P/R/M", "commands · resume · model",
 		"Enter · Alt+Enter", "send · newline",
 		"Ctrl+J · Ctrl+S", "newline/queue · stash",
@@ -343,7 +343,7 @@ func TestDashboardSearchCaretFilterPillAndPermissionFooter(t *testing.T) {
 	h.m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	seedThreeSessions(h)
 
-	h.key("/")
+	h.key("ctrl+/")
 	h.runes("beta")
 	screen := h.screen()
 	if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› beta▏") {
@@ -351,20 +351,19 @@ func TestDashboardSearchCaretFilterPillAndPermissionFooter(t *testing.T) {
 	}
 	footer := strings.Split(screen, "\n")
 	last := footer[len(footer)-1]
-	if !strings.Contains(last, "Enter open") || !strings.Contains(last, "Esc clear") {
+	if !strings.Contains(last, "Enter keep filter") || !strings.Contains(last, "Esc clear") {
 		t.Fatalf("dashboard search footer hints missing: %q", last)
 	}
-	h.key("esc")
+	// Grok: Enter keeps filter & leaves search; Esc cancels & clears filter.
+	h.key("enter")
 	screen = h.screen()
-	if strings.Contains(screen, "╭ Search ") {
-		t.Fatalf("first Esc did not leave search mode:\n%s", screen)
+	if strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, `Filtered: "beta"`) {
+		t.Fatalf("Enter did not keep filter pill after leaving search:\n%s", screen)
 	}
-	if !strings.Contains(screen, `Filtered: "beta"`) || !strings.Contains(screen, "Esc clear") {
-		t.Fatalf("filter pill missing after first Esc:\n%s", screen)
-	}
+	h.key("ctrl+/")
 	h.key("esc")
-	if strings.Contains(h.screen(), "Filtered:") {
-		t.Fatalf("second Esc did not clear filter pill:\n%s", h.screen())
+	if strings.Contains(h.screen(), "Filtered:") || strings.Contains(h.screen(), "╭ Search ") {
+		t.Fatalf("Esc after Ctrl+/ did not cancel search and clear filter:\n%s", h.screen())
 	}
 
 	seedSession(h, "s1", "perm-session", "/tmp", "idle")

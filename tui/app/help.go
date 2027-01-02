@@ -104,10 +104,10 @@ var helpSections = []struct {
 	rows  []helpRow
 }{
 	{"Dashboard", []helpRow{
-		{"↑/↓ · Enter · n", "select · open · new"},
-		{"/ · Tab · ^G · ^T", "search · peek · group · pin"},
-		{"Del×2 · /delete", "delete · confirm twice"},
-		{"Ctrl+P · Ctrl+R", "commands · resume"},
+		{"↑/↓ · Enter", "select · open"},
+		{"Ctrl+/ · Tab", "search · switch focus"},
+		{"^R · ^T · ^G", "rename · pin · group"},
+		{"Ctrl+X", "stop turn · archive x2"},
 	}},
 	{"Session & Scrollback", []helpRow{
 		{"↑/↓ · PgUp/PgDn", "scroll (list focus)"},
@@ -115,7 +115,7 @@ var helpSections = []struct {
 		{"Tab · Enter", "focus · expand (list)"},
 		{"Ctrl+U · Ctrl+D", "half-page scroll"},
 		{"Ctrl+\\ · [ ]", "home · cycle session"},
-		{"Ctrl+F · Ctrl+O", "find · expand cards"},
+		{"Ctrl+F · Ctrl+O", "find · copy reply"},
 		{"Ctrl+P/R/M", "commands · resume · model"},
 		{"/resume · /quit", "resume · exit"},
 		{"Ctrl+X · Ctrl+E", "interrupt · thinking (list)"},
@@ -126,7 +126,7 @@ var helpSections = []struct {
 		{"Bksp · Del · ^W/U/K", "delete · word · lines"},
 		{"Enter · Alt+Enter", "send · newline"},
 		{"Ctrl+J · Ctrl+S", "newline/queue · stash"},
-		{"Alt+V", "paste image · /attach path"},
+		{"Ctrl+V · Ctrl+M", "paste · multiline"},
 	}},
 	{"Modals", []helpRow{
 		{"↑/↓ · Enter · Esc", "select · confirm · cancel"},

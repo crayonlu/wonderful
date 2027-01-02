@@ -285,6 +285,7 @@ func (s *Server) dispatch(c *transport.Conn, m proto.Message) (any, *proto.Error
 		"_com.wonderful/rewind/to", "_com.wonderful/rewind/undo":
 		return s.rpcRewind(m.Method, m.Params)
 	case "_com.wonderful/workspace/pin", "_com.wonderful/workspace/title", "_com.wonderful/workspace/grouping",
+		"_com.wonderful/workspace/archive",
 		"_com.wonderful/dashboard/pin": // legacy alias kept for older clients (0844)
 		return s.handleWorkspaceOp(m.Method, m.Params)
 	case "_com.wonderful/server/info":

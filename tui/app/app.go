@@ -145,6 +145,11 @@ type Model struct {
 	deleteSlashArmedUntil int64
 	dashDeleteMsg         string
 	dashDeleteMsgUntil    int64
+	dashRenameSID         string
+	dashRenameText        string
+	dashRenamePos         int
+	newKeyArmedUntil      int64
+	quitKeyArmedUntil     int64
 	dashVisible           []string
 	dashDetailIndex       int
 

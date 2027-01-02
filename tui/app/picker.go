@@ -28,14 +28,16 @@ type pickerItem struct {
 // /effort and /resume. When used inline as an argument combobox it renders
 // above the composer instead of as a centered modal.
 type pickerModal struct {
-	Kind      string // "model" | "effort" | "resume"
-	Title     string
-	Current   string
-	Filter    string
-	Items     []pickerItem
-	Selected  int
-	SessionID string
-	Loading   bool
+	Kind          string // "model" | "effort" | "resume"
+	Title         string
+	Current       string
+	Filter        string
+	Items         []pickerItem
+	Selected      int
+	SessionID     string
+	Loading       bool
+	SearchMode    bool   // Grok /resume: "/" enters text search; default focus is list
+	DeleteArmedID string // Grok /resume: "d" arms delete, "y" confirms
 }
 
 var effortPickerItems = []pickerItem{
@@ -262,6 +264,9 @@ func (m *Model) handlePickerKey(k tea.KeyPressMsg) tea.Cmd {
 	if p == nil {
 		return nil
 	}
+	if p.Kind == pickerKindResume {
+		return m.handleResumePickerKey(p, k)
+	}
 	s := k.String()
 	if s == "esc" {
 		m.picker = nil // Esc cancels with zero RPC calls
@@ -340,9 +345,30 @@ func renderPickerBody(p *pickerModal, width, room int, th theme.Theme) (body []s
 	if room < 1 {
 		room = 1
 	}
+	line1 := paint(th, "accent", false, "Filter: "+p.Filter+"▏")
+	if p.Kind == pickerKindResume {
+		switch {
+		case p.DeleteArmedID != "":
+			lbl := p.DeleteArmedID
+			for _, it := range p.Items {
+				if it.ID == p.DeleteArmedID {
+					lbl = it.Label
+					break
+				}
+			}
+			line1 = paint(th, "danger", true, textutil.Truncate(`Press y to permanently delete "`+lbl+`" · Esc cancel`, inner))
+		case p.SearchMode:
+			line1 = paint(th, "accent", false, textutil.Truncate("search: "+p.Filter+"▏", inner))
+		default:
+			line1 = paint(th, "muted", false, "/ to search")
+			if p.Filter != "" {
+				line1 += paint(th, "muted", false, "  ("+p.Filter+")")
+			}
+		}
+	}
 	out := []string{
 		paint(th, "accent", true, p.Title),
-		paint(th, "accent", false, "Filter: "+p.Filter+"▏"),
+		line1,
 	}
 	if room >= 8 && len(out) <= room-5 {
 		out = append(out, paint(th, "border", false, strings.Repeat("─", inner)), "")
@@ -362,8 +388,7 @@ func renderPickerBody(p *pickerModal, width, room int, th theme.Theme) (body []s
 	}
 	if len(items) > maxRows {
 		end := min(start+maxRows, len(items))
-		out[1] = paint(th, "accent", false, "Filter: "+p.Filter+"▏") +
-			paint(th, "muted", false, fmt.Sprintf("  (%d-%d/%d)", start+1, end, len(items)))
+		out[1] = line1 + paint(th, "muted", false, fmt.Sprintf("  (%d-%d/%d)", start+1, end, len(items)))
 	}
 	for i := start; i < len(items) && i < start+maxRows; i++ {
 		it := items[i]

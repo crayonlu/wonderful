@@ -119,6 +119,7 @@ type RosterRow struct {
 	IsSubagent       bool   `json:"isSubagent,omitempty"`
 	ContextPercent   int    `json:"contextPercent,omitempty"`
 	GitBranch        string `json:"gitBranch,omitempty"`
+	Archived         bool   `json:"archived,omitempty"`
 }
 
 // ConnState is the reducer-visible connection status.

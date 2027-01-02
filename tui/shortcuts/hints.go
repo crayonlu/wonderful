@@ -42,10 +42,10 @@ func SessionHints(promptFocused, working, child, vim bool) []Hint {
 // DashboardHints returns the dashboard footer hints.
 func DashboardHints() []Hint {
 	return []Hint{
-		{Keys: "n", Label: "new"},
-		{Keys: "/", Label: "search"},
-		{Keys: "Del", Label: "delete"},
-		{Keys: "Tab", Label: "peek"},
+		{Keys: "Enter", Label: "open"},
+		{Keys: "Ctrl+/", Label: "search"},
+		{Keys: "Ctrl+R", Label: "rename"},
+		{Keys: "Ctrl+X", Label: "archive"},
 		{Keys: "?", Label: "help", Pinned: true},
 	}
 }
@@ -53,8 +53,34 @@ func DashboardHints() []Hint {
 // DashboardSearchHints are shown while dashboard roster search is active.
 func DashboardSearchHints() []Hint {
 	return []Hint{
-		{Keys: "Enter", Label: "open", Pinned: true},
+		{Keys: "↑/↓", Label: "move"},
+		{Keys: "Enter", Label: "keep filter", Pinned: true},
 		{Keys: "Esc", Label: "clear", Pinned: true},
+	}
+}
+
+// ResumePickerHints mirrors Grok Build's Resume session modal footer.
+func ResumePickerHints(searching, deleting bool) []Hint {
+	if deleting {
+		return []Hint{
+			{Keys: "y", Label: "confirm delete", Pinned: true},
+			{Keys: "Esc", Label: "cancel", Pinned: true},
+		}
+	}
+	if searching {
+		return []Hint{
+			{Keys: "type", Label: "filter", Pinned: true},
+			{Keys: "↑/↓", Label: "nav"},
+			{Keys: "Enter", Label: "open", Pinned: true},
+			{Keys: "Esc", Label: "clear search", Pinned: true},
+		}
+	}
+	return []Hint{
+		{Keys: "↑/↓", Label: "nav"},
+		{Keys: "/", Label: "search"},
+		{Keys: "d", Label: "delete"},
+		{Keys: "Enter", Label: "resume", Pinned: true},
+		{Keys: "Esc", Label: "close", Pinned: true},
 	}
 }
 

@@ -179,7 +179,7 @@ func startJourneyTUI(t *testing.T, cols, rows int, handler func(http.ResponseWri
 
 func openSessionWithN(t *testing.T, ui pty.Session) {
 	t.Helper()
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", journeyWait)
 }
 

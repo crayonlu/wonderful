@@ -149,7 +149,9 @@ func (m *Model) renderDashboardComposer(width, height, chromeRows int) []string 
 	focused := (m.dashSearch || m.dashFocus == dashboard.ZoneDispatch || m.dashDraft != "" || !m.hasDashboardSessions()) &&
 		!m.modalOverlayCapturingKeys()
 	topCaption := ""
-	if m.dashSearch {
+	if m.dashRenameSID != "" {
+		topCaption = "Rename · Enter save · Esc cancel"
+	} else if m.dashSearch {
 		topCaption = "Search"
 	} else if n := len(m.attachmentsFor("dash")); n > 0 {
 		topCaption = itoa(n) + " image(s) attached · Enter send"
@@ -352,6 +354,14 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 		b.WriteString(paint(th, "muted", false, textutil.Pad(textutil.Truncate(sumCell, cols.summary), cols.summary)))
 	}
 	b.WriteString("  ")
+	// Grok's hover/click [✗]: armed row swaps its age cell for a [✗] confirm target.
+	if m.deleteArmedID != "" && r.Entry.SessionID == m.deleteArmedID {
+		cell := "[✗]"
+		padLeft := max(cols.time-textutil.Width(cell), 0)
+		b.WriteString(strings.Repeat(" ", padLeft))
+		b.WriteString(paint(th, "danger", true, cell))
+		return textutil.Pad(b.String(), width)
+	}
 	rt := relTime(nowMS - r.Entry.LastChangeUnixMS)
 	padLeft := max(cols.time-textutil.Width(rt), 0)
 	b.WriteString(strings.Repeat(" ", padLeft))
@@ -361,6 +371,13 @@ func (m *Model) renderDashboardRow(r dashboard.Row, selected bool, width int, no
 
 func (m *Model) dashboardDispatchLine(width int, boxed bool) string {
 	th := m.cfg.Theme
+	if m.dashRenameSID != "" {
+		if !boxed {
+			return paint(th, "accent", true, "Rename: ") + m.dashRenameText + "▏"
+		}
+		return paint(th, "accent", true, "Rename: ") +
+			composerLineDisplay(th, m.dashRenameText, maxInt(width-8, 1), true, m.dashRenamePos)
+	}
 	if m.dashSearch {
 		if !boxed {
 			return paint(th, "accent", false, textutil.Truncate("Search: "+m.dashFilter+"▏", width))

@@ -88,8 +88,8 @@ func TestShortcutsSessionHintsByState(t *testing.T) {
 }
 
 func TestShortcutsDashboardAndOverlayHints(t *testing.T) {
-	const want = "n new · / search · Del delete · Tab peek · ? help"
-	if got := shortcuts.Bar(shortcuts.DashboardHints(), 80); got != want {
+	const want = "Enter open · Ctrl+/ search · Ctrl+R rename · Ctrl+X archive · ? help"
+	if got := shortcuts.Bar(shortcuts.DashboardHints(), 120); got != want {
 		t.Fatalf("DashboardHints bar = %q, want %q", got, want)
 	}
 	if !strings.Contains(shortcuts.Bar(shortcuts.HelpHints(), 80), "Esc close") {

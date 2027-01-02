@@ -57,6 +57,7 @@ type RosterEntry struct {
 	IsSubagent       bool     `json:"isSubagent,omitempty"`
 	ContextPercent   int      `json:"contextPercent,omitempty"`
 	GitBranch        string   `json:"gitBranch,omitempty"`
+	Archived         bool     `json:"archived,omitempty"`
 }
 
 // RosterChanged is the incremental delta broadcast on _com.wonderful/roster/changed.
@@ -239,5 +240,5 @@ func sameEntry(a, b RosterEntry) bool {
 		a.LastTurnSummary == b.LastTurnSummary && a.Pinned == b.Pinned &&
 		a.LastChangeUnixMS == b.LastChangeUnixMS && a.ModelID == b.ModelID &&
 		a.IsWorktree == b.IsWorktree && a.Origin == b.Origin &&
-		a.ContextPercent == b.ContextPercent && a.GitBranch == b.GitBranch
+		a.ContextPercent == b.ContextPercent && a.GitBranch == b.GitBranch && a.Archived == b.Archived
 }

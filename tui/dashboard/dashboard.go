@@ -79,6 +79,17 @@ func matchesFilter(r reducer.RosterRow, filter string) bool {
 	if strings.HasPrefix(f, "state:") {
 		return strings.ToLower(r.Activity) == strings.TrimPrefix(f, "state:")
 	}
+	// Grok Build search prefix: s:<state> (e.g. s:working, s:idle).
+	if strings.HasPrefix(f, "s:") {
+		st := strings.TrimPrefix(f, "s:")
+		switch st {
+		case "busy", "running":
+			st = "working"
+		case "done":
+			st = "idle"
+		}
+		return strings.ToLower(r.Activity) == st
+	}
 	hay := strings.ToLower(r.Title + "\n" + r.Cwd + "\n" + r.LastTurnSummary + "\n" + r.SessionID)
 	return strings.Contains(hay, f)
 }
@@ -88,7 +99,7 @@ func BuildDashboardRows(roster []reducer.RosterRow, opts DashboardViewOptions, n
 	filtering := strings.TrimSpace(opts.Filter) != ""
 	var valid []reducer.RosterRow
 	for _, r := range roster {
-		if r.SessionID == "" || r.IsSubagent || r.ParentSessionID != "" {
+		if r.SessionID == "" || r.IsSubagent || r.ParentSessionID != "" || r.Archived {
 			continue
 		}
 		if filtering && !matchesFilter(r, opts.Filter) {

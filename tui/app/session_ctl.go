@@ -49,11 +49,17 @@ func (m *Model) newSession() tea.Cmd {
 
 // callCmd issues one JSON-RPC request and reports completion via actionDoneMsg.
 func (m *Model) callCmd(method string, params any) tea.Cmd {
+	sid := ""
+	if mp, ok := params.(map[string]any); ok {
+		if s, ok := mp["sessionId"].(string); ok {
+			sid = s
+		}
+	}
 	return func() tea.Msg {
 		ctx, cancel := callCtx()
 		defer cancel()
 		err := m.tr.Call(ctx, method, params, nil)
-		return actionDoneMsg{method: method, err: err}
+		return actionDoneMsg{method: method, sessionID: sid, err: err}
 	}
 }
 

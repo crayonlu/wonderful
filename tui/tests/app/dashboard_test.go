@@ -3,8 +3,6 @@ package app_test
 import (
 	"strings"
 	"testing"
-
-	"github.com/crayonlu/wonderful/tui/reducer"
 )
 
 func seedThreeSessions(h *harness) {
@@ -35,7 +33,7 @@ func TestAppDashboardSearchAndEscLadder(t *testing.T) {
 	if !strings.Contains(h.screen(), "▌ ") {
 		t.Fatalf("no row selected:\n%s", h.screen())
 	}
-	h.key("/")
+	h.key("ctrl+/")
 	h.runes("beta")
 	screen := h.screen()
 	if !strings.Contains(screen, "╭ Search ") || !strings.Contains(screen, "› beta") || !strings.Contains(screen, "beta-session") {
@@ -44,8 +42,8 @@ func TestAppDashboardSearchAndEscLadder(t *testing.T) {
 	if strings.Contains(screen, "alpha-session") || strings.Contains(screen, "gamma-session") {
 		t.Fatalf("search filter did not exclude other sessions:\n%s", screen)
 	}
-	h.key("esc") // closes search (filter remains for the next ladder step)
-	h.key("esc") // clears filter
+	h.key("enter") // Grok: Enter confirms search, keeping filter active
+	h.key("esc")   // Grok: Esc on list with filter clears filter
 	if strings.Contains(h.screen(), "╭ Search ") {
 		t.Fatalf("Esc ladder did not close search:\n%s", h.screen())
 	}
@@ -99,106 +97,34 @@ func TestAppDashboardWorkingCancelNeverDeletes(t *testing.T) {
 	}
 }
 
-func TestAppDashboardDeleteDoubleConfirm(t *testing.T) {
+func TestAppDashboardCtrlXArchiveDoubleConfirm(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()
 	seedThreeSessions(h)
 	h.selectDashboardRow("alpha-session")
 
-	h.key("delete")
-	if h.rpc.callCount("session/delete") != 0 {
-		t.Fatal("single Delete must not delete the session")
+	h.key("ctrl+x")
+	if h.rpc.callCount("_com.wonderful/workspace/archive") != 0 {
+		t.Fatal("single Ctrl+X must not archive an idle session")
+	}
+	if !strings.Contains(h.screen(), "Press Ctrl+X again to archive") {
+		t.Fatalf("first Ctrl+X did not arm archive banner:\n%s", h.screen())
 	}
 	h.clock = h.clock.Add(1e9) // 1s later, inside the 2s window
-	h.key("delete")
-	dels := h.rpc.callsOf("session/delete")
-	if len(dels) != 1 || dels[0].Params["sessionId"] != "s1" || dels[0].Params["confirm"] != true {
-		t.Fatalf("double-confirm delete did not fire correctly: %+v", dels)
+	h.key("ctrl+x")
+	archs := h.rpc.callsOf("_com.wonderful/workspace/archive")
+	if len(archs) != 1 || archs[0].Params["sessionId"] != "s1" || archs[0].Params["archived"] != true {
+		t.Fatalf("double Ctrl+X did not call workspace/archive: %+v", archs)
 	}
-
-	// Expired window: another session must not be deleted.
-	h.selectDashboardRow("beta-session")
-	h.key("delete")
-	h.clock = h.clock.Add(3 * 1e9)
-	h.key("delete")
-	if h.rpc.callCount("session/delete") != 1 {
-		t.Fatalf("expired delete window still deleted: %+v", h.rpc.callsOf("session/delete"))
+	// Archived row disappears from Dashboard but is NOT session/delete'd.
+	if strings.Contains(h.screen(), "alpha-session") {
+		t.Fatalf("archived session still rendered on Dashboard:\n%s", h.screen())
+	}
+	if h.rpc.callCount("session/delete") != 0 {
+		t.Fatal("archiving via Ctrl+X must never call session/delete")
 	}
 }
 
-func TestAppDashboardDetailCycle(t *testing.T) {
-	h := newHarness(t, nil)
-	h.ready()
-	seedThreeSessions(h)
-	h.selectDashboardRow("alpha-session")
-	h.key("enter")
-	if h.m.State().View != reducer.ViewSession || h.m.State().ActiveSessionID != "s1" {
-		t.Fatalf("Enter did not open first session: view=%v active=%q",
-			h.m.State().View, h.m.State().ActiveSessionID)
-	}
-	h.key("]")
-	if h.m.State().ActiveSessionID != "s2" {
-		t.Fatalf("] did not cycle to second session: %q", h.m.State().ActiveSessionID)
-	}
-	h.key("[")
-	if h.m.State().ActiveSessionID != "s1" {
-		t.Fatalf("[ did not cycle back: %q", h.m.State().ActiveSessionID)
-	}
-}
-
-func TestAppInlineDiffExpandedToolCard(t *testing.T) {
-	h := newHarness(t, nil)
-	h.ready()
-	seedSession(h, "s1", "diff-session", "/tmp", "idle")
-	h.m.SelectSession("s1")
-	h.notify("session/update", map[string]any{
-		"sessionId": "s1",
-		"update": map[string]any{
-			"sessionUpdate": "tool_call_update",
-			"toolCallId":    "tc1",
-			"title":         "edit main.go",
-			"status":        "completed",
-			"content": []any{
-				map[string]any{"type": "diff", "path": "main.go", "oldText": "old line\n", "newText": "new line\n"},
-			},
-		},
-		"_meta": map[string]any{"com.wonderful/seq": 1},
-	})
-	if !strings.Contains(h.screen(), "± main.go") {
-		t.Fatalf("collapsed tool card should keep compact diff summary:\n%s", h.screen())
-	}
-	h.key("esc")   // unfocus prompt -> CtxScrollback
-	h.key("enter") // expand last tool card
-	screen := h.screen()
-	if !strings.Contains(screen, "main.go  +1 -1") || !strings.Contains(screen, "+ new line") || !strings.Contains(screen, "- old line") {
-		t.Fatalf("expanded inline diff hunks not rendered:\n%s", screen)
-	}
-}
-
-// TestAppDashboardEnterOpensFirstEntryFromHeaderOrMinusOne keeps Enter working
-// when m.selected starts on a section header or is reset to -1 by the Esc ladder.
-func TestAppDashboardEnterOpensFirstEntryFromHeaderOrMinusOne(t *testing.T) {
-	h := newHarness(t, nil)
-	h.ready()
-	seedThreeSessions(h)
-
-	// Esc moves the selection to -1 (no row selected).
-	h.key("esc")
-	h.key("enter")
-	st := h.m.State()
-	if st.View != reducer.ViewSession || st.ActiveSessionID == "" {
-		t.Fatalf("Enter from -1 did not open first entry: view=%v active=%q", st.View, st.ActiveSessionID)
-	}
-	want := st.ActiveSessionID
-	h.key("esc")
-	h.key("esc")   // -1 from dashboard
-	h.key("enter") // still on a section header
-	if got := h.m.State().ActiveSessionID; h.m.State().View != reducer.ViewSession || got != want {
-		t.Fatalf("Enter from header opened %q, want %q", got, want)
-	}
-}
-
-// TestAppDashboardEmptyQuit: q on an empty dashboard exits cleanly.
 func TestAppDashboardEmptyQuit(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()

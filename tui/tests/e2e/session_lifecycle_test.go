@@ -21,7 +21,7 @@ func TestPTYE2EDeleteCommandDoesNotPrompt(t *testing.T) {
 			ui := startTUI(t, sz.cols, sz.rows, srv)
 
 			waitScreen(t, ui, "Start a task", 10*time.Second)
-			sendKeys(t, ui, "n")
+			sendKeys(t, ui, "\x0e")
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
 			sendKeys(t, ui, "/delete\r")
@@ -58,7 +58,7 @@ func TestPTYE2EUnknownSlashDoesNotPrompt(t *testing.T) {
 			ui := startTUI(t, sz.cols, sz.rows, srv)
 
 			waitScreen(t, ui, "Start a task", 10*time.Second)
-			sendKeys(t, ui, "n")
+			sendKeys(t, ui, "\x0e")
 			waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
 			sendKeys(t, ui, "/not-a-real-command\r")
@@ -88,7 +88,7 @@ func TestPTYE2ELiveForkAndSlashGuards(t *testing.T) {
 	})
 	ui := startTUI(t, 215, 59, srv)
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 
 	sendKeys(t, ui, "Reply with exactly FORK_SRC_OK\r")

@@ -123,6 +123,24 @@ func (m *Model) handleMouseClick(v tea.MouseClickMsg) tea.Cmd {
 		}
 		if rowIdx < len(rows) && rows[rowIdx].Kind == dashboard.RowEntry {
 			m.dashFocus = dashboard.ZoneList
+			// Right-edge age / [✗] cell: click twice to archive (Grok).
+			pad := m.layoutPad(m.size.Width)
+			if v.X >= m.size.Width-pad-8 {
+				sid := rows[rowIdx].SessionID
+				m.selected = rowIdx
+				now := m.now().UnixMilli()
+				if m.deleteArmedID == sid && m.deleteArmedUntil > now {
+					return m.archiveSessionCmd(sid)
+				}
+				if m.sessionDeleteBusy(sid) {
+					m.setNotice("Cannot archive a working session — Ctrl+X stops its turn first")
+					return nil
+				}
+				m.disarmDeleteAll()
+				m.deleteArmedID = sid
+				m.deleteArmedUntil = now + 2000
+				return nil
+			}
 			if m.selected == rowIdx {
 				sid := rows[rowIdx].SessionID
 				m.tr.TrackSession(sid)

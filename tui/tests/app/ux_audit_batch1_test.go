@@ -60,7 +60,7 @@ func TestCtrlMAndCtrlJDoNotAccidentallySubmitInPrompt(t *testing.T) {
 	if got := h.m.State().Sessions["s1"].Draft; got != "unsent draft" {
 		t.Fatalf("Ctrl+M clobbered draft: %q", got)
 	}
-	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: tea.KeyEscape})) // close model picker
+	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: 'm', Mod: tea.ModCtrl})) // Ctrl+M off multiline again
 
 	// Idle Ctrl+J (and LF encoding with empty Text) must not submit either.
 	h.m.RunCmd(h.m.ApplyKey(tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}))

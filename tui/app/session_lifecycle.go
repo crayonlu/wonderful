@@ -21,7 +21,7 @@ func (m *Model) sessionTitleOrID(sid string) string {
 // keystroke), this stays visible while the user types a second /delete.
 func (m *Model) deleteBannerText() string {
 	if m.deleteArmedID != "" {
-		return `Press Delete again to delete "` + m.sessionTitleOrID(m.deleteArmedID) + `" · Esc to cancel (Mac: fn+Delete)`
+		return `Press Ctrl+X again to archive "` + m.sessionTitleOrID(m.deleteArmedID) + `" (history kept) · Esc to cancel`
 	}
 	if m.deleteSlashArmedSID != "" {
 		return `Type /delete again to delete "` + m.sessionTitleOrID(m.deleteSlashArmedSID) + `" (permanent) · Esc to cancel`

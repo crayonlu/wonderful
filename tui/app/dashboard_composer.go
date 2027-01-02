@@ -135,6 +135,13 @@ func (m *Model) handleDashComposerPaletteKey(k tea.KeyPressMsg) (tea.Model, tea.
 func (m *Model) applyDashPalette(execute bool) tea.Cmd {
 	switch m.paletteKind {
 	case paletteSlash:
+		// A typed argument draft like "/theme dark" runs verbatim on Enter rather
+		// than being rewritten to the bare command name.
+		if execute && strings.ContainsAny(strings.TrimSpace(m.dashDraft), " \t") {
+			m.closePalette()
+			_, cmd := m.submitDashboardComposerDraft()
+			return cmd
+		}
 		if m.paletteSelected < 0 || m.paletteSelected >= len(m.palette) {
 			m.closePalette()
 			if execute {

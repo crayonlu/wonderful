@@ -253,6 +253,9 @@ func (m *Model) footerHints() []shortcuts.Hint {
 	case m.rewind != nil:
 		return rewindFooterHints(m.rewind)
 	case m.picker != nil:
+		if m.picker.Kind == pickerKindResume {
+			return shortcuts.ResumePickerHints(m.picker.SearchMode, m.picker.DeleteArmedID != "")
+		}
 		return shortcuts.PickerHints()
 	case m.historyOpen:
 		return shortcuts.HistoryHints()

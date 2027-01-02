@@ -67,7 +67,7 @@ func runMatrixTurn(t *testing.T, cols, rows int, srv *e2eServer, prompt, marker 
 	t.Helper()
 	ui := startTUI(t, cols, rows, srv)
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, prompt+"\r")
 	waitScreen(t, ui, marker, timeout)

@@ -39,14 +39,14 @@ func TestDeleteArmExpiresAndBackspaceNeverArmsDelete(t *testing.T) {
 
 	// Backspace alone must not arm delete.
 	h.key("backspace")
-	if strings.Contains(h.screen(), "Press Delete again") {
-		t.Fatalf("Backspace armed session deletion:\n%s", h.screen())
+	if strings.Contains(h.screen(), "Press Ctrl+X again") {
+		t.Fatalf("Backspace armed session archive:\n%s", h.screen())
 	}
 
-	h.key("down") // select a session row so Delete has a target
-	h.key("delete")
-	if !strings.Contains(h.screen(), "Press Delete again") {
-		t.Fatalf("Delete did not arm confirmation banner:\n%s", h.screen())
+	h.key("down") // select a session row so Ctrl+X has a target
+	h.key("ctrl+x")
+	if !strings.Contains(h.screen(), "Press Ctrl+X again") {
+		t.Fatalf("Ctrl+X did not arm archive confirmation banner:\n%s", h.screen())
 	}
 	// Advance clock beyond the 2s window and drive one real tickMsg from the
 	// scheduled tick command in Init's BatchMsg.
@@ -57,8 +57,8 @@ func TestDeleteArmExpiresAndBackspaceNeverArmsDelete(t *testing.T) {
 	}
 	tickMsg := b[len(b)-1]()
 	h.m.Update(tickMsg)
-	if strings.Contains(h.screen(), "Press Delete again") {
-		t.Fatalf("delete confirmation banner lingered past its window:\n%s", h.screen())
+	if strings.Contains(h.screen(), "Press Ctrl+X again") {
+		t.Fatalf("archive confirmation banner lingered past its window:\n%s", h.screen())
 	}
 }
 

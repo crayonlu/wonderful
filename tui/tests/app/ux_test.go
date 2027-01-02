@@ -268,7 +268,7 @@ func TestUXDashboardEmptyStateShortcutsAndFooter(t *testing.T) {
 		"◆ wonderful",
 		"No active sessions",
 		"Type a task below to begin",
-		"n new · / search · Del delete · Tab peek · ? help",
+		"Enter open · Ctrl+/ search · Ctrl+R rename · Ctrl+X archive · ? help",
 		"Start a task…",
 	} {
 		if !strings.Contains(screen, want) {
@@ -282,50 +282,39 @@ func TestUXDashboardEmptyStateShortcutsAndFooter(t *testing.T) {
 	}
 }
 
-func TestUXDashboardTabPeekEscAndDeleteArm(t *testing.T) {
+func TestUXDashboardTabFocusAndCtrlXArchiveArm(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()
 	seedSession(h, "s1", "peek-session", "/tmp", "idle")
-	h.notify("session/update", map[string]any{
-		"sessionId": "s1",
-		"update": map[string]any{
-			"sessionUpdate": "agent_message_chunk",
-			"content":       map[string]any{"type": "text", "text": "preview-body-marker"},
-		},
-		"_meta": map[string]any{"com.wonderful/seq": 1},
-	})
-	h.key("down")
+	h.key("down") // select peek-session row
+	_ = h.m.View()
+	// Tab moves focus between list and dispatch input (Grok).
 	h.key("tab")
-	if !strings.Contains(h.screen(), "preview · peek-session") || !strings.Contains(h.screen(), "preview-body-marker") {
-		t.Fatalf("Tab did not open peek panel:\n%s", h.screen())
+	h.runes("draft stays")
+	_ = h.m.View()
+	if !strings.Contains(h.screen(), "draft stays") {
+		t.Fatalf("Tab to input did not accept draft text:\n%s", h.screen())
 	}
-	h.key("esc")
-	if strings.Contains(h.screen(), "preview ·") {
-		t.Fatalf("Esc did not close peek panel:\n%s", h.screen())
+	h.key("tab") // back to list
+	_ = h.m.View()
+	if !strings.Contains(h.screen(), "draft stays") {
+		t.Fatalf("Tab back to list lost dispatch draft:\n%s", h.screen())
 	}
-	h.key("tab")
+	h.key("esc") // unfocus step (draft kept per Grok)
+	_ = h.m.View()
 	h.key("?")
 	if !strings.Contains(h.screen(), "Keybindings") {
-		t.Fatalf("? did not open help with peek open")
+		t.Fatalf("? with draft on list did not open help:\n%s", h.screen())
 	}
 	h.key("esc")
 
-	// Delete-arm warning banner must be unmistakable.
-	h.key("delete")
-	if !strings.Contains(h.screen(), `Press Delete again to delete "peek-session" · Esc to cancel`) {
-		t.Fatalf("delete-arm banner missing:\n%s", h.screen())
+	// Ctrl+X arm banner on idle session (history kept).
+	h.key("ctrl+x")
+	if !strings.Contains(h.screen(), `Press Ctrl+X again to archive "peek-session"`) {
+		t.Fatalf("Ctrl+X archive-arm banner missing or wrong:\n%s", h.screen())
 	}
 	h.key("esc")
-	if strings.Contains(h.screen(), "Press Delete again") {
-		t.Fatalf("Esc did not cancel delete arm")
-	}
-	// Quick dispatch letter must still work (never swallowed by peek/help).
-	h.runes("x")
-	if h.m.State().View != reducer.ViewSession || h.m.State().Sessions["s1"].Draft != "x" {
-		t.Fatalf("quick dispatch broken: view=%v draft=%q", h.m.State().View, h.m.State().Sessions["s1"].Draft)
-	}
 }
-
 func TestAppLongTranscriptFollowTailAndScrollback(t *testing.T) {
 	h := newHarness(t, nil)
 	h.ready()

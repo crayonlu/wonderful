@@ -23,7 +23,7 @@ func TestPTYE2EDashboardNewPromptResumeQuit(t *testing.T) {
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "only once\r")
 	waitScreen(t, ui, "TURN_1_OK", 15*time.Second)
@@ -70,7 +70,7 @@ func TestPTYE2EFailureRecoveryClearsErrorBanner(t *testing.T) {
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "first turn\r")
 	waitScreen(t, ui, "! error:", 12*time.Second)
@@ -108,7 +108,7 @@ func TestPTYE2EPermissionApproveDismissesModal(t *testing.T) {
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "write notes\r")
 	waitScreen(t, ui, "Permission required", 12*time.Second)
@@ -140,7 +140,7 @@ func TestPTYE2EDashboardSlashQuitExits(t *testing.T) {
 	ui := startTUI(t, ptyCols, ptyRows, srv)
 
 	waitScreen(t, ui, "Start a task", 10*time.Second)
-	sendKeys(t, ui, "n")
+	sendKeys(t, ui, "\x0e")
 	waitScreen(t, ui, "Ask wonderful", 10*time.Second)
 	sendKeys(t, ui, "\x1c") // Ctrl+\ back to Dashboard
 	waitScreen(t, ui, "Start a task", 8*time.Second)

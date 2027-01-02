@@ -89,187 +89,226 @@ func (m *Model) hasDashboardSessions() bool {
 	return false
 }
 
-// handleDashboardKey drives the pure dashboard.HandleKey state machine (0823)
-// from a bubbletea key press.
+// handleDashboardKey implements Grok Build's Dashboard key table (ADR-0012;
+// ~/.grok/docs/user-guide/23-dashboard.md#keybindings).
 func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	s := k.String()
-	if s == "ctrl+\\" || k.Keystroke() == "ctrl+\\" {
-		// Ctrl+\ is session -> dashboard navigation; never quit from Dashboard.
-		return m, nil
+	if m.dashRenameSID != "" {
+		return m.handleDashRenameKey(k)
+	}
+	// Ctrl+\ toggles back to the attached session view (never quits here).
+	if s == "ctrl+\\" || k.Keystroke() == "ctrl+\\" || k.Keystroke() == "ctrl+4" {
+		return m.backToSessionFromDashboard()
 	}
 	if act, ok := m.matchKeybinding(keybinds.TableDashboardFocused, k); ok {
 		return m, m.runKeybindAction(act)
 	}
-	if s == "ctrl+o" {
-		// Expand collapsed inactive/idle groups (mouse users can also click headers).
-		m.dashExpandedMore["idle"] = true
-		if m.dashCollapsed == nil {
-			m.dashCollapsed = map[string]bool{}
-		}
-		for g := range m.dashCollapsed {
-			m.dashCollapsed[g] = false
-		}
-		m.dashCollapsed["inactive"] = false
-		return m, nil
+	if s == "esc" {
+		return m.handleDashEsc()
 	}
-	empty := !m.hasDashboardSessions()
-	// On an empty dashboard, q exits cleanly; quick prompt dispatch requires a
-	// live session, so standalone PTY startup/quit does not need the Esc ladder.
-	if !m.dashSearch && m.dashDraft == "" && s == "q" && empty {
-		_ = m.Close()
-		return m, tea.Quit
-	}
-	if !m.dashSearch && m.dashDraft == "" && isHelpKey(k) {
-		m.openHelp()
-		return m, nil
-	}
-	if s == "esc" && (m.deleteArmedID != "" || m.deleteSlashArmedSID != "" || m.dashDeleteMsg != "") {
-		m.disarmDeleteAll()
-		m.setNotice("")
-		return m, nil
-	}
-	// Forward-Delete (KeyDelete, Mac fn+Delete) always acts on the selected
-	// session row, never swallowed by draft editing in the bottom composer.
-	if s == "delete" && !m.dashSearch {
-		return m.handleDashboardDeleteKey()
-	}
-	// On an empty dashboard or when the user explicitly focused the dashboard
-	// composer (e.g. by clicking it), typing drafts a task in the bottom box
-	// and Enter creates a new session and submits it.
-	dispatchFocused := m.dashFocus == dashboard.ZoneDispatch
-	if !m.dashSearch && (empty || dispatchFocused || m.dashDraft != "") {
-		if m.editDashboardDraftKey(k) {
-			if m.dashDraft != "" {
-				m.dashFocus = dashboard.ZoneDispatch
-			}
-			return m, m.refreshDashPalette()
-		}
-		switch {
-		case s == "esc":
-			// Zero-friction Dashboard contract (tested): Esc clears composer draft.
-			m.closePalette()
-			if m.dashDraft != "" {
-				m.setDashDraft("")
-			}
-			m.dashFocus = dashboard.ZoneList
-			return m, nil
-		case m.multilineDefault && (isShiftEnter(k) || isAltEnterKey(k)):
-			return m.submitDashboardComposerDraft()
-		case m.multilineDefault && isSubmitKey(k):
-			m.insertDashRune("\n")
-			return m, m.refreshDashPalette()
-		case isSubmitKey(k):
-			return m.submitDashboardComposerDraft()
-		default:
-			text := printable(k)
-			if text != "" && (dispatchFocused || m.dashDraft != "" || (text != "n" && text != "q" && text != "?")) {
-				m.insertDashRune(text)
-				m.dashFocus = dashboard.ZoneDispatch
-				return m, m.refreshDashPalette()
-			}
-		}
-	}
-	// 0840: n always starts a new session on the dashboard (empty or not).
-	if !m.dashSearch && m.dashDraft == "" && (s == "n" || printable(k) == "n") {
-		return m, m.newSession()
-	}
-	if !m.dashSearch && s == "tab" {
-		m.dashPeek = !m.dashPeek
-		return m, nil
-	}
-	if s == "ctrl+g" {
-		return m, m.toggleDashboardGrouping()
-	}
-	if s == "ctrl+t" {
-		return m, m.toggleDashboardPinSelected()
-	}
-	if s == "/" && !m.dashSearch {
-		m.dashSearch = true
-		if m.dashFilter != "" {
-			m.dashFilter = ""
-			m.selected = -1
-		}
-		m.deleteArmedID = ""
-		m.deleteArmedUntil = 0
+	// Ctrl+/ toggles live roster search (works regardless of input focus).
+	if isCtrlSlash(k) {
+		m.closePalette()
+		m.dashSearch = !m.dashSearch
 		m.dashFocus = dashboard.ZoneList
 		return m, nil
 	}
-	if m.dashSearch {
-		ks := keyStroke(k)
-		switch {
-		case s == "backspace" || ks.Key == "backspace":
-			m.deleteArmedID = ""
-			m.deleteArmedUntil = 0
-			r := []rune(m.dashFilter)
-			if len(r) > 0 {
-				m.dashFilter = string(r[:len(r)-1])
-				m.selected = -1
-			}
-			return m, nil
-		case s == "delete" || ks.Key == "delete":
-			m.deleteArmedID = ""
-			m.deleteArmedUntil = 0
+	// Dashboard management chords win even when the dispatch input is focused.
+	if isCtrlKey(k, "g") {
+		return m, m.toggleDashboardGrouping()
+	}
+	if isCtrlKey(k, "t") {
+		return m, m.toggleDashboardPinSelected()
+	}
+	if isCtrlKey(k, "r") {
+		sid, idx := m.dashboardEntryIDForAction()
+		if sid != "" {
+			m.selected = idx
+		}
+		m.openDashRename(sid)
+		return m, nil
+	}
+	if isCtrlKey(k, "x") {
+		if m.dashSearch {
 			return m, nil
 		}
+		return m.handleDashboardCtrlX()
 	}
-	// 0859: /quit and /exit are local quit commands even on the Dashboard,
-	// where "/" otherwise opens roster search (0823).
-	if m.dashSearch && isSubmitKey(k) && dashboardQuitCommand(m.dashFilter) {
+	if isCtrlPeriod(k) {
+		m.openHelp()
+		return m, nil
+	}
+	// Grok: bare "?" opens help when list-focused or the draft is empty.
+	if !m.dashSearch && m.dashFocus != dashboard.ZoneDispatch && isHelpKey(k) {
+		m.openHelp()
+		return m, nil
+	}
+	// Empty Dashboard (no sessions) keeps quick q quit.
+	if !m.dashSearch && m.dashDraft == "" && m.dashFocus != dashboard.ZoneDispatch && s == "q" && !m.hasDashboardSessions() {
 		_ = m.Close()
 		return m, tea.Quit
 	}
-
-	act := resolveKey(keyStroke(k), keyCtxDashboard, m.vimMode)
-	if act == actInsertRune {
-		text := printable(k)
-		if text == "" {
+	// Search mode (Ctrl+/): typing filters, Enter keeps filter & exits search.
+	if m.dashSearch {
+		switch s {
+		case "enter":
+			m.snapDashboardFilterSelection()
+			m.dashSearch = false
+			m.dashFocus = dashboard.ZoneList
 			return m, nil
-		}
-		if m.dashSearch {
-			m.dashFilter += text
+		case "backspace":
+			r := []rune(m.dashFilter)
+			if len(r) > 0 {
+				m.dashFilter = string(r[:len(r)-1])
+			}
 			m.selected = -1
 			return m, nil
-		}
-		// Quick dispatch: typing on the dashboard focuses the session prompt
-		// and inserts the rune, then Enter submits it.
-		sid := m.selectedDashboardSession()
-		if sid == "" {
+		case "up", "down":
+			dir := 1
+			if s == "up" {
+				dir = -1
+			}
+			m.moveDashboardSelection(dir)
+			return m, nil
+		default:
+			if text := printable(k); text != "" {
+				m.dashFilter += text
+				m.selected = -1
+			}
 			return m, nil
 		}
-		m.selectSession(sid)
-		m.syncSessionState(sid)
-		m.setDraft(sid, m.draftOf(sid)+text)
-		return m, m.refreshPalette(sid)
 	}
-	if act == actDashboardNew {
-		return m, m.newSession()
-	}
-	if act == actRedraw {
+
+	// Tab toggles focus between overview list and dispatch input (Grok).
+	if s == "tab" {
+		m.closePalette()
+		if m.dashFocus == dashboard.ZoneDispatch {
+			m.dashFocus = dashboard.ZoneList
+		} else {
+			m.dashFocus = dashboard.ZoneDispatch
+		}
 		return m, nil
 	}
-	if m.dashSearch && (act == actConfirm || isSubmitKey(k)) {
-		m.snapDashboardFilterSelection()
-		act = actConfirm
+	// Only an open completion menu intercepts keys (never plain draft text).
+	if m.paletteKind != paletteNone {
+		return m.handleDashComposerPaletteKey(k)
 	}
-	// Enter on a section header (or before any row is selected: m.selected
-	// starts at 0 where rows[0] is a header, or at -1) opens the first entry.
-	if act == actConfirm && !m.dashSearch {
-		rows := m.dashboardRows()
-		if m.selected < 0 || m.selected >= len(rows) ||
-			(rows[m.selected].Kind != dashboard.RowEntry && rows[m.selected].Kind != dashboard.RowMore) {
-			sid := firstDashboardEntry(rows)
-			if sid == "" {
-				return m, nil
+
+	dispatchFocused := m.dashFocus == dashboard.ZoneDispatch
+	// Arrows on an empty input move focus to the list (Grok input<->list rule).
+	if (s == "up" || s == "down") && (!dispatchFocused || m.dashDraft == "") {
+		dir := 1
+		if s == "up" {
+			dir = -1
+		}
+		m.dashFocus = dashboard.ZoneList
+		m.moveDashboardSelection(dir)
+		return m, nil
+	}
+	// Left/Right on a section header expands / collapses it.
+	if (s == "left" || s == "right") && !dispatchFocused {
+		if rows := m.dashboardRows(); m.selected >= 0 && m.selected < len(rows) && rows[m.selected].Kind == dashboard.RowSectionHeader {
+			m.toggleDashboardGroup(rows[m.selected].Group)
+			return m, nil
+		}
+	}
+	if isSubmitKey(k) {
+		return m.handleDashboardEnter()
+	}
+	if m.editDashboardDraftKey(k) {
+		return m, nil
+	}
+	// Printable keys (including '/' and 'n' in Simple mode) focus the dispatch
+	// input per Grok's list-focus rule; vim keys stay in list navigation.
+	if text := printable(k); text != "" {
+		if m.vimMode && m.dashFocus == dashboard.ZoneList {
+			switch text {
+			case "i":
+				m.dashFocus = dashboard.ZoneDispatch
+			case "j":
+				m.moveDashboardSelection(1)
+			case "k":
+				m.moveDashboardSelection(-1)
 			}
+			return m, nil
+		}
+		m.dashFocus = dashboard.ZoneDispatch
+		m.insertDashRune(text)
+		return m, m.refreshDashPalette()
+	}
+	return m, nil
+}
+
+func (m *Model) backToSessionFromDashboard() (tea.Model, tea.Cmd) {
+	m.closePalette()
+	m.dashSearch = false
+	m.closeDashRename()
+	m.disarmDeleteAll()
+	if sid := m.activeSessionID(); sid != "" {
+		m.selectSession(sid)
+		m.syncSessionState(sid)
+		m.promptFocused = true
+		m.setView(reducer.ViewSession)
+		return m, m.syncSession(sid)
+	}
+	return m, nil
+}
+
+func (m *Model) moveDashboardSelection(delta int) {
+	rows := m.dashboardRows()
+	var pos []int
+	for i, r := range rows {
+		if r.Kind == dashboard.RowEntry {
+			pos = append(pos, i)
+		}
+	}
+	if len(pos) == 0 {
+		m.selected = -1
+		return
+	}
+	cur := -1
+	for i, p := range pos {
+		if p == m.selected {
+			cur = i
+			break
+		}
+	}
+	next := 0
+	if cur < 0 {
+		if delta < 0 {
+			next = len(pos) - 1
+		}
+	} else {
+		next = (cur + delta + len(pos)) % len(pos)
+	}
+	m.selected = pos[next]
+}
+
+func (m *Model) handleDashboardEnter() (tea.Model, tea.Cmd) {
+	rows := m.dashboardRows()
+	// Initial entry to Dashboard leaves focus unset (ZoneActions); Enter then
+	// opens the first agent row rather than toggling a section header.
+	if m.dashFocus == dashboard.ZoneList && m.selected >= 0 && m.selected < len(rows) {
+		r := rows[m.selected]
+		if r.Kind == dashboard.RowSectionHeader {
+			m.toggleDashboardGroup(r.Group)
+			return m, nil
+		}
+		if r.Kind == dashboard.RowMore {
+			m.expandDashboardMore(r.Group)
+			return m, nil
+		}
+		if r.Kind == dashboard.RowEntry {
+			sid := r.SessionID
 			m.tr.TrackSession(sid)
 			m.selectSession(sid)
 			m.syncSessionState(sid)
 			m.promptFocused = true
 			m.dashVisible = make([]string, 0, len(rows))
-			for i, r := range rows {
-				if r.Kind == dashboard.RowEntry {
-					m.dashVisible = append(m.dashVisible, r.SessionID)
-					if r.SessionID == sid {
+			for i, row := range rows {
+				if row.Kind == dashboard.RowEntry {
+					m.dashVisible = append(m.dashVisible, row.SessionID)
+					if row.SessionID == sid {
 						m.selected = i
 					}
 				}
@@ -278,48 +317,17 @@ func (m *Model) handleDashboardKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			return m, m.syncSession(sid)
 		}
 	}
-
-	key, ok := dashboardKeyEvent(s, act, m.selectedDashboardSession(), m.state, m.dashSearch)
-	if !ok {
-		return m, nil
+	if strings.TrimSpace(m.dashDraft) != "" || m.dashFocus == dashboard.ZoneDispatch {
+		return m.submitDashboardComposerDraft()
 	}
-	ux := m.dashboardUX()
-	ux.Filter = m.dashFilter
-	prevView := m.state.View
-	wasSearch := m.dashSearch
-	next, effects := dashboard.HandleKey(ux, key, m.now().UnixMilli())
-	m.saveDashboardUX(next)
-	var cmds []tea.Cmd
-	if prevView == reducer.ViewDashboard && m.state.View == reducer.ViewSession {
-		if wasSearch {
-			m.dashSearch = false
-		}
-		sid := m.activeSessionID()
-		m.promptFocused = true
+	if sid := firstDashboardEntry(rows); sid != "" {
+		m.tr.TrackSession(sid)
+		m.selectSession(sid)
 		m.syncSessionState(sid)
-		cmds = append(cmds, m.syncSession(sid))
+		m.promptFocused = true
+		return m, m.syncSession(sid)
 	}
-	for _, eff := range effects {
-		switch e := eff.(type) {
-		case dashboard.SendSessionCancel:
-			cmds = append(cmds, m.cancelSession(e.SessionID))
-		case dashboard.SendSessionDelete:
-			cmds = append(cmds, m.deleteSession(e.SessionID))
-		case dashboard.SendPrompt:
-			m.setDraft(e.SessionID, e.Text)
-			cmds = append(cmds, m.submitPrompt(e.SessionID))
-		case dashboard.SendSetTitle:
-			cmds = append(cmds, m.callCmd("session/set_title", map[string]any{
-				"sessionId": e.SessionID, "title": e.Title,
-			}))
-		case dashboard.SendPin:
-			m.dashPinned[e.SessionID] = e.Pinned
-			cmds = append(cmds, m.togglePin(e.SessionID, e.Pinned))
-		case dashboard.QuitUI:
-			return m.confirmDashboardQuit()
-		}
-	}
-	return m, tea.Batch(cmds...)
+	return m, m.newSession()
 }
 
 func (m *Model) confirmDashboardQuit() (tea.Model, tea.Cmd) {
@@ -570,89 +578,6 @@ func (m *Model) clampDashboardSelectionToEntry(preferIdx int) {
 	m.selected = -1
 }
 
-// handleDashboardDeleteKey arms a deletion of the highlighted session
-// row (falling back to the first visible entry when no specific row is selected).
-func (m *Model) handleDashboardDeleteKey() (tea.Model, tea.Cmd) {
-	rows := m.dashboardRows()
-	idx := -1
-	if m.selected >= 0 && m.selected < len(rows) && rows[m.selected].Kind == dashboard.RowEntry {
-		idx = m.selected
-	} else {
-		for i, r := range rows {
-			if r.Kind == dashboard.RowEntry {
-				idx = i
-				break
-			}
-		}
-	}
-	if idx < 0 {
-		m.disarmDeleteAll()
-		return m, nil
-	}
-	sid := rows[idx].SessionID
-	m.selected = idx
-	m.dashFocus = dashboard.ZoneList
-	m.closePalette()
-	now := m.now().UnixMilli()
-	if m.sessionDeleteBusy(sid) {
-		m.disarmDeleteAll()
-		m.dashDeleteMsg = `Cannot delete "` + m.sessionTitleOrID(sid) + `" while working — press Ctrl+X to stop the turn first`
-		m.dashDeleteMsgUntil = now + 5000
-		return m, nil
-	}
-	if m.deleteArmedID == sid && m.deleteArmedUntil > now {
-		m.disarmDeleteAll()
-		return m, m.deleteSession(sid)
-	}
-	m.disarmDeleteSlash()
-	m.dashDeleteMsg = ""
-	m.deleteArmedID = sid
-	m.deleteArmedUntil = now + 2000
-	return m, nil
-}
-
-func dashboardKeyEvent(s string, act keyAction, sid string, st *reducer.UiState, searchActive bool) (dashboard.KeyEvent, bool) {
-	if s == "delete" {
-		if searchActive {
-			return dashboard.KeyEvent{}, false
-		}
-		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
-			return dashboard.KeyEvent{}, false
-		}
-		// Only Delete arms deletion so the "Press Delete again" banner matches
-		// the key to press. Backspace never deletes session rows.
-		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
-	}
-	switch act {
-	case actQuit:
-		return dashboard.KeyEvent{Kind: dashboard.KeyCtrlBackslash}, true
-	case actCancel:
-		return dashboard.KeyEvent{Kind: dashboard.KeyEsc}, true
-	case actMoveUp:
-		return dashboard.KeyEvent{Kind: dashboard.KeyUp}, true
-	case actMoveDown:
-		return dashboard.KeyEvent{Kind: dashboard.KeyDown}, true
-	case actConfirm:
-		return dashboard.KeyEvent{Kind: dashboard.KeyEnter}, true
-	case actDashboardCancel:
-		// Ctrl+X cancels a running turn only; never arms delete on idle rows.
-		if row, ok := st.Roster[sid]; ok && row.Activity == "working" {
-			return dashboard.KeyEvent{Kind: dashboard.KeyCtrlX}, true
-		}
-		return dashboard.KeyEvent{}, false
-	case actPrevTurn:
-		return dashboard.KeyEvent{Kind: dashboard.KeyPrevSession}, true
-	case actNextTurn:
-		return dashboard.KeyEvent{Kind: dashboard.KeyNextSession}, true
-	}
-	if strings.HasPrefix(s, "ctrl+") {
-		return dashboard.KeyEvent{}, false
-	}
-	return dashboard.KeyEvent{}, false
-}
-
-// cycleDetailSession moves through the visible dashboard entries in detail view
-// using the pure dashboard cycle reducer.
 func (m *Model) cycleDetailSession(dir int) {
 	rows := m.dashboardRows()
 	visible := make([]string, 0, len(rows))

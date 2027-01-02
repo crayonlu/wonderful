@@ -18,7 +18,7 @@ func promptText(call rpcCall) string {
 	return part
 }
 
-func TestAppEmptyDashboardNCreatesSession(t *testing.T) {
+func TestAppDashboardCtrlNCreatesSession(t *testing.T) {
 	h := newHarness(t, func(r *fakeRPC) {
 		r.setHandler("session/new", func(map[string]any) any {
 			return map[string]any{"sessionId": "s-new"}
@@ -29,13 +29,13 @@ func TestAppEmptyDashboardNCreatesSession(t *testing.T) {
 		t.Fatalf("expected empty dashboard:\n%s", h.screen())
 	}
 
-	h.key("n")
+	h.m.RunCmd(h.m.ApplyKey(ctrlRune('n'))) // single Ctrl+N on empty Dashboard
 	if calls := h.rpc.callsOf("session/new"); len(calls) != 1 {
-		t.Fatalf("n on empty dashboard did not call session/new: %+v", calls)
+		t.Fatalf("Ctrl+N twice on dashboard did not call session/new: %+v", calls)
 	}
 	st := h.m.State()
 	if st.View != reducer.ViewSession || st.ActiveSessionID != "s-new" {
-		t.Fatalf("n did not open new session: view=%v active=%q", st.View, st.ActiveSessionID)
+		t.Fatalf("Ctrl+N did not open new session: view=%v active=%q", st.View, st.ActiveSessionID)
 	}
 
 	// Non-empty dashboard: n still creates a new session, never inserts into a draft.
@@ -45,9 +45,10 @@ func TestAppEmptyDashboardNCreatesSession(t *testing.T) {
 		t.Fatalf("Esc ladder did not return to dashboard: %v", h.m.State().View)
 	}
 	seedSession(h, "s1", "existing", "/tmp", "idle")
-	h.key("n")
+	h.m.RunCmd(h.m.ApplyKey(ctrlRune('n')))
+	h.m.RunCmd(h.m.ApplyKey(ctrlRune('n')))
 	if calls := h.rpc.callsOf("session/new"); len(calls) != 2 {
-		t.Fatalf("n on populated dashboard did not call session/new: %+v", calls)
+		t.Fatalf("Ctrl+N twice on populated dashboard did not call session/new: %+v", calls)
 	}
 	if h.m.State().View != reducer.ViewSession {
 		t.Fatalf("n on populated dashboard did not open session: %v", h.m.State().View)
@@ -72,9 +73,14 @@ func TestAppEmptyDashboardTypingAutoCreatesAndPrompts(t *testing.T) {
 		t.Fatalf("Backspace did not edit draft:\n%s", h.screen())
 	}
 	h.runes("s")
+	// Grok: Esc unfocuses composer without clearing draft; Ctrl+U clears it.
 	h.key("esc")
+	if !strings.Contains(h.screen(), "fix the tests") {
+		t.Fatalf("Grok Esc cleared dashboard draft unexpectedly:\n%s", h.screen())
+	}
+	h.m.RunCmd(h.m.ApplyKey(ctrlRune('u')))
 	if strings.Contains(h.screen(), "fix the tests") {
-		t.Fatalf("Esc did not clear dashboard draft:\n%s", h.screen())
+		t.Fatalf("Ctrl+U did not clear dashboard draft:\n%s", h.screen())
 	}
 	h.runes("fix the tests")
 	h.key("enter")
@@ -160,7 +166,7 @@ func TestAppMissingModelShowsActionableSetupHint(t *testing.T) {
 		})
 	})
 	h.ready()
-	h.key("n")
+	h.m.RunCmd(h.m.ApplyKey(ctrlRune('n'))) // single Ctrl+N on empty Dashboard
 	if strings.Count(h.screen(), want) != 1 {
 		t.Fatalf("session/new WF2001 should show exactly one hint %q:\n%s", want, h.screen())
 	}

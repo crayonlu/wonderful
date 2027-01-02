@@ -99,9 +99,9 @@ func TestModalsPolishHelpDesktopTwoColAlignment(t *testing.T) {
 
 			// Every left-column description must start at the exact same display column.
 			leftDescs := []string{
-				"select · open · new",
-				"search · peek · group · pin",
-				"commands · resume",
+				"select · open",
+				"search · switch focus",
+				"rename · pin · group",
 				"move · line start/end",
 				"delete · word · lines",
 				"send · newline",
@@ -134,7 +134,7 @@ func TestModalsPolishHelpDesktopTwoColAlignment(t *testing.T) {
 				"focus · expand (list)",
 				"half-page scroll",
 				"home · cycle session",
-				"find · expand cards",
+				"find · copy reply",
 				"commands · resume · model",
 				"resume · exit",
 				"type to focus & insert",

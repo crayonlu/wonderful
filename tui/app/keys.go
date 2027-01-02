@@ -85,18 +85,28 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isCtrlKey(k, "p") {
 		return m, m.openCommandPalette()
 	}
-	if isCtrlKey(k, "r") {
+	// Grok: Ctrl+R opens Resume picker on Agent screen; on Dashboard Ctrl+R renames.
+	if isCtrlKey(k, "r") && m.state.View != reducer.ViewDashboard {
 		return m, m.openResumePicker()
+	}
+	// Grok: Ctrl+M toggles multiline when prompt is focused, opens model picker otherwise.
+	if (k.String() == "ctrl+m" || k.Keystroke() == "ctrl+m") &&
+		m.state.View == reducer.ViewSession && m.promptFocused && m.paletteKind == paletteNone {
+		m.multilineDefault = !m.multilineDefault
+		m.setNotice("Multiline mode: " + map[bool]string{true: "on (Enter newline, Shift/Alt+Enter send)", false: "off (Enter send)"}[m.multilineDefault])
+		return m, nil
 	}
 	if (k.String() == "ctrl+m" || k.Keystroke() == "ctrl+m") &&
 		m.state.View == reducer.ViewSession && m.paletteKind == paletteNone &&
 		!m.keybinds.ReplacesDefault(keybinds.TableAgentScreen, "model_picker") {
 		return m, m.openModelPicker(m.activeSessionID())
 	}
-	// 0842: Ctrl+O expands/collapses every tool & thinking card; Ctrl+F opens
-	// the inline transcript search bar. Both are session-view chords.
-	if isCtrlKey(k, "o") && m.state.View == reducer.ViewSession {
-		return m, m.toggleAllCards()
+	// Grok: Ctrl+O copies the latest reply (same as /copy); Ctrl+Shift+O toggles all cards.
+	if (isCtrlKey(k, "o") || isCtrlKey(k, "shift+o")) && m.state.View == reducer.ViewSession && m.paletteKind == paletteNone {
+		if k.Mod&tea.ModShift != 0 || strings.Contains(k.Keystroke(), "shift") {
+			return m, m.toggleAllCards()
+		}
+		return m, m.copyLastAssistant(m.activeSessionID())
 	}
 	if isCtrlKey(k, "f") && m.state.View == reducer.ViewSession {
 		m.openSearch()
@@ -137,8 +147,15 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	} else if k.String() != "esc" {
 		m.lastEmptyEscAt = 0
 	}
-	// Alt+V pastes an image from clipboard (or plain text fallback) into prompt.
-	if k.Mod&tea.ModAlt != 0 && (k.String() == "alt+v" || k.Keystroke() == "alt+v") &&
+	// Grok global chords: Ctrl+N (double-press -> new session), Ctrl+Q (double-press -> quit).
+	if m.paletteKind == paletteNone {
+		if handled, mm, cmd := m.handleGrokGlobalKeys(k); handled {
+			return mm, cmd
+		}
+	}
+	// Ctrl+V (Grok macOS/Linux) and Alt+V paste clipboard image or text into prompt.
+	isPasteMediaChord := (k.Mod&tea.ModAlt != 0 && (k.String() == "alt+v" || k.Keystroke() == "alt+v")) || isCtrlKey(k, "v")
+	if isPasteMediaChord &&
 		(m.state.View == reducer.ViewSession || m.state.View == reducer.ViewDashboard) && !m.modalOverlayCapturingKeys() {
 		if m.state.View == reducer.ViewSession {
 			m.promptFocused = true
@@ -231,6 +248,15 @@ func (m *Model) handleAutocompleteKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 func (m *Model) handlePromptKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	sid := m.activeSessionID()
+	// Grok: Left arrow on an empty focused session prompt opens the Agent Dashboard.
+	if m.state.View == reducer.ViewSession && m.promptFocused && m.paletteKind == paletteNone &&
+		m.draftOf(sid) == "" && k.Mod == 0 && (k.String() == "left" || k.Keystroke() == "left") {
+		m.promptFocused = false
+		m.setView(reducer.ViewDashboard)
+		m.dashFocus = dashboard.ZoneList
+		m.highlightDashboardSession()
+		return m, nil
+	}
 	if m.vimSetting == "all" && m.promptVimNormal {
 		return m.handlePromptVimNormal(sid, k)
 	}

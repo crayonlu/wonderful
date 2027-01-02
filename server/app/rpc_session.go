@@ -61,6 +61,7 @@ func (s *Server) rpcSessionLoad(c *transport.Conn, raw json.RawMessage, replay b
 	if _, err := s.reg.ensureRuntime(ctx, p.SessionID, cwd, "", "", false); err != nil {
 		return nil, asRPCError(err)
 	}
+	s.setSessionArchived(p.SessionID, false)
 	s.storeTouch([]string{p.SessionID})
 	lastHubSeq := s.hub.LastSeq(p.SessionID)
 
@@ -259,6 +260,8 @@ func (s *Server) handlePrompt(c *transport.Conn, m proto.Message) {
 			}
 		}
 	}
+	// Prompting a previously archived session brings it back onto Dashboard.
+	s.setSessionArchived(p.SessionID, false)
 	// 0844: clear any prior terminal failure at the start of a new turn so a
 	// single error never poisons the session's activity forever.
 	s.reg.SetTerminal(p.SessionID, "")
@@ -455,6 +458,7 @@ func (s *Server) rpcResolveInteraction(raw json.RawMessage) (any, *proto.Error) 
 func (s *Server) recomputeRoster() {
 	now := time.Now().UnixMilli()
 	var pinnedSet = map[string]bool{}
+	var archivedSet = map[string]bool{}
 	var pinRank map[string]int64 = map[string]int64{}
 	titleOv := map[string]string{}
 	var seenIDs []string
@@ -463,6 +467,9 @@ func (s *Server) recomputeRoster() {
 			for i, m := range snap.Members {
 				pinnedSet[m.SessionID] = m.Pinned
 				pinRank[m.SessionID] = int64(i)
+				if m.Archived {
+					archivedSet[m.SessionID] = true
+				}
 				if m.TitleOverride != "" {
 					titleOv[m.SessionID] = m.TitleOverride
 				}
@@ -499,7 +506,7 @@ func (s *Server) recomputeRoster() {
 		resident[id] = roster.RosterEntry{
 			SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: act,
 			LastTurnSummary: lastSummary, Resident: true, LastChangeUnixMS: s.rosterChangeTime(id, fmt.Sprintf("%s|%s|%s|%s|%d", act, lastSummary, title, model, contextPercent), now),
-			Pinned: pinnedSet[id], Origin: "local",
+			Pinned: pinnedSet[id], Origin: "local", Archived: archivedSet[id],
 			ContextPercent: contextPercent, GitBranch: roster.ReadGitBranch(cwd),
 		}
 		seenIDs = append(seenIDs, id)
@@ -527,7 +534,7 @@ func (s *Server) recomputeRoster() {
 				}
 				all = append(all, roster.RosterEntry{
 					SessionID: id, Title: title, Cwd: cwd, ModelID: model, Activity: roster.ActInactive,
-					Resident: false, LastChangeUnixMS: s.rosterChangeTime(id, fmt.Sprintf("disk|%s|%d", title, diskMS), diskMS), Pinned: pinnedSet[id], Origin: "local",
+					Resident: false, LastChangeUnixMS: s.rosterChangeTime(id, fmt.Sprintf("disk|%s|%d", title, diskMS), diskMS), Pinned: pinnedSet[id], Origin: "local", Archived: archivedSet[id],
 					GitBranch: roster.ReadGitBranch(cwd),
 				})
 			}
@@ -596,6 +603,9 @@ func (s *Server) sessionListResult() map[string]any {
 		m := map[string]any{"sessionId": e.SessionID, "title": e.Title, "cwd": e.Cwd}
 		_ = m
 		item := map[string]any{"sessionId": e.SessionID, "cwd": e.Cwd}
+		if e.Archived {
+			item["archived"] = true
+		}
 		if e.Title != "" {
 			item["title"] = e.Title
 		}
@@ -613,6 +623,7 @@ func (s *Server) handleWorkspaceOp(method string, raw json.RawMessage) (any, *pr
 		Title     string `json:"title"`
 		Pinned    bool   `json:"pinned"`
 		Grouping  string `json:"grouping"`
+		Archived  bool   `json:"archived"`
 	}
 	_ = json.Unmarshal(raw, &p)
 	var err error
@@ -623,12 +634,45 @@ func (s *Server) handleWorkspaceOp(method string, raw json.RawMessage) (any, *pr
 		err = s.opts.Store.SetTitleOverride(p.SessionID, p.Title)
 	case "_com.wonderful/workspace/grouping":
 		err = s.opts.Store.SetGrouping(p.Grouping)
+	case "_com.wonderful/workspace/archive":
+		err = s.storeSetArchived(p.SessionID, p.Archived)
 	}
 	if err != nil {
 		return nil, asRPCError(err)
 	}
 	s.recomputeRoster()
 	return map[string]any{"ok": true}, nil
+}
+
+func (s *Server) storeSetArchived(sessionID string, archived bool) error {
+	if strings.TrimSpace(sessionID) == "" {
+		return RPCError(-32602, "WF8102", "_com.wonderful/workspace/archive", "sessionId is required")
+	}
+	return s.opts.Store.SetArchived(sessionID, archived)
+}
+
+// setSessionArchived flips a session's archive flag only when it differs from
+// the persisted value, avoiding redundant SQLite writes on every prompt.
+func (s *Server) setSessionArchived(sessionID string, archived bool) {
+	if s.opts.Store == nil || sessionID == "" {
+		return
+	}
+	snap, err := s.opts.Store.Snapshot()
+	if err != nil {
+		return
+	}
+	current := false
+	for _, m := range snap.Members {
+		if m.SessionID == sessionID {
+			current = m.Archived
+			break
+		}
+	}
+	if current != archived {
+		if err := s.storeSetArchived(sessionID, archived); err == nil {
+			s.recomputeRoster()
+		}
+	}
 }
 
 func (s *Server) lastActiveNow() {

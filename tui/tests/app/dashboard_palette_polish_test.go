@@ -19,7 +19,7 @@ func TestDashboardPalettePolish(t *testing.T) {
 		h.m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 		seedThreeSessions(h)
 
-		h.key("/")
+		h.key("ctrl+/")
 		screen := h.screen()
 		if !strings.Contains(screen, "╭ Search ─") {
 			t.Fatalf("boxed search composer missing top caption:\n%s", screen)

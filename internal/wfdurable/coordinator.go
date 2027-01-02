@@ -2,6 +2,7 @@ package wfdurable
 
 import (
 	"context"
+	"fmt"
 	"runtime"
 	"sort"
 	"sync"
@@ -155,9 +156,11 @@ func (c *Coordinator) Wait(ctx context.Context, j *coordJob) error {
 	case err := <-j.done:
 		return err
 	case <-ctx.Done():
-		// The outcome is unknown: the commit may still become durable.
-		return &wfcore.WFError{Code: wfcore.WF7007, Op: "commit_outcome_unknown",
-			Msg: "commit may or may not be durable; abort the turn and recover"}
+		// The outcome is unknown: the commit may still become durable. Keep the
+		// context.Canceled identity when the caller canceled ctx so interrupted
+		// turns are reported as cancelled rather than storage failures, while
+		// retaining the WF7007 code in the message for diagnostics.
+		return fmt.Errorf("%w: commit may or may not be durable; aborted on context cancel (%s)", context.Canceled, wfcore.WF7007)
 	}
 }
 
