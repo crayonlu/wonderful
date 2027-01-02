@@ -10,14 +10,21 @@ import (
 	"github.com/crayonlu/wonderful/tui/config"
 )
 
-func loadUIConfig(get func(string) string) (config.File, error) {
-	tuiPath := get("WF_TUI_CONFIG")
-	mainPath := get("WF_CONFIG")
+func resolveTUIConfigPath(get func(string) string) string {
+	if p := get("WF_TUI_CONFIG"); p != "" {
+		return p
+	}
 	if home, err := os.UserHomeDir(); err == nil {
-		if tuiPath == "" {
-			tuiPath = filepath.Join(home, ".wonderful", "tui.toml")
-		}
-		if mainPath == "" {
+		return filepath.Join(home, ".wonderful", "tui.toml")
+	}
+	return ""
+}
+
+func loadUIConfig(get func(string) string) (config.File, error) {
+	tuiPath := resolveTUIConfigPath(get)
+	mainPath := get("WF_CONFIG")
+	if mainPath == "" {
+		if home, err := os.UserHomeDir(); err == nil {
 			mainPath = filepath.Join(home, ".wonderful", "config.toml")
 		}
 	}

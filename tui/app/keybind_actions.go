@@ -41,6 +41,8 @@ func (m *Model) runKeybindAction(action string) tea.Cmd {
 		return m.openRewind(sid)
 	case "open_help", "dashboard_shortcuts_help":
 		m.openHelp()
+	case "open_settings":
+		m.openSettings("")
 	case "goto_top":
 		m.scrollSession(sid, actTop)
 	case "goto_bottom":

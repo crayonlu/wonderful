@@ -17,6 +17,9 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.helpOpen {
 		return m, m.handleHelpKey(k)
 	}
+	if m.settings != nil {
+		return m.handleSettingsKey(k)
+	}
 	if m.perm != nil {
 		return m, m.handlePermissionKey(k)
 	}
@@ -127,6 +130,13 @@ func (m *Model) handleKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 	} else if k.String() != "esc" {
 		m.lastEmptyEscAt = 0
+	}
+	// Grok-style F2 / Ctrl+, opens Settings on the agent screen (rebindable via open_settings).
+	if m.state.View == reducer.ViewSession && m.paletteKind == paletteNone &&
+		!m.keybinds.ReplacesDefault(keybinds.TableAgentScreen, "open_settings") &&
+		(k.Code == tea.KeyF2 || isCtrlKey(k, ",")) {
+		m.openSettings("")
+		return m, nil
 	}
 	switch m.focusContext() {
 	case keymap.CtxAutocomplete:

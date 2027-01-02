@@ -26,6 +26,7 @@ const (
 	UIKindToggleCompact = "toggle_compact"
 	UIKindSetDensity    = "set_density"
 	UIKindSetTheme      = "set_theme"
+	UIKindOpenSettings  = "open_settings"
 )
 
 var uiKinds = map[string]bool{
@@ -33,7 +34,7 @@ var uiKinds = map[string]bool{
 	UIKindClearView: true, UIKindOpenRewind: true,
 	UIKindOpenResume: true, UIKindQuitUI: true, UIKindForkSession: true,
 	UIKindDeleteSession: true, UIKindToggleCompact: true,
-	UIKindSetDensity: true, UIKindSetTheme: true,
+	UIKindSetDensity: true, UIKindSetTheme: true, UIKindOpenSettings: true,
 }
 
 // UIKindValid reports whether kind is in the closed local-action set.
@@ -107,6 +108,8 @@ func Builtin() []CommandSpec {
 			ArgHint: "[level]", Action: CommandAction{UIKind: UIKindSetDensity}, Source: "builtin", Category: "view"},
 		{Name: "theme", Aliases: []string{"t"}, Description: "Switch theme (terminal, dark, light, mono, auto)",
 			ArgHint: "[name]", Action: CommandAction{UIKind: UIKindSetTheme}, Source: "builtin", Category: "view"},
+		{Name: "settings", Aliases: []string{"config", "preferences", "prefs"}, Description: "Open interactive settings",
+			ArgHint: "[filter]", Action: CommandAction{UIKind: UIKindOpenSettings}, Source: "builtin", Category: "view"},
 		{Name: "rewind", Aliases: []string{"rw", "undo"}, Description: "Open rewind checkpoints",
 			Action: CommandAction{UIKind: UIKindOpenRewind}, Source: "builtin", Category: "recovery"},
 		{Name: "clear", Description: "Clear the current view",

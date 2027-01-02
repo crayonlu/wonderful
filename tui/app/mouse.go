@@ -14,7 +14,7 @@ func (m *Model) decisionOpen() bool {
 }
 
 func (m *Model) overlayCapturesMouse() bool {
-	return m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
+	return m.helpOpen || m.settings != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
 		m.rewind != nil || m.picker != nil || m.historyOpen ||
 		m.queueOpen || m.todosOpen || m.blockViewerOpen ||
 		m.paletteKind != paletteNone
@@ -24,6 +24,9 @@ func (m *Model) handleOverlayWheel(dir int) bool {
 	switch {
 	case m.helpOpen:
 		m.scrollHelp(dir)
+		return true
+	case m.settings != nil:
+		m.settings.Move(dir)
 		return true
 	case m.paletteKind != paletteNone && !m.decisionOpen():
 		m.movePaletteSelection(dir)
@@ -179,6 +182,8 @@ func (m *Model) clickModalRow(idx int) tea.Cmd {
 	switch {
 	case m.helpOpen:
 		return nil
+	case m.settings != nil:
+		return m.handleSettingsClick(idx)
 	case m.picker != nil && !m.decisionOpen():
 		items := m.picker.filtered()
 		if idx < 0 || idx >= len(items) {
@@ -257,6 +262,8 @@ func (m *Model) dismissOverlayFromBackdrop() tea.Cmd {
 	switch {
 	case m.helpOpen:
 		m.closeHelp()
+	case m.settings != nil:
+		m.closeSettings()
 	case m.picker != nil && !m.decisionOpen():
 		m.picker = nil
 	case m.historyOpen && !m.decisionOpen():

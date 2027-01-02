@@ -118,6 +118,7 @@ var helpSections = []struct {
 		{"Ctrl+P/R/M", "commands · resume · model"},
 		{"/resume · /quit", "resume · exit"},
 		{"Ctrl+X · Ctrl+E", "interrupt · thinking (list)"},
+		{"F2 · Ctrl+,", "settings · /settings"},
 	}},
 	{"Prompt Editor", []helpRow{
 		{"←/→ · Home/End", "move · line start/end"},

@@ -270,7 +270,7 @@ func (m *Model) renderComposerLines(sid string, width int) []string {
 // modalOverlayCapturingKeys reports whether a modal/list overlay owns key input
 // ahead of the composer (mirrors handleKey's early overlay guards).
 func (m *Model) modalOverlayCapturingKeys() bool {
-	return m.helpOpen || m.perm != nil || m.ask != nil || m.plan != nil ||
+	return m.helpOpen || m.settings != nil || m.perm != nil || m.ask != nil || m.plan != nil ||
 		m.rewind != nil || m.picker != nil || m.historyOpen || m.sessionPaneOpen()
 }
 

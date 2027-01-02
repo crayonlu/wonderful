@@ -41,6 +41,11 @@ func (m *Model) applyUIPreferences(uiCfg config.File) {
 		m.scrollSpeed = 50
 	}
 	m.invertScroll = u.InvertScroll
+	m.scrollMode = u.ScrollMode
+	if m.scrollMode == "" {
+		m.scrollMode = "auto"
+	}
+	m.tuiConfigPath = resolveTUIConfigPath(os.Getenv)
 	m.shortcutHints = u.ShortcutHints
 	if m.shortcutHints == "" {
 		m.shortcutHints = "full"
@@ -160,6 +165,9 @@ func (m *Model) selectDefaultPermissionOption(pm *prompt.PermissionModalModel) {
 func (m *Model) wheelLinesPerTick() int {
 	if m.scrollLines >= 1 {
 		return m.scrollLines
+	}
+	if m.scrollMode == "trackpad" {
+		return 1
 	}
 	speed := m.scrollSpeed
 	if speed < 1 {

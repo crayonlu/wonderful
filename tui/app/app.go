@@ -20,6 +20,7 @@ import (
 	"github.com/crayonlu/wonderful/tui/prompt"
 	"github.com/crayonlu/wonderful/tui/reducer"
 	"github.com/crayonlu/wonderful/tui/rewind"
+	"github.com/crayonlu/wonderful/tui/settings"
 	"github.com/crayonlu/wonderful/tui/theme"
 	"github.com/crayonlu/wonderful/tui/transcript"
 	"github.com/crayonlu/wonderful/tui/view"
@@ -228,6 +229,16 @@ type Model struct {
 	statusLineDebounceArmed bool
 
 	keybinds *keybinds.Bindings
+
+	// /settings modal state.
+	settings              *settings.State
+	settingsLineClick     map[int]int
+	settingsCardBodyStart int
+	settingsStatusMsg     string
+	settingsStatusErr     bool
+	settingsSavedAt       time.Time
+	tuiConfigPath         string
+	scrollMode            string
 }
 
 // New creates a connected C/S TUI model. Call Close when the program exits.

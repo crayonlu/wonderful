@@ -31,7 +31,7 @@ var Actions = map[string][]string{
 	TableAgentScreen: {
 		"model_picker", "copy_last_reply", "toggle_expand_all", "expand_all_thinking",
 		"open_block_viewer", "toggle_raw", "toggle_queue", "toggle_tasks", "open_rewind",
-		"open_help",
+		"open_help", "open_settings",
 	},
 	TableScrollbackFocused: {
 		"goto_top", "goto_bottom", "half_page_up", "half_page_down", "scroll_up", "scroll_down",

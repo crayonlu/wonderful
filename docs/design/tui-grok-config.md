@@ -59,6 +59,40 @@
 - 新增独立小包 `tui/keybinds` 与 `tui/statusline`，`go-toml/v2` 从间接依赖提升为直接依赖（版本不变，
   不新增第三方依赖）。不触碰 `wf.server.v1` 协议与 `wf-core`。
 
+### 交互式设置面板 `/settings`
+
+参考 Grok Build 的 Settings 弹窗（官方文档 + 本机 Grok 二进制字符串核实分类与快捷键提示）：
+
+- **入口与别名**：`/settings`（别名 `/config`、`/preferences`、`/prefs`，均可带可选初始过滤词如
+  `/settings theme`）、`F2` / `Ctrl+,`（Agent 屏幕，再按一次或按 `Esc` 关闭），以及
+  `keybindings.toml` 里的 `open_settings` 动作（`agent_screen` 表）。帮助页新增 `F2 · Ctrl+,` 条目。
+- **布局与标签页**：卡片标题 `╭─ Settings ──╮`，顶部三个 Grok 同款标签页 `Appearance` / `Mouse` /
+  `Editor & Input`，固定两列（左标签、右当前值，Bool 显示 `On`/`Off`），底部显示当前行说明或
+  保存反馈（`Saved · tui.toml` 3 秒后恢复为行说明）。
+- **21 个真实配置项**：
+  - `Appearance`：Theme、Auto dark theme、Auto light theme、Compact mode、Show thinking blocks、
+    Tool call density、Snap prompt to top on send、Shortcut hints、Status line（builtin/disabled，
+    配置了外部脚本时提供 command 项）、Max thoughts width（0 或 40–500）、Code tab width（1–16）。
+  - `Mouse`：Scroll speed、Scroll input（auto/wheel/trackpad；trackpad 在未设 scroll_lines 时按
+    1 行平滑滚动）、Scroll lines（0 表示用速度倍率）、Invert scroll。
+  - `Editor & Input`：Vim keys（off/nav/all，写入 `[keys] vim`）、Start in multiline、Follow-up behavior、
+    Double Esc、Single Ctrl+C quit、Default selected permission。
+- **交互（对齐 Grok 提示习惯）**：
+  - `Tab`/`Shift+Tab` 切换标签页，`↑/↓` 移动，`Space`/`Enter` 切换 Bool 或打开 Enum 内嵌选择器/Int 数值编辑。
+  - `←/→` 在普通模式下直接步进枚举/数值（实时生效并写盘）。
+  - 打字即过滤（跨所有标签页搜索标签、关键词和描述），`Backspace` 编辑过滤词，`Enter` 提交过滤词
+    （随后 `Space`/`Enter` 可正常操作选中行），`Esc` 在过滤中先清空过滤再按一次才关闭弹窗。
+  - Enum 选择器内 `↑/↓` 移动、`Enter`/`Space` 应用、`Esc` 取消且不写盘；Int 编辑内输入数字、
+    `Enter` 提交（按范围钳制）、`Esc` 还原。
+  - `Ctrl+R` 把选中行重置为默认（从配置文件中删除该键并重新加载合并配置；`keys.vim` 同时清理旧
+    `ui.vim_mode`）。注：为不与 `type to filter` 冲突，`Ctrl+R` 取代 Grok 的 `d` 重置键。
+  - 鼠标：点击标签栏切页；第一次点击行选中、再次点击切换/打开；选择器选项单击直接应用；滚轮移动选择；
+    点击背景卡片外关闭设置（纯本地弹窗，无副作用）。
+- **实时生效与持久化**：任何修改立即应用到当前 Model（含主题、渲染缓存、Vim 模式、多行输入、
+  滚轮参数等），并原子写入 `WF_TUI_CONFIG`（默认 `~/.wonderful/tui.toml`，0600 权限，临时文件 +
+  rename）。写入时保留文件里已有的其他表和键（如 `[ui.status_line]`、`[features]`），若原文件
+  TOML 损坏则拒绝覆盖并报 `WF0828`。保存后重新调用 `loadUIConfig` 加载合并配置，保证与启动时行为一致。
+
 ## Verification
 
 - 新增测试（均在 `tests/` 目录树）：

@@ -211,6 +211,8 @@ func (m *Model) footerHints() []shortcuts.Hint {
 	switch {
 	case m.helpOpen:
 		return shortcuts.HelpHints()
+	case m.settings != nil:
+		return m.settingsFooterHints()
 	case m.perm != nil:
 		hints := shortcuts.PermissionHints()
 		if i := m.perm.Selected; i >= 0 && i < len(m.perm.Options) && strings.HasPrefix(m.perm.Options[i].Kind, "reject") {
@@ -397,6 +399,8 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	switch {
 	case m.helpOpen:
 		card = m.renderHelpOverlay(width, height)
+	case m.settings != nil:
+		card = m.renderSettingsOverlay(width, height)
 	case m.perm != nil:
 		choices = m.styledPermissionBody(m.perm, width, room)
 		if m.state.View == reducer.ViewDashboard && len(choices.lines) > 0 {
@@ -449,6 +453,11 @@ func (m *Model) overlayModal(lines []string, width, height int) {
 	}
 	for i := 0; i < choices.count && len(choices.lines) <= room; i++ {
 		m.modalRowY[bodyY+choices.row+i] = choices.first + i
+	}
+	if m.settings != nil {
+		for bodyIdx, clickID := range m.settingsLineClick {
+			m.modalRowY[m.settingsCardBodyStart+bodyIdx] = clickID
+		}
 	}
 	m.modalBounds = boundsFromLines(card, 0, width)
 }

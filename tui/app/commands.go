@@ -446,6 +446,9 @@ func (m *Model) executeUIAction(action, sid string) tea.Cmd {
 		return nil
 	case commands.UIKindSetDensity, commands.UIKindSetTheme:
 		return nil
+	case commands.UIKindOpenSettings:
+		m.openSettings("")
+		return nil
 	case commands.UIKindOpenDashboard:
 		m.promptFocused = false
 		m.setView(reducer.ViewDashboard)
@@ -487,6 +490,9 @@ func (m *Model) executeUIActionArg(action, sid, raw string) tea.Cmd {
 	}
 	arg := slashArgText(raw)
 	switch action {
+	case commands.UIKindOpenSettings:
+		m.openSettings(arg)
+		return nil
 	case commands.UIKindToggleVim:
 		switch strings.ToLower(arg) {
 		case "off", "nav", "all":
